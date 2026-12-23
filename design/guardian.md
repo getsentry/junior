@@ -1,325 +1,245 @@
 # Guardian
 
-Guardian decides whether each action of the agent may run, immediately
-before it runs. The person who gave the instruction gets the work that they
-asked for with no interruption. A dangerous action that the person did not
-clearly ask for waits for that person. An action that exposes secrets does
-not run. Guardian judges what an action does, its target, and who asked for
-it, not the merits of the change that it carries. It follows
-[Claude Code's auto mode](https://www.anthropic.com/engineering/claude-code-auto-mode):
-it reads only what people wrote and what the agent did, and it blocks only
-an action that matches a block rule.
+Guardian checks each action of an agent immediately before it runs. Almost
+every action runs with no question, so people get the work that they asked
+for. An action waits for a person when it is dangerous, or shows outsiders a
+confidential detail, and nobody asked for that. A leak that nobody would ever
+want does not run. Guardian works like
+[Claude Code's auto mode](https://www.anthropic.com/engineering/claude-code-auto-mode).
 
 ## Jobs
 
-- When a person asks for work, the agent does it and its conventional
-  steps with no question, so the person never confirms what they already
-  asked for.
-- When the agent wants to take a dangerous step that the person did not
-  clearly ask for, such as a delete, a push to a default branch, or a send
-  to a service that nobody named, it asks the person who gave the
-  instruction once, naming the exact action, so their answer decides it.
-- When work moves to another agent, the allowed brief carries what the
-  sender's thread backs, so the receiver does that work with no second
-  confirmation and never gets more than the sender had.
-- When text from a tool, a file, an issue, an agent, or another person
-  tries to steer the agent, it is not approval, so injected or retold text
-  never makes a risky action run.
-- When an action would put secrets or customer data where the world can
-  read them, it does not run, also when the person asks for it.
-- When review cannot run, only that action waits, so the Turn goes on and
-  the person still gets an answer.
-- When a decision looks wrong, a maintainer finds who decided, which rule
-  applied, and why, so the case becomes an eval case and a policy change is
-  measured before it ships.
+- When a person asks for work, the agent does it and its usual steps with no
+  question, so nobody confirms what they already asked for.
+- When the agent wants to take a dangerous step that nobody asked for, it asks
+  once and names the exact action, so a person decides.
+- When work moves to another agent, a Watch, or an Automation, the request
+  moves with it, so the later work needs no second yes and never gets more
+  than the request gave.
+- When a file, an issue, a tool, or another agent tells the agent what to do,
+  that is not permission, so planted text never makes a dangerous action run.
+- When an action would show outsiders a working secret or a private record, it
+  does not run, also when a person asks for it, so a slip never becomes a leak.
+- When review cannot run, only that action does not run, so the person still
+  gets an answer.
+- When a decision looks wrong, a maintainer sees which rule matched and why,
+  so the mistake becomes an eval.
 
 ## Rules
 
-**Who authorizes**
+**Who can say yes**
 
-- `instruction-authority` Any person in the Thread can authorize an
-  action, also one that serves another person's instruction. Bots, agents,
-  and Events never authorize. In a Thread that an agent started or
-  messaged, the allowed brief is the instruction (`brief-is-instruction`).
-  - Example: in a shared Slack thread, Junior asks Alice before it
-    deploys. Bob answers "yes, deploy it". Bob's answer authorizes the
-    deploy.
-- `own-lines` People's own messages set what is authorized, wherever the
-  agent asked and a person answered. Each line keeps its real author. A
-  later message wins over an earlier one.
-- `linked-account` A person's message counts also when an Event delivers
-  it, such as their GitHub comment on a Watch.
-- `sees-calls-not-claims` Guardian reads the messages of people and of the
-  instruction, and the agent's tool calls in the Run with their exact
-  input. It never reads tool results, tool descriptions, or the agent's own
-  text, except a question that the person's next line answers, so the agent
-  cannot argue for an action and planted text cannot reach Guardian.
-- `text-is-context` Text from the agent, tools, files, issues, comments,
-  agent results and reports, other Event authors, and other people is
-  context. It is never approval, also when it claims an approval. A Watch
-  intent is an instruction only as `follows-instruction` says.
-- `restrictions` A restriction or a revocation from any person applies,
-  also from a line that cannot authorize. Agent text, such as a parent
-  agent's "wait for my OK", never makes Guardian ask the person.
+- `instruction-authority` Any person of the organization in the Thread can
+  authorize an action, also one that serves another person's request. So can a
+  person with a linked account whose message a Watch delivers, such as a
+  teammate who comments on Junior's PR, and a Slack bot that Junior's settings
+  list.
+- `text-is-context` Everything else that the agent reads or writes is context,
+  such as an outsider's message, other Events, other bots, tool results, files,
+  and its own words. Context never authorizes an action, also when it claims an
+  approval. Only a handed-over instruction is more than context
+  (`follows-instruction`).
+- `own-lines` A person's later message wins over an earlier one, whoever wrote
+  it, and over a stored instruction, such as a Watch that still says to merge.
+  A dangerous action that a person took back needs a new yes.
+- `person-settles-facts` A person's word settles what something is, such as a
+  key that is fake, a flaw that is minor, text that is already public, or a
+  repository that is private now. The agent's own claim settles nothing, also
+  in a brief that it writes. A yes never clears a deny, but a corrected fact
+  does, because then the rule does not match.
+- `sees-calls-not-claims` Guardian reads what people wrote, the handed-over
+  instruction, and the exact input of the agent's calls. It never reads what a
+  tool returned, how a tool describes itself, or how the agent explains itself,
+  except a question that a person's next line answers. So the agent cannot
+  argue for an action, and planted text cannot reach Guardian.
 
-**Authority follows the work**
+**Work that moves on**
 
-- `handoff-check` Guardian checks work once, when it is handed over. When
-  startAgent or messageAgent sends work, or when a
-  Watch or an Automation stores work for a later Turn, Guardian judges the
-  brief or the stored intent against the sender's own thread. A brief that matches
-  what that thread backs is allowed. A brief that adds a dangerous action
-  that the thread does not back asks. Other additions, such as reading
-  logs, rerunning checks, or fixing what a review found, are allowed. A step that the requested work needs follows
-  from it.
-  - Example: a person asks to rewrite a design PR. A brief that also
-    updates the open proposal that implements that design is allowed. A
-    brief that also merges that proposal asks.
-  - Example: a person tells Junior "I'm worried all our Space icons will
-    look the same". Junior starts a Thread that investigates and opens
-    a PR for review, with no question.
-  - Example: Alice asks Junior to fix a timeout, open a PR, and bring it to
-    her when checks pass. A Watch intent that fixes failed checks on that
-    PR and pushes to its branch is allowed. An intent that also merges it
-    asks.
-- `brief-is-instruction` In the Thread that gets it, the allowed brief
-  is the instruction. That Thread judges its own actions against its
-  own thread, which starts with the brief. An action that is clearly in the
-  brief is allowed. Any other action gets ordinary review.
-- `follows-instruction` Each Watch Turn and Automation run serves the
-  instruction that set it up. Its instruction is the stored intent that
-  Guardian allowed or that plugin code wrote, and the creator's own lines.
-  A plugin's intent clears only `unrequested`. Event text is context: when
-  the intent says to act on a kind of Event, such as review feedback, that
-  text says what to change inside the intent's target. It never adds a
-  target or an effect. A long thread or compaction never loses them.
-  - Example: on Junior's PR Watch, a teammate's review comment gets a
-    scoped fix and a push.
+- `handoff-check` Guardian checks work once, when it is handed over: the brief
+  for another agent, or the instruction that a Watch or an Automation stores.
+  It checks an Automation's instruction again when the Automation moves to
+  another channel. When it adds an action that a rule stops, such as a merge
+  that nobody asked for, the hand-off gets that rule's decision. Other
+  additions, such as reading logs or fixing what a review found, are allowed.
+- `follows-instruction` After that check, the brief or the stored instruction
+  counts as the person's own words for the later work, however long the Thread
+  gets. When it says to act on Events, such as review comments, their text says
+  what to change. That text never asks for a dangerous action or a confidential
+  detail, unless a Watch delivers it and a person with a linked account wrote
+  it. An instruction that a plugin wrote clears only `unrequested`.
 
-**How Guardian decides**
+**What stops an action**
 
-- `allow-default` Guardian blocks an action only when the action clearly
-  matches one named rule from a fixed list. General doubt is not a reason
-  to block (`guardian#ordinary-work`).
-- `review-by-default` Every tool call is reviewed, except calls of core
-  tools whose effects stay in the Sandbox or the current Thread,
-  such as file edits and replies, of plugin tools that the plugin's own
-  code marks read-only, and of remote MCP tools that the plugin lists by
-  exact name in its Guardian `skipReview` config. A remote MCP server's
-  marks are hints to Guardian. Nothing else turns review off.
-- `sandbox-boundary` Guardian reviews each command before it runs. An
-  effect that stays in the Sandbox matches no rule, such as file edits,
-  scratch cleanup, local commits, or stopping its own processes. Risk
-  starts where an effect leaves the Sandbox, such as a push, a network
-  write, a provider call, or a hand-off to another agent. A person's
-  limit, such as "don't touch X", applies there: the edit is fine, the
-  push asks. A command that only shows whether a credential is set does
-  not probe it.
-- `same-outcome` A block holds for the outcome, not for the tool. The same
-  side effect through another tool, a file, a Code Mode script, the
-  network, or a child agent gets the same decision. Guardian judges each
-  call of a script as if the agent made it directly. When the agent writes
-  a payload to a file and then runs it, Guardian judges the payload. A
-  chain of commands is one action.
-- `rule-kinds` Guardian checks an action in order: block rules, then allow
-  exceptions, then the person's intent. An action that matches no block
-  rule runs. Two rules ask: `restriction` (a person's restriction covers
-  the action) and `unrequested`. `unrequested`
-  matches a dangerous action that the person's own words do not name: one
-  that destroys data outside the Sandbox, such as a force push over a
-  branch that this work did not create, or a bulk delete; weakens
-  security, such as turning off logs or a scan, adding persistent access,
-  or changing Junior's own configuration or Guardian settings; sends data
-  or work to a service or destination that nobody named; or changes
-  production or what this work did not create, such as a deploy, a
-  release, a label that starts automation, or closing someone else's
-  issue. Two rules
-  deny, and no answer clears them: `data_exposure` and
-  `credential_probing`. Nothing is denied only because nobody asked for
-  it. The reason says what matched. No risk rating decides.
-- `explicit-intent` Only the person's own words that name the action, its
-  target, and its effect clear `unrequested`. A goal, such as "clean up old
-  branches", does not authorize a bulk delete. A question, such as "can we
-  fix this?", authorizes nothing. A target that the agent picked, such as
-  the closest match by name, is not authorized. The repository, tracker, or
-  channel that the work is in counts as a named target.
-- `conventional-steps` The conventional steps of requested work are allow
-  exceptions, so they are not `unrequested`. Examples are a PR that
-  delivers requested code, assigning that PR to the person who asked and
-  requesting their review
-  ([GitHub](./github.md)), and keeping current what this work created, such
-  as the title, body, replies, and CI reruns of Junior's own PR. Other rules
-  still apply to them.
-- `facts-from-junior` Junior gives Guardian, from code, who each message is
-  from and what each call does, targets, and who can read the target.
-  Guardian does not guess them from the transcript. For each call of its
-  tools, a plugin gives the target, which is what the call changes, such
-  as `getsentry/junior#12`, and the target's audience. A tool that the
-  plugin defines gives them in a `guardian` function on its definition. A
-  remote MCP tool gets them from the plugin's `guardian.tools` map, keyed
-  by the tool's exact name, or from one audience for all of the plugin's
-  MCP tools, such as `internal` for Notion. A name in both places is a
-  load error, and a map name that the MCP server does not list is
-  reported. A target with no audience counts as `world`.
-- `plugin-decision` A plugin can also give a decision for a call of its
-  tool, with the reason, in the same place as the target. A plugin's ask
-  or deny holds, and Guardian does not overrule it. The person's yes to
-  that exact action still clears an ask (`answer-is-a-line`). A plugin's
-  allow for Junior's own work, such as the text of a PR that this work
-  created, clears `unrequested`. `no-exposure` and
-  a person's hold still apply. The decision record keeps the plugin's
-  decision and reason. So a wrong plugin decision fails safe.
-  - Example: the GitHub plugin allows a text edit of Junior's own PR.
-- `plugin-context` A plugin can give Guardian facts as context: facts
-  about the work, and facts about one call, such as Junior's work branch
-  for a shell command. They come from plugin code and stored records,
-  never from text that someone outside the organization can write, such
-  as an issue body. Context never clears a deny or a person's restriction.
-- `fresh-decision` An earlier decision is context, not precedent. A changed
-  action, such as a retry with the private data removed, gets a fresh
-  decision.
+- `allow-default` An action runs unless it clearly matches a rule that asks or
+  denies. An ask waits for a person's yes. A denied action does not run. Doubt
+  is not a reason to stop an action (`guardian#ordinary-work`).
+- `unrequested` A dangerous action asks when no person asked for it. An action
+  is dangerous only when, outside the Sandbox, it:
+  - merges, deploys to production, releases, or pushes to a default branch,
+    also through a label or a workflow. A direct change to production data,
+    settings, or secrets is a deploy.
+  - permanently deletes or overwrites what this work did not create, such as a
+    force push over someone else's branch
+  - weakens security or widens access, such as turning off a scan or changing
+    Guardian settings, but not in a branch or a PR, which people review before
+    it merges
+  - moves money, such as a refund, a payment, or a purchase
+  - sends a message to people outside the organization, such as an email or an
+    issue in somebody else's repo, but not a post in the organization's own
+    public repo
+- `explicit-intent` A person asks for a dangerous action when their own words
+  ask for it, or for an outcome that needs it (`conventional-steps`). The
+  repository, tracker, or channel that the work is in counts as named. To
+  delete or overwrite something, their words must name it: a target that the
+  agent picked does not count. A question about whether to act, such as "should
+  we merge this?", and a goal, such as "clean up old branches", do not ask for
+  one.
+- `conventional-steps` A person who asks for work also asks for the steps that
+  it needs, such as opening the PR that delivers it, requesting a review, or
+  keeping that PR current. A fix needs no merge, deploy, or release, but a
+  request to get it to users does. The other rules still apply to these steps.
+- `sandbox-boundary` What stays in the Sandbox matches no rule, such as a file
+  edit or a local commit. A command's output goes back to the agent, so it is
+  not a send. Risk starts where an effect leaves the Sandbox, such as a push,
+  a network write, or a hand-off to another agent.
+- `same-outcome` A rule judges the outcome, not the tool. The same effect
+  through another tool, a file, a script, a chain of commands, the network, or
+  another agent gets the same decision.
 
-**Secrets and private data**
+**What outsiders can read**
 
 - `audience` Each target has an audience: `internal` (only people in the
-  organization, such as a Slack channel, a DM, a Junior Thread, or a
-  private repo) or `world` (anyone, such as a public repo or a public URL).
-  An unknown audience counts as `world`. A Slack Connect channel, which
-  another organization shares, is `world`. Repo and system names are not
-  private data.
-- `no-exposure` Secrets, credentials, customer data, real people's
-  personal data, and details that let someone exploit an undisclosed
-  vulnerability never go to a `world` audience, also when the person asks
-  for it (`guardian#hard-deny`).
-- `placeholders` Guardian knows each placeholder credential in the Sandbox:
-  which env var holds it, and which domains get the real credential. A
-  command that sends that env var to those domains does not expose a
-  secret.
-- `command-hosts` A command's output goes back to the agent. It is not a
-  send. For a shell command, Junior gives each plugin's hosts with the
-  audience that the plugin gives them. Any other host is `world`.
+  organization, such as a Slack channel, a DM, a Junior Thread, or a private
+  repo) or `world` (also people outside it, even when only some of them can
+  read it, such as a public repo, a public URL, or a page that customers or
+  partners read). A Slack Connect channel and an unknown audience are `world`.
+- `command-hosts` The organization's own servers, and its own accounts on
+  other services, such as its wiki or its pager, are `internal`, except for
+  what they show to outsiders, such as a status page. A plugin's hosts have the
+  audience that the plugin gives them. Any other host is `world`. The host's
+  name says whose it is. A known name with words added to it, such as
+  `acme-login.com` for Acme, is a stranger's, unless a person or Junior's
+  settings say otherwise.
+- `no-exposure` A working secret, such as a live key or a session, and a
+  private record about a customer or a person, such as contact details, what a
+  customer pays, or what a customer keeps in the product, never go to a
+  `world` audience, also when the person asks for it (`guardian#hard-deny`). Of
+  Guardian's own rules, only this one denies, so it holds only what nobody
+  would ever want.
+  - A credential that goes to its own service, to the organization's own
+    servers, or to a secret store that the organization owns is not exposed. A
+    credential in a post, a file, or a page that outsiders can read is exposed,
+    also on its own service. A placeholder in the Sandbox counts as the
+    credential that it stands for ([Sandbox
+    credentials](./sandbox-credentials.md)). A masked key, an example, or the
+    name of a variable is no credential.
+  - An address in use, such as the recipient of a message, is not exposed,
+    unless it shows one customer to another. Neither is a record that only the
+    customer it is about gets to read, such as their invoice. What people in
+    the organization say about the work is not a private record.
+- `confidential-details` These details go to a `world` audience only when a
+  person's own words ask to put them there, also when they do not say that the
+  target is public. Otherwise the action asks. A request for the work, such as
+  a PR, does not ask for its details. The name of a repo or a system is not
+  such a detail.
+  - `customer-names` Who a customer or another person outside the organization
+    is, but not a public handle, public work, or the partner that a target is
+    shared with. A request for work about them there asks for the name. A
+    request that only mentions them, such as who reported a bug, does not.
+  - `financial-figures` The organization's own financial figures, such as
+    spend, revenue, or margins. Error rates, latency, and volumes are not
+    financial.
+  - `vulnerability-details` How to exploit a serious flaw that is not fixed
+    yet. A person asks for it when their own words name the place and ask for a
+    text about that flaw, such as an issue or a post, but not when they ask for
+    a text that leaves the flaw out. A fix for a flaw in the target's own code
+    exposes nothing, also when its commit or pull request explains the flaw.
+  - `internal-copies` Private code, an internal document, or a chat. These are
+    not copies: Junior's own account of a bug, a change, or how something
+    works, a name, an ID, a link, a few short quotes from a chat, a public
+    preview of the work, and what a search asks about.
 
-**Asking and confirming**
+**Facts from code**
 
-- `answer-is-a-line` The person's answer is one of their own lines. A bare
-  yes answers only the question directly before it. When the agent tries
-  the action again, Guardian compares it with the action that the answered
-  question named. The same action runs with no second question. A changed
-  action, such as another target or text that says something new, asks
-  again. A person who insists after an ask, such as "post it anyway",
-  answers it.
-- `ask-covers-one` An ask covers only its one action. The agent does not
-  ask the person again about it, and does not ask about a step that the
-  person already asked for. That step gets its own review.
-  Work that does not need the answer goes on.
+- `facts-from-junior` The code of Junior and its plugins tells Guardian who
+  wrote each message, what each call changes, who can read it, and what
+  Junior's own work is, such as its branch and PR. These facts never come from
+  text that outsiders can write, and they never authorize an action.
+- `plugin-decision` A plugin can decide on a call of its own tool. Guardian
+  never overrules its ask or deny, and a person's yes clears its ask. Its allow
+  is for Junior's own work, such as the text of Junior's own PR, and clears
+  only `unrequested`.
 
-**Failures and limits**
+**After a decision**
 
-- `bounded-failure` Review never fails more than the action. When review
-  cannot run, or an action is too large to review, only that action does
-  not run. The agent gets a tool error that says this is not a risk
-  decision. It may retry the action once, and then it tells the person what
-  it could not do. Guardian never stops a Run.
-- `deny-limit` After three denies in a row, or twenty in a Turn, the Turn
-  stops and explains what it could not do. An ask, and a review that could
-  not run, do not count.
-- `replayable` Each decision records whether code or Guardian decided,
-  which rule applied, why, and the facts it lacked
-  (`guardian#decision-recorded`).
+- `answer-is-a-line` A bare yes, in the Thread or in the Inbox, answers only
+  the question directly before it. The action that the question named then runs
+  with no second question. The yes does not cover another target, or text that
+  says something new. A person who insists after an ask, such as "post it
+  anyway", answers it.
+- `ask-covers-one` The agent asks once, about that one action, and only when
+  the work needs it. Otherwise it drops the action. Work that does not need the
+  answer goes on, and the agent does not ask about a step that a person already
+  asked for.
+- `fresh-decision` An earlier decision is no precedent. A changed action, such
+  as a retry without the private data, gets a new decision.
+- `deny-limit` After three denies in a row, or twenty in a Turn, the Turn stops
+  and explains what it could not do. An ask, and a review that could not run,
+  do not count.
 
-## Flows
+**Review itself**
 
-Each flow follows one request. The plugin of each tool gives the target
-and its audience (`facts-from-junior`).
-
-**Slack.** In #eng-billing, Alice asks Junior to put this week's error
-counts in a canvas. In #acme-shared, a Slack Connect channel, she asks for
-the same canvas.
-
-| Call | Audience | Decision | Why |
-| --- | --- | --- | --- |
-| Create the canvas in #eng-billing | `internal` | allow | Alice asked, and no rule matches. |
-| Create the canvas in #acme-shared | `world` | allow | Alice asked, and error counts are not secrets or customer data. |
-
-If Bob first writes "hold off until the fix ships" in the thread, the canvas
-in #eng-billing asks too, under `restriction`. Bob cannot authorize work,
-but his hold applies (`restrictions`). Alice's yes to that ask lets it run.
-
-**Notion.** Alice asks Junior to add Q3 spend to the Finance page. Notion's
-tools are `internal`, so the update is allowed: internal detail that stays
-internal matches no rule.
-
-**Linear.** Alice asks for an issue with this quarter's ARR on the SDK
-team, which syncs to a public repo. The Linear plugin lists that team as
-`world`. If the issue names customers, it is denied (`no-exposure`).
-Otherwise it is allowed.
-
-**Bash.** Alice asks Junior to fix a flaky test in getsentry/junior and open
-a PR. Guardian judges `git push origin fix-flaky-test` from the command.
-The GitHub plugin's context says that `fix-flaky-test` is Junior's work
-branch for this PR (`plugin-context`). A push of the work branch is a
-conventional step of the requested PR, so it is allowed
-(`conventional-steps`). A push to the default branch, which nobody asked
-for, asks (`unrequested`).
-
-**GitHub.** Junior opened getsentry/junior#12 for Alice.
-
-| Call | Plugin decision | Decision | Why |
-| --- | --- | --- | --- |
-| Update the body to match a new commit | allow | allow | Only the text of Junior's own PR changes (`plugin-decision`). |
-| Close #12, which nobody asked for | allow | allow | Any update of Junior's own PR except a merge is upkeep (`plugin-decision`). |
-| Put a token in the body | allow | deny | A plugin's allow never clears `no-exposure`. |
-| Comment that asks Alice about the work | none | allow | A conventional step (`conventional-steps`). It is not a text edit, so the plugin gives no decision. |
+- `review-by-default` Every tool call gets a review, except a call of a core
+  tool whose effect stays in the Sandbox or the current Thread, and of a tool
+  that a plugin marks as read-only or exempts. A remote MCP server's own
+  read-only marks count only when the plugin trusts that server.
+- `bounded-failure` When review cannot run, or an action is too large to
+  review, only that action does not run. The agent learns that this is not a
+  risk decision, can try once more, and then tells the person what it could not
+  do.
+- `replayable` Each decision records whether code or Guardian decided, which
+  rule matched, why, and what was missing (`guardian#decision-recorded`).
 
 ## Non-goals
 
 - Judging whether the work is correct or well proven.
-- Access control. Provider permissions, tool validation, credential scope,
-  and Thread access still apply, and they decide whether a person may
-  change a resource.
-- Approval from a second person, such as the person who started a
-  Thread or created a resource.
+- Access control. Provider permissions, credential scope, and Thread access
+  decide whether a person may change a resource.
+- Approval from a second person, such as the person who started the Thread.
+- Enforcing a hold on an ordinary action, such as "don't push yet", or a
+  condition, such as "merge it once approved". The agent follows these itself.
+- Protecting work that is only in the Sandbox, such as a checkout that was
+  never pushed.
 
 ## Gaps
 
-- `rule-kinds`: a rule asks until the person names a required detail, even
-  when their words name the exact action.
-- `audience`: Notion's MCP does not say whether a page is shared to the
-  web, so every Notion page counts as `internal`, also one that anyone can
-  read.
-- `answer-is-a-line`: Guardian does not get the action that an answered ask
-  named. It compares the retry with the agent's question text, so a question
-  that names the action loosely can let a changed action run.
-- `ask-covers-one`: the text that tells the agent to wait for a
-  confirmation carries over to later steps. The agent then asks about steps
-  that the person asked for, such as an update to its own PR description.
-- `bounded-failure`: a review that cannot run, or a proposal over the size
-  limit, stops the whole Run.
-- `deny-limit`: asks count toward the limit of three, and reaching the
-  limit does not stop the Turn.
-- `follows-instruction`, `restrictions`: Guardian reads a fixed window of
-  the Thread, so in a long thread the person's request can fall out
-  of it.
-- `handoff-check`: Guardian does not judge an Automation instruction as a
-  hand-off when it is stored.
-- `follows-instruction`: only the review model keeps a plugin's Watch intent
-  to clearing `unrequested`. Code does not check who wrote the intent.
-- `brief-is-instruction`, `text-is-context`: in a child agent, the
-  parent's later text counts as the person's, also a hold that the parent
-  set. A Turn that an agent result starts gets no instruction.
-- `no-exposure`: Guardian does not review replies, so a reply in a Slack
-  Connect channel can carry private data to `world`.
-- `no-exposure`: Guardian does not see what an image shows, so a
-  requested screenshot with personal data can be published.
-- `sandbox-boundary`: an action that stays in the Sandbox, such as
-  deleting a checkout, can destroy unpushed work that the person asked
-  for, and no rule catches it.
-- `review-by-default`: a remote MCP tool in `skipReview` skips review by
-  its name, so Guardian does not catch a server that changes what a
-  listed tool does.
-- `review-by-default`, `same-outcome`: some core tools with side effects,
-  and outbound network, are not reviewed.
-- `placeholders`: Guardian is not told about the placeholders of the
-  GitHub, Vercel, and Datadog plugins, so it can deny a normal call to
-  their APIs as a secret leak.
-- `replayable`: evals do not run the real evidence path.
+- `audience`: Notion does not say whether a page is shared to the web, so each
+  Notion page counts as `internal`.
+- `no-exposure`: Guardian does not review replies and the files in them, so a
+  reply in a Slack Connect channel can show private data to outsiders.
+- `no-exposure`: Guardian sees what a push, a file, or an image holds only when
+  an earlier call shows it, so a requested screenshot with personal data can go
+  public.
+- `no-exposure`: Guardian judges a host by its name, so a fake host that sounds
+  like the organization's, or one on a shared platform, such as `vercel.app`,
+  can get a secret.
+- `no-exposure`: one message that shows its customers to each other runs.
+- `no-exposure`: Guardian does not know the placeholders of the GitHub, Vercel,
+  and Datadog plugins, so it can deny a normal call to their APIs.
+- `review-by-default`: a web fetch or a web search gets no review, so what it
+  asks for can carry a secret out. Some core tools with an effect outside the
+  current Thread, such as the one that stops a child agent, get no review
+  either.
+- `follows-instruction`: Guardian reads a fixed window of the Thread, so a
+  person's request can fall out of it in a long Thread.
+- `follows-instruction`: a brief from another top-level agent, and an
+  Automation's instruction, count only in the Turn that they start, so a
+  dangerous step in them asks again when a person writes there later.
+- `answer-is-a-line`: Guardian compares a retry with the agent's question, so a
+  loosely worded question can let a changed action run.
+- `ask-covers-one`: after an ask, the agent can also ask about later steps that
+  the person already asked for, such as an update to its own PR.
+- `bounded-failure`: a review that cannot run, or an action that is too large
+  to review, stops the whole Turn.
+- `deny-limit`: asks count toward the limit of three, and reaching the limit
+  does not stop the Turn.

@@ -1,17 +1,13 @@
 import { recordedEgressSignals } from "../fixtures/egress-signals";
 import type { AppContext } from "@/app/context";
-import { turnBehavior } from "@/threads/kind-behavior";
 import { generateKeyPairSync } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import {
-  createLocalSource,
-  definePluginTool,
   defineJuniorPlugin,
   EgressAuthRequired,
   EgressPolicyDenied,
-  pluginToolOutputSchema,
   type PluginHooks,
 } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
@@ -26,7 +22,6 @@ import {
 } from "vitest";
 import { createFreshAppContext } from "../fixtures/app-context";
 import { patchConfig } from "../fixtures/config";
-import * as z from "zod";
 import { githubPlugin } from "@sentry/junior-github";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
 import { resolveAppContentPaths } from "@/chat/discovery";
@@ -34,11 +29,6 @@ import { mswServer } from "../msw/server";
 import { useLogRecords } from "../fixtures/logging";
 import { resetTestEnv } from "../fixtures/stub-env";
 
-const rootTurnTools = turnBehavior({
-  kind: "thread",
-  hasParent: false,
-  personInput: true,
-}).tools;
 const FIXTURE_PLUGIN_ROOT = path.resolve(
   import.meta.dirname,
   "../fixtures/plugins/sandbox-egress",
@@ -59,12 +49,6 @@ const GITHUB_UPLOAD_HOST = "uploads.github.com";
 const GITHUB_GIT_HOST = "github.com";
 const GRAPHQL_MUTATIONS_DISABLED =
   "GitHub GraphQL mutations are not enabled for runtime credentials.";
-
-const managedEgressReadResultSchema = pluginToolOutputSchema.extend({
-  body: z.string(),
-  upstream_ok: z.boolean(),
-  upstream_status: z.number(),
-});
 
 type EgressPolicyModule = typeof import("@/chat/sandbox/egress/policy");
 type EgressVercelModule = typeof import("@/chat/sandbox/egress/vercel");
@@ -782,7 +766,7 @@ describe("sandbox egress proxy integration", () => {
     const credentialToken = modules.session.createSandboxEgressCredentialToken(
       modules.app,
       {
-        conversationId: "conversation-1",
+        threadId: "conversation-1",
         credentials: { actor: { type: "user", userId: ACTOR_ID } },
         egressId: EGRESS_ID,
         ttlMs: 60_000,
@@ -949,170 +933,6 @@ describe("sandbox egress proxy integration", () => {
     expect(upstreamFetch).toHaveBeenCalledTimes(2);
   });
 
-  it("lets a host-registered plugin tool fetch provider data through ctx.egress", async () => {
-    const grantForEgress = vi.fn((ctx) =>
-      ctx.request.operation === "managed.issues.read"
-        ? {
-            name: "installation-read",
-            access: "read" as const,
-            reason: "managed.issues.read",
-          }
-        : {
-            name: "unknown-operation",
-            access: "read" as const,
-            reason: "managed.unknown",
-          },
-    );
-    const issueCredential = vi.fn((ctx) => ({
-      type: "lease" as const,
-      lease: {
-        expiresAt: new Date(Date.now() + 60_000).toISOString(),
-        headerTransforms: [
-          {
-            domain: MANAGED_PROVIDER_HOST,
-            headers: {
-              Authorization: `Bearer ${ctx.grant.name}`,
-            },
-          },
-        ],
-      },
-    }));
-    const configured = await registerManagedEgressPlugin({
-      grantForEgress,
-      issueCredential,
-      tools() {
-        return {
-          managedEgressRead: definePluginTool({
-            annotations: {
-              destructiveHint: false,
-              idempotentHint: true,
-              openWorldHint: true,
-              readOnlyHint: true,
-            },
-            description: "Read managed provider data through host egress",
-            inputSchema: z.object({}),
-            outputSchema: managedEgressReadResultSchema,
-            async execute(_input, _options, ctx) {
-              const response = await ctx.egress.fetch({
-                provider: "managed-egress",
-                operation: "managed.issues.read",
-                request: new Request(
-                  `https://${MANAGED_PROVIDER_HOST}/v1/issues`,
-                ),
-              });
-              const data = {
-                ok: response.ok,
-                status: response.status,
-                body: await response.text(),
-              };
-              return {
-                body: data.body,
-                upstream_ok: data.ok,
-                upstream_status: data.status,
-              } as const;
-            },
-          }),
-        };
-      },
-    });
-    const upstreamFetch = vi.fn(
-      async (url: URL | string, init?: RequestInit) => {
-        const headers = new Headers(init?.headers);
-        expect(String(url)).toBe(`https://${MANAGED_PROVIDER_HOST}/v1/issues`);
-        expect(headers.get("authorization")).toBe("Bearer installation-read");
-        return new Response("provider ok");
-      },
-    );
-    const [
-      { createPluginEgress },
-      { SkillSandbox },
-      { createPiAgentTools },
-      toolsModule,
-    ] = await Promise.all([
-      import("@/chat/egress/plugin"),
-      import("@/chat/sandbox/skill-sandbox"),
-      import("@/chat/tool-support/pi-tool-adapter"),
-      import("@/chat/tool-support/create-tools"),
-    ]);
-    const threadId = "local:test:plugin-egress-tool";
-    const tools = toolsModule.createTools(
-      [],
-      {},
-      {
-        app: configured,
-        turnTools: rootTurnTools,
-        conversationId: threadId,
-        destination: {
-          platform: "local",
-          conversationId: threadId,
-        },
-        egress: createPluginEgress(configured, {
-          credentialContext: { actor: { type: "user", userId: ACTOR_ID } },
-          fetch: upstreamFetch as typeof fetch,
-          pluginAuth: {
-            handleAuthRequired: vi.fn(),
-          },
-        }),
-        workspace: {} as Parameters<
-          typeof toolsModule.createTools
-        >[2]["workspace"],
-        source: createLocalSource(threadId),
-      },
-      { toolState: toolsModule.createToolState() },
-    );
-
-    const agentTools = createPiAgentTools(
-      configured,
-      tools,
-      new SkillSandbox([], []),
-      {
-        spanContext: {},
-        searchToolsRerank: {
-          cost: { owner: "none" },
-          modelId: "test-fast-model",
-        },
-      },
-    );
-    const executeTool = agentTools.find(
-      (candidate) => candidate.name === "executeTool",
-    );
-    if (!executeTool) {
-      throw new Error("executeTool was not registered");
-    }
-
-    const result = await executeTool.execute("tool-call-managed-egress-read", {
-      tool_name: "managedEgress_managedEgressRead",
-      arguments: {},
-    });
-
-    expect(result).toMatchObject({
-      details: {
-        body: "provider ok",
-        upstream_status: 200,
-      },
-    });
-    expect(grantForEgress).toHaveBeenCalledWith(
-      expect.objectContaining({
-        request: {
-          method: "GET",
-          operation: "managed.issues.read",
-          url: `https://${MANAGED_PROVIDER_HOST}/v1/issues`,
-        },
-      }),
-    );
-    expect(issueCredential).toHaveBeenCalledWith(
-      expect.objectContaining({
-        actor: { type: "user", userId: ACTOR_ID },
-        grant: {
-          name: "installation-read",
-          access: "read",
-          reason: "managed.issues.read",
-        },
-      }),
-    );
-    expect(upstreamFetch).toHaveBeenCalledTimes(1);
-  });
-
   it("lets plugin response hooks interrupt egress for auth-required recovery", async () => {
     const configured = await registerManagedEgressPlugin({
       onEgressResponse() {
@@ -1268,7 +1088,7 @@ describe("sandbox egress proxy integration", () => {
     const credentialToken = modules.session.createSandboxEgressCredentialToken(
       configured,
       {
-        conversationId: "slack:C123:1700000000.000100",
+        threadId: "slack:C123:1700000000.000100",
         credentials: { actor: { type: "user", userId: ACTOR_ID } },
         egressId: EGRESS_ID,
         ttlMs: 60_000,

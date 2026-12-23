@@ -1,8 +1,8 @@
 import * as z from "zod";
 import { getDashboardInboxItemLink } from "@/chat/dashboard-link";
 import { type InboxItemPayload } from "@/inbox/schema";
-import { inboxItemQuestion } from "@/inbox/request";
-import { userInputQuestionText } from "@/inbox/user-input-request";
+import { inboxItemQuestion } from "@/questions/request";
+import { userInputQuestionText } from "@/questions/user-input-request";
 import type { AppContext } from "@/app/context-types";
 
 export const mcpInboxItemSchema = z
@@ -17,11 +17,6 @@ export const mcpInboxItemSchema = z
       .array(z.string())
       .describe("Names or emails. Empty when anyone can act."),
     canAct: z.boolean().describe("True when you can answer or dismiss it."),
-    needsViewer: z
-      .boolean()
-      .describe(
-        "True when it waits on you: an open action item assigned to you that you did not snooze.",
-      ),
     threadIds: z.array(z.string()),
     subject: z
       .object({
@@ -55,7 +50,6 @@ export function mcpInboxItem(
       ? []
       : item.assignees.map((person) => person.displayName ?? person.email),
     canAct: item.canAct,
-    needsViewer: item.needsViewer,
     threadIds: item.threadIds,
     ...(item.subject.url
       ? {

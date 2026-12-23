@@ -13,13 +13,13 @@ import {
   type SignedInOperation,
   readAnnotations,
   writeAnnotations,
-} from "../operation";
+} from "@/operations/operation";
 import {
   gatewayProvidersSchema,
   updateGatewayProvidersBodySchema,
   type GatewayProviders,
 } from "../schema/gateway-providers";
-import { assertAdmin } from "../viewer";
+import { assertAdmin } from "@/operations/viewer";
 
 async function readGatewayProviders(
   state: StateAdapter,

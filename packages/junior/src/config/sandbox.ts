@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { toOptionalTrimmed } from "@/chat/optional-string";
+import { toOptionalTrimmed } from "@/config/optional-string";
 import { optionCheck, type Env } from "@/config/fields";
 
 const DEFAULT_SNAPSHOT_FLOATING_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;

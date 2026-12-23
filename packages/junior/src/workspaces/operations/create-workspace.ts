@@ -1,4 +1,4 @@
-import { defineOperation } from "@/api/operation";
+import { defineOperation } from "@/operations/operation";
 import { throwWorkspaceInputError, workspaceReport } from "../report";
 import { workspaceBodySchema, workspaceSchema } from "../schema/workspace";
 import { createWorkspace } from "../store";

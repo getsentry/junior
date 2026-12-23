@@ -20,7 +20,7 @@ export type TurnFailureCode =
   | "attempts_exhausted"
   | "model_failed";
 
-export type TurnWaitKind = "before_request" | "tool_call";
+export type TurnWaitKind = "tool_call";
 
 export type TurnState =
   | "queued"
@@ -34,7 +34,7 @@ export const juniorTurns = pgTable(
   "junior_turns",
   {
     id: uuid("id").primaryKey(),
-    conversationId: text("conversation_id").notNull(),
+    threadId: text("conversation_id").notNull(),
     state: text("state").$type<TurnState>().notNull(),
     priority: integer("priority").notNull(),
     stepSeq: integer("step_seq").default(0).notNull(),
@@ -72,7 +72,7 @@ export const juniorTurns = pgTable(
   (table) => [
     foreignKey({
       name: "junior_turns_conversation_id_fk",
-      columns: [table.conversationId],
+      columns: [table.threadId],
       foreignColumns: [juniorThreads.threadId],
     }).onDelete("cascade"),
     check(
@@ -101,10 +101,10 @@ export const juniorTurns = pgTable(
     ),
     check("junior_turns_priority_check", sql`${table.priority} >= 0`),
     uniqueIndex("junior_turns_running_conversation_idx")
-      .on(table.conversationId)
+      .on(table.threadId)
       .where(sql`${table.state} = 'running'`),
     index("junior_turns_queued_priority_idx")
-      .on(table.conversationId, table.priority, table.createdAt)
+      .on(table.threadId, table.priority, table.createdAt)
       .where(sql`${table.state} = 'queued'`),
     index("junior_turns_running_lease_idx")
       .on(table.leaseExpiresAt)
@@ -113,18 +113,21 @@ export const juniorTurns = pgTable(
       .on(table.updatedAt)
       .where(sql`${table.state} = 'queued'`),
     index("junior_turns_waiting_conversation_idx")
-      .on(table.conversationId)
+      .on(table.threadId)
       .where(sql`${table.state} = 'waiting'`),
+    index("junior_turns_open_conversation_idx")
+      .on(table.threadId)
+      .where(sql`${table.state} in ('queued', 'running', 'waiting')`),
     index("junior_turns_waiting_until_idx")
       .on(table.waitUntil)
       .where(sql`${table.state} = 'waiting'`),
     index("junior_turns_end_unpublished_idx")
-      .on(table.conversationId, table.endedAt)
+      .on(table.threadId, table.endedAt)
       .where(
         sql`${table.endedAt} is not null and ${table.endPublishedAt} is null`,
       ),
     index("junior_turns_end_unhandled_idx")
-      .on(table.conversationId, table.endPublishedAt)
+      .on(table.threadId, table.endPublishedAt)
       .where(
         sql`${table.endedAt} is not null and ${table.endHandledAt} is null`,
       ),

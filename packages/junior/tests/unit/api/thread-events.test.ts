@@ -173,6 +173,76 @@ describe("conversation report event projection", () => {
     ).toEqual([]);
   });
 
+  it("reads stored events with fields that another release writes", () => {
+    const stored = (
+      seq: number,
+      type: string,
+      payload: Record<string, unknown>,
+    ) =>
+      decodeStoredThreadEvent({
+        schemaVersion: 1,
+        seq,
+        historyVersion: 0,
+        createdAtMs: seq * 1_000,
+        type,
+        payload,
+      });
+    const message = {
+      messageId: "reply-1",
+      role: "assistant",
+      text: "Hi",
+      addedLater: 7,
+      meta: {
+        explicitMention: true,
+        attachmentCount: 2,
+        addedLater: 1,
+        toString: "x",
+      },
+    };
+
+    const started = stored(1, "turn_started", {
+      turnId: "turn-1",
+      inputMessageIds: ["input-1"],
+      surface: "slack",
+      removedLater: true,
+    });
+    const events = [
+      stored(2, "message", message),
+      stored(3, "message_updated", message),
+    ];
+
+    expect(started.data).toEqual({
+      type: "turn_started",
+      turnId: "turn-1",
+      inputMessageIds: ["input-1"],
+      surface: "slack",
+    });
+
+    expect(events.map((each) => each.data)).toEqual([
+      {
+        type: "message",
+        messageId: "reply-1",
+        role: "assistant",
+        text: "Hi",
+        meta: { explicitMention: true },
+      },
+      {
+        type: "message_updated",
+        messageId: "reply-1",
+        role: "assistant",
+        text: "Hi",
+        meta: { explicitMention: true },
+      },
+    ]);
+    expect(
+      projectThreadReportEventPage({
+        app: testApp(),
+        canExposePayload: true,
+        events,
+      }),
+    ).toHaveLength(1);
+  });
+
   it("projects the author of each user message without inventing a person", () => {
     const message = event(1, {
       type: "message",
@@ -774,7 +844,6 @@ describe("conversation report event projection", () => {
             eventNamespace: "github",
             eventType: "pull_request.merged",
             trustedSummary: "David merged PR #42.",
-            provider: "private-provider",
             source: "web",
           },
         }),
@@ -901,8 +970,6 @@ describe("conversation report event projection", () => {
           text: "private visible text",
           authorIdentityId: "private-actor-id",
           meta: {
-            arbitraryMeta: "private arbitrary metadata",
-            authorizationId: "private-authorization-id",
             trustedSummary: "private resource summary",
           },
         }),
@@ -1068,7 +1135,7 @@ describe("conversation report event projection", () => {
         agentName: "release-checker",
         task: "Check the private release notes.",
         title: "Private release notes",
-        childConversationId: "child-conversation-1",
+        childThreadId: "child-conversation-1",
       }),
     ];
 
@@ -1179,7 +1246,7 @@ describe("conversation report event projection", () => {
           modelId: "private-child-model-id",
           parentToolCallId: "private-parent-tool-id",
           reasoningLevel: "private-reasoning-level",
-          childConversationId: "child-conversation-1",
+          childThreadId: "child-conversation-1",
         }),
         event(10, {
           type: "subagent_ended",
@@ -1191,7 +1258,7 @@ describe("conversation report event projection", () => {
           type: "subagent_started",
           subagentInvocationId: "legacy-subagent-invocation",
           subagentKind: "advisor",
-          childConversationId: "legacy-child-conversation",
+          childThreadId: "legacy-child-conversation",
         }),
         event(12, {
           type: "subagent_ended",

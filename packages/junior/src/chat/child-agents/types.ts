@@ -3,8 +3,8 @@ import * as z from "zod";
 import { credentialContextSchema } from "@/chat/credentials/context";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import { agentTypeSchema } from "./agent-types";
-import type { StoredThreadStatus } from "@/threads/sql/stored-status";
-import { CHILD_AGENT_RESULTS } from "./results";
+import type { StoredThreadStatus } from "@/threads/store";
+import type { ChildAgentResult } from "@/threads/schema/child-agents";
 
 const exactStringSchema = z
   .string()
@@ -20,21 +20,23 @@ export const PARENT_AGENT_TARGET = "parent";
 
 export const agentBindingSchema = z
   .object({
-    childConversationId: exactStringSchema,
+    childThreadId: exactStringSchema,
     name: agentNameSchema,
-    parentConversationId: exactStringSchema,
+    parentThreadId: exactStringSchema,
   })
   .strict();
 
 export const spawnChildAgentInputSchema = z
   .object({
     actor: actorSchema,
+    actorIdentityId: exactStringSchema.optional(),
+    requesterIdentityId: exactStringSchema.optional(),
     agentName: agentNameSchema.optional(),
     credentialContext: credentialContextSchema.optional(),
     idempotencyKey: exactStringSchema,
     input: exactStringSchema,
     kind: z.enum(CHILD_AGENT_KINDS).default("task"),
-    parentConversationId: exactStringSchema,
+    parentThreadId: exactStringSchema,
     parentToolCallId: exactStringSchema,
     agentType: agentTypeSchema.optional(),
     fork: z.literal(true).optional(),
@@ -46,8 +48,8 @@ export const spawnChildAgentInputSchema = z
 export type AgentBinding = z.output<typeof agentBindingSchema>;
 export type ChildAgentSender = {
   agentName?: string;
-  childConversationId: string;
-  parentConversationId: string;
+  childThreadId: string;
+  parentThreadId: string;
   parentIsRoot?: true;
   title?: string;
 };
@@ -56,11 +58,12 @@ export type SpawnChildAgentInput = z.input<typeof spawnChildAgentInputSchema>;
 export type ChildAgent = {
   agentName?: string;
   archivedAtMs?: number;
-  childConversationId: string;
+  childThreadId: string;
   kind: ChildAgentKind;
-  lastResult?: (typeof CHILD_AGENT_RESULTS)[number];
+  lastResult?: ChildAgentResult;
   running: boolean;
   status: StoredThreadStatus;
   title?: string;
   updatedAtMs: number;
+  workingSinceMs?: number;
 };

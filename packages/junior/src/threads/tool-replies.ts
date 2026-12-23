@@ -4,7 +4,7 @@ import { pluginToolReplySchema } from "@sentry/junior-plugin-api";
 export async function recordToolReply(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     plugin: string;
     result: unknown;
     toolCallId?: string | undefined;
@@ -22,7 +22,7 @@ export async function recordToolReply(
   if (!("reply" in details) || details.reply === undefined) return result;
   const reply = pluginToolReplySchema.parse(details.reply);
   if (args.toolCallId) {
-    await app.stores.events.append(args.conversationId, [
+    await app.stores.events.append(args.threadId, [
       {
         idempotencyKey: `reply_posted:tool:${args.toolCallId}`,
         data: {

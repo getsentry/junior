@@ -19,7 +19,8 @@ import { isPublicThread } from "@/threads/sql/privacy";
 import { makeSpaceRoot } from "@/spaces/space-root";
 import type { SpaceKind } from "./schema/space";
 import { setThreadTitle } from "@/threads/sql/title";
-import { recordWebThreadActivity, webActorFromUser } from "@/threads/web-input";
+import { webActorFromUser } from "@/chat/actor";
+import { recordWebThreadActivity } from "@/threads/web-input";
 import {
   juniorThreadParticipants,
   juniorThreads,
@@ -37,7 +38,7 @@ export interface Space {
   archivedAt: Date | null;
   memberCount: number;
   viewerIsMember: boolean;
-  rootConversationId: string;
+  rootThreadId: string;
 }
 
 export interface SpaceListFilter {
@@ -92,7 +93,7 @@ async function selectSpaces(
       viewerIsMember: sql<boolean>`${exists(
         viewerMembership(viewerUserId, { joined: true }),
       )}`.mapWith(Boolean),
-      rootConversationId: spaceRoot.threadId,
+      rootThreadId: spaceRoot.threadId,
     })
     .from(juniorSpaces)
     .innerJoin(spaceRoot, eq(spaceRoot.spaceId, juniorSpaces.id))
@@ -152,13 +153,13 @@ export async function createSpace(
   const id = await app.sql.transaction(async () => {
     await recordWebThreadActivity(app, {
       actor: webActorFromUser(args.creator),
-      conversationId: threadId,
+      threadId,
       nowMs: Date.now(),
       rootTitle: args.name,
       rootVisibility: args.visibility,
     });
     return await makeSpaceRoot(app, {
-      conversationId: threadId,
+      threadId,
       creatorUserId: args.creator.id,
       instructions: args.instructions,
       kind: args.kind,

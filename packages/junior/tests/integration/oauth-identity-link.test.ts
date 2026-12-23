@@ -1,10 +1,8 @@
 import { eq } from "drizzle-orm";
+import { createEngineContext } from "@/turn-steps/engine-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  createThreadId,
-  recordWebThreadActivity,
-  webActorFromUser,
-} from "@/threads/web-input";
+import { webActorFromUser } from "@/chat/actor";
+import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
 import { legacyWebActorUserId } from "@/threads/legacy-web-actor-id";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unlinked-oauth-tokens";
@@ -17,6 +15,7 @@ import {
 import { GET as handleOAuthCallback } from "@/handlers/oauth-callback";
 import { createEvalProviderAccountApp } from "../fixtures/eval-provider-account";
 import { testWaitUntil } from "../fixtures/oauth-callback-after-harness";
+import { signInBrowserCookie } from "../fixtures/oauth-gateway";
 import { usersInfoOk } from "../fixtures/slack/factories/api";
 import {
   queueSlackApiResponse,
@@ -58,12 +57,22 @@ describe("oauth identity link", () => {
       configured,
       new Request(
         "https://junior.example.com/api/oauth/callback/eval-oauth?state=eval-oauth-email-link&code=eval-oauth-code",
+        {
+          headers: {
+            cookie: await signInBrowserCookie(
+              configured,
+              "eval-oauth-email-link",
+            ),
+          },
+        },
       ),
       "eval-oauth",
       testWaitUntil,
       {
         botName: configured.config.bot.name,
+        callback: "gateway",
         catalog: configured.catalog,
+        engineCtx: createEngineContext(configured),
       },
     );
 
@@ -107,12 +116,22 @@ describe("oauth identity link", () => {
       configured,
       new Request(
         "https://junior.example.com/api/oauth/callback/eval-oauth?state=eval-oauth-web-link&code=eval-oauth-code",
+        {
+          headers: {
+            cookie: await signInBrowserCookie(
+              configured,
+              "eval-oauth-web-link",
+            ),
+          },
+        },
       ),
       "eval-oauth",
       testWaitUntil,
       {
         botName: configured.config.bot.name,
+        callback: "gateway",
         catalog: configured.catalog,
+        engineCtx: createEngineContext(configured),
       },
     );
 
@@ -138,7 +157,7 @@ describe("oauth identity link", () => {
     });
     await recordWebThreadActivity(configured, {
       actor,
-      conversationId: threadId,
+      threadId,
       nowMs: Date.parse("2026-08-21T12:00:00.000Z"),
     });
     await configured.stores.events.append(threadId, [
@@ -193,12 +212,19 @@ describe("oauth identity link", () => {
       configured,
       new Request(
         "https://junior.example.com/api/oauth/callback/google?state=google-plugin-link&code=eval-oauth-code",
+        {
+          headers: {
+            cookie: await signInBrowserCookie(configured, "google-plugin-link"),
+          },
+        },
       ),
       "google",
       testWaitUntil,
       {
         botName: configured.config.bot.name,
+        callback: "gateway",
         catalog: configured.catalog,
+        engineCtx: createEngineContext(configured),
       },
     );
 

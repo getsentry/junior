@@ -15,7 +15,7 @@ import { loadTurnAgentHistory } from "@/core/history/read";
 import { findInputTurn } from "@/core/turn/inbox";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
-import { compat__hasWrittenTurnEnd } from "@/delivery/compat__turn-ended";
+import { hasTurnEnded } from "@/threads/turn-lifecycle";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
 import {
   retryWhileRepliesPending,
@@ -26,8 +26,11 @@ import {
 import { answerDestinations, findRunAnswerTurn } from "@/turn-steps/run-answer";
 import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
 
-type TurnRef = { conversationId: string; turnId: string };
-type SettleApp = Pick<AppContext, "config" | "plugins" | "sql" | "state">;
+type TurnRef = { threadId: string; turnId: string };
+type SettleApp = Pick<
+  AppContext,
+  "apns" | "config" | "plugins" | "sql" | "state"
+>;
 
 export function automationTurnEndedConsumer(
   app: SettleApp,
@@ -45,14 +48,14 @@ export function automationTurnEndedConsumer(
 
 async function turnDispatchId(
   engineCtx: Pick<EngineContext, "executor">,
-  { conversationId, turnId }: TurnRef,
+  { threadId, turnId }: TurnRef,
 ): Promise<string | undefined> {
-  const dispatchId = getDispatchIdForThread(conversationId);
+  const dispatchId = getDispatchIdForThread(threadId);
   if (!dispatchId) {
     return undefined;
   }
   const turn = await findInputTurn(engineCtx, {
-    conversationId,
+    threadId,
     idempotencyKey: getDispatchInputMessageId(dispatchId),
   });
   return turn?.turnId === turnId ? dispatchId : undefined;
@@ -84,7 +87,7 @@ async function settleDispatchTurn(
   if (turn?.state !== "completed") {
     return;
   }
-  if (!(await compat__hasWrittenTurnEnd(engineCtx, turn))) {
+  if (!(await hasTurnEnded(engineCtx, turn))) {
     throw new TurnRepliesPendingError(turn.turnId);
   }
   const replies = await settledTurnReplies(engineCtx, turn.turnId);

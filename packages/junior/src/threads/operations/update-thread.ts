@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   updateThreadBodySchema,
@@ -66,8 +66,8 @@ export const updateThreadOperation = defineOperation({
   input: updateThreadBodySchema.safeExtend(threadIdInput),
   output: updateThreadResponseSchema,
   annotations: writeAnnotations,
-  run: (viewer, { threadId: conversationId, ...body }, services) =>
-    updateThread(services.app, viewer, conversationId, body),
+  run: (viewer, { threadId, ...body }, services) =>
+    updateThread(services.app, viewer, threadId, body),
   api: { method: "PATCH", path: "/api/threads/:threadId" },
   mcp: { title: "Update conversation", scope: "conversations:manage" },
   agent: {
@@ -86,7 +86,7 @@ export const updateThreadOperation = defineOperation({
     input: {
       schema: agentInputSchema,
       toInput: (input, context) => ({
-        threadId: input.thread_id ?? context.conversationId,
+        threadId: input.thread_id ?? context.threadId,
         title: input.title,
         spaceId:
           input.space === undefined || input.space === null

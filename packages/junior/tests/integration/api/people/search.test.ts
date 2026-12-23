@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { peopleSearchReportSchema, userSearchReportSchema } from "@/api/schema";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -88,8 +88,8 @@ describe("people search API", () => {
   it("in a Slack conversation, finds only people of its workspace", async () => {
     await slackPerson({ fullName: "Burak Kaya", userId: "UBURAK" });
     await slackPerson({ fullName: "Burak Kaya", teamId: "T2", userId: "UB2" });
-    await testApp().stores.conversations.recordActivity({
-      conversationId: "slack:C2:1.0",
+    await testApp().stores.threads.recordActivity({
+      threadId: "slack:C2:1.0",
       destination: { channelId: "C2", platform: "slack", teamId: "T2" },
       nowMs: 1_000,
       source: "internal",
@@ -155,7 +155,7 @@ describe("user search API", () => {
       name: "Launch",
       visibility: "private",
     });
-    const { conversationId: lead } = await getSpaceRoot(testApp(), space.id);
+    const { threadId: lead } = await getSpaceRoot(testApp(), space.id);
     await slackUser({
       email: "lucas@example.com",
       fullName: "Bob Lucase",
@@ -224,7 +224,7 @@ describe("user search API", () => {
       name: "Launch",
       visibility: "public",
     });
-    const { conversationId: lead } = await getSpaceRoot(testApp(), space.id);
+    const { threadId: lead } = await getSpaceRoot(testApp(), space.id);
     await Promise.all(
       Array.from({ length: 12 }, (_, index) =>
         slackUser({
@@ -264,7 +264,7 @@ describe("user search API", () => {
       name: "Secret",
       visibility: "private",
     });
-    const { conversationId: lead } = await getSpaceRoot(testApp(), space.id);
+    const { threadId: lead } = await getSpaceRoot(testApp(), space.id);
     await slackUser({
       email: "casey@example.com",
       fullName: "Casey Nguyen",
@@ -281,16 +281,16 @@ describe("user search API", () => {
       fullName: "Cam Lee",
       userId: "UCAM",
     });
-    await testApp().stores.conversations.recordActivity({
-      conversationId: "slack:C2:1.0",
+    await testApp().stores.threads.recordActivity({
+      threadId: "slack:C2:1.0",
       destination: { channelId: "C2", platform: "slack", teamId: "T2" },
       nowMs: 1_000,
       source: "internal",
       title: "Second workspace",
       visibility: "public",
     });
-    await testApp().stores.conversations.recordActivity({
-      conversationId: "slack:C3:1.0",
+    await testApp().stores.threads.recordActivity({
+      threadId: "slack:C3:1.0",
       destination: { channelId: "C3", platform: "slack", teamId: "T1" },
       nowMs: 1_000,
       source: "internal",

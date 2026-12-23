@@ -22,7 +22,7 @@ const CTX: PromptBuildContext = {
   turn: {
     turnId: "turn-1",
     leaseEpoch: 1,
-    conversationId: "conversation-1",
+    threadId: "conversation-1",
     stepSeq: 1,
     attempts: 1,
     resumedFrom: [],
@@ -541,7 +541,7 @@ describe("assemblePrompt", () => {
     });
   });
 
-  it("folds the system messages before the first reply into the system prompt", async () => {
+  it("folds the current system sections into the system prompt, and keeps later system messages in the history", async () => {
     const sections = (text: string) => ({
       role: "system" as const,
       content: "",
@@ -589,7 +589,7 @@ describe("assemblePrompt", () => {
       messages: [userText("How many Turns?", INPUT_TIME)],
     });
     expect(after).toMatchObject({
-      systemPrompt: "You are Junior.\n\n<skills>a</skills>",
+      systemPrompt: "You are Junior.\n\n<skills>b</skills>",
       messages: [
         userText("Earlier", 0),
         reply,
@@ -688,7 +688,7 @@ describe("assemblePrompt", () => {
     };
     const memories = loader(
       "memories",
-      (ctx, signal) => memoryStore.recall(ctx.turn.conversationId, signal),
+      (ctx, signal) => memoryStore.recall(ctx.turn.threadId, signal),
       { timeoutMs: 2_000, optional: true },
     );
     const recalled = fragment("recalled-memories", {
@@ -720,7 +720,7 @@ describe("assemblePrompt", () => {
     const noInputs = await assemble(layout, CTX);
     const noMemories = await assemble(layout, {
       ...withInput,
-      turn: { ...CTX.turn, conversationId: "conversation-2" },
+      turn: { ...CTX.turn, threadId: "conversation-2" },
     });
 
     expect(recall).toEqual({

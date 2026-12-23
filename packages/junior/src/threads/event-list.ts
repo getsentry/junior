@@ -12,7 +12,7 @@ import { formatThreadEventText } from "./display-markdown";
 import { attachThreadMentions } from "./mentions";
 import { readThreadRecordFromSql } from "./record";
 import { threadEventHistory } from "./summary";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorThreadEvents } from "@/db/schema";
 import {
@@ -32,7 +32,7 @@ type ThreadEventsBoundary =
 export async function readThreadEvents(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
   >,
   threadId: string,
   boundary: ThreadEventsBoundary,
@@ -57,7 +57,7 @@ export async function readThreadEvents(
   const transcriptPurgedAtMs = record.conversation.transcriptPurgedAtMs;
   const pageArgs = {
     canExposePayload,
-    conversationId: threadId,
+    threadId,
     limit: options.limit ?? THREAD_EVENT_PAGE_LIMIT,
   };
   const page: Awaited<ReturnType<typeof readThreadEventPageAround>> =
@@ -78,7 +78,7 @@ export async function readThreadEvents(
               beforeSeq: position.seq,
             });
   return await threadEventPageReport(app, executor, {
-    conversationId: threadId,
+    threadId,
     eventHistory: threadEventHistory({
       canExposePayload,
       ...(transcriptPurgedAtMs === undefined
@@ -113,7 +113,7 @@ async function boundaryPosition(
         ? (["around", boundary.around] as const)
         : (["before", boundary.before] as const);
   const cursor = decodeThreadCursor(app, {
-    conversationId: threadId,
+    threadId,
     cursor: value,
   });
   if (!cursor) throwApiError(400, "Invalid conversation cursor.");
@@ -159,10 +159,10 @@ async function readMessageSeq(
 }
 
 export async function threadEventPageReport(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "state">,
   executor: JuniorSqlDatabase,
   args: {
-    conversationId: string;
+    threadId: string;
     eventHistory: ThreadEventPage["eventHistory"];
     page: {
       events: ThreadReportEvent[];
@@ -171,12 +171,11 @@ export async function threadEventPageReport(
     };
   },
 ): Promise<ThreadEventPage> {
-  const { conversationId, page } = args;
-  const cursorAt = (seq: number) =>
-    encodeThreadCursor(app, { conversationId, seq });
+  const { threadId, page } = args;
+  const cursorAt = (seq: number) => encodeThreadCursor(app, { threadId, seq });
   return {
     events: (
-      await attachThreadMentions(app, executor, conversationId, {
+      await attachThreadMentions(executor, threadId, {
         events: page.events.map((event) => formatThreadEventText(app, event)),
       })
     ).events,

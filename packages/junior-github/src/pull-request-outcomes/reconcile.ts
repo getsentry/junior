@@ -179,7 +179,7 @@ async function reconcilePullRequest(
   const events = await withGitHubPullRequestPeople({
     body,
     deliveryId: "reconcile",
-    events: gitHubPullRequestTerminalEvents(body),
+    events: gitHubPullRequestTerminalEvents(body, { botEmail: args.botEmail }),
     hasMatch: args.events.hasMatch,
     load: async (target) =>
       await loadGitHubPullRequestPeople({

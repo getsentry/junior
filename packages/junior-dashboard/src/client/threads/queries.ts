@@ -79,7 +79,7 @@ export type ThreadSnapshot = ThreadDetailReport & {
   mailbox?: ThreadPendingMessagesReport;
   mailboxReadAtMs?: number;
   detailEtag?: string;
-  conversationVersion?: string;
+  threadVersion?: string;
   prefetchedAtMs?: number;
 };
 
@@ -108,7 +108,7 @@ export function threadDetailIsLive(
   return (
     threadTurnIsActive(snapshot) ||
     Boolean(snapshot?.mailbox?.messages.length) ||
-    Boolean(snapshot?.mailbox?.authorization)
+    Boolean(snapshot?.mailbox?.authorizations)
   );
 }
 
@@ -631,7 +631,7 @@ export function useThreadData(
         ? detail.data
         : undefined,
     isLoadingPreviousPage,
-    pendingAuthorization: mailbox?.authorization,
+    pendingAuthorizations: mailbox?.authorizations ?? [],
     pendingGeneratedAt: mailbox?.generatedAt,
     inlineMessages,
     pendingMessages,
@@ -681,8 +681,7 @@ export async function readThreadData(
     previous && { data: previous, version: previous.detailEtag },
     async (response, detailEtag) => {
       const tokens = {
-        conversationVersion:
-          response.headers.get(THREAD_VERSION_HEADER) ?? undefined,
+        threadVersion: response.headers.get(THREAD_VERSION_HEADER) ?? undefined,
         detailEtag,
       };
       if (!options?.mailbox) {

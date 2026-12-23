@@ -123,9 +123,15 @@ export const startAgentToolDefinition = zodToolDefinition({
 export function createStartAgentTool(
   app: Pick<
     AppContext,
-    "config" | "gatewayProviderCopies" | "plugins" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "gatewayProviderCopies"
+    | "plugins"
+    | "sql"
+    | "state"
+    | "stores"
   >,
-  conversationId: string,
+  threadId: string,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
   titleModel: { cost: ThreadModelCost; modelId: string },
 ) {
@@ -192,27 +198,22 @@ export function createStartAgentTool(
         }
         throw error;
       }
-      const url = getDashboardThreadLink(app, result.childConversationId);
+      const url = getDashboardThreadLink(app, result.childThreadId);
       const objectCards =
         postsStartCard(input.kind ?? undefined) && url
-          ? await saveObjectAnnotations(
-              app,
-              conversationId,
-              CORE_ANNOTATION_PLUGIN,
-              [
-                {
-                  action: "created",
-                  kind: "object",
-                  objectType: "conversation",
-                  key: result.childConversationId,
-                  title: title ?? fallbackShortTitle(input.task, "Thread"),
-                  url,
-                },
-              ],
-            )
+          ? await saveObjectAnnotations(app, threadId, CORE_ANNOTATION_PLUGIN, [
+              {
+                action: "created",
+                kind: "object",
+                objectType: "conversation",
+                key: result.childThreadId,
+                title: title ?? fallbackShortTitle(input.task, "Thread"),
+                url,
+              },
+            ])
           : undefined;
       return {
-        thread_id: result.childConversationId,
+        thread_id: result.childThreadId,
         ...(url ? { url } : undefined),
         ...(objectCards ? { objectCards } : undefined),
       };

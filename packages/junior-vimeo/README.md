@@ -7,7 +7,7 @@ pnpm add @sentry/junior @sentry/junior-vimeo
 ```
 
 ```ts
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { vimeoPlugin } from "@sentry/junior-vimeo";
 
 export const plugins = defineJuniorPlugins([

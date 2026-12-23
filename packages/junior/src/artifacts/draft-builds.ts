@@ -29,7 +29,7 @@ const packageScriptsSchema = z.object({
   scripts: z.record(z.string(), z.unknown()).optional(),
 });
 
-type DraftBuildApp = Pick<AppContext, "config" | "sql">;
+type DraftBuildApp = Pick<AppContext, "coreRegistrations" | "config" | "sql">;
 type DraftBuildSandbox = Pick<AgentSandbox, "sandboxRef" | "workspace">;
 type Workspace = Pick<SandboxWorkspace, "readFileToBuffer" | "runCommand">;
 
@@ -112,7 +112,7 @@ async function buildThreadDrafts(
     .from(juniorArtifactPreviews)
     .where(
       and(
-        eq(juniorArtifactPreviews.conversationId, args.threadId),
+        eq(juniorArtifactPreviews.threadId, args.threadId),
         eq(juniorArtifactPreviews.sandboxId, sandboxId),
       ),
     );
@@ -123,7 +123,7 @@ async function buildThreadDrafts(
     await withSpan(
       "artifact.draft_build",
       "artifact.draft_build",
-      { conversationId: args.threadId },
+      { threadId: args.threadId },
       async (setSpanAttributes) => {
         setSpanAttributes({ "app.artifact.slug": preview.slug });
         try {

@@ -14,9 +14,14 @@ export const CAPABILITY_SECTION_TAG = {
 export type CapabilitySectionTag =
   (typeof CAPABILITY_SECTION_TAG)[keyof typeof CAPABILITY_SECTION_TAG];
 
+export const THREAD_CAPABILITY_SECTION_TAGS: readonly CapabilitySectionTag[] = [
+  CAPABILITY_SECTION_TAG.activeMcpCatalogs,
+  CAPABILITY_SECTION_TAG.replyPlatform,
+];
+
 export const REQUEST_CONTEXT_SECTION_TAG = {
   pluginContext: "plugin-context",
-  conversationNotes: "thread-notes",
+  threadNotes: "thread-notes",
   legacyDisabledTools: "disabled-tools",
   userCustomization: "user-customization",
   askerTimezone: "asker-timezone",

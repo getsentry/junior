@@ -1,5 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
+import { withStatementTimeout } from "@/db/statement-timeout";
 import {
   and,
   asc,
@@ -11,7 +12,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias, union } from "drizzle-orm/pg-core";
-import { codeChangeUrl, linkedCodeProviders } from "@/chat/code/links";
+import { codeChangeUrl, linkedCodeProviders } from "@/chat/plugins/code-links";
 import { listedThread } from "@/threads/sql/listed";
 import {
   juniorCodeChanges,
@@ -87,7 +88,7 @@ export async function readCodeChangeSearchFromSql(
       );
   const visible = exists(
     db
-      .select({ conversationId: juniorThreads.threadId })
+      .select({ threadId: juniorThreads.threadId })
       .from(linked)
       .innerJoin(
         juniorThreads,
@@ -98,43 +99,44 @@ export async function readCodeChangeSearchFromSql(
       )
       .where(
         and(
-          sql`${linked.threadId} = any(${juniorCodeChanges.conversationIds})`,
+          sql`${linked.threadId} = any(${juniorCodeChanges.threadIds})`,
           listedThread(),
           threadVisibleTo(juniorThreads, viewerUserId),
         ),
       ),
   );
-  const rows = await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT set_config('statement_timeout', ${String(CODE_CHANGE_SEARCH_TIMEOUT_MS)}, true)`,
-    );
-    return await tx
-      .select({
-        number: juniorCodeChanges.number,
-        provider: juniorCodeChanges.provider,
-        repository: juniorCodeRepositories.name,
-        state: juniorCodeChanges.state,
-        title: juniorCodeChanges.title,
-      })
-      .from(juniorCodeChanges)
-      .innerJoin(
-        juniorCodeRepositories,
-        eq(juniorCodeRepositories.id, juniorCodeChanges.repositoryId),
-      )
-      .where(
-        and(matches, inArray(juniorCodeChanges.provider, providers), visible),
-      )
-      .orderBy(
-        ...(number
-          ? [desc(sql`${juniorCodeChanges.number}::text = ${number}`)]
-          : []),
-        desc(
-          sql`coalesce(${juniorCodeChanges.lastActivityAt}, ${juniorCodeChanges.openedAt})`,
-        ),
-        asc(juniorCodeChanges.id),
-      )
-      .limit(CODE_CHANGE_SEARCH_LIMIT);
-  });
+  const rows = await withStatementTimeout(
+    db,
+    CODE_CHANGE_SEARCH_TIMEOUT_MS,
+    async (tx) => {
+      return await tx
+        .select({
+          number: juniorCodeChanges.number,
+          provider: juniorCodeChanges.provider,
+          repository: juniorCodeRepositories.name,
+          state: juniorCodeChanges.state,
+          title: juniorCodeChanges.title,
+        })
+        .from(juniorCodeChanges)
+        .innerJoin(
+          juniorCodeRepositories,
+          eq(juniorCodeRepositories.id, juniorCodeChanges.repositoryId),
+        )
+        .where(
+          and(matches, inArray(juniorCodeChanges.provider, providers), visible),
+        )
+        .orderBy(
+          ...(number
+            ? [desc(sql`${juniorCodeChanges.number}::text = ${number}`)]
+            : []),
+          desc(
+            sql`coalesce(${juniorCodeChanges.lastActivityAt}, ${juniorCodeChanges.openedAt})`,
+          ),
+          asc(juniorCodeChanges.id),
+        )
+        .limit(CODE_CHANGE_SEARCH_LIMIT);
+    },
+  );
   return rows.flatMap(({ provider, ...row }) => {
     const url = codeChangeUrl(app, { ...row, provider });
     return url ? [{ ...row, url }] : [];

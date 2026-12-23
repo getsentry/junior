@@ -60,6 +60,8 @@ describe("Turn state", () => {
       owner: "worker-a",
       leaseMs: LEASE_MS,
       recordTurnEnd: async () => {},
+      recordTurnsChanged: async () => {},
+      recordInputsTaken: async () => {},
     };
     await fixture.sql.db().insert(juniorIdentities).values({
       createdAt: new Date(),
@@ -77,7 +79,7 @@ describe("Turn state", () => {
     turnId = randomUUID();
     await fixture.sql.db().insert(juniorTurns).values({
       id: turnId,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       state: "queued",
       priority: 0,
     });
@@ -120,7 +122,7 @@ describe("Turn state", () => {
       .insert(juniorTurnInbox)
       .values({
         id: inputId,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         turnId,
         delivery: "defer",
         actorIdentityId: "identity:actor",
@@ -146,7 +148,7 @@ describe("Turn state", () => {
     expect(winners).toEqual([
       {
         turnId,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         stepSeq: 0,
         leaseEpoch: 1,
         attempts: 1,
@@ -172,7 +174,7 @@ describe("Turn state", () => {
     const taken = await claim("worker-b");
     expect(taken).toEqual({
       turnId,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       stepSeq: 0,
       leaseEpoch: 2,
       attempts: 2,
@@ -380,7 +382,7 @@ describe("Turn state", () => {
 
     await expect(claim("worker-b")).resolves.toEqual({
       turnId,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       stepSeq: 1,
       leaseEpoch: 2,
       attempts: 1,

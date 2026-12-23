@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { EVENT_MAX_WAIT_MS } from "@/chat/task-execution/mailbox-turn";
+import { EVENT_MAX_WAIT_MS } from "@/turn-steps/mailbox-turn";
 import { createTimerWatch } from "@/chat/events/store";
 import { runTimerWatchHeartbeat } from "@/chat/events/timers";
 import type { WatchCreator } from "@/chat/events/watch-creator";
@@ -13,8 +13,6 @@ import { turnToolHooks } from "@/turn-steps/tool-hooks";
 import { findTurnRequester } from "@/turn-steps/requester";
 import { createTurnToolReview } from "@/turn-steps/tool-review";
 import { setModelReplies } from "../fixtures/ai-emulator";
-import { patchConfig } from "../fixtures/config";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import {
   DENIED_REASON,
   mockGuardianAllows,
@@ -37,7 +35,7 @@ async function startHarness(appContext: AppContext, threadId?: string) {
   const executed: string[] = [];
   const app = appContext;
   const harness = await createTurnHarness(appContext, {
-    conversationId: threadId,
+    threadId,
     tools: async (turn, _inputs, wake) => ({
       definitions: [
         sendTool(executed),
@@ -96,7 +94,7 @@ async function startHarness(appContext: AppContext, threadId?: string) {
         workspace: { writeFiles: async () => {} },
       }),
       onSilentEnd: () => Promise.resolve([]),
-      waitBeforeRequest: () => Promise.resolve(undefined),
+      beforeRequest: () => Promise.resolve(),
       afterReply: () => Promise.resolve([]),
       close: () => {},
     }),
@@ -112,9 +110,9 @@ async function fireTimer(
   harness: TurnHarness,
   creator?: WatchCreator,
 ): Promise<AppContext> {
-  const app = patchConfig(base, { turnEngine: "core" });
+  const app = base;
   await createTimerWatch(app, {
-    conversationId: harness.conversationId,
+    threadId: harness.threadId,
     creator,
     creatorUserId: CREATOR_ID,
     toolCallId: randomUUID(),
@@ -123,7 +121,6 @@ async function fireTimer(
   });
   await runTimerWatchHeartbeat(harness.withAppQueue(app), {
     nowMs: Date.now(),
-    queue: createThreadWorkQueueTestAdapter(),
   });
   return app;
 }
@@ -135,7 +132,7 @@ async function runAfterEventWindow(harness: TurnHarness) {
     .set({
       createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_MAX_WAIT_MS / 1000}::integer * interval '1 second'`,
     })
-    .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+    .where(eq(juniorTurnInbox.threadId, harness.threadId));
   await harness.advanceTime(EVENT_MAX_WAIT_MS / 1000);
   await harness.runUntilIdle();
 }
@@ -204,7 +201,7 @@ describe("core Turn tool review", () => {
             type: "text",
             text: expect.stringMatching(
               new RegExp(
-                `^This action was rejected due to unacceptable risk\\.\\n[^]*\\nReason: ${DENIED_REASON.replace(".", "\\.")}$`,
+                `^This action did not run, and no approval makes it run, so do not ask for one\\.\\n[^]*\\nReason: ${DENIED_REASON.replace(".", "\\.")}$`,
               ),
             ),
           },
@@ -312,7 +309,7 @@ describe("core Turn tool review", () => {
       .sql.db()
       .update(juniorThreads)
       .set({ kind: "lead" })
-      .where(eq(juniorThreads.threadId, harness.conversationId));
+      .where(eq(juniorThreads.threadId, harness.threadId));
     const guardian = mockGuardianModel(["allow"]);
     await setModelReplies([
       callReply("send", "call-1"),
@@ -333,7 +330,7 @@ describe("core Turn tool review", () => {
     const parentMessage = {
       source: {
         kind: "parent_message",
-        parentConversationId: await harness.addParent(),
+        parentThreadId: await harness.addParent(),
       },
       destination: null,
     } as const;

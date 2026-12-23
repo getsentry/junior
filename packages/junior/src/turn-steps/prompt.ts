@@ -12,7 +12,7 @@ import {
   steeredInputNamesAuthor,
 } from "@/threads/kind-behavior";
 import { parentTaskText } from "@/chat/child-agents/parent-message";
-import { readAgentConfig } from "@/threads/agent-config";
+import { readAgentConfig } from "@/threads/sql/agent-config";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { renderEventTaskBatch } from "@/chat/events/notification";
@@ -47,7 +47,8 @@ import {
 import { threadContextFragment } from "./thread-context";
 import { answerReminderFragment } from "./turn-answer";
 import { turnContextFragment, type TurnContextDeps } from "./turn-context";
-import { readTurnThread, turnPromptPlatform } from "./turn-behavior";
+import { readTurnThread } from "./turn-behavior";
+import { turnPromptPlatform } from "./turn-prompt-platform";
 import { inputSource } from "./input-source";
 
 function inputText(
@@ -301,7 +302,7 @@ export function turnPromptLayout(
     const mode = behavior.promptMode;
     const forkLocation = await loadForkPromptLocation(
       executor,
-      turn.conversationId,
+      turn.threadId,
       mode,
     );
     return layouts[forkLocation ? "slack" : turnPromptPlatform(location, mode)][
@@ -317,10 +318,9 @@ export function turnModelSettings({
   return async (turn: ClaimedTurn): Promise<ModelSettings> => ({
     id: bot.modelId,
     reasoning:
-      (await readAgentConfig({ sql: executor }, turn.conversationId))
+      (await readAgentConfig({ sql: executor }, turn.threadId))
         ?.reasoningLevel ?? bot.reasoningLevel,
-    recordContent:
-      (await threadPrivacy(executor, turn.conversationId)) === "public",
+    recordContent: (await threadPrivacy(executor, turn.threadId)) === "public",
     refusalFallbackId: bot.refusalFallbackModelId ?? null,
   });
 }

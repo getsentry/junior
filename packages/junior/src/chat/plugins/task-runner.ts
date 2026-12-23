@@ -8,6 +8,7 @@ import type {
   PluginRunContext,
   PluginRunTranscriptEntry,
   PluginRunTranscriptProvenance,
+  PluginSessionTaskDefinition,
   PluginTaskContext,
 } from "@sentry/junior-plugin-api";
 import { pluginRunContextSchema } from "@sentry/junior-plugin-api";
@@ -52,6 +53,7 @@ import {
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
 import {
+  createVercelPluginTaskSender,
   pluginTaskId,
   pluginTaskParamsSchema,
   type PluginTaskParams,
@@ -60,6 +62,7 @@ import {
   type SessionPluginTaskMessage,
 } from "./task-queue";
 import { processStartedPluginTask } from "./started-task-runner";
+import { createPluginTaskStarter } from "./task-start";
 import type { ShowInboxItem } from "@/inbox/changes";
 import type { Lock } from "chat";
 import { mapBounded } from "@/fan-out";
@@ -249,11 +252,11 @@ async function loadThreadContextTranscriptEntries(
   if (location?.provider !== "slack" || visibility !== "public") {
     return [];
   }
-  const state = await getPersistedThreadState(app, record.conversationId);
+  const state = await getPersistedThreadState(app, record.threadId);
   const thread = coerceThreadState(state);
   await hydrateThreadMessages(app, {
     conversation: thread,
-    conversationId: record.conversationId,
+    threadId: record.threadId,
   });
   const entries: PluginRunTranscriptEntry[] = [];
   for (const message of thread.messages) {
@@ -311,22 +314,18 @@ async function loadPluginRun(
   >,
   params: PluginTaskParams,
 ): Promise<PluginRunContext> {
-  const record = await readCompletedTurn(
-    app,
-    params.conversationId,
-    params.sessionId,
-  );
+  const record = await readCompletedTurn(app, params.sessionId);
   if (!record) {
     throw new Error("Completed plugin task session record is not completed");
   }
-  const threadStore = app.stores.conversations;
+  const threadStore = app.stores.threads;
   const routing = await resolveThreadRouting(app, {
-    conversationId: params.conversationId,
-    conversationStore: threadStore,
+    threadId: params.threadId,
+    threadStore,
   });
   if (!routing) {
     throw new Error(
-      `Thread ${params.conversationId} is missing durable routing metadata`,
+      `Thread ${params.threadId} is missing durable routing metadata`,
     );
   }
   /*
@@ -338,7 +337,7 @@ async function loadPluginRun(
     throw new Error("Completed plugin task session record is missing Source");
   }
   const thread = await threadStore.get({
-    conversationId: params.conversationId,
+    threadId: params.threadId,
   });
   /*
    * TODO(dcramer): Remove the provenance and dispatch Actor fallbacks after no
@@ -377,7 +376,7 @@ async function loadPluginRun(
   return pluginRunContextSchema.parse({
     ...(actorUser ? { actorUserId: actorUser.id } : undefined),
     completedAtMs: record.completedAtMs,
-    threadId: record.conversationId,
+    threadId: record.threadId,
     destination: routing.destination,
     ...(routing.location ? { locationId: routing.location.id } : undefined),
     actors: record.actors,
@@ -396,7 +395,7 @@ function taskPluginContext(
   const pluginName = plugin.manifest.name;
   const sessionParams = pluginTaskParamsSchema.parse(message.params);
   const onCost = createPluginModelCostRecorder(options.app, {
-    conversationId: sessionParams.conversationId,
+    threadId: sessionParams.threadId,
     pluginName,
     source: "task",
     turnId: sessionParams.sessionId,
@@ -408,7 +407,7 @@ function taskPluginContext(
       signal: options.signal,
     }),
     events: createPluginThreadEvents(options.app, {
-      conversationId: sessionParams.conversationId,
+      threadId: sessionParams.threadId,
       operationId: pluginTaskId(message),
       plugin,
       turnId: sessionParams.sessionId,
@@ -428,8 +427,14 @@ function taskPluginContext(
       },
     },
     state: createPluginState(options.app, pluginName),
+    tasks: createPluginTaskStarter({
+      plugin: pluginName,
+      send: options.sendPluginTask ?? createVercelPluginTaskSender(options.app),
+      tasks: plugin.tasks,
+    }),
+    threadId: sessionParams.threadId,
     turnEvents: createPluginTurnEventReader(options.app, {
-      conversationId: sessionParams.conversationId,
+      threadId: sessionParams.threadId,
       plugin,
       turnId: sessionParams.sessionId,
     }),
@@ -444,10 +449,7 @@ function isThreadMetadataTask(message: SessionPluginTaskMessage): boolean {
 }
 
 function findPluginTask(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "plugins">,
   message: SessionPluginTaskMessage,
 ) {
   const plugin = getRegistrations(app).find(
@@ -463,35 +465,67 @@ function findPluginTask(
 export async function scheduleSessionCompletedPluginTasks(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
   >,
   params: PluginTaskParams,
   send: SendPluginTask,
 ): Promise<void> {
   const coreParams = pluginTaskParamsSchema.parse(params);
-  const tasks = [
-    ...getRegistrations(app).flatMap((plugin) =>
-      Object.entries(plugin.tasks ?? {})
-        .filter(([, task]) => !task.payload)
-        .map(([name]) => ({ name, plugin: plugin.manifest.name })),
-    ),
-    THREAD_METADATA_TASK,
-  ];
-  const record = await readCompletedTurn(
-    app,
-    coreParams.conversationId,
-    coreParams.sessionId,
-  );
+  const tasks = [...sessionTasks(app, "turn_completed"), THREAD_METADATA_TASK];
+  const record = await readCompletedTurn(app, coreParams.sessionId);
   if (!record) {
     throw new Error("Completed plugin task session record is not ready");
   }
-  const messages = tasks.map(({ name, plugin }) => ({
-    name,
-    params: coreParams,
-    plugin,
-  }));
+  await sendSessionTasks(tasks, coreParams, send);
+}
+
+type TaskSchedulingApp = Pick<AppContext, "coreRegistrations" | "plugins">;
+
+export async function scheduleTurnStartedPluginTasks(
+  app: TaskSchedulingApp,
+  params: PluginTaskParams,
+  send: SendPluginTask,
+): Promise<void> {
+  await sendSessionTasks(
+    sessionTasks(app, "turn_started"),
+    pluginTaskParamsSchema.parse(params),
+    send,
+  );
+}
+
+export async function scheduleTurnEndedPluginTasks(
+  app: TaskSchedulingApp,
+  params: PluginTaskParams,
+  send: SendPluginTask,
+): Promise<void> {
+  await sendSessionTasks(
+    sessionTasks(app, "turn_ended"),
+    pluginTaskParamsSchema.parse(params),
+    send,
+  );
+}
+
+function sessionTasks(
+  app: TaskSchedulingApp,
+  trigger: NonNullable<PluginSessionTaskDefinition["trigger"]>,
+): { name: string; plugin: string }[] {
+  return getRegistrations(app).flatMap((plugin) =>
+    Object.entries(plugin.tasks ?? {})
+      .filter(
+        ([, task]) =>
+          !task.payload && (task.trigger ?? "turn_completed") === trigger,
+      )
+      .map(([name]) => ({ name, plugin: plugin.manifest.name })),
+  );
+}
+
+async function sendSessionTasks(
+  tasks: readonly { name: string; plugin: string }[],
+  params: PluginTaskParams,
+  send: SendPluginTask,
+): Promise<void> {
   await mapBounded(
-    messages,
+    tasks.map(({ name, plugin }) => ({ name, params, plugin })),
     async (message) => {
       await send(message);
     },
@@ -521,12 +555,12 @@ export async function processPluginTask(
   await withSpan(
     `plugin.task ${message.plugin}.${message.name}`,
     "plugin.task",
-    { conversationId: params.conversationId },
+    { threadId: params.threadId },
     () =>
       withPluginTaskLock(options.app, pluginTaskId(message), async () => {
         if (isThreadMetadataTask(message)) {
           await updateThreadMetadata(options.app, {
-            conversationId: params.conversationId,
+            threadId: params.threadId,
             models: options.app.config.bot,
             turnId: params.sessionId,
           });

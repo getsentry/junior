@@ -1,7 +1,7 @@
 import * as z from "zod";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { requireMemberSpace, requireSpace, spaceReport } from "../access";
 import { readThreadSpace } from "../configuration";
 import {
@@ -76,10 +76,7 @@ export const updateSpaceOperation = defineOperation({
           "Change the name or the instructions.",
         ),
       toInput: async (changes, context) => {
-        const space = await readThreadSpace(
-          context.app,
-          context.conversationId,
-        );
+        const space = await readThreadSpace(context.app, context.threadId);
         if (!space) {
           throw new ToolInputError(
             "This conversation is in no Space. No change to the call can fix this.",

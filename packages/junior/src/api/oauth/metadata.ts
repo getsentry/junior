@@ -1,10 +1,13 @@
 import { resolvePublicOrigin } from "@/api/public-origin";
-import { MCP_PATH, MCP_RESOURCE_METADATA_PATH } from "@/api/mcp/paths";
-import { API_SCOPE, MCP_SCOPES } from "./scopes";
+import type { AppContext } from "@/app/context-types";
+import { MCP_PATH } from "@/api/mcp/paths";
+import { MCP_GATEWAY_PATH } from "@/mcp-gateway/path";
+import { MCP_SCOPES } from "@/operations/mcp-scopes";
+import { API_SCOPE, MCP_GATEWAY_SCOPE } from "./scopes";
 
 export const API_PATH = "/api";
 
-export const OAUTH_SERVER_NAMES = ["mcp", "api"] as const;
+export const OAUTH_SERVER_NAMES = ["mcp", "api", "gateway"] as const;
 
 export type OAuthServer = (typeof OAUTH_SERVER_NAMES)[number];
 
@@ -16,6 +19,7 @@ export const OAUTH_SERVERS = {
     tokenPath: "/api/mcp/oauth/token",
     consentPath: "/_junior/mcp/authorize/:authorizationId",
     resourcePath: MCP_PATH,
+    resourceMetadataPath: "/.well-known/oauth-protected-resource/api/mcp",
     scopes: MCP_SCOPES,
   },
   api: {
@@ -25,21 +29,39 @@ export const OAUTH_SERVERS = {
     tokenPath: "/api/oauth/token",
     consentPath: "/_junior/oauth/authorize/:authorizationId",
     resourcePath: API_PATH,
+    resourceMetadataPath: "/.well-known/oauth-protected-resource/api",
     scopes: [API_SCOPE],
+  },
+  gateway: {
+    issuerPath: "/api/mcp-gateway/oauth",
+    metadataPath:
+      "/.well-known/oauth-authorization-server/api/mcp-gateway/oauth",
+    authorizePath: "/api/mcp-gateway/oauth/authorize",
+    tokenPath: "/api/mcp-gateway/oauth/token",
+    consentPath: "/_junior/mcp-gateway/authorize/:authorizationId",
+    resourcePath: MCP_GATEWAY_PATH,
+    resourceMetadataPath:
+      "/.well-known/oauth-protected-resource/api/mcp-gateway",
+    scopes: [MCP_GATEWAY_SCOPE],
   },
 } as const satisfies Record<OAuthServer, unknown>;
 
-export const API_RESOURCE_METADATA_PATH =
-  "/.well-known/oauth-protected-resource/api";
-
-export const OAUTH_ROUTE_PATHS = [
-  API_RESOURCE_METADATA_PATH,
-  ...Object.values(OAUTH_SERVERS).flatMap((server) => [
+export const OAUTH_ROUTE_PATHS = Object.values(OAUTH_SERVERS).flatMap(
+  (server) => [
+    server.resourceMetadataPath,
     server.metadataPath,
     server.authorizePath,
     server.tokenPath,
-  ]),
-];
+  ],
+);
+
+export function enabledOAuthServers(
+  app: Pick<AppContext, "config">,
+): OAuthServer[] {
+  return OAUTH_SERVER_NAMES.filter(
+    (server) => server !== "gateway" || app.config.mcpGateway,
+  );
+}
 
 export interface OAuthUrls {
   server: OAuthServer;
@@ -67,7 +89,7 @@ export function resolveOAuthUrls(
     authorize: url(paths.authorizePath),
     issuer: origin.origin + paths.issuerPath,
     resource: url(paths.resourcePath),
-    resourceMetadata: url(MCP_RESOURCE_METADATA_PATH),
+    resourceMetadata: url(paths.resourceMetadataPath),
     token: url(paths.tokenPath),
     consent: (authorizationId) =>
       url(
@@ -84,16 +106,7 @@ export function protectedResourceMetadata(urls: OAuthUrls) {
     resource: urls.resource,
     authorization_servers: [urls.issuer],
     bearer_methods_supported: ["header"],
-    scopes_supported: [...MCP_SCOPES],
-  };
-}
-
-export function apiProtectedResourceMetadata(urls: OAuthUrls) {
-  return {
-    resource: urls.resource,
-    authorization_servers: [urls.issuer],
-    bearer_methods_supported: ["header"],
-    scopes_supported: [API_SCOPE],
+    scopes_supported: [...OAUTH_SERVERS[urls.server].scopes],
   };
 }
 

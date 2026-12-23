@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { stopThreadTurnResponseSchema } from "../schema/stop";
 import { stopThreadTurnForViewer } from "../viewer-stop";
 import { threadIdInput } from "./inputs";
@@ -11,8 +11,8 @@ export const stopThreadOperation = defineOperation({
   input: z.object(threadIdInput).strict(),
   output: stopThreadTurnResponseSchema,
   annotations: { ...writeAnnotations, destructiveHint: true },
-  run: (viewer, { threadId: conversationId }, services) =>
-    stopThreadTurnForViewer(services.app, viewer, conversationId, services),
+  run: (viewer, { threadId }, { app }) =>
+    stopThreadTurnForViewer(app, viewer, threadId),
   api: { method: "POST", path: "/api/threads/:threadId/stop" },
   mcp: { title: "Stop conversation", scope: "conversations:manage" },
 });

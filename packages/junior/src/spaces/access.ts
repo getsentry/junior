@@ -1,13 +1,13 @@
 import type { AppContext } from "@/app/context-types";
 import { readSpace, type Space } from "@/spaces/store";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type { SpaceReport } from "./schema/space";
 
 export function spaceReport(space: Space): SpaceReport {
-  const { rootConversationId, ...rest } = space;
+  const { rootThreadId, ...rest } = space;
   return {
     ...rest,
-    rootThreadId: rootConversationId,
+    rootThreadId,
     createdAt: space.createdAt.toISOString(),
     updatedAt: space.updatedAt.toISOString(),
     archivedAt: space.archivedAt?.toISOString() ?? null,

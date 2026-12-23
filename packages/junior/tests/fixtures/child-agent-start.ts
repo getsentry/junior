@@ -6,44 +6,38 @@ import { buildParentMessage } from "@/chat/child-agents/parent-message";
 import type { AgentConfig } from "@/threads/agent-config";
 import type { ThreadStore } from "@/threads/store";
 import type { CredentialContext } from "@/chat/credentials/context";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
+import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
+import { coreTurnInbox } from "@/turn-steps/ingress";
 
 export async function sendParentMessage(
   app: AppContext,
   args: {
     actor: Actor;
     authorId?: string;
-    childConversationId: string;
+    childThreadId: string;
     credentialContext?: CredentialContext;
     fork?: true;
     from?: string;
     idempotencyKey: string;
-    parentConversationId: string;
-    queue: ThreadWorkQueue;
-    state?: StateAdapter;
+    parentThreadId: string;
     text?: string | undefined;
   },
 ): Promise<string> {
   const message = buildParentMessage({
     actor: args.actor,
-    childConversationId: args.childConversationId,
+    childThreadId: args.childThreadId,
     credentialContext: args.credentialContext,
     fork: args.fork,
     idempotencyKey: args.idempotencyKey,
     nowMs: Date.now(),
-    parentConversationId: args.from ?? args.parentConversationId,
+    parentThreadId: args.from ?? args.parentThreadId,
     parentToolCallId: args.idempotencyKey,
     text: args.text ?? "Check the deploy.",
   });
   if (args.authorId) {
     message.input.authorId = args.authorId;
   }
-  await appendAndEnqueueInboundMessage(app, {
-    message,
-    queue: args.queue,
-    state: args.state ?? app.state,
-  });
+  await appendAndEnqueueInboundMessage(app, { message });
   return message.inboundMessageId;
 }
 
@@ -53,19 +47,18 @@ export async function startChildAgent(
     actor: Actor;
     agentConfig?: AgentConfig;
     agentName?: string;
-    conversationStore: ThreadStore;
+    threadStore: ThreadStore;
     credentialContext?: CredentialContext;
     idempotencyKey: string;
     kind?: "task" | "thread";
     nowMs?: number;
-    parentConversationId: string;
-    queue: ThreadWorkQueue;
+    parentThreadId: string;
     state?: StateAdapter;
     task?: string;
     title?: string;
   },
 ): Promise<string> {
-  const { childConversationId } = await spawnChildAgent(
+  const { childThreadId } = await spawnChildAgent(
     app,
     {
       actor: args.actor,
@@ -77,17 +70,17 @@ export async function startChildAgent(
       idempotencyKey: args.idempotencyKey,
       input: args.task ?? "Check the deploy.",
       ...(args.kind ? { kind: args.kind } : undefined),
-      parentConversationId: args.parentConversationId,
+      parentThreadId: args.parentThreadId,
       parentToolCallId: args.idempotencyKey,
       parentTurnId: args.idempotencyKey,
       ...(args.title ? { title: args.title } : undefined),
     },
     {
-      conversationStore: args.conversationStore,
-      queue: args.queue,
+      threadStore: args.threadStore,
       state: args.state,
+      turnInbox: coreTurnInbox(app),
     },
     args.nowMs,
   );
-  return childConversationId;
+  return childThreadId;
 }

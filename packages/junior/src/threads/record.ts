@@ -12,11 +12,11 @@ import {
 } from "@/db/schema";
 import { rootSpaceIdSql } from "@/spaces/tree-space";
 import { threadStatusColumn } from "@/threads/sql/stored-status";
-import { threadExecutionStatusSql } from "@/threads/sql/status";
+import { threadIsActiveSql } from "@/threads/sql/status";
 
 export const threadRecordColumns = () => ({
   conversation: juniorThreads,
-  executionStatus: threadExecutionStatusSql(juniorThreads),
+  turnActive: threadIsActiveSql(juniorThreads),
   status: threadStatusColumn(juniorThreads),
   location: juniorDestinations,
   identityDisplayName: juniorIdentities.displayName,
@@ -88,20 +88,14 @@ export function threadFromRecordRow(row: ThreadRecordRow): Thread {
   );
   return {
     schemaVersion: 1,
-    conversationId: value.threadId,
+    threadId: value.threadId,
     createdAtMs: value.createdAt.getTime(),
     kind: threadKindOf(value.kind, value.parentThreadId),
     lastActivityAtMs: value.lastActivityAt.getTime(),
     updatedAtMs: value.updatedAt.getTime(),
-    execution: {
-      status: row.executionStatus,
-      ...(value.runId ? { runId: value.runId } : undefined),
-      ...(value.executionUpdatedAt
-        ? { updatedAtMs: value.executionUpdatedAt.getTime() }
-        : undefined),
-    },
+    execution: value.runId ? { runId: value.runId } : {},
     ...(value.parentThreadId
-      ? { parentConversationId: value.parentThreadId }
+      ? { parentThreadId: value.parentThreadId }
       : undefined),
     ...(row.spaceId ? { spaceId: row.spaceId } : undefined),
     ...(value.archivedAt
@@ -130,8 +124,9 @@ export type ThreadRecord = {
   durationMs: number;
   locationId?: string;
   status: ThreadRecordRow["status"];
+  turnActive: boolean;
   usage: ThreadRecordRow["conversation"]["usage"];
-  rootConversationId: string | null;
+  rootThreadId: string | null;
 };
 
 export function threadRecordFromRow(row: ThreadRecordRow): ThreadRecord {
@@ -142,8 +137,9 @@ export function threadRecordFromRow(row: ThreadRecordRow): ThreadRecord {
       ? { locationId: row.location.id }
       : undefined),
     status: row.status,
+    turnActive: row.turnActive,
     usage: row.conversation.usage,
-    rootConversationId: row.conversation.rootThreadId,
+    rootThreadId: row.conversation.rootThreadId,
   };
 }
 

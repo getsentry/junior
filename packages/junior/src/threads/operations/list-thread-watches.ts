@@ -1,5 +1,5 @@
-import { defineOperation, readAnnotations } from "@/api/operation";
-import { threadWatchesReportSchema } from "@/api/schema/watch";
+import { defineOperation, readAnnotations } from "@/operations/operation";
+import { threadWatchesReportSchema } from "@/threads/schema/watch";
 import { requireThreadWatches } from "../watches";
 import { threadIdOnly } from "./inputs";
 
@@ -10,7 +10,7 @@ export const listThreadWatchesOperation = defineOperation({
   input: threadIdOnly,
   output: threadWatchesReportSchema,
   annotations: readAnnotations,
-  run: (viewer, { threadId: conversationId }, services) =>
-    requireThreadWatches(services.app, conversationId, { viewer }),
+  run: (viewer, { threadId }, services) =>
+    requireThreadWatches(services.app, threadId, { viewer }),
   api: { method: "GET", path: "/api/threads/:threadId/watches" },
 });

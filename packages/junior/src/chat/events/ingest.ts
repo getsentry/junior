@@ -1,9 +1,8 @@
 import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { eventSchema } from "@sentry/junior-plugin-api";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import { logException, logInfo } from "@/chat/logging";
-import { resolveEventAuthor } from "@/chat/identities/trust";
+import { logException } from "@/chat/logging";
+import type { AuthorTrust } from "@/chat/identities/trust";
 import {
   addQuietEventNote,
   enqueueEventNotification,
@@ -18,7 +17,7 @@ import {
   isQuietEvent,
   type Watch,
 } from "@/chat/events/store";
-import { slackMention } from "@/chat/slack/mrkdwn";
+import { slackMention } from "@/chat/identities/slack-mention";
 
 export async function ingestEvent(
   app: Pick<
@@ -34,15 +33,14 @@ export async function ingestEvent(
   >,
   input: unknown,
   options: {
-    admit?: (subscription: Watch) => Promise<boolean>;
+    author: AuthorTrust;
     nowMs?: number;
-    queue: ThreadWorkQueue;
     slackTeamId?: string | undefined;
     state?: StateAdapter | undefined;
   },
 ): Promise<{ enqueued: number }> {
   const event = eventSchema.parse(input);
-  const nowMs = options.nowMs ?? Date.now();
+  const { author, nowMs = Date.now() } = options;
   const subscriptions = await findMatchingWatches(app, {
     data: event.data,
     eventType: event.eventType,
@@ -54,14 +52,6 @@ export async function ingestEvent(
   if (subscriptions.length === 0) {
     await endResourceWatches(app, event, nowMs, options.state);
     return { enqueued: 0 };
-  }
-  const author = await resolveEventAuthor(app, event);
-  if (author.status === "untrusted") {
-    logInfo("event.author.untrusted", {
-      "app.event.event_type": event.eventType,
-      "app.event.namespace": event.namespace,
-      "app.event.author.reason": author.reason,
-    });
   }
   let people: string[] = [];
   if (options.slackTeamId && event.people?.length) {
@@ -91,7 +81,7 @@ export async function ingestEvent(
     deliveredQuietEvents(
       subscription,
       declarations,
-      children.has(subscription.conversationId),
+      children.has(subscription.threadId),
     ).includes(event.eventType);
   const ordered = [...subscriptions].sort(
     (left, right) => Number(isQuiet(left)) - Number(isQuiet(right)),
@@ -114,10 +104,9 @@ export async function ingestEvent(
         subscription,
         waitDeadlineMs,
         deliver: async (current) => {
-          if (options.admit && !(await options.admit(current))) return false;
           if (isQuiet(current)) {
             quiet = true;
-            if (!turnThreads.has(current.conversationId)) {
+            if (!turnThreads.has(current.threadId)) {
               await addQuietEventNote(app, { event, subscription: current });
             }
             return true;
@@ -127,12 +116,11 @@ export async function ingestEvent(
             doneBy,
             event,
             people,
-            queue: options.queue,
             state: options.state,
             subscription: current,
           });
           if (result.status === "held") return false;
-          turnThreads.add(current.conversationId);
+          turnThreads.add(current.threadId);
           return result.status === "appended";
         },
       });
@@ -160,7 +148,7 @@ async function childAgents(
     ...new Set(
       subscriptions
         .filter((subscription) => isQuietEvent(subscription, eventType))
-        .map((subscription) => subscription.conversationId),
+        .map((subscription) => subscription.threadId),
     ),
   ];
   const child = await Promise.all(

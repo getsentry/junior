@@ -8,6 +8,7 @@ import type { ThreadData } from "./queries";
 import type { ThreadComposerHandle } from "./ThreadComposer";
 import { committedMessageIds } from "./threadOutbox";
 import { ComposerDock } from "./ComposerDock";
+import type { ThreadDrawerTarget } from "./ThreadDrawer";
 import { ThreadReplyFooter, type ReplyFocusRequest } from "./ThreadReplyFooter";
 import { threadIsResponding } from "./transcript";
 
@@ -18,6 +19,7 @@ export function ThreadPageDock(props: {
   hasNewerPage: boolean;
   live: boolean;
   onFocusRequestDone(key: string): void;
+  onOpenTask(target: ThreadDrawerTarget): void;
   onPinRequest(): void;
   placeholder?: string | undefined;
   ref: Ref<Pick<ThreadComposerHandle, "appendText" | "focus">>;
@@ -29,7 +31,7 @@ export function ThreadPageDock(props: {
   );
   const pendingGeneratedAtRef = useRef(detail.pendingGeneratedAt);
   pendingGeneratedAtRef.current = detail.pendingGeneratedAt;
-  const composerConversation = useMemo(
+  const composerThread = useMemo(
     () => ({ threadId: props.threadId }),
     [props.threadId],
   );
@@ -41,10 +43,12 @@ export function ThreadPageDock(props: {
       threadId={props.threadId}
       committedMessageIds={mailboxCommittedIds}
       focusRequest={props.focusRequest}
-      conversation={composerConversation}
+      conversation={composerThread}
+      hasChildAgents={Boolean(detail.data.childAgentTotals?.count)}
+      onOpenTask={props.onOpenTask}
       onFocusRequestDone={props.onFocusRequestDone}
       onPinRequest={props.onPinRequest}
-      pendingAuthorization={detail.pendingAuthorization}
+      pendingAuthorizations={detail.pendingAuthorizations}
       pendingGeneratedAtRef={pendingGeneratedAtRef}
       pendingMessages={detail.pendingMessages}
       placeholder={props.placeholder}

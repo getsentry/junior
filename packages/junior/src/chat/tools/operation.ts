@@ -1,9 +1,8 @@
 import { HTTPException } from "hono/http-exception";
 import type * as z from "zod";
-import type { Operation, OperationOutput } from "@/api/operation";
-import type { Viewer } from "@/api/viewer";
+import type { Operation, OperationOutput } from "@/operations/operation";
+import type { Viewer } from "@/operations/viewer";
 import { vercelWaitUntil } from "@/handlers/wait-until";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -91,9 +90,6 @@ export function createAgentOperationTool<
         app: context.app,
         attachmentStorage:
           context.attachmentStorage ?? context.app.attachmentStorage,
-        queue:
-          context.conversationWorkQueue ??
-          createVercelThreadWorkQueue(context.app),
         waitUntil: vercelWaitUntil,
       };
       try {

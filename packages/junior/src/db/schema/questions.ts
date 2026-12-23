@@ -6,8 +6,11 @@ import {
   text,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
-import type { UserInputAnswer } from "@/inbox/user-input-request";
+import type {
+  InboxItemNoticeRequest,
+  InboxItemRequest,
+} from "@/questions/request";
+import type { UserInputAnswer } from "@/questions/user-input-request";
 import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";
@@ -27,7 +30,7 @@ export const juniorQuestions = pgTable(
   "junior_questions",
   {
     id: text("id").primaryKey(),
-    conversationId: text("conversation_id")
+    threadId: text("conversation_id")
       .notNull()
       .references(() => juniorThreads.threadId, {
         onDelete: "cascade",
@@ -49,7 +52,7 @@ export const juniorQuestions = pgTable(
     updatedAt: timestamptz("updated_at").notNull(),
   },
   (table) => [
-    index("junior_questions_conversation_idx").on(table.conversationId),
+    index("junior_questions_conversation_idx").on(table.threadId),
     index("junior_questions_search_idx").using(
       "gin",
       questionSearchDocument(table),

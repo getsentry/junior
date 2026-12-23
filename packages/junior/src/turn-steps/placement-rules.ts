@@ -3,7 +3,7 @@ import type { AppContext } from "@/app/context-types";
 import { isFromStoredParent, isPersonInput } from "@/threads/kind-behavior";
 import { getThreadHolds, resumeThreadTree } from "@/threads/stop-state";
 import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
-import { eventBatchWaitMs } from "@/chat/task-execution/mailbox-turn";
+import { eventBatchWaitMs } from "@/turn-steps/mailbox-turn";
 import type { EngineContext } from "@/core/engine-context";
 import type {
   PlacementDecision,
@@ -12,12 +12,7 @@ import type {
 } from "@/core/turn/place";
 import { juniorThreads } from "@/db/schema";
 import { endsAutomatedTurnLimit } from "./automated-turn-limit";
-import {
-  compat__endMainWaitsForPlaced,
-  compat__holdWhileMainRuns,
-  type MainTurnsApp,
-} from "./compat__main-exclusion";
-import { compat__writeHeldInputs } from "./compat__held-input";
+import { writeHeldInputs } from "./held-input";
 import { type HoldReason, writeHeldInputNotes } from "./held-input-notes";
 import { inputSource } from "./input-source";
 
@@ -135,7 +130,16 @@ export function decidePlacement({
 }
 
 export function createTurnPlacementRules(
-  app: MainTurnsApp & Pick<AppContext, "slackAdapter">,
+  app: Pick<
+    AppContext,
+    | "config"
+    | "queue"
+    | "slackAdapter"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+  >,
 ): PlacementRules {
   return {
     async decide(threadId, inputs, context) {
@@ -151,23 +155,15 @@ export function createTurnPlacementRules(
       if (kept) {
         const host = { executor: context.executor, state: app.state };
         await writeHeldInputNotes(host, threadId, kept);
-        await compat__writeHeldInputs(host, threadId, kept.inputIds);
+        await writeHeldInputs(host, threadId, kept);
       }
       if (resumeAtMs !== undefined) {
         await resumeThreadTree(app, threadId, resumeAtMs);
       }
-      return {
-        decisions: await compat__holdWhileMainRuns(
-          app,
-          threadId,
-          decisions,
-          context.nowMs,
-        ),
-      };
+      return { decisions };
     },
-    async committed(threadId, { dropped, placed }) {
+    async committed(_threadId, { dropped }) {
       if (dropped.length > 0) await clearSlackReceipts(app, dropped);
-      await compat__endMainWaitsForPlaced(app, threadId, placed);
     },
     endsWait: (input, waiting) =>
       MAILBOX_SOURCES.has(input.source.kind) &&
@@ -181,8 +177,8 @@ async function readStoredParent(
 ): Promise<string | undefined> {
   const [row] = await executor
     .db()
-    .select({ parentConversationId: juniorThreads.parentThreadId })
+    .select({ parentThreadId: juniorThreads.parentThreadId })
     .from(juniorThreads)
     .where(eq(juniorThreads.threadId, threadId));
-  return row?.parentConversationId ?? undefined;
+  return row?.parentThreadId ?? undefined;
 }

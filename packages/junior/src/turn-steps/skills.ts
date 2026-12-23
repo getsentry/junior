@@ -48,12 +48,12 @@ export async function findTurnSkills(
     AppContext,
     "catalog" | "config" | "paths" | "skillDiscovery" | "stores"
   >,
-  turn: Pick<ClaimedTurn, "conversationId">,
+  turn: Pick<ClaimedTurn, "threadId">,
   { inputs }: Pick<TurnRequester, "inputs">,
 ): Promise<TurnSkills> {
-  const [available, conversationSkillNames] = await Promise.all([
+  const [available, threadSkillNames] = await Promise.all([
     discoverRunSkills(app, {}),
-    loadThreadSkillNames(app, turn.conversationId),
+    loadThreadSkillNames(app, turn.threadId),
   ]);
   const missing = inputs
     .flatMap(({ payload }) =>
@@ -67,7 +67,7 @@ export async function findTurnSkills(
     available,
     loadable: loadableSkills(available, [
       ...inputs.flatMap((input) => invokedSkillNames(input, available)),
-      ...conversationSkillNames,
+      ...threadSkillNames,
     ]),
   };
 }
@@ -77,7 +77,7 @@ export async function loadInvokedSkills(
     AppContext,
     "catalog" | "config" | "paths" | "skillDiscovery" | "sql" | "stores"
   >,
-  turn: Pick<ClaimedTurn, "conversationId">,
+  turn: Pick<ClaimedTurn, "threadId">,
   inputs: readonly UnreadInput[],
 ): Promise<Map<string, string[]>> {
   const available = await discoverRunSkills(app, {});
@@ -95,7 +95,7 @@ export async function loadInvokedSkills(
     for (const name of names) {
       loaded.add(name);
       const { result, skill } = await loadSkillResult(app, available, name);
-      await recordLoadedSkill(app, turn.conversationId, skill);
+      await recordLoadedSkill(app, turn.threadId, skill);
       parts.set(input.inputId, [
         ...(parts.get(input.inputId) ?? []),
         renderInvokedSkill(result),

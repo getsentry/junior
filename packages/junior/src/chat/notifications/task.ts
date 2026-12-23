@@ -1,3 +1,4 @@
+import { isTurnReplyMessage } from "@/threads/turn-replies";
 import type {
   PluginRegistration,
   PluginRunContext,
@@ -27,25 +28,27 @@ import { logInfo, setSpanAttributes } from "@/chat/logging";
 import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
 import { readNotificationPause } from "./pause";
 import { notificationPreview } from "./preview";
+import { readThreadTitle } from "./thread-title";
 import {
-  readWebPushConfig,
+  readPushConfig,
   sendPushNotificationToUser,
   type PushNotificationPayload,
-} from "./web-push";
+} from "./push";
 
 async function readTurnReply(
   app: Pick<AppContext, "stores">,
   run: PluginRunContext,
 ): Promise<ThreadMessage | undefined> {
-  const prefix = `${run.runId}:assistant:`;
-  const messages = projectThreadMessages(
-    await app.stores.events.loadMessageHistory(run.threadId),
+  const history = await app.stores.events.loadMessageHistory(run.threadId);
+  const replyIds = new Set(
+    history.events.flatMap((event) =>
+      event.data.type === "message" && isTurnReplyMessage(event, run.runId)
+        ? [event.data.messageId]
+        : [],
+    ),
   );
-  return messages
-    .filter(
-      (message) =>
-        message.role === "assistant" && message.id.startsWith(prefix),
-    )
+  return projectThreadMessages(history)
+    .filter((message) => replyIds.has(message.id))
     .at(-1);
 }
 
@@ -67,18 +70,6 @@ async function starterUserId(
   if (run.actorUserId) return run.actorUserId;
   if (run.actor?.platform !== "web" || !run.actor.email) return undefined;
   return (await findUserByEmailFromSql(app, db, run.actor.email))?.id;
-}
-
-async function readThreadTitle(
-  db: JuniorDatabase,
-  threadId: string,
-): Promise<string | undefined> {
-  const rows = await db
-    .select({ title: juniorThreads.title })
-    .from(juniorThreads)
-    .where(eq(juniorThreads.threadId, threadId))
-    .limit(1);
-  return rows[0]?.title?.trim() || undefined;
 }
 
 type SkipReason =
@@ -106,7 +97,7 @@ function skip(reason: SkipReason): void {
 async function notifyReply(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "state" | "stores"
   >,
   context: PluginTaskContext,
 ): Promise<void> {
@@ -126,7 +117,7 @@ async function notifyReply(
 
   if (await hasReadLatestReply(db, run.threadId, userId)) {
     await closeReadReplyNotice(db, {
-      conversationId: run.threadId,
+      threadId: run.threadId,
       nowMs: Date.now(),
       userId,
     });
@@ -135,7 +126,7 @@ async function notifyReply(
 
   if (await isThreadWaitingOnUser(db, run.threadId, userId)) {
     await closeWaitingReplyNotice(db, {
-      conversationId: run.threadId,
+      threadId: run.threadId,
       nowMs: Date.now(),
       userId,
     });
@@ -147,13 +138,13 @@ async function notifyReply(
   const body = notificationPreview(reply.text) || "New reply";
   const itemId = await upsertReplyNotice(app, db, {
     body,
-    conversationId: run.threadId,
+    threadId: run.threadId,
     nowMs: Date.now(),
     starterUserId: userId,
     turnId: run.runId,
   });
 
-  const config = readWebPushConfig(app);
+  const config = readPushConfig(app);
   if (!config) return skip("not_configured");
   const url = getDashboardThreadLink(app, run.threadId);
   if (!url) return skip("no_dashboard");
@@ -198,7 +189,7 @@ export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
 export function notificationsTaskRegistration(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "state" | "stores"
+    "apns" | "config" | "plugins" | "slackUsers" | "state" | "stores"
   >,
 ): PluginRegistration {
   return {

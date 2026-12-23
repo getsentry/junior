@@ -1,12 +1,9 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { stopThread } from "@/threads/stop";
 import { webActorUserIds } from "@/threads/legacy-web-actor-id";
-import { legacyWebMailboxMetadataSchema } from "@/threads/web-mailbox";
+import { returnedStopMessages } from "@/threads/returned-stop-messages";
 import type { AppContext } from "@/app/context-types";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import { clearSlackPendingReactions } from "@/chat/task-execution/slack-work";
-import type { InboundMessage } from "@/chat/task-execution/store";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type { StopThreadTurnResponse } from "./schema/stop";
 import { readThreadAccessFromSql } from "./access";
 
@@ -16,7 +13,7 @@ export async function stopThreadTurnForViewer(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -28,10 +25,9 @@ export async function stopThreadTurnForViewer(
   >,
   viewer: User,
   threadId: string,
-  services: { queue: ThreadWorkQueue },
 ): Promise<StopThreadTurnResponse> {
-  const threadStore = app.stores.conversations;
-  const thread = await threadStore.get({ conversationId: threadId });
+  const threadStore = app.stores.threads;
+  const thread = await threadStore.get({ threadId });
   if (!thread) {
     throwApiError(404, "Thread not found.");
   }
@@ -45,11 +41,12 @@ export async function stopThreadTurnForViewer(
     throwApiError(404, "Thread not found.");
   }
 
+  const returnedToUserIds = webActorUserIds(viewer);
   try {
     const result = await stopThread(app, {
-      conversationId: threadId,
-      conversationStore: threadStore,
-      queue: services.queue,
+      threadId,
+      threadStore,
+      returnedToUserIds,
     });
     if (result.status !== "requested") {
       return {
@@ -59,37 +56,18 @@ export async function stopThreadTurnForViewer(
         stoppedMessages: [],
       };
     }
-    await clearSlackPendingReactions(app, {
-      state: app.state,
-      getSlackAdapter: () => app.slackAdapter(),
-      messages: result.pendingMessages,
-    });
     return {
       threadId,
       status: "requested",
-      stoppedInboundMessageIds: result.pendingMessages.map(
-        (message) => message.inboundMessageId,
+      stoppedInboundMessageIds: result.droppedInputs.map(
+        (input) => input.idempotencyKey,
       ),
-      stoppedMessages: viewerWebMessages(result.pendingMessages, viewer),
+      stoppedMessages: returnedStopMessages(
+        result.droppedInputs,
+        returnedToUserIds,
+      ),
     };
   } catch (error) {
     throwApiError(500, "Unable to stop the active turn.", error);
   }
-}
-
-function viewerWebMessages(
-  messages: readonly InboundMessage[],
-  viewer: User,
-): StopThreadTurnResponse["stoppedMessages"] {
-  const viewerUserIds = webActorUserIds(viewer);
-  return messages.flatMap((message) => {
-    if (message.source !== "web") return [];
-    const metadata = legacyWebMailboxMetadataSchema.safeParse(
-      message.input.metadata,
-    );
-    if (!metadata.success) return [];
-    if (!viewerUserIds.includes(metadata.data.authorUserId)) return [];
-    const text = message.input.text.trim();
-    return text ? [{ inboundMessageId: message.inboundMessageId, text }] : [];
-  });
 }

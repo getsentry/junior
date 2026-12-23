@@ -30,8 +30,9 @@ import type {
 } from "@/db/schema/turn-inbox";
 
 export type TurnInput = {
-  conversationId: string;
+  threadId: string;
   actorIdentityId: string | null;
+  requesterIdentityId?: string | null;
   source: TurnSource;
   groupKey: string;
   destination: TurnDestination | null;
@@ -44,7 +45,7 @@ export type TurnInput = {
 
 export async function findInputTurn(
   { executor }: Pick<EngineContext, "executor">,
-  args: { conversationId: string; idempotencyKey: string },
+  args: { threadId: string; idempotencyKey: string },
 ): Promise<Turn | undefined> {
   const [turn] = await executor
     .db()
@@ -53,7 +54,7 @@ export async function findInputTurn(
     .innerJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, args.conversationId),
+        eq(juniorTurnInbox.threadId, args.threadId),
         eq(juniorTurnInbox.idempotencyKey, args.idempotencyKey),
       ),
     );
@@ -62,7 +63,7 @@ export async function findInputTurn(
 
 export async function hasInput(
   { executor }: Pick<EngineContext, "executor">,
-  args: { conversationId: string; idempotencyKey: string },
+  args: { threadId: string; idempotencyKey: string },
 ): Promise<boolean> {
   const [row] = await executor
     .db()
@@ -70,7 +71,7 @@ export async function hasInput(
     .from(juniorTurnInbox)
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, args.conversationId),
+        eq(juniorTurnInbox.threadId, args.threadId),
         eq(juniorTurnInbox.idempotencyKey, args.idempotencyKey),
       ),
     )
@@ -98,7 +99,7 @@ export async function findWaitingInputs(
     .from(juniorTurnInbox)
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, threadId),
+        eq(juniorTurnInbox.threadId, threadId),
         isNull(juniorTurnInbox.turnId),
         isNull(juniorTurnInbox.droppedAt),
       ),
@@ -123,10 +124,10 @@ export async function findWaitingInputs(
 
 export function hasOpenWorkSql(threadId: AnyColumn): SQL<boolean> {
   return sql<boolean>`(exists (select 1 from ${juniorTurns} where ${and(
-    eq(juniorTurns.conversationId, threadId),
+    eq(juniorTurns.threadId, threadId),
     inArray(juniorTurns.state, ["queued", "running", "waiting"]),
   )}) or exists (select 1 from ${juniorTurnInbox} where ${and(
-    eq(juniorTurnInbox.conversationId, threadId),
+    eq(juniorTurnInbox.threadId, threadId),
     isNull(juniorTurnInbox.turnId),
     isNull(juniorTurnInbox.droppedAt),
   )}))`;
@@ -143,7 +144,7 @@ export async function findOpenInputKeys(
     .leftJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, threadId),
+        eq(juniorTurnInbox.threadId, threadId),
         or(
           and(
             isNull(juniorTurnInbox.turnId),
@@ -159,12 +160,12 @@ export async function findOpenInputKeys(
 export async function findUnplacedThreads(
   { executor }: Pick<EngineContext, "executor">,
   { staleMs, limit }: { staleMs: number; limit: number },
-): Promise<Array<{ conversationId: string; stalledMs: number }>> {
+): Promise<Array<{ threadId: string; stalledMs: number }>> {
   const db = executor.db();
   const staleAt = sql`now() - make_interval(secs => ${staleMs / 1000})`;
   const rows = await db
     .select({
-      conversationId: juniorTurnInbox.conversationId,
+      threadId: juniorTurnInbox.threadId,
       oldest: min(juniorTurnInbox.createdAt),
     })
     .from(juniorTurnInbox)
@@ -179,7 +180,7 @@ export async function findUnplacedThreads(
             .from(juniorTurns)
             .where(
               and(
-                eq(juniorTurns.conversationId, juniorTurnInbox.conversationId),
+                eq(juniorTurns.threadId, juniorTurnInbox.threadId),
                 or(
                   inArray(juniorTurns.state, ["queued", "running"]),
                   gt(juniorTurns.endedAt, staleAt),
@@ -189,11 +190,11 @@ export async function findUnplacedThreads(
         ),
       ),
     )
-    .groupBy(juniorTurnInbox.conversationId)
+    .groupBy(juniorTurnInbox.threadId)
     .limit(limit);
   const nowMs = Date.now();
   return rows.map((row) => ({
-    conversationId: row.conversationId,
+    threadId: row.threadId,
     stalledMs: row.oldest ? Math.max(0, nowMs - row.oldest.getTime()) : 0,
   }));
 }
@@ -305,15 +306,18 @@ export type UnreadInput = Pick<
 export async function findInputsReadBefore(
   { executor }: Pick<EngineContext, "executor">,
   args: { turnId: string; seq: number },
-): Promise<Pick<TurnInput, "source">[]> {
+): Promise<Pick<TurnInput, "payload" | "source">[]> {
   return executor
     .db()
-    .select({ source: juniorTurnInbox.source })
+    .select({
+      payload: juniorTurnInbox.payload,
+      source: juniorTurnInbox.source,
+    })
     .from(juniorTurnInbox)
     .innerJoin(
       juniorThreadEvents,
       and(
-        eq(juniorThreadEvents.threadId, juniorTurnInbox.conversationId),
+        eq(juniorThreadEvents.threadId, juniorTurnInbox.threadId),
         eq(
           juniorThreadEvents.idempotencyKey,
           sql`${INPUT_EVENT_KEY_PREFIX}::text || ${juniorTurnInbox.id}::text`,
@@ -340,7 +344,7 @@ export async function findFailedUnreadInputs(
     .innerJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, threadId),
+        eq(juniorTurnInbox.threadId, threadId),
         eq(juniorTurns.state, "failed"),
         isNull(juniorTurnInbox.droppedAt),
         notRead({ executor }),
@@ -359,7 +363,7 @@ function notRead({ executor }: Pick<EngineContext, "executor">) {
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.threadId, juniorTurnInbox.conversationId),
+        eq(juniorThreadEvents.threadId, juniorTurnInbox.threadId),
         eq(
           juniorThreadEvents.idempotencyKey,
           sql`${INPUT_EVENT_KEY_PREFIX}::text || ${juniorTurnInbox.id}::text`,
@@ -371,7 +375,7 @@ function notRead({ executor }: Pick<EngineContext, "executor">) {
 
 export async function mergeUnclaimedInputPayload(
   { executor }: Pick<EngineContext, "executor">,
-  input: Pick<TurnInput, "conversationId" | "idempotencyKey">,
+  input: Pick<TurnInput, "threadId" | "idempotencyKey">,
   fields: Record<string, unknown>,
   where: SQL,
 ): Promise<void> {
@@ -383,7 +387,7 @@ export async function mergeUnclaimedInputPayload(
     })
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, input.conversationId),
+        eq(juniorTurnInbox.threadId, input.threadId),
         eq(juniorTurnInbox.idempotencyKey, input.idempotencyKey),
         isNull(juniorTurnInbox.droppedAt),
         isNull(juniorTurnInbox.attemptedAt),
@@ -429,7 +433,7 @@ export async function hasUnreadInput(
     .from(juniorTurnInbox)
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, threadId),
+        eq(juniorTurnInbox.threadId, threadId),
         awaitsRead({ executor }),
         where,
       ),
@@ -469,7 +473,7 @@ export async function findUnreadInputsWhere(
     .from(juniorTurnInbox)
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, threadId),
+        eq(juniorTurnInbox.threadId, threadId),
         awaitsRead({ executor }),
         where,
       ),
@@ -533,7 +537,7 @@ export async function findSourcedWaitingInputs(
     .from(juniorTurnInbox)
     .where(
       and(
-        eq(juniorTurnInbox.conversationId, threadId),
+        eq(juniorTurnInbox.threadId, threadId),
         isNull(juniorTurnInbox.turnId),
         isNull(juniorTurnInbox.droppedAt),
       ),

@@ -25,14 +25,13 @@ describe("runAutomationNow MCP tool", () => {
     );
     const write = await connectMcpTools(MCP_TEST_VIEWER, "automations:write");
 
-    const denied = await manageOnly("runAutomationNow", {
-      id: "sched_viewer_digest",
-    });
+    await expect(
+      manageOnly("runAutomationNow", { id: "sched_viewer_digest" }),
+    ).rejects.toThrow("Tool runAutomationNow not found");
     const queued = await write("runAutomationNow", {
       id: "sched_viewer_digest",
     });
 
-    expect(denied).toMatchObject({ isError: true });
     expect(queued.structuredContent).toMatchObject({
       id: "sched_viewer_digest",
       status: "active",

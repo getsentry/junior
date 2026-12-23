@@ -50,7 +50,7 @@ describe("GitHub tool text", () => {
         hasParent: false,
         personInput: true,
       }).tools,
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       destination: SLACK_DESTINATION,
       egress: {
         fetch: async ({ request }) => {

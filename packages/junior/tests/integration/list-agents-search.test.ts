@@ -16,11 +16,13 @@ import { parseSlackTeamId } from "@/chat/slack/ids";
 import { createSlackThreadSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { juniorThreadEmbeddings, juniorThreads } from "@/db/schema";
-import { slackSpawnInput } from "../fixtures/child-agents";
+import {
+  prepareSlackParentThread,
+  slackSpawnInput,
+} from "../fixtures/child-agents";
 import { startChildAgent } from "../fixtures/child-agent-start";
 import { storeThreadMetadataFixture } from "../fixtures/thread-metadata";
 import { seedMcpAutomation, seedMcpThread } from "../fixtures/mcp-tools";
-import { createHarness } from "../fixtures/thread-input";
 import { signedInViewer } from "../fixtures/user";
 import { patchConfig } from "../fixtures/config";
 import {
@@ -29,10 +31,14 @@ import {
 } from "../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
+import { useAcceptingQueue } from "../fixtures/accepting-queue";
 import { mockRetrievalModels } from "../fixtures/retrieval-models";
 import { createTestApp } from "../fixtures/test-app";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 function pluginRetrievalModels() {
   return {
@@ -58,8 +64,8 @@ describe("listAgents query", () => {
   it("finds Conversations that it may read, its team first, then its person's, and says how much of a summary it cut", async () => {
     const recordPublic = async (channelId: string, title: string) => {
       const threadId = `slack:${channelId}:1700000000.100000`;
-      await testApp().stores.conversations.recordActivity({
-        conversationId: threadId,
+      await testApp().stores.threads.recordActivity({
+        threadId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
         source: "slack",
@@ -71,12 +77,12 @@ describe("listAgents query", () => {
     const other = await recordPublic("CARCHIVE", "Launch decision");
     const summary = `The launch decision uses a blue rollout. ${"More detail. ".repeat(100)}`;
     await storeThreadMetadataFixture(testApp().sql.db(), {
-      conversationId: other,
+      threadId: other,
       summary,
       throughSeq: 1,
     });
-    await testApp().stores.conversations.recordActivity({
-      conversationId: "slack:CPRIVATE:1700000000.100000",
+    await testApp().stores.threads.recordActivity({
+      threadId: "slack:CPRIVATE:1700000000.100000",
       destination: { platform: "slack", teamId: "T123", channelId: "CPRIVATE" },
       nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
       source: "slack",
@@ -84,22 +90,21 @@ describe("listAgents query", () => {
       visibility: "private",
     });
     const requester = await recordPublic("CREQUEST", "Planning");
-    const harness = await createHarness(testApp());
+    const { threadStore, fixture } = await prepareSlackParentThread(testApp());
     let child: string;
     try {
       child = await startChildAgent(testApp(), {
         actor: slackSpawnInput.actor,
-        conversationStore: harness.conversationStore,
+        threadStore,
         idempotencyKey: "launch-child",
         kind: "thread",
         nowMs: Date.parse("2026-06-01T12:00:00.000Z"),
-        parentConversationId: requester,
-        queue: harness.queue,
-        state: harness.state,
+        parentThreadId: requester,
+        state: testApp().state,
         title: "Launch decision follow-up",
       });
     } finally {
-      await harness.close();
+      await fixture.close();
     }
     const person = await signedInViewer(
       testApp(),
@@ -107,7 +112,7 @@ describe("listAgents query", () => {
     );
     const personWork = "slack:CPERSON:1700000000.100000";
     await seedMcpThread(testApp(), {
-      conversationId: personWork,
+      threadId: personWork,
       email: "list-agents-person@example.com",
       title: "Launch window and the decision log",
     });
@@ -118,7 +123,7 @@ describe("listAgents query", () => {
     });
 
     const tool = createListAgentsTool(configured, {
-      conversationId: requester,
+      threadId: requester,
       resolvePersonUserId: async () => person.id,
     });
     expect(
@@ -178,8 +183,8 @@ describe("listAgents query", () => {
       plugins: defineJuniorPlugins([githubPlugin()]),
     });
     const threadId = "slack:CARCHIVE:1700000000.100000";
-    await appContext.stores.conversations.recordActivity({
-      conversationId: threadId,
+    await appContext.stores.threads.recordActivity({
+      threadId,
       channelName: "archive",
       destination: {
         platform: "slack",
@@ -192,12 +197,12 @@ describe("listAgents query", () => {
       visibility: "public",
     });
     await storeThreadMetadataFixture(appContext.sql.db(), {
-      conversationId: threadId,
+      threadId,
       summary: "The launch decision uses a blue rollout.",
       throughSeq: 1,
     });
     await createPluginAnnotations({
-      conversationId: threadId,
+      threadId,
       db: appContext.sql.db(),
       plugin: "github",
     }).upsert({
@@ -213,7 +218,7 @@ describe("listAgents query", () => {
 
     const tool = createListAgentsTool(configured, {
       channels: createSlackThreadSearchChannelPort(configured, teamId),
-      conversationId: "slack:CREQUEST:1700000000.900000",
+      threadId: "slack:CREQUEST:1700000000.900000",
     });
     expect(tool.inputSchema["properties"]).toHaveProperty("channel_id");
     const result = await executeTool(tool, {
@@ -261,7 +266,7 @@ describe("listAgents query", () => {
     });
     const toolWithoutDashboard = createListAgentsTool(withoutDashboard, {
       channels: createSlackThreadSearchChannelPort(withoutDashboard, teamId),
-      conversationId: "slack:CREQUEST:1700000000.900000",
+      threadId: "slack:CREQUEST:1700000000.900000",
     });
     const resultWithThreadUrl = await executeTool(toolWithoutDashboard, {
       query: "launch decision",
@@ -279,10 +284,10 @@ describe("listAgents query", () => {
     expect(resultWithoutUrl.agents[0]).not.toHaveProperty("url");
 
     const childId = "agent:launch-child";
-    await withoutDashboard.stores.conversations.createChild({
-      childConversationId: childId,
+    await withoutDashboard.stores.threads.createChild({
+      childThreadId: childId,
       kind: "thread",
-      parentConversationId: threadId,
+      parentThreadId: threadId,
       nowMs: Date.parse("2026-07-01T12:01:00.000Z"),
       source: "slack",
       title: "Launch decision follow-up",
@@ -314,7 +319,7 @@ describe("listAgents query", () => {
       },
     });
     const publicTool = createListAgentsTool(patched, {
-      conversationId: "local:test:current",
+      threadId: "local:test:current",
     });
     expect(publicTool.inputSchema["properties"]).not.toHaveProperty(
       "channel_id",
@@ -337,8 +342,8 @@ describe("listAgents query", () => {
     const db = testApp().sql.db();
     const record = async (channelId: string, summary: string) => {
       const threadId = `slack:${channelId}:1700000000.100000`;
-      await testApp().stores.conversations.recordActivity({
-        conversationId: threadId,
+      await testApp().stores.threads.recordActivity({
+        threadId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
         source: "slack",
@@ -346,12 +351,12 @@ describe("listAgents query", () => {
         visibility: "public",
       });
       await storeThreadMetadataFixture(db, {
-        conversationId: threadId,
+        threadId,
         summary,
         throughSeq: 1,
       });
       await db.insert(juniorThreadEmbeddings).values({
-        threadId: threadId,
+        threadId,
         dimensions: 3,
         embedding: [1, 0, 0],
         model: "retired-embedding-model",
@@ -392,7 +397,7 @@ describe("listAgents query", () => {
     await expect(
       db
         .select({
-          conversationId: juniorThreadEmbeddings.threadId,
+          threadId: juniorThreadEmbeddings.threadId,
           dimensions: juniorThreadEmbeddings.dimensions,
           model: juniorThreadEmbeddings.model,
         })
@@ -400,19 +405,19 @@ describe("listAgents query", () => {
         .orderBy(asc(juniorThreadEmbeddings.threadId)),
     ).resolves.toEqual([
       {
-        conversationId: kafka,
+        threadId: kafka,
         dimensions: 2,
         model: "current-embedding-model",
       },
       {
-        conversationId: lunch,
+        threadId: lunch,
         dimensions: 2,
         model: "current-embedding-model",
       },
     ]);
 
     const tool = createListAgentsTool(testApp(), {
-      conversationId: "local:test:embedding-requester",
+      threadId: "local:test:embedding-requester",
       embedder,
     });
     const result = await executeTool(tool, { query: "message queue backlog" });
@@ -430,8 +435,8 @@ describe("listAgents query", () => {
       visibility?: "private" | "public";
     }) => {
       const threadId = `slack:${args.channelId}:${args.automationId}-${args.minutesAgo}`;
-      await testApp().stores.conversations.recordActivity({
-        conversationId: threadId,
+      await testApp().stores.threads.recordActivity({
+        threadId,
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -443,7 +448,7 @@ describe("listAgents query", () => {
         visibility: args.visibility ?? "public",
       });
       await recordAutomationExecution(testApp(), args.automationId, {
-        conversationId: threadId,
+        threadId,
         executionId: `${args.automationId}:${args.minutesAgo}`,
         nowMs: nowMs - args.minutesAgo * 60_000,
       });
@@ -486,7 +491,7 @@ describe("listAgents query", () => {
       minutesAgo: 0,
     });
     const tool = createListAgentsTool(testApp(), {
-      conversationId: currentRun,
+      threadId: currentRun,
     });
     const ids = (result: { agents: Array<{ thread_id: string }> }) =>
       result.agents.map((agent) => agent.thread_id);
@@ -513,8 +518,8 @@ describe("listAgents query", () => {
     });
     const db = appContext.sql.db();
     const threadId = "slack:CRENAME:1700000000.100000";
-    await appContext.stores.conversations.recordActivity({
-      conversationId: threadId,
+    await appContext.stores.threads.recordActivity({
+      threadId,
       destination: { platform: "slack", teamId: "T123", channelId: "CRENAME" },
       nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
       source: "slack",
@@ -522,7 +527,7 @@ describe("listAgents query", () => {
       visibility: "public",
     });
     await createPluginAnnotations({
-      conversationId: threadId,
+      threadId,
       db,
       plugin: "github",
     }).upsert({
@@ -542,7 +547,7 @@ describe("listAgents query", () => {
       updatedAt: new Date("2026-07-02T12:00:00.000Z"),
     });
     const tool = createListAgentsTool(appContext, {
-      conversationId: "local:test:rename-requester",
+      threadId: "local:test:rename-requester",
     });
     const found = async (annotation: string) =>
       (await executeTool(tool, { annotation })).agents.map(
@@ -573,7 +578,7 @@ describe("listAgents query", () => {
     const twoMonthsAgoMs = nowMs - 60 * 24 * 60 * 60 * 1000;
     const annotate = async (threadId: string) =>
       await createPluginAnnotations({
-        conversationId: threadId,
+        threadId,
         db,
         plugin: "github",
       }).upsert({
@@ -594,8 +599,8 @@ describe("listAgents query", () => {
       visibility: "private" | "public";
     }) => {
       const threadId = `slack:${args.channelId}:1700000000.100000`;
-      await testApp().stores.conversations.recordActivity({
-        conversationId: threadId,
+      await testApp().stores.threads.recordActivity({
+        threadId,
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -616,7 +621,7 @@ describe("listAgents query", () => {
         .where(eq(juniorThreads.threadId, threadId));
       if (args.summary) {
         await storeThreadMetadataFixture(db, {
-          conversationId: threadId,
+          threadId,
           summary: args.summary,
           throughSeq: 1,
         });
@@ -629,10 +634,10 @@ describe("listAgents query", () => {
       visibility: "public",
     });
     const ownChild = "agent:own-child";
-    await testApp().stores.conversations.createChild({
-      childConversationId: ownChild,
+    await testApp().stores.threads.createChild({
+      childThreadId: ownChild,
       kind: "task",
-      parentConversationId: requester,
+      parentThreadId: requester,
       nowMs,
       source: "slack",
     });
@@ -657,10 +662,10 @@ describe("listAgents query", () => {
       visibility: "public",
     });
     const otherChild = "agent:other-child";
-    await testApp().stores.conversations.createChild({
-      childConversationId: otherChild,
+    await testApp().stores.threads.createChild({
+      childThreadId: otherChild,
       kind: "task",
-      parentConversationId: parent,
+      parentThreadId: parent,
       nowMs: hourAgoMs,
       source: "slack",
       title: "Review the pull request",
@@ -731,8 +736,8 @@ describe("listAgents query", () => {
     const subject = { id: "2900691", kind: "pull_request" };
     const record = async (channelId: string) => {
       const threadId = `slack:${channelId}:1700000000.100000`;
-      await testApp().stores.conversations.recordActivity({
-        conversationId: threadId,
+      await testApp().stores.threads.recordActivity({
+        threadId,
         destination: { platform: "slack", teamId: "T123", channelId },
         nowMs: Date.now(),
         source: "slack",
@@ -744,7 +749,7 @@ describe("listAgents query", () => {
     const requester = await record("CREQUEST");
     const linked = await record("CLINKED");
     await createPluginAnnotations({
-      conversationId: linked,
+      threadId: linked,
       db,
       plugin: "github",
     }).upsert({
@@ -778,8 +783,8 @@ describe("listAgents query", () => {
       title: string;
     }) => {
       const threadId = `slack:${input.channelId}:1700000000.100000`;
-      await app.stores.conversations.recordActivity({
-        conversationId: threadId,
+      await app.stores.threads.recordActivity({
+        threadId,
         destination: {
           platform: "slack",
           teamId: "T123",
@@ -791,7 +796,7 @@ describe("listAgents query", () => {
         visibility: "public",
       });
       await storeThreadMetadataFixture(app.sql.db(), {
-        conversationId: threadId,
+        threadId,
         summary: input.summary,
         throughSeq: 1,
       });

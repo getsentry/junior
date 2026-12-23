@@ -1,3 +1,4 @@
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
@@ -48,7 +49,10 @@ const unstorableContext: Context = {
     },
   ],
 };
-const definitionsKey = { platform: "local", mode: "conversation" } as const;
+const definitionsKey = {
+  platform: "local",
+  list: staticToolDefinitions,
+} as const;
 const OVERSIZED_TEXT = "x".repeat(1_600_000);
 const SUMMARY = "The person asked for the deploy checksum of build 7421.";
 const longSummary = () =>
@@ -100,7 +104,7 @@ async function commitTurn(
   summaryText = SUMMARY,
 ) {
   const committed = await commitMessages(testApp(), {
-    conversationId: threadId,
+    threadId,
     messages: history,
   });
   const fact = {
@@ -135,7 +139,6 @@ async function endTurn(threadId: string, requestContext = context) {
         hasParent: false,
         personInput: true,
       }).idleNeedsPendingWork,
-      engine: "main",
     },
     definitionsKey,
   );
@@ -192,8 +195,7 @@ async function runFirstWarmup(
 
 const historyText = async (threadId: string) =>
   JSON.stringify(
-    (await loadThreadProjection(testApp(), { conversationId: threadId }))
-      .messages,
+    (await loadThreadProjection(testApp(), { threadId })).messages,
   );
 
 describe("cache warming compaction on idle", () => {

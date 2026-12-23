@@ -1,3 +1,4 @@
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import type { AppContext } from "@/app/context-types";
 import type { ThreadTurnFailureCode } from "./history";
 import {
@@ -23,7 +24,7 @@ const MAX_THREAD_NOTES_PER_TURN = 20;
 export async function addThreadNote(
   app: { stores: Pick<AppContext["stores"], "events"> },
   input: {
-    conversationId: string;
+    threadId: string;
     createdAtMs: number;
     key: string;
     text: string;
@@ -35,7 +36,7 @@ export async function addThreadNote(
       ? `${line.slice(0, MAX_THREAD_NOTE_CHARS - 1)}…`
       : line;
   await app.stores.events.append(
-    input.conversationId,
+    input.threadId,
     [
       {
         createdAtMs: input.createdAtMs,
@@ -56,7 +57,7 @@ export async function addThreadNote(
 export async function loadTurnThreadNotes(
   app: Pick<AppContext, "stores">,
   input: {
-    conversationId: string;
+    threadId: string;
     turnId: string;
   },
 ): Promise<string[]> {
@@ -65,7 +66,7 @@ export async function loadTurnThreadNotes(
   let beforeSeq: number | undefined;
   /* oxlint-disable no-await-in-loop -- Each page starts before the oldest event of the page before. */
   scan: while (true) {
-    const page = await app.stores.events.query(input.conversationId, {
+    const page = await app.stores.events.query(input.threadId, {
       beforeSeq,
       limit: 100,
       types: ["turn_started", "turn_failed", "structured_event"],
@@ -76,7 +77,9 @@ export async function loadTurnThreadNotes(
         if (data.turnId !== input.turnId) return [];
         foundTurn = true;
       } else if (foundTurn && data.type === "turn_failed") {
-        newestFirst.push(failedTurnNote(data.failureCode, data.eventId));
+        newestFirst.push(
+          failedTurnNote(turnFailureLabels(data).failureCode, data.eventId),
+        );
         if (newestFirst.length === MAX_THREAD_NOTES_PER_TURN) break scan;
       } else if (
         foundTurn &&

@@ -4,7 +4,7 @@ import { transcriptEntriesFromReportEvents } from "@/threads/transcript-entries"
 import { generateCatchUp } from "@/chat/catch-up/generate";
 import type { AppContext } from "@/app/context-types";
 import { completeText } from "@/chat/core-model";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type { ThreadCatchUp, ThreadCatchUpBody } from "./schema/catch-up";
 import { readThreadAccessFromSql } from "./access";
 import { readThreadEventPage } from "./event-page";
@@ -13,10 +13,7 @@ const EVENT_PAGE_SIZE = 250;
 const MAX_EVENTS = 1_000;
 
 async function readUnreadEvents(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   threadId: string,
   range: ThreadCatchUpBody,
 ): Promise<{ events: ThreadReportEvent[]; omittedEarlierRows: boolean }> {
@@ -28,7 +25,7 @@ async function readUnreadEvents(
     const page = await readThreadEventPage(app, {
       beforeSeq,
       canExposePayload: true,
-      conversationId: threadId,
+      threadId,
       limit: EVENT_PAGE_SIZE,
     });
     const unread = page.events.filter((event) => event.seq > range.afterSeq);
@@ -46,9 +43,9 @@ async function readUnreadEvents(
 export async function catchUpOnThread(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "config"
     | "plugins"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -59,8 +56,8 @@ export async function catchUpOnThread(
   range: ThreadCatchUpBody,
   modelId: string,
 ): Promise<ThreadCatchUp> {
-  const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+  const thread = await app.stores.threads.get({
+    threadId,
   });
   if (!thread) throwApiError(404, "Thread not found.");
   const access = await readThreadAccessFromSql(
@@ -84,8 +81,8 @@ export async function catchUpOnThread(
 
   return await generateCatchUp(app, {
     completeText,
-    conversationId: threadId,
-    cost: { conversationId: threadId },
+    threadId,
+    cost: { threadId },
     entries,
     modelId,
     omittedEarlierRows,

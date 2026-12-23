@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { ObjectLinkApp } from "@/api/objects/link-types";
+import type { ObjectLinkApp } from "@/chat/object-cards/link-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { mapBounded } from "@/fan-out";
@@ -14,7 +14,7 @@ import {
 } from "@/inbox/access";
 import { joinInboxItemOwner } from "@/inbox/owner";
 import { getInboxItem, ownerThreadId } from "@/inbox/store";
-import { readSubjectLinks, subjectKey } from "@/inbox/subject-links";
+import { readSubjectLinks, subjectKey } from "@/chat/plugins/subject-links";
 import { questionLinks } from "@/inbox/subjects";
 import { juniorThreads } from "@/db/schema/threads";
 import { inboxItemRequest, itemQuestion } from "@/inbox/question-content";
@@ -38,7 +38,7 @@ import {
 import { scheduleInboxSnoozeTimer } from "./triggers";
 
 export interface InboxSnoozeSubject {
-  conversationId?: string;
+  threadId?: string;
   inboxItemId?: string;
 }
 
@@ -53,13 +53,13 @@ async function rootThreadId(
   const [row] = await app.sql
     .db()
     .select({
-      conversationId: juniorThreads.threadId,
-      rootConversationId: juniorThreads.rootThreadId,
+      threadId: juniorThreads.threadId,
+      rootThreadId: juniorThreads.rootThreadId,
     })
     .from(juniorThreads)
     .where(eq(juniorThreads.threadId, threadId))
     .limit(1);
-  return row ? (row.rootConversationId ?? row.conversationId) : undefined;
+  return row ? (row.rootThreadId ?? row.threadId) : undefined;
 }
 
 async function rootThreadIds(
@@ -70,12 +70,12 @@ async function rootThreadIds(
   const rows = await app.sql
     .db()
     .select({
-      conversationId: juniorThreads.threadId,
-      rootConversationId: juniorThreads.rootThreadId,
+      threadId: juniorThreads.threadId,
+      rootThreadId: juniorThreads.rootThreadId,
     })
     .from(juniorThreads)
     .where(inArray(juniorThreads.threadId, threadIds));
-  return rows.map((row) => row.rootConversationId ?? row.conversationId);
+  return rows.map((row) => row.rootThreadId ?? row.threadId);
 }
 
 interface RowItem {
@@ -97,7 +97,7 @@ async function visibleRowItems(
       root === undefined ||
       (item
         ? await rootThreadIds(app, [
-            ...item.conversationIds,
+            ...item.threadIds,
             ...(owner ? [owner] : []),
           ])
         : []
@@ -258,13 +258,11 @@ export async function createViewerSnooze(
   if (wakeAtMs !== undefined && wakeAtMs <= nowMs) {
     throw new InboxSnoozeInputError("The wake time must be in the future.");
   }
-  const { conversationId, inboxItemId } = input.subject;
+  const { threadId, inboxItemId } = input.subject;
   const root =
-    conversationId === undefined
-      ? undefined
-      : await rootThreadId(app, conversationId);
+    threadId === undefined ? undefined : await rootThreadId(app, threadId);
   const items =
-    conversationId === undefined || root
+    threadId === undefined || root
       ? await visibleRowItems(app, user, root, inboxItemId)
       : [];
   if (items.length === 0) {
@@ -307,15 +305,15 @@ export async function unsnoozeViewerRow(
   user: User,
   subject: InboxSnoozeSubject,
 ): Promise<void> {
-  const { conversationId, inboxItemId } = subject;
+  const { threadId, inboxItemId } = subject;
   if (inboxItemId) {
     await unsnoozeInboxRow(app.sql.db(), { inboxItemId, userId: user.id });
     return;
   }
-  const root = conversationId && (await rootThreadId(app, conversationId));
+  const root = threadId && (await rootThreadId(app, threadId));
   if (!root) return;
   await unsnoozeInboxRow(app.sql.db(), {
-    rootConversationId: root,
+    rootThreadId: root,
     userId: user.id,
   });
 }

@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { hydrateThreadMessages } from "@/threads/messages";
 import { buildTurnThreadContext } from "@/chat/slack/thread-context";
-import { loadThreadVisionCache } from "@/chat/slack/vision-cache";
+import { agentModelAcceptsImages } from "@/chat/slack/vision-context";
 import { coerceThreadState } from "@/chat/state/thread";
 import {
   fragment,
@@ -10,44 +10,53 @@ import {
   type PromptBuildContext,
 } from "@/core/prompt/layout";
 import type { EngineContext } from "@/core/engine-context";
-import { compat__isFailureNoticeMessageId } from "@/delivery/compat__turn-ended";
-import { compat__markFailedTurnMessages } from "./compat__failed-turn-messages";
-import { compat__isPersonMessageId } from "./compat__message-id";
+import { isNoticeMessage } from "@/delivery/turn-notices";
+import { findFailedUnreadInputs } from "@/core/turn/inbox";
+import { inputMessageId, isPersonMessageId } from "./input-message";
 import { readsFirstTurnInputs } from "./requester";
 
 const THREAD_CONTEXT_TIMEOUT_MS = 15_000;
 
 async function loadThreadContext(
   deps: Pick<EngineContext, "executor"> & {
-    app: Pick<AppContext, "state" | "stores">;
+    app: Pick<AppContext, "config" | "sql" | "stores">;
   },
   botName: string,
   { turn, history, inputs }: PromptBuildContext,
 ): Promise<string | undefined> {
   if (!(await readsFirstTurnInputs(deps, turn, inputs))) return undefined;
   const thread = coerceThreadState(undefined);
-
-  thread.vision = await loadThreadVisionCache(deps.app, turn.conversationId);
   await hydrateThreadMessages(deps.app, {
     conversation: thread,
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
   });
-  const failed = await compat__markFailedTurnMessages(
-    deps,
-    turn.conversationId,
-    thread,
+  const failed = new Set(
+    (await findFailedUnreadInputs(deps, turn.threadId)).map(inputMessageId),
+  );
+  thread.messages = thread.messages.map((message) =>
+    failed.has(message.id)
+      ? {
+          ...message,
+          meta: {
+            ...message.meta,
+            replied: false,
+            skippedReason: "reply failed",
+          },
+        }
+      : message,
   );
   return await buildTurnThreadContext(deps.app, {
     assistantName: botName,
+    canViewImages: agentModelAcceptsImages(deps.app.config.bot),
     conversation: thread,
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     excludeMessageIds: thread.messages
-      .map((message) => message.id)
       .filter(
-        (id) =>
-          (compat__isPersonMessageId(id) && !failed.has(id)) ||
-          compat__isFailureNoticeMessageId(id),
-      ),
+        (message) =>
+          (isPersonMessageId(message.id) && !failed.has(message.id)) ||
+          isNoticeMessage(message),
+      )
+      .map((message) => message.id),
     hasHistory: history.length > 0,
     turnId: turn.turnId,
   });
@@ -55,7 +64,7 @@ async function loadThreadContext(
 
 export function threadContextFragment(
   deps: Pick<EngineContext, "executor"> & {
-    app: Pick<AppContext, "state" | "stores">;
+    app: Pick<AppContext, "config" | "sql" | "stores">;
   },
   botName: string,
 ) {

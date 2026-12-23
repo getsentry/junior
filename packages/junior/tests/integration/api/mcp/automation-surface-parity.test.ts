@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { JuniorApp } from "@/app";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/automations/tool-source";
 import { turnBehavior } from "@/threads/kind-behavior";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-support/tool-state";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import {
   connectMcpClient,
@@ -40,7 +41,7 @@ function agentAutomationTools({ context: app }: JuniorApp): string[] {
     {},
     {
       app,
-      conversationId: "slack:C123:1700000000.100000",
+      threadId: "slack:C123:1700000000.100000",
       destination: { platform: "slack", teamId: "T123", channelId: "C123" },
       egress: { fetch: async () => new Response("ok") },
       source,

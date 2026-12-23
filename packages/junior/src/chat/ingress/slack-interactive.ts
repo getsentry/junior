@@ -12,7 +12,6 @@ import {
   parseSlackInboxItemClick,
   SLACK_INBOX_ITEM_VIEW_ID,
 } from "@/chat/slack/inbox-item-card";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   handleSlackInboxItemClick,
   handleSlackInboxItemSubmission,
@@ -84,6 +83,7 @@ async function handleAppHomeDisconnect(
 export async function handleSlackInteractivePayload(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"
@@ -105,7 +105,6 @@ export async function handleSlackInteractivePayload(
       message: Message,
       facts?: SlackInteractionInputFacts,
     ) => Promise<void>;
-    queue: ThreadWorkQueue;
     state: StateAdapter;
     userTokenStore: UserTokenStore;
   },

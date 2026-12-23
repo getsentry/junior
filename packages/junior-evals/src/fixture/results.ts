@@ -27,7 +27,7 @@ type ReportEvent = ThreadDetail["events"][number];
 
 export interface Reply {
   channelId?: string;
-  conversationId: string;
+  threadId: string;
   messageId: string;
   text: string;
 }
@@ -163,11 +163,11 @@ export interface CallEvents {
 
 export async function readThreadDetail(
   api: RequestApp,
-  conversationId: string,
+  threadId: string,
   viewerEmail: string,
 ): Promise<ThreadDetail> {
   const response = await api.request(
-    `/api/threads/${encodeURIComponent(conversationId)}?limit=1000`,
+    `/api/threads/${encodeURIComponent(threadId)}?limit=1000`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
   );
   if (response.status !== 200) {
@@ -185,7 +185,7 @@ export function participantSlackUserIds(detail: ThreadDetail): string[] {
 }
 
 type CallTranscriptSource = {
-  conversationId: string;
+  threadId: string;
   viewerEmail: string;
   lastSeq: number;
   started: boolean;
@@ -207,16 +207,16 @@ export async function readFailedCallRun(args: {
     if (record.started) {
       const detail = await readThreadDetail(
         args.api,
-        record.conversationId,
+        record.threadId,
         record.viewerEmail,
       );
       const events = readCallEvents({
         afterSeq: record.lastSeq,
-        conversationId: record.conversationId,
+        threadId: record.threadId,
         detail,
       });
       calls.push({
-        conversationId: record.conversationId,
+        threadId: record.threadId,
         events: toTranscriptEvents(events.visibleMessages, events.toolCalls),
         turns: events.turns,
       });
@@ -232,11 +232,11 @@ export async function readFailedCallRun(args: {
 
 export async function readWatchIds(
   api: RequestApp,
-  conversationId: string,
+  threadId: string,
   viewerEmail: string,
 ): Promise<string[]> {
   const response = await api.request(
-    `/api/threads/${encodeURIComponent(conversationId)}/watches`,
+    `/api/threads/${encodeURIComponent(threadId)}/watches`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
   );
   if (response.status !== 200) {
@@ -255,11 +255,11 @@ export interface AuthorizationPrompt {
 
 export async function readAuthorizationPrompt(
   api: RequestApp,
-  conversationId: string,
+  threadId: string,
   viewerEmail: string,
 ): Promise<AuthorizationPrompt | undefined> {
   const response = await api.request(
-    `/api/threads/${encodeURIComponent(conversationId)}/queued-messages`,
+    `/api/threads/${encodeURIComponent(threadId)}/queued-messages`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
   );
   if (response.status !== 200) {
@@ -267,9 +267,9 @@ export async function readAuthorizationPrompt(
       `Pending messages returned ${response.status}: ${await response.text()}`,
     );
   }
-  const { authorization } = threadPendingMessagesReportSchema.parse(
-    await response.json(),
-  );
+  const [authorization] =
+    threadPendingMessagesReportSchema.parse(await response.json())
+      .authorizations ?? [];
   return authorization
     ? { label: authorization.label, url: authorization.authorizationUrl }
     : undefined;
@@ -289,7 +289,7 @@ function authorName(event: ReportEvent): string | undefined {
 
 export function readCallEvents(args: {
   afterSeq: number;
-  conversationId: string;
+  threadId: string;
   detail: ThreadDetail;
 }): CallEvents {
   const replies: Reply[] = [];
@@ -331,7 +331,7 @@ export function readCallEvents(args: {
     if (data.type === "message" && data.text !== undefined) {
       if (data.role === "assistant") {
         const reply = {
-          conversationId: args.conversationId,
+          threadId: args.threadId,
           messageId: data.messageId,
           text: data.text,
         };
@@ -446,7 +446,7 @@ export function slackThreadEffects(
 }
 
 export function slackCallReplies(args: {
-  conversationId: string;
+  threadId: string;
   durable: { replies: Reply[]; visibleMessages: VisibleMessage[] };
   posts: SlackPost[];
 }): { replies: Reply[]; visibleMessages: VisibleMessage[] } {
@@ -478,7 +478,7 @@ export function slackCallReplies(args: {
     if (!durable) extra.push({ content: text, role: "assistant" });
     replies.push({
       channelId: first.channel,
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       messageId: durable?.messageId ?? `slack:${first.ts}`,
       text,
     });
@@ -535,7 +535,7 @@ export interface FixtureUsage {
 }
 
 export function toHarnessRun(args: {
-  conversationId: string;
+  threadId: string;
   earlier: VisibleMessage[];
   usage: FixtureUsage;
   messages: VisibleMessage[];
@@ -550,7 +550,7 @@ export function toHarnessRun(args: {
     session: {
       events: toTranscriptEvents(args.messages, args.toolCalls),
       metadata: {
-        conversation_ids: [args.conversationId],
+        conversation_ids: [args.threadId],
         [EARLIER_MESSAGES_KEY]: args.earlier.map((message) => ({ ...message })),
       },
     },
@@ -564,7 +564,7 @@ export function toHarnessRun(args: {
 }
 
 export interface ReportCall {
-  conversationId: string;
+  threadId: string;
   events: TranscriptEvent[];
   turns: Turn[];
 }
@@ -579,9 +579,7 @@ export function combinedRun(
     session: {
       events,
       metadata: {
-        conversation_ids: [
-          ...new Set(calls.map((entry) => entry.conversationId)),
-        ],
+        conversation_ids: [...new Set(calls.map((entry) => entry.threadId))],
       },
     },
     usage: {

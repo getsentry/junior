@@ -32,11 +32,7 @@ function timeCall(id: string) {
 async function failureNotices(harness: TurnHarness) {
   return (await harness.events())
     .map((event) => event.data)
-    .filter(
-      (data) =>
-        data.type === "message" &&
-        data.messageId.endsWith(":assistant:failure"),
-    );
+    .filter((data) => data.type === "message" && data.noticeKind === "failure");
 }
 
 describe("a failed core Turn's notice", () => {
@@ -118,7 +114,7 @@ describe("a failed core Turn's notice", () => {
       source: {
         kind: "web",
         visibility: "private",
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
       },
       destination: null,
     });
@@ -135,7 +131,7 @@ describe("a failed core Turn's notice", () => {
     const { turnId } = await harness.send({ text: "How many Turns?" });
     await harness.runUntilIdle();
     await publishTurnEnded(harness.engineCtx, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       turnId,
     });
     await harness.runUntilIdle();

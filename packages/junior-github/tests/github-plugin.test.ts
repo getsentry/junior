@@ -21,6 +21,7 @@ import {
   vi,
 } from "vitest";
 import { githubPlugin } from "../src/index";
+import { GITHUB_WAIT_REDIRECT } from "../src/wait-command";
 import {
   gitHooksPath,
   REPOSITORY_HOOK_NAMES,
@@ -150,6 +151,10 @@ function beforeToolContext(
       db,
       actor,
       ...(actors ? { actors } : undefined),
+      resolveWorkOwner: async () =>
+        actor.platform === "system"
+          ? undefined
+          : { kind: "person", actor, ...(await resolveActor?.()) },
       users: {
         resolveActor: resolveActor ?? (async () => undefined),
       },
@@ -400,7 +405,7 @@ async function grantForEgress(input: {
 
 function githubToolsContext(input?: {
   actor?: TestActor;
-  conversationId?: string;
+  threadId?: string;
   threadLink?: string;
   egressFetch?: (request: {
     operation: string;
@@ -419,7 +424,7 @@ function githubToolsContext(input?: {
   stateSet?: (input: { key: string; value: unknown }) => Promise<void> | void;
   subscribe?: ToolRegistrationHookContext["events"]["subscribe"];
 }) {
-  const conversationId = input?.conversationId ?? "local:test:github-tool";
+  const threadId = input?.threadId ?? "local:test:github-tool";
   const state = new Map<string, unknown>();
   const requests: Array<{
     operation: string;
@@ -439,7 +444,7 @@ function githubToolsContext(input?: {
       if (!actor || actor.platform === "system") return undefined;
       return { kind: "person", actor, ...(await input?.resolveActor?.()) };
     },
-    threadId: conversationId,
+    threadId,
     threads: {
       async findRelated(search: { query: string; repository?: string }) {
         return input?.findRelated?.(search) ?? [];
@@ -448,11 +453,11 @@ function githubToolsContext(input?: {
         return [];
       },
     },
-    destination: { platform: "local" as const, conversationId },
+    destination: { platform: "local" as const, threadId },
     source: input?.source ?? {
       kind: "local" as const,
       visibility: "private" as const,
-      conversationId,
+      threadId,
     },
     embedder: {},
     ...(input?.threadLink
@@ -1048,7 +1053,7 @@ describe("github plugin", () => {
         teamId: "T1",
         userId: "U1",
       },
-      conversationId: "slack:C123:1712345.0001",
+      threadId: "slack:C123:1712345.0001",
       source: {
         kind: "slack",
         teamId: "T1",
@@ -1151,7 +1156,7 @@ describe("github plugin", () => {
         teamId: "T1",
         userId: "U2",
       },
-      conversationId: "slack:C123:1712345.0002",
+      threadId: "slack:C123:1712345.0002",
     });
     const plugin = githubPlugin();
     const tool = bindPluginTool(
@@ -1184,7 +1189,7 @@ describe("github plugin", () => {
         teamId: "T1",
         userId: "U1",
       },
-      conversationId: "slack:C123:1712345.0003",
+      threadId: "slack:C123:1712345.0003",
     });
     const plugin = githubPlugin();
     const tool = bindPluginTool(
@@ -1217,7 +1222,7 @@ describe("github plugin", () => {
         teamId: "T1",
         userId: "U2",
       },
-      conversationId: "slack:C123:1712345.0004",
+      threadId: "slack:C123:1712345.0004",
     });
     const plugin = githubPlugin();
     const tool = bindPluginTool(
@@ -1249,7 +1254,7 @@ describe("github plugin", () => {
     }));
     const ctx = githubToolsContext({
       actor: { platform: "system", name: "junior" },
-      conversationId: "agent-dispatch:dispatch_1",
+      threadId: "agent-dispatch:dispatch_1",
       source: {
         kind: "event_automation",
         automationId: "evt_1",
@@ -1318,7 +1323,7 @@ describe("github plugin", () => {
     process.env["SENTRY_DSN"] = "https://public@o450000.ingest.sentry.io/12345";
     process.env["SENTRY_ORG_SLUG"] = "acme";
     const ctx = githubToolsContext({
-      conversationId: "slack:C123:1712345.0001",
+      threadId: "slack:C123:1712345.0001",
       threadLink: "https://junior.example.com/conversations/session",
     });
     const plugin = githubPlugin();
@@ -1350,7 +1355,7 @@ describe("github plugin", () => {
 
   it("replaces an existing Junior issue footer before creating issues", async () => {
     const ctx = githubToolsContext({
-      conversationId: "local:test:new-conversation",
+      threadId: "local:test:new-conversation",
     });
     const plugin = githubPlugin();
     const tool = bindPluginTool(
@@ -1696,7 +1701,7 @@ Conversation: \`local:test:old-conversation\`
         teamId: "T1",
         userId: "U1",
       },
-      conversationId: "slack:C123:1712345.0001",
+      threadId: "slack:C123:1712345.0001",
       egressFetch: async () =>
         new Response(
           JSON.stringify({
@@ -1863,10 +1868,10 @@ Conversation: \`local:test:old-conversation\`
   });
 
   it("records a new pull request for this Conversation, so its upkeep counts before the webhook", async () => {
-    const conversationId = "slack:C123:1712345.0771";
+    const threadId = "slack:C123:1712345.0771";
     const ctx = githubToolsContext({
       actor: PULL_REQUEST_REQUESTER,
-      conversationId,
+      threadId,
       egressFetch: async () =>
         new Response(
           JSON.stringify({
@@ -1904,7 +1909,7 @@ Conversation: \`local:test:old-conversation\`
 
     await expect(
       dbFixture.codeIndex.codeChanges.list({
-        threadIds: [conversationId],
+        threadIds: [threadId],
         repository: { name: "getsentry/junior", numbers: [7701] },
       }),
     ).resolves.toHaveLength(1);
@@ -2858,7 +2863,7 @@ Conversation: \`local:test:old-conversation\`
     process.env["SENTRY_ORG_SLUG"] = "acme";
     const ctx = githubToolsContext({
       actor: PULL_REQUEST_REQUESTER,
-      conversationId: "slack:C123:1712345.0001",
+      threadId: "slack:C123:1712345.0001",
       egressFetch: async () =>
         new Response(
           JSON.stringify({
@@ -3418,11 +3423,20 @@ via **Pat Requester**.
         method: "POST",
         url: "https://api.github.com/repos/getsentry/junior/pulls/780/comments",
       }),
-    ).resolves.toMatchObject({
-      name: "installation-write",
-      access: "write",
-      reason: "github.installation-write",
-    });
+    ).rejects.toThrow("github_submitPullRequestReview");
+    await expect(
+      grantForEgress({
+        method: "POST",
+        url: "https://api.github.com/repos/getsentry/junior/issues/780/comments",
+      }),
+    ).rejects.toThrow("must use the github_commentOnIssue");
+    await expect(
+      grantForEgress({
+        method: "POST",
+        operation: "github.pull.comment.create",
+        url: "https://api.github.com/repos/getsentry/junior/issues/780/comments",
+      }),
+    ).resolves.toMatchObject({ name: "installation-write" });
     await expect(
       grantForEgress({
         method: "POST",
@@ -4857,6 +4871,53 @@ via **Pat Requester**.
     },
   );
 
+  it.each([
+    ["gh run watch 123 -R getsentry/junior --exit-status", "gh_run_watch"],
+    ["timeout 900 gh run watch 123", "gh_run_watch"],
+    ["gh pr checks 12 --repo getsentry/junior --watch", "gh_pr_checks_watch"],
+    [
+      "while gh run view 1 --json status --jq .status | grep -v completed; do sleep 15; done",
+      "gh_poll_loop",
+    ],
+    [
+      "for i in 1 2 3; do gh api repos/getsentry/junior/actions/runs/1; sleep 20; done",
+      "gh_poll_loop",
+    ],
+    ["gh run view 123 --log-failed", undefined],
+    ["gh pr checks 12 --repo getsentry/junior", undefined],
+    ["for f in a b; do gh pr view $f; done", undefined],
+    ["echo 'gh run watch 1'", undefined],
+  ])(
+    "refuses a bash command that waits on GitHub: %s",
+    async (command, reason) => {
+      process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
+      process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
+      const before = beforeToolContext({
+        fullName: "David Cramer",
+        userId: "U039RR91S",
+        userName: "dcramer",
+      });
+      before.ctx.tool.input.command = command;
+
+      await githubPlugin().hooks?.beforeToolExecute?.(before.ctx as never);
+
+      expect(before.blocked).toEqual(
+        reason
+          ? { kind: "redirect", message: GITHUB_WAIT_REDIRECT, reason }
+          : undefined,
+      );
+
+      const allowed = beforeToolContext({
+        fullName: "David Cramer",
+        userId: "U039RR91S",
+        userName: "dcramer",
+      });
+      Object.assign(allowed.ctx.tool.input, { command, allow_wait: true });
+      await githubPlugin().hooks?.beforeToolExecute?.(allowed.ctx as never);
+      expect(allowed.blocked).toBeUndefined();
+    },
+  );
+
   it("names github_cloneRepository when the Workspace lookup fails", async () => {
     process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
     process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
@@ -4916,6 +4977,40 @@ via **Pat Requester**.
     );
 
     await plugin.hooks?.commandEnv?.(before.ctx as never);
+
+    expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
+      "Co-Authored-By: David Cramer <1473041+dcramer@users.noreply.github.com>",
+    );
+  });
+
+  it("credits the Work owner when an Event starts the Turn", async () => {
+    process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
+    process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
+
+    const before = beforeToolContext({ platform: "system", name: "event" });
+    before.ctx.resolveWorkOwner = async () => ({
+      kind: "person",
+      identity: {
+        id: "slack-id",
+        provider: "slack",
+        providerSubjectId: "U039RR91S",
+      },
+      user: {
+        id: "user-1",
+        email: "david@example.com",
+        displayName: "David Cramer",
+        identities: [
+          {
+            id: "gh-id",
+            provider: "github",
+            providerSubjectId: "1473041",
+            handle: "dcramer",
+          },
+        ],
+      },
+    });
+
+    await githubPlugin().hooks?.commandEnv?.(before.ctx as never);
 
     expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
       "Co-Authored-By: David Cramer <1473041+dcramer@users.noreply.github.com>",

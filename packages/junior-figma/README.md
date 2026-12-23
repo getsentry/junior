@@ -7,7 +7,7 @@ pnpm add @sentry/junior @sentry/junior-figma
 ```
 
 ```ts
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 
 export const plugins = defineJuniorPlugins(["@sentry/junior-figma"]);
 ```

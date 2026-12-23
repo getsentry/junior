@@ -2,11 +2,10 @@ import * as z from "zod";
 import {
   REPORT_BLOCKED_TOOL_NAME,
   type BlockedReport,
-} from "@/chat/child-agents/blocked-report";
+} from "@/chat/blocked-report";
 import { NO_REPLY_TOOL_NAME, type NoReply } from "@/chat/no-reply";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
-  isAssistantMessage,
   isToolResultError,
   isToolResultMessage,
   normalizeToolNameFromResult,
@@ -115,26 +114,4 @@ export function isMissingAnswerReminder(message: PiMessage): boolean {
     : content.length === 1 &&
         content[0]?.type === "text" &&
         content[0].text === MISSING_ANSWER_REMINDER;
-}
-
-export function remindMissingAnswer(
-  messages: readonly PiMessage[],
-  turnMessages: readonly PiMessage[],
-): PiMessage[] | undefined {
-  const last = messages.at(-1);
-  if (
-    !isAssistantMessage(last) ||
-    last.stopReason !== "stop" ||
-    readTurnAnswer(turnMessages)
-  ) {
-    return undefined;
-  }
-  return [
-    ...messages,
-    {
-      role: "user",
-      content: [{ type: "text", text: MISSING_ANSWER_REMINDER }],
-      timestamp: Date.now(),
-    },
-  ];
 }

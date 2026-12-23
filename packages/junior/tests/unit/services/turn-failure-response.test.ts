@@ -1,9 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
-import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
+import { describe, expect, it } from "vitest";
+import { ToolActionReviewUnavailableError } from "@/chat/guardian/errors";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import { createProviderError } from "@/chat/services/provider-error";
 import {
-  captureTurnFailure,
   finalizeFailedTurnReply,
   getTurnFailureReason,
 } from "@/chat/services/turn-failure-response";
@@ -56,39 +55,6 @@ describe("finalizeFailedTurnReply", () => {
     expect(finalized.text).toContain("event_id=evt_123");
   });
 
-  it("records structured provider failure telemetry without raw payloads", () => {
-    const logException = vi.fn().mockReturnValue("evt_503");
-    const providerError = createProviderError(
-      '503 {"error":{"message":"Service temporarily unavailable"}}',
-      { modelId: "xai/grok-4.5" },
-    );
-
-    const reported = captureTurnFailure(
-      providerErrorReply({
-        assistantMessageCount: 0,
-        errorMessage: providerError.message,
-        providerError,
-        text: "",
-      }),
-      logException,
-    );
-
-    expect(reported.diagnostics.eventId).toBe("evt_503");
-    const attributes = logException.mock.calls[0]?.[2];
-    expect(attributes).toMatchObject({
-      "app.ai.provider_error.kind": "server",
-      "app.ai.provider_error.retryable": true,
-      "app.ai.provider_error.status": 503,
-      "app.ai.provider_error.summary": "503",
-      "app.ai.failure_reason": "server",
-      "gen_ai.request.model": "xai/grok-4.5",
-    });
-    expect(attributes).not.toHaveProperty("exception.message");
-    expect(
-      String(attributes?.["app.ai.provider_error.summary"] ?? ""),
-    ).not.toContain("providerMetadata");
-  });
-
   it("classifies empty execution failures without raw exception text", () => {
     const reply: AgentRunResult = {
       text: "",
@@ -104,32 +70,6 @@ describe("finalizeFailedTurnReply", () => {
     };
 
     expect(getTurnFailureReason(reply)).toBe("empty_output");
-  });
-
-  it("records a provider failure preserved inside a domain error", () => {
-    const logException = vi.fn().mockReturnValue("evt_guardian");
-    const providerError = createProviderError("No object generated", {
-      kind: "invalid_response",
-      modelId: "openai/gpt-6-luna",
-    });
-    const reviewError = new Error("Action review unavailable", {
-      cause: providerError,
-    });
-
-    captureTurnFailure(
-      providerErrorReply({
-        assistantMessageCount: 0,
-        providerError: reviewError,
-        text: "",
-      }),
-      logException,
-    );
-
-    expect(logException.mock.calls[0]?.[2]).toMatchObject({
-      "app.ai.provider_error.kind": "invalid_response",
-      "app.ai.provider_error.retryable": false,
-      "gen_ai.request.model": "openai/gpt-6-luna",
-    });
   });
 
   it.each([

@@ -14,7 +14,7 @@ const cacheWarmupMessageSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("warmup"),
-      conversationId: z.string().min(1),
+      threadId: z.string().min(1),
       cycle: z.number().int().positive(),
       generation: z.string().min(1),
       cacheExpiresAtMs: z.number().int().positive(),
@@ -23,7 +23,7 @@ const cacheWarmupMessageSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("horizon"),
-      conversationId: z.string().min(1),
+      threadId: z.string().min(1),
       generation: z.string().min(1),
       step: z.number().int().min(2).optional(),
     })
@@ -38,7 +38,7 @@ const cacheWarmupSign = {
   signatureVersion: "v1" as const,
   parts: (message: CacheWarmupMessage) => [
     message.kind,
-    message.conversationId,
+    message.threadId,
     message.generation,
     message.kind === "warmup"
       ? String(message.cycle)
@@ -95,10 +95,10 @@ function logCacheWarmupRejected(
 function cacheWarmupCallback(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "config"
     | "plugins"
     | "queue"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -125,10 +125,10 @@ function cacheWarmupCallback(
 export function createVercelCacheWarmupCallback(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "config"
     | "plugins"
     | "queue"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

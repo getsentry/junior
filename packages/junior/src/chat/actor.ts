@@ -1,3 +1,4 @@
+import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 
@@ -214,32 +215,17 @@ export function createSlackActor(
   return actor;
 }
 
-export function parseStoredSlackActor(
-  value: unknown,
-): StoredSlackActor | undefined {
-  const parsed = storedSlackActorSchema.safeParse(value);
-  if (!parsed.success) {
-    return undefined;
-  }
-  if (
-    parsed.data.slackUserId !== undefined &&
-    !parseActorUserId(parsed.data.slackUserId)
-  ) {
-    return undefined;
-  }
-  if (
-    parsed.data.teamId !== undefined &&
-    !parseSlackTeamId(parsed.data.teamId)
-  ) {
-    return undefined;
-  }
-  if (
-    (parsed.data.platform !== undefined || parsed.data.teamId !== undefined) &&
-    (!parsed.data.platform || !parsed.data.teamId)
-  ) {
-    return undefined;
-  }
-  return parsed.data;
+export function webActorFromUser(
+  user: Pick<User, "displayName" | "email" | "id">,
+  profile?: { userName?: string | undefined },
+): WebActor {
+  return {
+    platform: "web",
+    userId: user.id,
+    email: user.email.trim().toLowerCase(),
+    ...(user.displayName ? { fullName: user.displayName } : undefined),
+    ...(profile?.userName ? { userName: profile.userName } : undefined),
+  };
 }
 
 export function toStoredSlackActor(actor: SlackActor): StoredSlackActor {
@@ -251,33 +237,4 @@ export function toStoredSlackActor(actor: SlackActor): StoredSlackActor {
     ...(actor.userName ? { slackUserName: actor.userName } : undefined),
     teamId: actor.teamId,
   };
-}
-
-/*
- * TODO(dcramer): Require Actor and remove ID-only construction after no
- * deployed Turn cursor can omit Actor.
- */
-export function createSlackResumeActor(args: {
-  actor?: Actor;
-  teamId: string;
-  userId: string;
-}): SlackActor {
-  if (args.actor) {
-    if (
-      args.actor.platform !== "slack" ||
-      args.actor.teamId !== args.teamId ||
-      args.actor.userId !== args.userId
-    ) {
-      throw new Error("Stored Slack actor did not match resume actor");
-    }
-  }
-  const actor = createActor(args.actor, {
-    platform: "slack",
-    teamId: args.teamId,
-    userId: args.userId,
-  });
-  if (!actor || actor.platform !== "slack") {
-    throw new Error("Slack actor requires team and user ids");
-  }
-  return actor;
 }

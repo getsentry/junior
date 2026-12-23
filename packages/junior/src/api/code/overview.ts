@@ -17,7 +17,7 @@ import {
 } from "drizzle-orm";
 import * as z from "zod";
 import type { CodeChangeState, User } from "@sentry/junior-plugin-api";
-import { codeChangeUrl, codeRepositoryUrl } from "@/chat/code/links";
+import { codeChangeUrl, codeRepositoryUrl } from "@/chat/plugins/code-links";
 import {
   juniorCodeChanges,
   juniorCodeRepositories,
@@ -25,13 +25,13 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { threadUsageCostExpr } from "@/threads/aggregate";
-import { decodePageCursor, encodePageCursor } from "../page-cursor";
+import { decodePageCursor, encodePageCursor } from "@/operations/page-cursor";
 import {
   IDLE_CHANGE_DAYS,
   type CodeOverviewReport,
   type CodePersonReport,
 } from "../schema/code";
-import { sumUtcHoursIntoSixHours } from "../reporting-window";
+import { sumUtcHoursIntoSixHours } from "@/reporting/window";
 import { readCodeChangeStacks } from "./stacks";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -103,15 +103,13 @@ async function readTreeCosts(db: JuniorDatabase, threadIds: readonly string[]) {
   const links = ids.length
     ? await db
         .select({
-          conversationId: threads.threadId,
+          threadId: threads.threadId,
           rootId: sql<string>`coalesce(${threads.rootThreadId}, ${threads.threadId})`,
         })
         .from(threads)
         .where(inArray(threads.threadId, ids))
     : [];
-  const rootOf = new Map(
-    links.map((link) => [link.conversationId, link.rootId]),
-  );
+  const rootOf = new Map(links.map((link) => [link.threadId, link.rootId]));
   const rootIds = [...new Set(rootOf.values())];
   const trees = rootIds.length
     ? await db
@@ -190,7 +188,7 @@ export async function readCodeWindows(
   const rows = await db
     .select({
       closedAt: changes.closedAt,
-      conversationIds: changes.conversationIds,
+      threadIds: changes.threadIds,
       lastActivityAt: changes.lastActivityAt,
       mergedAt: changes.mergedAt,
       openedAt: changes.openedAt,
@@ -214,9 +212,9 @@ export async function readCodeWindows(
   const closed = rows.filter(
     (row) => row.state === "closed" && inWindow(row.closedAt),
   );
-  const createdThreadIds = created.flatMap((row) => row.conversationIds);
+  const createdThreadIds = created.flatMap((row) => row.threadIds);
   const treeCost = await readTreeCosts(db, createdThreadIds);
-  const changeCosts = created.map((row) => treeCost(row.conversationIds));
+  const changeCosts = created.map((row) => treeCost(row.threadIds));
   const activityHours = bucketActivity(rows, {
     end: activityHourEnd,
     keyLength: 13,
@@ -363,7 +361,7 @@ export async function readCodeOverview(
   const repositoryChanges = repositoryRows.length
     ? await db
         .select({
-          conversationIds: changes.conversationIds,
+          threadIds: changes.threadIds,
           repositoryId: changes.repositoryId,
         })
         .from(changes)
@@ -379,11 +377,11 @@ export async function readCodeOverview(
     : [];
   const treeCost = await readTreeCosts(
     db,
-    repositoryChanges.flatMap((change) => change.conversationIds),
+    repositoryChanges.flatMap((change) => change.threadIds),
   );
   const repositoryCosts = new Map<string, number[]>();
   for (const change of repositoryChanges) {
-    const cost = treeCost(change.conversationIds);
+    const cost = treeCost(change.threadIds);
     if (cost <= 0) continue;
     const costs = repositoryCosts.get(change.repositoryId) ?? [];
     costs.push(cost);
@@ -461,7 +459,7 @@ export async function readPersonCodeOverview(
     db
       .select({
         change: codeChangeReportColumns,
-        conversationIds: juniorCodeChanges.conversationIds,
+        threadIds: juniorCodeChanges.threadIds,
         updatedAt: juniorCodeChanges.updatedAt,
       })
       .from(juniorCodeChanges)
@@ -488,7 +486,7 @@ export async function readPersonCodeOverview(
   const stacks = await readCodeChangeStacks(
     db,
     changes.map((row) => ({
-      conversationIds: row.conversationIds,
+      threadIds: row.threadIds,
       id: row.change.id,
     })),
     args.viewer,

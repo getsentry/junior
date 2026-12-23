@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
 import { completeDecision } from "@/chat/core-model";
 import type { InboxItem } from "./store";
-import { inboxItemQuestion } from "@/inbox/request";
-import { userInputQuestionText } from "@/inbox/user-input-request";
+import { inboxItemQuestion } from "@/questions/request";
+import { userInputQuestionText } from "@/questions/user-input-request";
 import { inboxItemHeadline } from "./subject-heads";
 
 const MATCH_CONFIDENCE_THRESHOLD = 0.7;
@@ -51,7 +51,7 @@ function matchQuestion(item: ReplyMatchItem) {
 export async function matchReplyToInboxItems(
   app: Pick<AppContext, "config" | "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     items: ReplyMatchItem[];
     text: string;
   },
@@ -61,12 +61,12 @@ export async function matchReplyToInboxItems(
   const keys = args.items.map((_, index) => `item_${index}`);
   const result = await completeDecision(app, {
     metadata: {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       modelId: app.config.bot.decisionModelId,
     },
     modelId: app.config.bot.decisionModelId,
     operation: "inbox_item_reply_match",
-    cost: { conversationId: args.conversationId },
+    cost: { threadId: args.threadId },
     questions: Object.fromEntries(
       args.items.map((item, index) => [keys[index]!, matchQuestion(item)]),
     ),

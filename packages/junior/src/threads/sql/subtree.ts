@@ -1,12 +1,12 @@
 import { sql, type SQL } from "drizzle-orm";
 
 export const threadSubtreeColumns = {
-  conversationId: sql<string>`thread_subtree.thread_id`,
-  scopeConversationId: sql<string>`thread_subtree.scope_thread_id`,
+  threadId: sql<string>`thread_subtree.thread_id`,
+  scopeThreadId: sql<string>`thread_subtree.scope_thread_id`,
 } as const;
 
 export type ThreadSubtreeMembers = {
-  conversationId: string;
+  threadId: string;
   memberIds: readonly string[];
 };
 
@@ -19,7 +19,7 @@ export function isEmptySubtreeScope(scope: ThreadSubtreeScope): boolean {
 export function threadSubtree(scope: ThreadSubtreeScope): SQL {
   if ("memberIds" in scope) {
     return sql`(
-      select ${scope.conversationId}::text as scope_thread_id, member.thread_id
+      select ${scope.threadId}::text as scope_thread_id, member.thread_id
       from unnest(${sql.param(scope.memberIds)}::text[]) as member(thread_id)
     ) thread_subtree`;
   }

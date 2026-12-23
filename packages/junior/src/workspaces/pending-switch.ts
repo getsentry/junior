@@ -15,7 +15,7 @@ import {
   WORKSPACE_SNAPSHOT_READY_EVENT,
   workspaceSnapshotWatch,
 } from "@/chat/sandbox/snapshot/events";
-import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/job-runner";
+import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/ensure-build";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { mapBounded } from "@/fan-out";
 import { incrementStat } from "@/stats";
@@ -51,14 +51,14 @@ export type SwitchSandbox = (
 
 export async function watchPendingSwitch(
   app: Pick<AppContext, "config" | "state">,
-  input: { conversationId: string; workspace: Workspace },
+  input: { threadId: string; workspace: Workspace },
 ): Promise<Watch> {
   const watch = workspaceSnapshotWatch({
     workspaceId: input.workspace.id,
     workspaceName: input.workspace.name,
   });
   const created = await createWatch(app, {
-    conversationId: input.conversationId,
+    threadId: input.threadId,
     events: [WORKSPACE_SNAPSHOT_READY_EVENT, WORKSPACE_SNAPSHOT_FAILED_EVENT],
     expiresAtMs: Date.now() + RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS,
     intent: `Continue the work that needed Workspace ${input.workspace.name}.`,
@@ -69,7 +69,7 @@ export async function watchPendingSwitch(
     switchesWorkspace: true,
   });
   await app.state.set(
-    latestRequestKey(input.conversationId),
+    latestRequestKey(input.threadId),
     created.id,
     RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS,
   );
@@ -78,23 +78,23 @@ export async function watchPendingSwitch(
 
 export async function cancelOtherPendingSwitches(
   app: Pick<AppContext, "config" | "state">,
-  input: { conversationId: string; workspaceId: string },
+  input: { threadId: string; workspaceId: string },
 ): Promise<void> {
   const watches = await listWatches(app, {
-    conversationId: input.conversationId,
+    threadId: input.threadId,
   });
   const pending = watches.filter(
     (watch) =>
       watch.switchesWorkspace && watch.identifier !== input.workspaceId,
   );
   await mapBounded(pending, (watch) =>
-    cancelWatch(app, { conversationId: input.conversationId, id: watch.id }),
+    cancelWatch(app, { threadId: input.threadId, id: watch.id }),
   );
 }
 
 export async function stopPendingSwitch(
   app: Pick<AppContext, "config" | "state">,
-  input: { conversationId: string; id: string },
+  input: { threadId: string; id: string },
 ): Promise<void> {
   try {
     await cancelWatch(app, input);
@@ -135,19 +135,19 @@ export type SnapshotReadyEvent = {
 export async function switchOnSnapshotReady(
   app: PendingSwitchApp,
   input: {
-    conversationId: string;
+    threadId: string;
     events: readonly SnapshotReadyEvent[];
     switchSandbox: SwitchSandbox;
     signal?: AbortSignal | undefined;
   },
 ): Promise<Map<string, EventTaskFacts>> {
   const switched = new Map<string, EventTaskFacts>();
-  const latest = await latestRequestWatchId(app, input.conversationId);
+  const latest = await latestRequestWatchId(app, input.threadId);
   /* oxlint-disable no-await-in-loop -- Switches run in order, so the last Event's Workspace wins. */
   for (const event of input.events) {
     const watch = await getWatch(app, { id: event.watchId });
     if (!watch?.switchesWorkspace) continue;
-    if (watch.conversationId !== input.conversationId) continue;
+    if (watch.threadId !== input.threadId) continue;
     switched.set(event.inputId, {
       ...event.facts,
       ...(watch.id === latest
@@ -165,7 +165,7 @@ export async function switchOnSnapshotReady(
 async function switchOutcome(
   app: PendingSwitchApp,
   input: {
-    conversationId: string;
+    threadId: string;
     switchSandbox: SwitchSandbox;
     signal?: AbortSignal | undefined;
     watch: Watch;
@@ -188,7 +188,7 @@ async function switchOutcome(
     input.signal?.throwIfAborted();
     if (isWorkspaceSnapshotNotReadyError(error)) {
       await watchPendingSwitch(app, {
-        conversationId: input.conversationId,
+        threadId: input.threadId,
         workspace,
       });
       await ensureWorkspaceSnapshotBuild(app, { workspace, sendAgain: true });

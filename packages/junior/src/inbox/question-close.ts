@@ -1,7 +1,7 @@
 import { inArray } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorQuestions } from "@/db/schema";
-import type { UserInputAnswer } from "./user-input-request";
+import type { UserInputAnswer } from "@/questions/user-input-request";
 import { INBOX_SUBJECT_KINDS } from "./subjects";
 
 export async function closeItemQuestions(

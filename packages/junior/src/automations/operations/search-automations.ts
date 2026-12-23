@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
+import { decodePageCursor, encodePageCursor } from "@/operations/page-cursor";
 import { readTaskCandidates, readViewerAutomations } from "@/automations/read";
 import {
   agentAutomationQuery,
@@ -11,11 +11,14 @@ import {
   compactAutomation,
 } from "@/automations/tool-support";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
-import type { Viewer } from "@/api/viewer";
-import { throwApiError } from "@/api/http";
-import { mcpAutomation, mcpAutomationSchema } from "@/api/mcp/automation";
+import type { Viewer } from "@/operations/viewer";
+import { throwApiError } from "@/operations/http";
+import {
+  mcpAutomation,
+  mcpAutomationSchema,
+} from "@/automations/operations/mcp-automation";
 import { attachAutomationMentions } from "../mentions";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { automationListPageSchema, automationListQuerySchema } from "../schema";
 import { agentAutomationRead } from "./agent-tool";
 
@@ -55,11 +58,7 @@ export const searchAutomationsOperation = defineOperation({
     );
     return {
       ...list,
-      automations: await attachAutomationMentions(
-        app,
-        app.sql,
-        list.automations,
-      ),
+      automations: await attachAutomationMentions(app.sql, list.automations),
       ...(next
         ? { nextCursor: encodePageCursor(automationListCursorSchema, next) }
         : undefined),
@@ -116,7 +115,7 @@ export const searchAutomationsOperation = defineOperation({
   agent: {
     ...agentAutomationRead,
     description:
-      "List and search scheduled and event automations. It finds the requester's automations, automations in public channels, and automations that deliver to this conversation. Each result says whether the requester is the creator (is_creator); only the creator can change its credential use. For an event automation, warn when trigger.available is false and explain trigger.problems: the automation stays stored, but a plugin no longer supports its resource type, an event, or a filter. Update the trigger to fix it.",
+      "List and search scheduled and event automations. It finds the requester's automations, automations in public channels, and automations that deliver to this conversation. Each result says whether the requester is the creator (is_creator), and whether they can turn on creator credentials, which run with the creator's connected accounts. For an event automation, warn when trigger.available is false and explain trigger.problems: the automation stays stored, but a plugin no longer supports its resource type, an event, or a filter. Update the trigger to fix it.",
     input: {
       schema: automationSearchInputSchema,
       toInput: (input, context) =>

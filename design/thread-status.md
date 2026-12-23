@@ -45,6 +45,12 @@ failed, or still runs, without opening each Thread.
   gives new work. The limit never stops a Thread. The limit only
   stops runaway loops. It counts automated Turns in one window, so steady
   work never reaches it.
+- `timer-backoff` When the agent sets a timer again from its own timer's
+  Turn, with no reply and no person's message since, from the third time in
+  a row each timer waits at least twice as long as the one before it, up to
+  4 hours. After 12 times, the agent cannot set it again: it must ask a
+  person or watch for an Event. A visible reply or a person's message
+  starts the count again.
 - `failed` When the latest Turn failed and no later Turn started, the status
   is `failed`. A reply that says the agent could not do the task is not a
   failure.

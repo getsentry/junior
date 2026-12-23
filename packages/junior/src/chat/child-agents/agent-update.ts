@@ -1,13 +1,9 @@
 import { renderDataTag } from "@/chat/input-tags";
+import type { ChildAgentResult } from "@/threads/schema/child-agents";
 
 const AGENT_UPDATE_TEXT_MAX_LENGTH = 12_000;
 
-export type AgentUpdateStatus =
-  | "blocked"
-  | "done"
-  | "failed"
-  | "stopped"
-  | "waiting";
+export type AgentUpdateStatus = ChildAgentResult | "stopped" | "waiting";
 
 export interface AgentUpdate {
   status: AgentUpdateStatus;
@@ -17,7 +13,7 @@ export interface AgentUpdate {
 type AgentUpdateSource = "child_agent" | "watch";
 
 export function renderAgentResult(args: {
-  conversationId: string;
+  threadId: string;
   name?: string | undefined;
   source: AgentUpdateSource;
   title?: string | undefined;
@@ -29,7 +25,7 @@ export function renderAgentResult(args: {
   return renderDataTag(
     "agent-result",
     {
-      thread_id: args.conversationId,
+      thread_id: args.threadId,
       name: args.name,
       source: args.source,
       status: args.update.status,

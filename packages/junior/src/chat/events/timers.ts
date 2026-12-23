@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { ingestEvent } from "@/chat/events/ingest";
 import { takeDueTimerWatches } from "@/chat/events/store";
+import { SYSTEM_AUTHOR } from "@/chat/identities/trust";
 
 export async function runTimerWatchHeartbeat(
   app: Pick<
@@ -17,7 +17,6 @@ export async function runTimerWatchHeartbeat(
   >,
   args: {
     nowMs: number;
-    queue: ThreadWorkQueue;
   },
 ): Promise<void> {
   const errors: unknown[] = [];
@@ -35,7 +34,7 @@ export async function runTimerWatchHeartbeat(
           terminal: true,
           trustedSummary: "Timer elapsed.",
         },
-        args,
+        { author: SYSTEM_AUTHOR, nowMs: args.nowMs },
       );
     } catch (error) {
       errors.push(error);

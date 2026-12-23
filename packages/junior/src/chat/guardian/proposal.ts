@@ -1,5 +1,5 @@
 import type { TurnWatch } from "@/chat/events/watch-creator";
-import type { Source, ToolAnnotations } from "@sentry/junior-plugin-api";
+import type { Source } from "@sentry/junior-plugin-api";
 
 export type ToolActionDecision = "allow" | "ask" | "deny";
 
@@ -55,18 +55,18 @@ export interface ToolActionProposal {
       | { platform: "local"; userId: string }
       | { platform: "slack"; teamId: string; userId: string }
       | { platform: "system"; name: string };
-    conversationId: string;
+    threadId: string;
     lead?: true;
     source: Source;
     userIntent: string;
+    automationInput?: string;
     watch?: TurnWatch;
   };
   evidence?: ToolActionEvidence;
   input: Record<string, unknown>;
-  rootConversation?: RootThread;
+  rootThread?: RootThread;
   script?: ToolActionScript;
   tool: {
-    annotations?: ToolAnnotations;
     description: string;
     dispatcherName?: string;
     identity?: {

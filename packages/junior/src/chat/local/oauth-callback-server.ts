@@ -7,10 +7,11 @@ import type { AddressInfo } from "node:net";
 
 import { GET as handlePluginOAuthCallback } from "@/handlers/oauth-callback";
 import { GET as handleMcpOAuthCallback } from "@/handlers/mcp-oauth-callback";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 import type { AppContext } from "@/app/context-types";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { syncLocalOAuthCredential } from "@/chat/local/credential-sync";
+import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 const LOCAL_OAUTH_TIMEOUT_MS = 10 * 60 * 1000;
 const LOCAL_OAUTH_CALLBACK_TIMEOUT_MS = 60 * 1000;
@@ -57,6 +58,7 @@ export async function startLocalOAuthCallbackServer(
     | "state"
     | "stores"
   >,
+  options: { engineCtx: HostEngineContext },
 ): Promise<LocalOAuthCallbackServer> {
   const botName = app.config.bot.name;
   let pendingAuthorization: PendingAuthorization | undefined;
@@ -139,12 +141,16 @@ export async function startLocalOAuthCallbackServer(
     try {
       const request = new Request(requestUrl, { method: "GET" });
       const response = mcpMatch
-        ? await handleMcpOAuthCallback(app, request, provider, waitUntil, {
+        ? await handleMcpOAuthCallback(app, request, provider, {
             botName,
+            callback: "loopback",
+            engineCtx: options.engineCtx,
           })
         : await handlePluginOAuthCallback(app, request, provider, waitUntil, {
             botName,
+            callback: "loopback",
             catalog: app.catalog,
+            engineCtx: options.engineCtx,
           });
       const body = Buffer.from(await response.arrayBuffer());
       await Promise.all(backgroundTasks);
@@ -205,7 +211,7 @@ export async function startLocalOAuthCallbackServer(
 
   return {
     beginAuthorization: (authorizationUrl) => {
-      if (pendingAuthorization) {
+      if (pendingAuthorization && !pendingAuthorization.settled) {
         throw new Error("Local OAuth already has an active authorization");
       }
       const state = new URL(authorizationUrl).searchParams.get("state");

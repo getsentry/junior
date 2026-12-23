@@ -11,7 +11,8 @@ import {
 import { alias, type PgSelect } from "drizzle-orm/pg-core";
 import type { ProviderTenant } from "@/threads/access";
 import type { AppContext } from "@/app/context-types";
-import { INBOX_SUBJECT_KINDS, pluginSubjectKind } from "@/inbox/subjects";
+import { pluginSubjectKind } from "@/db/subject";
+import { INBOX_SUBJECT_KINDS } from "./subjects";
 import {
   juniorAutomations,
   juniorThreadAnnotations,
@@ -36,8 +37,8 @@ function pluginOwnerCases(app: Pick<AppContext, "plugins">): SQL[] {
       if (subject.owner === "annotation") {
         return sql`when ${kind} then ${annotationOwner(kind)}`;
       }
-      const { threadId: conversationId, subjectId, table } = subject.owner;
-      const owner = sql`${sql.identifier(table)}.${sql.identifier(conversationId)}`;
+      const { threadId, subjectId, table } = subject.owner;
+      const owner = sql`${sql.identifier(table)}.${sql.identifier(threadId)}`;
       return sql`when ${kind} then (select ${owner} from ${sql.identifier(table)} where ${sql.identifier(table)}.${sql.identifier(subjectId)} = ${item.subjectId} and ${owner} is not null)`;
     }),
   );
@@ -51,7 +52,7 @@ function subjectOwnerThreadId(
   app: Pick<AppContext, "plugins">,
 ): SQL<string | null> {
   return sql<string | null>`(case ${item.subjectKind}
-    when ${INBOX_SUBJECT_KINDS.question} then (select ${juniorQuestions.conversationId} from ${juniorQuestions} where ${juniorQuestions.id} = ${item.subjectId})
+    when ${INBOX_SUBJECT_KINDS.question} then (select ${juniorQuestions.threadId} from ${juniorQuestions} where ${juniorQuestions.id} = ${item.subjectId})
     when ${INBOX_SUBJECT_KINDS.reply} then ${item.subjectId}
     when ${INBOX_SUBJECT_KINDS.todo} then ${todoItemOwnerThreadId()}
     ${sql.join(pluginOwnerCases(app), sql` `)}

@@ -1,9 +1,10 @@
+import { createTools } from "@/app/tool-support/create-tools";
 import type { JsonObject } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
+import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import { MISSING_ANSWER_REMINDER, readTurnAnswer } from "@/chat/turn-answer";
 import { juniorThreads } from "@/db/schema";
-import { createVercelThreadWorkQueue } from "@/chat/task-execution/vercel-queue";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import {
@@ -44,7 +45,7 @@ async function automationHarness(tools = hostTurnTools(testApp())) {
     .db()
     .update(juniorThreads)
     .set({ kind: "automation" })
-    .where(eq(juniorThreads.threadId, harness.conversationId));
+    .where(eq(juniorThreads.threadId, harness.threadId));
   return harness;
 }
 
@@ -177,9 +178,10 @@ describe("main's answer tools on core Turns", () => {
     await automationHarness(
       createTurnTools(
         {
+          createTools,
           executor: testApp().sql,
           app,
-          compat__mainWorkQueue: createVercelThreadWorkQueue(app),
+          deliverSlackSignIn,
         },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),
@@ -215,9 +217,10 @@ describe("main's answer tools on core Turns", () => {
     await automationHarness(
       createTurnTools(
         {
+          createTools,
           executor: testApp().sql,
           app,
-          compat__mainWorkQueue: createVercelThreadWorkQueue(app),
+          deliverSlackSignIn,
         },
         { ...app.config.bot, maxToolCallsPerTurn: 0 },
       ),

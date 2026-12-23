@@ -8,7 +8,7 @@ import {
   isEmptyUserInputAnswer,
   normalizeUserInputAnswer,
   type UserInputAnswer,
-} from "@/inbox/user-input-request";
+} from "@/questions/user-input-request";
 import { deliverInboxItemChange, type InboxItemDelivery } from "./changes";
 import type { InboxItemChange } from "./messages";
 import {
@@ -36,7 +36,7 @@ import {
   type InboxItem,
 } from "./store";
 import { closedInboxItem, closeInboxItem, type InboxItemClose } from "./close";
-import { inboxItemQuestion } from "@/inbox/request";
+import { inboxItemQuestion } from "@/questions/request";
 
 export type InboxItemAction = "take" | "submit" | "dismiss" | "done";
 
@@ -127,6 +127,7 @@ function submittedAnswer(
 export async function actOnInboxItem(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"
@@ -143,7 +144,7 @@ export async function actOnInboxItem(
     action: InboxItemAction;
     answer?: UserInputAnswer;
     delivery: InboxItemDelivery;
-    exceptConversationId?: string;
+    exceptThreadId?: string;
     firstCloseOnly?: boolean;
     id: string;
     kindAction?: string;
@@ -207,7 +208,7 @@ export async function actOnInboxItem(
     await deliverInboxItemChange(app, {
       change: reviewItemChange(action, user),
       delivery: args.delivery,
-      exceptConversationId: args.exceptConversationId,
+      exceptThreadId: args.exceptThreadId,
       item: taken,
       nowMs,
     });
@@ -301,7 +302,7 @@ export async function actOnInboxItem(
   await deliverInboxItemChange(app, {
     change: reviewItemChange(action, user),
     delivery: args.delivery,
-    exceptConversationId: args.exceptConversationId,
+    exceptThreadId: args.exceptThreadId,
     item: closed,
     nowMs,
   });
@@ -337,7 +338,10 @@ async function leavePluginItemOnDismiss(
 }
 
 async function closeTodoItem(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
+  >,
   item: InboxItem,
   user: User,
   nowMs: number,
@@ -353,7 +357,7 @@ async function closeTodoItem(
     }
     await setTodoStatusByUser(app, app.sql, {
       assignedOnly: true,
-      conversationId: todo.conversationId,
+      threadId: todo.threadId,
       id: todo.id,
       nowMs,
       status: action === "done" ? "done" : "dropped",
@@ -400,7 +404,7 @@ export async function closeInboxItemsAnsweredByReply(
   >,
   args: {
     canAnswer?: () => Promise<boolean>;
-    conversationId: string;
+    threadId: string;
     delivery: InboxItemDelivery;
     nowMs?: number;
     resolveUser: () => Promise<User | undefined>;
@@ -408,7 +412,7 @@ export async function closeInboxItemsAnsweredByReply(
   },
 ): Promise<void> {
   const db = app.sql.db();
-  const items = await listReplyActionItems(db, args.conversationId);
+  const items = await listReplyActionItems(db, args.threadId);
   if (items.length === 0) return;
   if (args.canAnswer && !(await args.canAnswer())) return;
   const user = await args.resolveUser();
@@ -417,7 +421,7 @@ export async function closeInboxItemsAnsweredByReply(
   let matched: Set<string>;
   try {
     matched = await matchReplyToInboxItems(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       items: answered.filter((candidate) => candidate.status === "open"),
       text: args.text,
     });
@@ -425,7 +429,7 @@ export async function closeInboxItemsAnsweredByReply(
     logWarn("inbox_item.reply_match.failed", {
       "exception.message":
         error instanceof Error ? error.message : String(error),
-      "gen_ai.conversation.id": args.conversationId,
+      "gen_ai.conversation.id": args.threadId,
     });
     matched = new Set();
   }
@@ -455,7 +459,7 @@ export async function closeInboxItemsAnsweredByReply(
         who: user ? (user.displayName ?? user.email) : "A person",
       },
       delivery: args.delivery,
-      exceptConversationId: args.conversationId,
+      exceptThreadId: args.threadId,
       item: closedItem,
       nowMs,
     });

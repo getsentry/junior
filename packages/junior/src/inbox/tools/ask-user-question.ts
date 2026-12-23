@@ -4,7 +4,7 @@ import * as z from "zod";
 import { publishAgentUpdate } from "@/threads/watch-events";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { deliverInboxItemChange } from "@/inbox/changes";
-import { askQuestionId } from "@/inbox/request";
+import { askQuestionId } from "@/questions/request";
 import {
   questionSubject,
   readInboxItemAgentScope,
@@ -80,16 +80,16 @@ export function createAskUserQuestionTool(
       const scope = await readInboxItemAgentScope(context.app, context);
       const subject = questionSubject(
         options.toolCallId
-          ? askQuestionId(context.conversationId, options.toolCallId)
+          ? askQuestionId(context.threadId, options.toolCallId)
           : `question:${randomUUID()}`,
       );
       const visibility: InboxItemVisibility = scope.inPrivateConversation
         ? "private"
         : "public";
-      const threadIds = [context.conversationId];
+      const threadIds = [context.threadId];
       await requireInboxItemLinks(context.app, {
         allowedIds: new Set(threadIds),
-        conversationIds: threadIds,
+        threadIds,
         scope,
         tenant: scope.tenant,
         visibility,
@@ -97,7 +97,7 @@ export function createAskUserQuestionTool(
       const assignees = await defaultAssignees(
         context.app,
         scope,
-        context.conversationId,
+        context.threadId,
       );
       if (assignees.length === 0 && !scope.actorIsPerson) {
         throw new ToolInputError(
@@ -109,12 +109,12 @@ export function createAskUserQuestionTool(
           assignedToEveryone: false,
           assigneeUserIds: assignees,
           body: content.body,
-          conversationIds: threadIds,
+          threadIds,
           kind: "action",
           subject,
           title: content.title,
           request: content.request,
-          owner: { id: context.conversationId, kind: "conversation" },
+          owner: { id: context.threadId, kind: "conversation" },
           ...(context.turnId ? { addedByTurnId: context.turnId } : undefined),
           nowMs: Date.now(),
         })) ?? (await getOpenInboxItemBySubject(db, subject));
@@ -128,7 +128,7 @@ export function createAskUserQuestionTool(
         item,
         nowMs: Date.now(),
       });
-      await publishWaiting(context.app, services, context.conversationId, item);
+      await publishWaiting(context.app, context.threadId, item);
       return {
         awaits_answer: true as const,
         item: itemResult(context.app, item),
@@ -143,7 +143,6 @@ async function publishWaiting(
     AppContext,
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
-  services: InboxItemToolServices,
   threadId: string,
   item: Pick<InboxItem, "body" | "id">,
 ): Promise<void> {
@@ -152,7 +151,6 @@ async function publishWaiting(
     threadId,
     { type: "waiting", inboxItemId: item.id },
     {
-      queue: services.queue(),
       update: async () => ({
         status: "waiting",
         text: item.body,

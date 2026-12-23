@@ -13,7 +13,7 @@ import { setThreadSpace } from "@/spaces/threads";
 import { makeSpaceRoot, removeSpaceFromRoot } from "@/spaces/space-root";
 import { readSpace, type Space } from "@/spaces/store";
 import { requireMemberSpace } from "@/spaces/access";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type { SpaceRefReport } from "@/spaces/schema/space";
 import { readThreadAccessFromSql } from "./access";
 
@@ -40,7 +40,7 @@ export async function setThreadSpaceForViewer(
   body: { spaceId: string | null },
 ): Promise<{ space: SpaceRefReport | null }> {
   const [conversation, access] = await Promise.all([
-    app.stores.conversations.get({ conversationId: threadId }),
+    app.stores.threads.get({ threadId }),
     readThreadAccessFromSql(app.sql.db(), [threadId], viewer).then((byId) =>
       byId.get(threadId),
     ),
@@ -72,9 +72,7 @@ export async function setThreadSpaceForViewer(
   const refusal = await setThreadSpace(
     app,
     threadId,
-    target && root
-      ? { rootConversationId: root.conversationId, spaceId: target.id }
-      : null,
+    target && root ? { rootThreadId: root.threadId, spaceId: target.id } : null,
     currentSpaceId,
   );
   if (refusal === "not_found") throwApiError(404, "Thread not found.");
@@ -94,8 +92,7 @@ export async function setThreadSpaceForViewer(
         runWithSlackInstallation(app, {
           adapter: app.slackAdapter(),
           installation: { teamId: location.teamId },
-          task: () =>
-            postSlackMovedNotice(app, { conversationId: threadId, location }),
+          task: () => postSlackMovedNotice(app, { threadId, location }),
         }),
       "conversation.moved_notice.failed",
       { "app.conversation.id": threadId },
@@ -111,7 +108,7 @@ export async function makeThreadSpaceForViewer(
   body: { name?: string | undefined; instructions?: string | null | undefined },
 ): Promise<string> {
   const [conversation, access] = await Promise.all([
-    app.stores.conversations.get({ conversationId: threadId }),
+    app.stores.threads.get({ threadId }),
     readThreadAccessFromSql(app.sql.db(), [threadId], viewer).then((byId) =>
       byId.get(threadId),
     ),
@@ -135,7 +132,7 @@ export async function makeThreadSpaceForViewer(
     throwApiError(400, "This conversation has no title. Name the Space.");
   }
   const spaceId = await makeSpaceRoot(app, {
-    conversationId: threadId,
+    threadId,
     creatorUserId: viewer.id,
     ...(body.name ? { name: body.name } : undefined),
     ...(body.instructions !== undefined
@@ -154,9 +151,9 @@ export async function removeSpaceForViewer(
   await requireMemberSpace(app, viewer.id, spaceId);
   const root = await getSpaceRoot(app, spaceId);
   const removed = await removeSpaceFromRoot(app, {
-    conversationId: root.conversationId,
+    threadId: root.threadId,
     spaceId,
   });
   if (!removed) throwApiError(409, "It changed. Reload and try again.");
-  return root.conversationId;
+  return root.threadId;
 }

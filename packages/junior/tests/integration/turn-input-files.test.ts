@@ -23,7 +23,7 @@ describe("core Turn input files", () => {
     onTestFinished(() => harness.close());
     const store = (filename: string, mimeType: string, data: Buffer) =>
       storeAttachment({
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
         db: testApp().sql,
         file: { data, filename, mimeType },
         storage,
@@ -75,7 +75,7 @@ describe("core Turn input files", () => {
     const upload = async (filename: string) => {
       const data = Buffer.concat([PNG, Buffer.from(filename)]);
       const stored = await storeAttachment({
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
         db: testApp().sql,
         file: { data, filename, mimeType: "image/png" },
         storage,

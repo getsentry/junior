@@ -3,10 +3,10 @@ import pLimit from "p-limit";
 import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, inArray, isNull } from "drizzle-orm";
+import { webActorFromUser } from "@/chat/actor";
 import {
   acceptsWebMessages,
   appendAndEnqueueWebMessage,
-  webActorFromUser,
 } from "@/threads/web-input";
 import { addThreadNote } from "@/threads/notes";
 import { logWarn } from "@/chat/logging";
@@ -16,18 +16,17 @@ import {
   SYSTEM_IDENTITY_ID,
 } from "@/chat/identities/actor";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import { appendAndEnqueueInboundMessage } from "@/chat/task-execution/store";
+import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
 import {
   formatUserInputAnswer,
   userInputQuestionText,
-} from "@/inbox/user-input-request";
+} from "@/questions/user-input-request";
 import { juniorThreads } from "@/db/schema";
 import type { InboxItemChangeRecord } from "./change-record";
 import { isPluginInboxItem } from "./access";
 import { subjectKindActionLabel } from "./subjects";
 import type { InboxItem } from "./store";
-import { inboxItemQuestion } from "@/inbox/request";
+import { inboxItemQuestion } from "@/questions/request";
 import { inboxItemHeadline } from "./subject-heads";
 
 export type InboxItemChange =
@@ -113,7 +112,7 @@ async function openThreadIds(
   if (threadIds.length === 0) return [];
   const rows = await app.sql
     .db()
-    .select({ conversationId: juniorThreads.threadId })
+    .select({ threadId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
@@ -121,7 +120,7 @@ async function openThreadIds(
         isNull(juniorThreads.transcriptPurgedAt),
       ),
     );
-  return rows.map((row) => row.conversationId).sort();
+  return rows.map((row) => row.threadId).sort();
 }
 
 type RecordedChange = Extract<
@@ -150,7 +149,7 @@ async function recordInboxItemChange(
   args: {
     authorIdentityId: string | undefined;
     change: RecordedChange;
-    conversationId: string;
+    threadId: string;
     item: InboxItem;
     nowMs: number;
   },
@@ -159,14 +158,15 @@ async function recordInboxItemChange(
   const messageId = recordedMessageId(args.item, change);
   if (change.kind === "dismissed") {
     await addThreadNote(app, {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       createdAtMs: args.nowMs,
       key: messageId,
       text: `${personName(change.user)} dismissed inbox item "${inboxItemHeadline(args.item)}" (${args.item.id}). It is closed with no answer. Do not treat it as open.`,
     });
   }
   const { authorIdentityId } = args;
-  await app.stores.events.append(args.conversationId, [
+  const record = inboxItemChangeRecord(args.item, change);
+  await app.stores.events.append(args.threadId, [
     {
       idempotencyKey: `message:${messageId}`,
       createdAtMs: args.nowMs,
@@ -184,7 +184,7 @@ async function recordInboxItemChange(
               : undefined),
           },
           replied: false,
-          reviewItemChanges: [inboxItemChangeRecord(args.item, change)],
+          ...(record ? { reviewItemChanges: [record] } : undefined),
         },
       },
     },
@@ -204,10 +204,9 @@ async function sendOne(
   args: {
     authorIdentityId: () => Promise<string | undefined>;
     change: InboxItemChange;
-    conversationId: string;
+    threadId: string;
     item: InboxItem;
     nowMs: number;
-    queue: ThreadWorkQueue;
     text: string;
   },
 ): Promise<void> {
@@ -216,7 +215,7 @@ async function sendOne(
     await recordInboxItemChange(app, {
       authorIdentityId: await args.authorIdentityId(),
       change: recorded,
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       item: args.item,
       nowMs: args.nowMs,
     });
@@ -226,7 +225,7 @@ async function sendOne(
   const record = inboxItemChangeRecord(args.item, args.change);
   if ("user" in args.change) {
     const [conversation, authorIdentityId] = await Promise.all([
-      app.stores.conversations.get({ conversationId: args.conversationId }),
+      app.stores.threads.get({ threadId: args.threadId }),
       args.authorIdentityId(),
     ]);
     if (conversation && acceptsWebMessages(conversation)) {
@@ -236,18 +235,20 @@ async function sendOne(
           actor: webActorFromUser(args.change.user),
           authorIdentityId,
           conversation,
-          conversationId: args.conversationId,
+          threadId: args.threadId,
           idempotencyKey: key,
           message: args.text,
           reviewItemChange: record,
         },
-        { nowMs: args.nowMs, queue: args.queue },
+        { nowMs: args.nowMs },
       );
       return;
     }
   }
+  const requesterIdentityId = await args.authorIdentityId();
   const metadata: EventMailboxMetadata = {
     kind: "event",
+    ...(requesterIdentityId ? { requesterIdentityId } : undefined),
     event: {
       eventKey: key,
       eventType: `inbox_item.${args.change.kind}`,
@@ -257,12 +258,11 @@ async function sendOne(
     },
   };
   await appendAndEnqueueInboundMessage(app, {
-    state: app.state,
     message: {
-      conversationId: args.conversationId,
+      threadId: args.threadId,
       createdAtMs: args.nowMs,
       delivery: "defer",
-      inboundMessageId: `${key}:${args.conversationId}`,
+      inboundMessageId: `${key}:${args.threadId}`,
       input: {
         authorId: EVENT_AUTHOR_ID,
         authorIdentityId: SYSTEM_IDENTITY_ID,
@@ -273,8 +273,6 @@ async function sendOne(
       receivedAtMs: args.nowMs,
       source: "event",
     },
-    queue: args.queue,
-    queueDelayMs: app.config.bot.eventWaitMs,
   });
 }
 
@@ -285,15 +283,14 @@ export async function sendInboxItemMessages(
   >,
   args: {
     change: InboxItemChange;
-    exceptConversationId?: string | undefined;
+    exceptThreadId?: string | undefined;
     item: InboxItem;
     nowMs: number;
-    queue: ThreadWorkQueue;
   },
 ): Promise<void> {
-  const threadIds = (
-    await openThreadIds(app, args.item.conversationIds)
-  ).filter((id) => id !== args.exceptConversationId);
+  const threadIds = (await openThreadIds(app, args.item.threadIds)).filter(
+    (id) => id !== args.exceptThreadId,
+  );
   const text = renderInboxItemMessage(app, args.item, args.change);
   const { change } = args;
   let author: Promise<string | undefined> | undefined;
@@ -313,7 +310,7 @@ export async function sendInboxItemMessages(
         sendOne(app, {
           ...args,
           authorIdentityId,
-          conversationId: threadId,
+          threadId,
           text,
         }),
       ),

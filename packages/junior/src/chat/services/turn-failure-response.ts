@@ -1,12 +1,11 @@
 import type { ThreadTurnFailureReason } from "@/threads/history";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import { formatSentryEventReference } from "@/chat/sentry-links";
-import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
+import { ToolActionReviewUnavailableError } from "@/chat/guardian/errors";
 import { findInErrorChain } from "@/chat/sandbox/errors";
 import {
   createProviderError,
   findProviderError,
-  getProviderErrorAttributes,
   getProviderErrorUserMessage,
 } from "@/chat/services/provider-error";
 import {
@@ -15,51 +14,11 @@ import {
 } from "@/chat/services/turn-result";
 import type { AppContext } from "@/app/context-types";
 
-type TurnFailureEventName =
-  | "agent.turn.provider_error"
-  | "agent.turn.execution.failed";
-
-type LogException = (
-  error: unknown,
-  eventName: TurnFailureEventName,
-  attributes?: Record<string, unknown>,
-) => string | undefined;
-
 export function buildTurnFailureResponse(
   app: Pick<AppContext, "config">,
   eventId: string,
 ): string {
   return `I ran into an internal error while processing that. Reference: ${formatSentryEventReference(app, eventId)}.`;
-}
-
-export function requireTurnFailureEventId(
-  eventId: string | undefined,
-  eventName: string,
-): string {
-  if (!eventId) {
-    throw new Error(`Sentry did not return an event ID for ${eventName}`);
-  }
-  return eventId;
-}
-
-function getExecutionFailureReason(reply: {
-  diagnostics: {
-    assistantMessageCount: number;
-    errorMessage?: string | undefined;
-    toolErrorCount: number;
-  };
-}): string {
-  const errorMessage = reply.diagnostics.errorMessage?.trim();
-  if (errorMessage) {
-    return errorMessage;
-  }
-  if (reply.diagnostics.toolErrorCount > 0) {
-    return `${reply.diagnostics.toolErrorCount} tool result error(s)`;
-  }
-  if (reply.diagnostics.assistantMessageCount > 0) {
-    return "assistant returned no text";
-  }
-  return "empty assistant turn";
 }
 
 export function getTurnFailureReason(
@@ -91,67 +50,6 @@ export function getTurnFailureReason(
   return "empty_output";
 }
 
-function getFailureCapture(reply: AgentRunResult): {
-  attributes: Record<string, unknown>;
-  body: string;
-  error: unknown;
-  eventName: TurnFailureEventName;
-} {
-  if (reply.diagnostics.outcome === "provider_error") {
-    const providerError = findProviderError(reply.diagnostics.providerError);
-    return {
-      eventName: "agent.turn.provider_error",
-      error:
-        reply.diagnostics.providerError ??
-        new Error(
-          reply.diagnostics.errorMessage ??
-            "Provider error without explicit message",
-        ),
-      attributes: providerError
-        ? getProviderErrorAttributes(providerError)
-        : {},
-      body: "Agent turn failed with provider error",
-    };
-  }
-
-  const failureReason = getExecutionFailureReason(reply);
-  return {
-    eventName: "agent.turn.execution.failed",
-    error: new Error(`Agent turn execution failure: ${failureReason}`),
-    attributes: {
-      "app.ai.execution_failure_reason": failureReason,
-    },
-    body: "Agent turn completed with execution failure",
-  };
-}
-
-export function getAgentTurnDiagnosticsAttributes(
-  reply: AgentRunResult,
-): Record<string, unknown> {
-  return {
-    "app.ai.outcome": reply.diagnostics.outcome,
-    "app.ai.assistant_messages": reply.diagnostics.assistantMessageCount,
-    "app.ai.tool_results": reply.diagnostics.toolResultCount,
-    "app.ai.tool_error_results": reply.diagnostics.toolErrorCount,
-    "app.ai.tool_call_count": reply.diagnostics.toolCalls.length,
-    "app.ai.used_primary_text": reply.diagnostics.usedPrimaryText,
-    ...(reply.diagnostics.reasoningLevel
-      ? {
-          "gen_ai.request.reasoning.level": reply.diagnostics.reasoningLevel,
-        }
-      : undefined),
-    ...(reply.diagnostics.stopReason
-      ? {
-          "gen_ai.response.finish_reasons": [reply.diagnostics.stopReason],
-        }
-      : undefined),
-    ...(reply.diagnostics.errorMessage &&
-    reply.diagnostics.outcome !== "provider_error"
-      ? { "exception.message": reply.diagnostics.errorMessage }
-      : undefined),
-  };
-}
-
 export function buildProviderFailureResponse(
   app: Pick<AppContext, "config">,
   error: unknown,
@@ -178,25 +76,6 @@ export interface FinalizedTurnFailure {
   reply: AgentRunResult;
 }
 
-export function captureTurnFailure(
-  result: AgentRunResult,
-  logException: LogException,
-): AgentRunResult {
-  const failureReason = getTurnFailureReason(result);
-  const capture = getFailureCapture(result);
-  const eventId = requireTurnFailureEventId(
-    logException(capture.error, capture.eventName, {
-      ...getAgentTurnDiagnosticsAttributes(result),
-      ...capture.attributes,
-      ...(failureReason
-        ? { "app.ai.failure_reason": failureReason }
-        : undefined),
-    }),
-    capture.eventName,
-  );
-  return { ...result, diagnostics: { ...result.diagnostics, eventId } };
-}
-
 function runProviderError(
   reply: AgentRunResult,
   failureReason: ThreadTurnFailureReason | undefined,
@@ -214,7 +93,7 @@ function runProviderError(
   return reply.diagnostics.providerError;
 }
 
-export function finalizeFailedTurnReplyWithEvent(
+function finalizeFailedTurnReplyWithEvent(
   app: Pick<AppContext, "config">,
   args: {
     reply: AgentRunResult;

@@ -6,7 +6,8 @@ import { readUserCustomization } from "@/chat/identities/customization";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-support/tool-state";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { saveUserCustomizationOperation } from "@/api/user-customization/operations";
 import { SUITE_EXPERIMENTAL } from "../fixtures/suite-experimental";
@@ -27,8 +28,8 @@ function context(
   overrides: Partial<ToolRuntimeContext> = {},
 ): ToolRuntimeContext {
   return {
-    conversationId: THREAD_ID,
-    destination: { platform: "local", conversationId: THREAD_ID },
+    threadId: THREAD_ID,
+    destination: { platform: "local", threadId: THREAD_ID },
     source: createLocalSource(THREAD_ID),
     egress: {
       async fetch() {
@@ -80,7 +81,7 @@ describe("user customization tool", () => {
     expect(
       toolNames(
         context(configured, {
-          parentConversationId: "local:user-customization:parent",
+          parentThreadId: "local:user-customization:parent",
           turnTools: turnBehavior({
             kind: "task",
             hasParent: true,

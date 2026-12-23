@@ -1,5 +1,4 @@
-import { answerProviderDefaultConfig } from "./provider-default-config";
-import { joinSlackThreads } from "./slack-activity";
+import { setThreadStatus } from "@/threads/sql/stored-status";
 import type { AppContext } from "@/app/context-types";
 import {
   createEventSource,
@@ -11,7 +10,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { createHash } from "node:crypto";
 import { Message } from "chat";
-import { createSlackActor, type SlackActor, type WebActor } from "@/chat/actor";
+import { createSlackActor, type SlackActor } from "@/chat/actor";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import {
   getDispatchIdForThread,
@@ -21,9 +20,10 @@ import {
   readParentMessage,
   type ParentMessage,
 } from "@/chat/child-agents/parent-message-input";
-import { readAgentConfig } from "@/threads/agent-config";
+import { readAgentConfig } from "@/threads/sql/agent-config";
 import { resolveDestinationVisibility } from "@/threads/destination-visibility";
 import { assertThreadTakesDestination } from "@/threads/destination-rule";
+import { ownsWholeChannel } from "@/threads/sql/bindings";
 import {
   isTopLevel,
   showsWorkingWhenAccepted,
@@ -31,7 +31,6 @@ import {
   turnBehavior,
 } from "@/threads/kind-behavior";
 import type { ThreadStore } from "@/threads/store";
-import { legacyWebMailboxMetadataSchema } from "@/threads/web-mailbox";
 import type { CredentialSubject } from "@/chat/credentials/context";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import {
@@ -55,38 +54,41 @@ import { threadVisibilityFromSlackChannelType } from "@/chat/slack/channel-conte
 import {
   parseContent,
   replaceTopLevelText,
-  slackDisplayText,
 } from "@/chat/slack/message/content";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
-import { lookupSlackUser } from "@/chat/slack/user";
+import { lookupSlackUser, saveSlackUserNames } from "@/chat/slack/user";
+import { slackMentionedUserIds } from "@/chat/identities/slack-mention";
 import type {
   AppendInboundMessageResult,
   InboundMessage,
-} from "@/chat/task-execution/state";
-import { readInboundMessageSender } from "@/chat/task-execution/message-sender";
-import { parseSlackMetadata } from "@/chat/task-execution/slack-metadata";
+} from "@/turn-steps/inbound-message";
+import { readInboundMessageSender } from "@/turn-steps/message-sender";
+import type { ChildTurnInbox } from "@/chat/child-agents/create";
+import { parseSlackMetadata } from "@/chat/slack/message/metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import type { EngineContext } from "@/core/engine-context";
 import { TURN_SCOPED_PAYLOAD_FIELD } from "@/core/turn/inbox";
-import { wakeForInput } from "@/core/turn/schedule";
+import { INPUT_MESSAGE_PAYLOAD_FIELD } from "@/core/turn/input-messages";
+import { touchThreadActivity } from "@/threads/sql/thread-row";
 import {
-  compat__appendInput,
-  compat__writeExclusiveInput,
-  compat__writeInput,
-} from "./compat__input-progress";
+  wakeForInput,
+  writeExclusiveInput,
+  writeInput,
+} from "@/core/turn/schedule";
 import {
-  compat__dispatchMessage,
-  compat__isExplicitSlackMention,
-  compat__parentMessage,
-  compat__slackMessage,
-  compat__webMessage,
-  type CompatVisibleMessage,
-} from "./compat__input-message";
+  dispatchVisibleMessage,
+  isExplicitSlackMention,
+  slackVisibleMessage,
+  webVisibleMessage,
+} from "./visible-message";
 import {
-  compat__withMainSavedKeys,
-  compat__writeUnlessMainSaved,
-} from "./compat__main-dedupe";
+  inputMessageOf,
+  parentVisibleMessage,
+  withMessageAuthor,
+  type VisibleMessage,
+} from "./input-message";
 import { createEngineContext } from "./engine-context";
+import { eventRequesterIdentityId } from "./event-requester";
 import { turnGroupKey } from "./group-key";
 import {
   eventDestinations,
@@ -94,8 +96,9 @@ import {
   withDestinationKey,
 } from "./input-destinations";
 import { keepFilesOfDuplicateInput } from "./input-redelivery";
+import { inputRequesterIdentityId } from "./input-requester";
 import {
-  turnInputPayloadSchema,
+  turnInputPayloadWriteSchema,
   type SlackFile,
   type TurnInputPayload,
 } from "./input-payload";
@@ -103,6 +106,7 @@ import {
 type InputFacts = {
   actor: Actor;
   actorIdentityId: string | undefined;
+  requesterIdentityId?: string | undefined;
   authorIsBot?: true | undefined;
   credentialSubject?: CredentialSubject | undefined;
   destination: TurnDestination | null;
@@ -121,16 +125,14 @@ type InputFacts = {
   groupPartition?: string | undefined;
   parentMessage?: TurnInputPayload["parentMessage"];
   agentUpdate?: TurnInputPayload["agentUpdate"];
-  compat__message: CompatVisibleMessage;
-  compat__heldMessageMeta?: TurnInputPayload["compat__heldMessageMeta"];
-  compat__messageId?: TurnInputPayload["compat__messageId"];
-  compat__slackText?: TurnInputPayload["compat__slackText"];
+  visibleMessage: VisibleMessage;
+  messageId?: string | undefined;
   source: Source;
   text: string;
 };
 
 export type CoreIngressDeps = {
-  conversationStore: ThreadStore;
+  threadStore: ThreadStore;
   slackBotUserId?: string | undefined;
   slackReceipt?: true;
 };
@@ -147,15 +149,15 @@ async function slackFacts(
   >,
   message: InboundMessage,
   context: IngressContext,
-): Promise<InputFacts & Required<Pick<InputFacts, "compat__slackText">>> {
+): Promise<InputFacts> {
   const { destination } = message;
   const { authorId, metadata } = message.input;
   if (destination?.platform !== "slack" || !authorId) {
     throw new Error("Slack input requires a Slack Destination and an author");
   }
   assertThreadTakesDestination(
-    await app.stores.conversations.get({
-      conversationId: message.conversationId,
+    await app.stores.threads.get({
+      threadId: message.threadId,
     }),
     destination,
   );
@@ -164,7 +166,17 @@ async function slackFacts(
   const slackMessage = Message.fromJSON(saved.message);
   const text = slackInputText(slackMessage, context);
   const raw = readSlackRawMessageContext(saved.message);
-  const threadTs = raw?.threadTs ?? raw?.messageTs;
+  const inCodeChannel = await ownsWholeChannel(app.sql, {
+    provider: "slack",
+    providerDestinationId: destination.channelId,
+    providerTenantId: destination.teamId,
+    threadId: message.threadId,
+  });
+  const repliedTs =
+    raw?.threadTs !== raw?.messageTs ? raw?.threadTs : undefined;
+  const threadTs = inCodeChannel
+    ? repliedTs
+    : (raw?.threadTs ?? raw?.messageTs);
   const channelFacts = await resolveSlackChannelFacts(
     app,
     slackMessage,
@@ -189,6 +201,11 @@ async function slackFacts(
     ...(threadTs ? { threadTs } : undefined),
   };
   const actor = await slackActor(app, context, destination.teamId, authorId);
+  await saveSlackUserNames(
+    app,
+    destination.teamId,
+    slackMentionedUserIds(text),
+  );
 
   return {
     actor,
@@ -221,18 +238,14 @@ async function slackFacts(
     ...(saved.sealedActionToken
       ? { slackActionToken: saved.sealedActionToken }
       : undefined),
-    compat__message: compat__slackMessage(slackMessage, {
+    visibleMessage: slackVisibleMessage(slackMessage, {
       actor,
       authorIdentityId: message.input.authorIdentityId,
-      explicitMention: compat__isExplicitSlackMention(
-        saved.route,
-        slackMessage,
-      ),
+      explicitMention: isExplicitSlackMention(saved.route, slackMessage),
       reviewItemChange: message.input.reviewItemChange,
       text,
       trusted: saved.authorTrusted === true,
     }),
-    compat__slackText: slackDisplayText(saved.message.raw, message.input.text),
     source,
     text,
   };
@@ -301,7 +314,7 @@ async function webVisibility(
   threadStore: ThreadStore,
   threadId: string,
 ): Promise<"private" | "public"> {
-  const thread = await threadStore.get({ conversationId: threadId });
+  const thread = await threadStore.get({ threadId });
   const visibility =
     !thread || isTopLevel(thread)
       ? thread?.visibility
@@ -311,32 +324,22 @@ async function webVisibility(
 
 async function webFacts(
   message: InboundMessage,
-  { conversationStore }: IngressContext,
+  { threadStore }: IngressContext,
 ): Promise<InputFacts> {
-  const metadata = legacyWebMailboxMetadataSchema.parse(message.input.metadata);
+  const { actor } = message.input;
+  if (!actor) throw new Error("Web input requires an actor");
   const storedAttachments = readMessageAttachments(message.input.attachments);
-  const actor: WebActor = {
-    platform: "web",
-    userId: metadata.authorUserId,
-    email: metadata.authorEmail,
-    ...(metadata.authorFullName
-      ? { fullName: metadata.authorFullName }
-      : undefined),
-    ...(metadata.authorUserName
-      ? { userName: metadata.authorUserName }
-      : undefined),
-  };
-  const visible = compat__webMessage(message, actor);
+  const visible = webVisibleMessage(message, actor);
   return {
     actor,
-    compat__messageId: visible.id,
-    compat__message: visible.message,
+    messageId: visible.id,
+    visibleMessage: visible.message,
     actorIdentityId: message.input.authorIdentityId,
     destination: null,
     destinationKey: null,
     source: createWebSource(
-      message.conversationId,
-      await webVisibility(conversationStore, message.conversationId),
+      message.threadId,
+      await webVisibility(threadStore, message.threadId),
     ),
     ...(storedAttachments.length ? { storedAttachments } : undefined),
     ...(message.input.artifactComments
@@ -346,10 +349,17 @@ async function webFacts(
   };
 }
 
+function eventPartition(
+  { input }: InboundMessage,
+  requesterIdentityId: string | undefined,
+): string {
+  return [input.authorId, requesterIdentityId].filter(Boolean).join(":");
+}
+
 async function eventFacts(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   message: InboundMessage,
-  { conversationStore }: Pick<IngressContext, "conversationStore">,
+  { threadStore }: Pick<IngressContext, "threadStore">,
 ): Promise<InputFacts> {
   const { metadata } = message.input;
   if (!isEventMailboxMetadata(metadata)) {
@@ -358,19 +368,21 @@ async function eventFacts(
   const [
     { readEventTaskFacts, timerWatchCredentialSubject },
     { childInputActor },
-    { compat__eventMessage, compat__heldEventMessageMeta },
+    { eventVisibleMessage },
   ] = await Promise.all([
     import("@/chat/events/notification"),
     import("@/chat/child-agents/sender-actors"),
-    import("./compat__event-message"),
+    import("./event-message"),
   ]);
   const creator = watchCreatorSchema.safeParse(metadata.watchCreator).data;
   const saved = readEventTaskFacts(message);
   const task = saved?.facts;
-  const [{ destination, answerDestinations }, childActor] = await Promise.all([
-    eventDestinations(conversationStore, message.conversationId),
-    childInputActor(app, message),
-  ]);
+  const [{ destination, answerDestinations }, childActor, requesterIdentityId] =
+    await Promise.all([
+      eventDestinations(threadStore, message.threadId),
+      childInputActor(app, message),
+      eventRequesterIdentityId(app, message, metadata),
+    ]);
   return {
     actor: childActor ?? EVENT_SYSTEM_ACTOR,
     ...(childActor
@@ -381,18 +393,16 @@ async function eventFacts(
     actorIdentityId: childActor
       ? await resolveActorIdentityId(app, app.sql, childActor)
       : (message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID),
-    groupPartition: message.input.authorId,
-    credentialSubject: timerWatchCredentialSubject(
-      app,
-      message.conversationId,
-      [message],
-    ),
+    requesterIdentityId,
+    groupPartition: eventPartition(message, requesterIdentityId),
+    credentialSubject: timerWatchCredentialSubject(app, message.threadId, [
+      message,
+    ]),
     ...withDestinationKey(destination),
     ...(answerDestinations ? { answerDestinations } : undefined),
     source: createEventSource(metadata.event),
     text: message.input.text,
-    compat__message: compat__eventMessage(message),
-    compat__heldMessageMeta: compat__heldEventMessageMeta(message),
+    visibleMessage: eventVisibleMessage(message),
     ...(creator && task ? { watch: { creator, task } } : undefined),
     ...(saved
       ? { eventTask: { watchId: saved.watchId, facts: saved.facts } }
@@ -403,15 +413,15 @@ async function eventFacts(
 async function dispatchFacts(
   app: Pick<AppContext, "state">,
   message: InboundMessage,
-  { conversationStore }: IngressContext,
+  { threadStore }: IngressContext,
 ): Promise<InputFacts> {
-  const dispatchId = getDispatchIdForThread(message.conversationId);
+  const dispatchId = getDispatchIdForThread(message.threadId);
   const [dispatch, conversation] = await Promise.all([
     dispatchId ? getDispatchRecord(app, dispatchId) : undefined,
-    conversationStore.get({ conversationId: message.conversationId }),
+    threadStore.get({ threadId: message.threadId }),
   ]);
   if (!dispatch) {
-    throw new Error(`No dispatch for ${message.conversationId}`);
+    throw new Error(`No dispatch for ${message.threadId}`);
   }
   const gated =
     conversation &&
@@ -438,7 +448,7 @@ async function dispatchFacts(
     ...(dispatch.replyAttribution
       ? { replyAttribution: dispatch.replyAttribution }
       : undefined),
-    compat__message: compat__dispatchMessage(dispatch),
+    visibleMessage: dispatchVisibleMessage(dispatch),
     source: dispatch.source,
     text: dispatch.input,
   };
@@ -452,14 +462,13 @@ async function parentMessageFacts(
   if (!parentMessage) {
     throw new Error("Internal input is not a parent message");
   }
-  const config = await readAgentConfig(app, message.conversationId);
+  const config = await readAgentConfig(app, message.threadId);
   return {
     actor: parentMessage.actor,
-    actorIdentityId: await resolveActorIdentityId(
-      app,
-      app.sql,
-      parentMessage.actor,
-    ),
+    actorIdentityId:
+      parentMessage.actorIdentityId ??
+      (await resolveActorIdentityId(app, app.sql, parentMessage.actor)),
+    requesterIdentityId: parentMessage.requesterIdentityId,
     destination: null,
     destinationKey: null,
     groupPartition: parentMessagePartition(parentMessage),
@@ -471,13 +480,13 @@ async function parentMessageFacts(
         ? { credentialContext: parentMessage.credentialContext }
         : undefined),
     },
-    compat__message: compat__parentMessage(
-      parentMessage.parentConversationId,
+    visibleMessage: parentVisibleMessage(
+      parentMessage.parentThreadId,
       message.input.text,
     ),
     source: {
       kind: "parent_message",
-      parentConversationId: parentMessage.parentConversationId,
+      parentThreadId: parentMessage.parentThreadId,
     },
     text: message.input.text,
   };
@@ -486,9 +495,16 @@ async function parentMessageFacts(
 function parentMessagePartition({
   actor,
   credentialContext,
+  requesterIdentityId,
 }: ParentMessage): string {
   return createHash("sha256")
-    .update(JSON.stringify([actor, credentialContext ?? null]))
+    .update(
+      JSON.stringify([
+        actor,
+        credentialContext ?? null,
+        requesterIdentityId ?? null,
+      ]),
+    )
     .digest("base64url");
 }
 
@@ -527,18 +543,31 @@ async function answerInput(
 }
 
 async function coreInput(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<AppContext, "plugins" | "sql" | "state">,
   message: InboundMessage,
   facts: InputFacts,
 ) {
-  const answer = await answerInput(app, message);
+  const [answer, inputMessage] = await Promise.all([
+    answerInput(app, message),
+    withMessageAuthor(app, app.sql, {
+      threadId: message.threadId,
+      message: inputMessageOf({
+        messageId: facts.messageId,
+        facts,
+        source: facts.source,
+        visible: facts.visibleMessage,
+      }),
+      nowMs: message.createdAtMs,
+    }),
+  ]);
   return {
-    conversationId: message.conversationId,
+    threadId: message.threadId,
     actorIdentityId: facts.actorIdentityId ?? null,
+    requesterIdentityId: inputRequesterIdentityId(facts) ?? null,
     groupKey: facts.actorIdentityId
       ? turnGroupKey(facts.actorIdentityId, facts.source, facts.groupPartition)
       : `input:${message.inboundMessageId}`,
-    payload: turnInputPayloadSchema.parse({
+    payload: turnInputPayloadWriteSchema.parse({
       text: facts.text,
       actor: facts.actor,
       receivedAtMs: message.receivedAtMs,
@@ -579,16 +608,7 @@ async function coreInput(
         ? { parentMessage: facts.parentMessage }
         : undefined),
       ...(facts.agentUpdate ? { agentUpdate: facts.agentUpdate } : undefined),
-      compat__message: facts.compat__message,
-      ...(facts.compat__heldMessageMeta
-        ? { compat__heldMessageMeta: facts.compat__heldMessageMeta }
-        : undefined),
-      ...(facts.compat__messageId
-        ? { compat__messageId: facts.compat__messageId }
-        : undefined),
-      ...(facts.compat__slackText !== undefined
-        ? { compat__slackText: facts.compat__slackText }
-        : undefined),
+      [INPUT_MESSAGE_PAYLOAD_FIELD]: inputMessage,
       ...(answer
         ? {
             runtimeInput: {
@@ -637,38 +657,53 @@ export async function appendCoreInboundMessage(
     botUserName: config.bot.slackUserName,
     engine,
   });
-  const answer = await answerProviderDefaultConfig(app, message, facts);
-  if (answer !== "none") {
-    await joinSlackThreads(app.state, [{ source: facts.source }]);
+  const duplicate = await appendAcceptedInput(
+    engine,
+    await coreInput(app, message, facts),
+    showsWorkingWhenAccepted(message.source),
+  );
+  return { status: duplicate ? "duplicate" : "appended" };
+}
+
+async function writeShowingWork<I extends { threadId: string }, R>(
+  engine: ReturnType<typeof createEngineContext>,
+  input: I,
+  showsWorking: boolean,
+  write: (input: I) => Promise<R>,
+): Promise<R> {
+  return await engine.executor.transaction(async () => {
+    const result = await write(input);
+    if (result === "written" && showsWorking) {
+      await setThreadStatus(engine.executor.db(), [input.threadId], {
+        status: "working",
+      });
+    }
+    return result;
+  });
+}
+
+async function writeSavedInput(
+  { executor }: Pick<EngineContext, "executor">,
+  input: Awaited<ReturnType<typeof coreInput>>,
+): Promise<{ duplicate: boolean }> {
+  const written = await writeInput({ executor }, input);
+  if (!written.duplicate) {
+    await touchThreadActivity(executor, input.threadId, input.sentAt);
   }
-  const duplicate =
-    answer === "duplicate" ||
-    (answer === "none" &&
-      (await appendAcceptedInput(
-        app,
-        engine,
-        await coreInput(app, message, facts),
-        showsWorkingWhenAccepted(message.source),
-      )));
-  return {
-    status: duplicate ? "duplicate" : "appended",
-    answered: answer !== "none",
-  };
+  return written;
 }
 
 async function appendAcceptedInput(
-  app: Pick<AppContext, "sql" | "state">,
   engine: ReturnType<typeof createEngineContext>,
   input: Awaited<ReturnType<typeof coreInput>>,
   showsWorking: boolean,
 ): Promise<boolean> {
-  const written = await compat__writeUnlessMainSaved(
-    app,
+  const written = await writeShowingWork(
     engine,
     input,
     showsWorking,
     async (i) => {
-      if (!(await compat__writeInput(engine, i)).duplicate) return "written";
+      if (!(await writeSavedInput(engine, i)).duplicate) return "written";
       await keepFilesOfDuplicateInput(engine, i);
       return "duplicate";
     },
@@ -692,19 +727,21 @@ export async function appendExclusiveCoreInboundMessage(
     engine,
   });
   const input = await coreInput(app, message, facts);
-  const written = await compat__writeUnlessMainSaved(
-    app,
+  const written = await writeShowingWork(
     engine,
     input,
     showsWorkingWhenAccepted(message.source),
-    (i) => compat__writeExclusiveInput(engine, i),
+    async (i) => {
+      const result = await writeExclusiveInput(engine, i);
+      if (result === "written") {
+        await touchThreadActivity(engine.executor, i.threadId, i.sentAt);
+      }
+      return result;
+    },
   );
   if (written === "active") return { status: "active" };
   await wakeForInput(engine, input);
-  return {
-    status: written === "written" ? "appended" : "duplicate",
-    answered: false,
-  };
+  return { status: written === "written" ? "appended" : "duplicate" };
 }
 
 export async function appendCoreInboundMessages(
@@ -729,24 +766,14 @@ export async function appendCoreInboundMessages(
     // oxlint-disable-next-line no-await-in-loop -- Build inputs in arrival order.
     inputs.push(await coreInput(app, message, facts));
   }
-  await compat__withMainSavedKeys(
-    app,
-    last.conversationId,
-    async (mainSaved, recordSaved) => {
-      const saved = inputs.filter(
-        (input) => !mainSaved.has(input.idempotencyKey),
-      );
-      await engine.executor.transaction(async () => {
-        for (const input of saved) {
-          // oxlint-disable-next-line no-await-in-loop -- Write inputs in arrival order.
-          await compat__writeInput(engine, input);
-        }
-      });
-      await recordSaved(saved.map((input) => input.idempotencyKey));
-    },
-  );
+  await engine.executor.transaction(async () => {
+    for (const input of inputs) {
+      // oxlint-disable-next-line no-await-in-loop -- Write inputs in arrival order.
+      await writeSavedInput(engine, input);
+    }
+  });
   await wakeForInput(engine, {
-    conversationId: last.conversationId,
+    threadId: last.threadId,
     idempotencyKey: last.inboundMessageId,
   });
 }
@@ -755,7 +782,7 @@ export async function writeCoreParentMessage(
   app: Pick<AppContext, "plugins" | "sql" | "state">,
   message: InboundMessage,
 ): Promise<void> {
-  await compat__writeInput(
+  await writeSavedInput(
     { executor: app.sql },
     await coreInput(app, message, await parentMessageFacts(app, message)),
   );
@@ -771,7 +798,7 @@ function agentUpdateOf(
   senderTurnId: string,
 ): NonNullable<TurnInputPayload["agentUpdate"]> {
   return {
-    senderConversationId: metadata.event.identifier,
+    senderThreadId: metadata.event.identifier,
     senderTurnId,
     ...(metadata.event.status === "stopped" ? { stopped: true } : undefined),
   };
@@ -796,10 +823,12 @@ async function agentInputFacts(
   }
   const [
     { destination, answerDestinations },
-    { compat__eventMessage, compat__heldEventMessageMeta },
+    requesterIdentityId,
+    { eventVisibleMessage },
   ] = await Promise.all([
-    eventDestinations(app.stores.conversations, message.conversationId),
-    import("./compat__event-message"),
+    eventDestinations(app.stores.threads, message.threadId),
+    eventRequesterIdentityId(app, message, metadata),
+    import("./event-message"),
   ]);
   return {
     actor: childActor ?? EVENT_SYSTEM_ACTOR,
@@ -809,13 +838,13 @@ async function agentInputFacts(
     actorIdentityId: childActor
       ? await resolveActorIdentityId(app, app.sql, childActor)
       : (message.input.authorIdentityId ?? SYSTEM_IDENTITY_ID),
-    groupPartition: message.input.authorId,
+    requesterIdentityId,
+    groupPartition: eventPartition(message, requesterIdentityId),
     ...withDestinationKey(destination),
     ...(answerDestinations ? { answerDestinations } : undefined),
     source: createEventSource(metadata.event),
     text: message.input.text,
-    compat__message: compat__eventMessage(message),
-    compat__heldMessageMeta: compat__heldEventMessageMeta(message),
+    visibleMessage: eventVisibleMessage(message),
   };
 }
 
@@ -824,7 +853,7 @@ export async function writeCoreAgentInput(
   message: InboundMessage,
   sender: AgentInputSender,
 ): Promise<void> {
-  await compat__writeInput(
+  await writeSavedInput(
     { executor: app.sql },
     await coreInput(app, message, await agentInputFacts(app, message, sender)),
   );
@@ -838,18 +867,34 @@ export async function appendCoreAgentInput(
   message: InboundMessage,
   sender: AgentInputSender,
 ): Promise<void> {
-  await compat__appendInput(
-    createEngineContext(app),
-    await coreInput(app, message, await agentInputFacts(app, message, sender)),
+  const engine = createEngineContext(app);
+  const input = await coreInput(
+    app,
+    message,
+    await agentInputFacts(app, message, sender),
   );
+  await writeSavedInput(engine, input);
+  await wakeForInput(engine, input);
 }
 
 export async function wakeCoreInput(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
-  message: Pick<InboundMessage, "conversationId" | "inboundMessageId">,
+  message: Pick<InboundMessage, "threadId" | "inboundMessageId">,
 ): Promise<void> {
   await wakeForInput(createEngineContext(app), {
-    conversationId: message.conversationId,
+    threadId: message.threadId,
     idempotencyKey: message.inboundMessageId,
   });
+}
+
+export function coreTurnInbox(
+  app: Pick<
+    AppContext,
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+  >,
+): ChildTurnInbox {
+  return {
+    write: async (message) => await writeCoreParentMessage(app, message),
+    wake: async (message) => await wakeCoreInput(app, message),
+  };
 }

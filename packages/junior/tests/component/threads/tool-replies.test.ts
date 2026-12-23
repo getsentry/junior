@@ -13,10 +13,10 @@ const testApp = useAppContext();
 it("shows a reply that a plugin tool posted once, and keeps it out of the tool result", async () => {
   const fixture = await createThreadFixture(testApp());
   const threadId = "local:web:tool-replies";
-  await fixture.conversationStore.recordActivity({
-    conversationId: threadId,
+  await fixture.threadStore.recordActivity({
+    threadId,
     actor: { email: fixture.actor.email, fullName: fixture.actor.fullName },
-    destination: { platform: "local", conversationId: threadId },
+    destination: { platform: "local", threadId },
     source: "web",
     visibility: "private",
     title: "Tool replies",
@@ -26,7 +26,7 @@ it("shows a reply that a plugin tool posted once, and keeps it out of the tool r
   const text = "The empty state reuses the skeleton now.";
   const post = () =>
     recordToolReply(testApp(), {
-      conversationId: threadId,
+      threadId,
       plugin: "forge",
       result: { target: "comment", url, reply: { text, url } },
       toolCallId: "comment-1",

@@ -7,18 +7,7 @@ import type {
   PluginApiRouteRegistration,
   PluginRouteRegistration,
 } from "@/chat/plugins/hooks/routes";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-
-export interface JuniorDashboardOptions {
-  authPath?: string;
-  authRequired?: boolean;
-  basePath?: string;
-  baseURL?: string;
-  disabled?: boolean;
-  mockConversations?: boolean;
-  sessionMaxAgeSeconds?: number;
-  trustedOrigins?: string[];
-}
+import type { JuniorDashboardOptions } from "@/dashboard-options";
 
 export interface JuniorDashboardRuntimeOptions extends JuniorDashboardOptions {
   agentName: string;
@@ -26,7 +15,6 @@ export interface JuniorDashboardRuntimeOptions extends JuniorDashboardOptions {
   allowedDomains: string[];
   auth?: SignInAuth;
   authenticatedRoutes?: readonly AuthenticatedRoute[];
-  conversationWorkQueue?: ThreadWorkQueue;
   pluginRoutes?: PluginApiRouteRegistration[];
 }
 
@@ -65,7 +53,6 @@ export async function createDashboardRouteRegistrations(args: {
   app: AppContext;
   auth: SignInAuth | undefined;
   authenticatedRoutes: readonly AuthenticatedRoute[];
-  conversationWorkQueue: ThreadWorkQueue;
   dashboard: JuniorDashboardOptions | undefined;
   createDashboardApp: CreateDashboardApp | undefined;
   pluginRoutes: PluginApiRouteRegistration[];
@@ -82,7 +69,6 @@ export async function createDashboardRouteRegistrations(args: {
     app: args.app,
     auth: args.auth,
     authenticatedRoutes: args.authenticatedRoutes,
-    conversationWorkQueue: args.conversationWorkQueue,
     dashboard: args.dashboard,
     createDashboardApp,
     pluginRoutes: args.pluginRoutes,
@@ -222,6 +208,7 @@ function dashboardHostRoutePaths(
     "/api/connections/*",
     "/api/notifications",
     "/api/notifications/*",
+    "/api/live-activities/*",
     "/api/images/*",
     "/api/objects",
     "/api/stats",
@@ -337,7 +324,6 @@ function dashboardRouteRegistrations(args: {
   app: AppContext;
   auth: SignInAuth | undefined;
   authenticatedRoutes: readonly AuthenticatedRoute[];
-  conversationWorkQueue: ThreadWorkQueue;
   dashboard: JuniorDashboardOptions;
   createDashboardApp: CreateDashboardApp;
   pluginRoutes: PluginApiRouteRegistration[];
@@ -352,7 +338,6 @@ function dashboardRouteRegistrations(args: {
       authRequired: dashboardRequiresSignIn(args.app, args.dashboard),
       ...(args.auth ? { auth: args.auth } : undefined),
       authenticatedRoutes: args.authenticatedRoutes,
-      conversationWorkQueue: args.conversationWorkQueue,
       pluginRoutes: args.pluginRoutes,
     };
     app ??= args.createDashboardApp(dashboardOptions);

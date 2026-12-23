@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { escapeTagTextAndQuotes, renderTag } from "@sentry/junior-plugin-api";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { readThreadAccessFromSql } from "./access";
 import { ThreadForkError, forkThreadAtReply } from "./fork";
 import type { StartQuickQuestionBody } from "./schema/quick-question";
@@ -30,10 +30,10 @@ export async function startQuickQuestion(
     throwApiError(403, "You do not have access to this conversation.");
   }
   try {
-    const { conversationId } = await forkThreadAtReply(app, {
-      sourceConversationId: sourceThreadId,
+    const { threadId } = await forkThreadAtReply(app, {
+      sourceThreadId,
       messageId: body.messageId,
-      conversationId: createThreadId({
+      threadId: createThreadId({
         actorEmail: viewer.email,
         idempotencyKey: JSON.stringify([
           "fork",
@@ -47,7 +47,7 @@ export async function startQuickQuestion(
       titlePrefix: "Quick question",
       instructions: quickQuestionInstructions(body.quote),
     });
-    return { threadId: conversationId };
+    return { threadId };
   } catch (error) {
     if (error instanceof ThreadForkError) {
       throwApiError(409, error.message);

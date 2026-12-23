@@ -35,7 +35,14 @@ interface StartedTaskOptions {
 function startedTaskContext(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   plugin: PluginRegistration,
   name: string,
@@ -59,7 +66,7 @@ function startedTaskContext(
     inboxItems: {
       forThread: (threadId) =>
         createPluginInboxItems(app, {
-          conversationId: threadId,
+          threadId,
           plugin: pluginName,
           show: options.showInboxItem ?? (async () => {}),
         }),
@@ -82,7 +89,15 @@ function startedTaskContext(
 export async function processStartedPluginTask(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    | "coreRegistrations"
+    | "config"
+    | "plugins"
+    | "queue"
+    | "slackBotTeamIds"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   message: StartedPluginTaskMessage,
   options: StartedTaskOptions,

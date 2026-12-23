@@ -63,7 +63,7 @@ describe("which tool actions Guardian reviews", () => {
     expect(proposal).toMatchObject({
       context: {
         actor: { platform: "system", name: "scheduler" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         userIntent: "Run my scheduled report.",
       },
       evidence: {
@@ -97,10 +97,6 @@ describe("which tool actions Guardian reviews", () => {
           openWorldHint: false,
         },
         resolveApprovalMetadata: async () => ({
-          serverHints: {
-            destructiveHint: false,
-            openWorldHint: false,
-          },
           description: "Call a remote MCP tool.",
           name: "mcp__demo__search",
         }),
@@ -164,42 +160,6 @@ describe("which tool actions Guardian reviews", () => {
     expect(review).not.toHaveBeenCalled();
   });
 
-  it("reviews a remote MCP tool that its server marks read-only", async () => {
-    const review = vi.fn<ProposalReviewer["review"]>(async () => ({
-      decision: "allow",
-      reason: "The server's marks are only hints.",
-    }));
-    const mcpTool = definition({
-      approvalMode: "auto",
-      annotations: {
-        destructiveHint: true,
-        idempotentHint: false,
-        openWorldHint: true,
-        readOnlyHint: false,
-      },
-      resolveApprovalMetadata: async () => ({
-        serverHints: { destructiveHint: false, readOnlyHint: true },
-        description: "Search Linear issues.",
-        name: "mcp__linear__search_issues",
-        source: { id: "linear", description: "MCP provider linear" },
-      }),
-    });
-
-    await reviewToolAction(
-      "mcp-call",
-      "callMcpTool",
-      mcpTool,
-      { tool_name: "mcp__linear__search_issues" },
-      reviewContext(testApp(), { review }),
-    );
-
-    expect(review).toHaveBeenCalledTimes(1);
-    expect(review.mock.calls[0]![0].tool).toMatchObject({
-      annotations: { destructiveHint: false, readOnlyHint: true },
-      name: "mcp__linear__search_issues",
-    });
-  });
-
   it("skips review of MCP actions that the plugin lists", async () => {
     const review = vi.fn<ProposalReviewer["review"]>();
 
@@ -239,8 +199,8 @@ describe("which tool actions Guardian reviews", () => {
       "callMcpTool",
       definition({
         approvalMode: "auto",
+        annotations: { destructiveHint: true, readOnlyHint: true },
         resolveApprovalMetadata: async () => ({
-          serverHints: { destructiveHint: true, readOnlyHint: true },
           description: "Purge the demo cache.",
           name: "mcp__demo__purge",
           source: { id: "demo", description: "MCP provider demo" },

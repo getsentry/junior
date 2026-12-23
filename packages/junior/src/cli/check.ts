@@ -8,7 +8,6 @@ import { FAN_OUT_CONCURRENCY, mapBounded } from "@/fan-out";
 import type { ParsedSkillFile } from "@/chat/skills";
 import { parseSkillFile } from "@/chat/skills";
 import {
-  JUNIOR_THREAD_WORK_CALLBACK_ROUTE,
   JUNIOR_HEARTBEAT_ROUTE,
   LEGACY_JUNIOR_THREAD_WORK_FUNCTION,
 } from "@/deployment";
@@ -17,12 +16,15 @@ import {
   parsePluginManifest,
 } from "@/chat/plugins/manifest";
 import type { PluginManifest } from "@/chat/plugins/types";
+import type { Env } from "@/config/fields";
 
 export interface ValidationIo {
   info: (line: string) => void;
   warn: (line: string) => void;
   error: (line: string) => void;
 }
+
+const SKILL_FINDABILITY_FILE = "skill-findability.json";
 
 const DEFAULT_IO: ValidationIo = {
   info: console.log,
@@ -879,7 +881,7 @@ async function validateDeploymentConfig(
   ) {
     checked = true;
     errors.push(
-      `${vercelConfigPath}: functions.${LEGACY_JUNIOR_THREAD_WORK_FUNCTION} targets a source file that Nitro does not deploy. Remove it; juniorNitro() emits the ${JUNIOR_THREAD_WORK_CALLBACK_ROUTE} queue trigger through Nitro functionRules.`,
+      `${vercelConfigPath}: functions.${LEGACY_JUNIOR_THREAD_WORK_FUNCTION} targets a source file that Nitro does not deploy. Remove it; juniorNitro() emits the queue triggers through Nitro functionRules.`,
     );
   }
 
@@ -999,6 +1001,7 @@ async function hasJuniorAppMarkers(appDir: string): Promise<boolean> {
 export async function runCheck(
   rootDir: string = process.cwd(),
   io: ValidationIo = DEFAULT_IO,
+  env: Env = process.env,
 ): Promise<void> {
   const resolvedRoot = path.resolve(rootDir);
   if (!(await pathIsDirectory(resolvedRoot))) {
@@ -1184,6 +1187,14 @@ export async function runCheck(
     errors.push(...appFileResult.errors);
   }
 
+  const findabilityPath = path.join(resolvedRoot, SKILL_FINDABILITY_FILE);
+  const findability = (await pathIsFile(findabilityPath))
+    ? await (
+        await import("./check-findability")
+      ).checkSkillFindability(resolvedRoot, findabilityPath, env)
+    : undefined;
+  errors.push(...(findability?.errors ?? []));
+
   io.info(
     `${color("Checking", ANSI.bold, ANSI.cyan)} ${color(
       formatDisplayPath(resolvedRoot, resolvedRoot),
@@ -1204,6 +1215,15 @@ export async function runCheck(
       deploymentConfigResult.warnings.length,
     );
     io.info(formatHeading(deploymentConfigStatus, "deployment config"));
+  }
+
+  if (findability) {
+    io.info(
+      formatHeading(
+        formatStatus(findability.errors.length, 0),
+        `skill findability (${findability.queryCount} queries)`,
+      ),
+    );
   }
 
   for (const pluginResult of pluginResults) {

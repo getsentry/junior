@@ -9,8 +9,7 @@ import {
   type SlackInstallationContext,
 } from "@/chat/slack/adapter-context";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 import type { SlackInteractionInputFacts } from "./slack-interaction-input";
 import {
   slackInteractivePayloadSchema,
@@ -36,6 +35,7 @@ function installationFromInteractive(
 export async function handleSlackForm(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"
@@ -62,7 +62,6 @@ export async function handleSlackForm(
       installation: SlackInstallationContext,
       facts?: SlackInteractionInputFacts,
     ) => Promise<void>;
-    queue: ThreadWorkQueue;
     state: StateAdapter;
     waitUntil: WaitUntilFn;
   },
@@ -103,7 +102,6 @@ export async function handleSlackForm(
                   args.isAuthorAllowed(userId, installation),
                 persistMessage: (message, facts) =>
                   args.persistMessage(message, installation, facts),
-                queue: args.queue,
                 state,
                 userTokenStore: args.getUserTokenStore(),
               }),

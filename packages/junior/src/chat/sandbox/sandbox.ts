@@ -44,10 +44,8 @@ import {
 } from "@/chat/sandbox/snapshot/not-ready-error";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { tryWorkspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
-import {
-  readRepositoryInstructions,
-  type RepositoryInstructions,
-} from "@/chat/repository-instructions";
+import { readRepositoryInstructions } from "@/chat/repository-instructions";
+import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 import { createSandboxRuntime } from "@/chat/sandbox/session";
 import type { SandboxToolExecutors } from "@/chat/sandbox/tool-executors";
 import {
@@ -94,6 +92,7 @@ export interface SandboxAccess {
   readonly workspace: SandboxWorkspace;
   sandboxRef(): SandboxRef | undefined;
   switchWorkspace(workspace: Workspace, signal?: AbortSignal): Promise<void>;
+  recordWorkState(): Promise<void>;
   close(): void;
 }
 
@@ -107,7 +106,7 @@ export interface SandboxOptions {
   timeoutMs?: number | undefined;
   traceContext?: LogContext | undefined;
   tracePropagation?: SandboxEgressTracePropagationConfig | undefined;
-  conversationId?: string | undefined;
+  threadId?: string | undefined;
   credentialEgress?: CredentialContext | undefined;
   credentialHosts?: readonly string[] | undefined;
   credentialAuditSource?: CredentialAuditSource | undefined;
@@ -221,7 +220,7 @@ export function createSandbox(
     }
     const now = Date.now();
     const token = createSandboxEgressCredentialToken(app, {
-      conversationId: options.conversationId,
+      threadId: options.threadId,
       credentials: credentialEgress,
       egressId,
       source: options.credentialAuditSource,
@@ -361,6 +360,9 @@ export function createSandbox(
       "process.exec",
       {
         "process.executable.name": "bash",
+        ...(rawInput["allowWait"] === true
+          ? { "app.sandbox.allow_wait": true }
+          : undefined),
       },
       async () => {
         const response = await executeBash({
@@ -806,6 +808,7 @@ export function createSandbox(
     sandboxRef() {
       return runtime.sandboxRef();
     },
+    recordWorkState: runtime.recordWorkState,
     close() {
       runtime.close();
     },

@@ -9,7 +9,6 @@ import {
   isNotNull,
   isNull,
   lte,
-  ne,
   not,
   or,
   sql,
@@ -35,9 +34,9 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { AUTO_ARCHIVE_DEFAULT_GRACE_HOURS } from "@/db/schema/users";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { readThreadAccessFromSql } from "./access";
-import { readUserSettings } from "@/api/user-settings";
+import { readUserSettings } from "@/chat/identities/user-settings";
 import { readLastUserMessageAtByThread } from "./user-message-activity";
 import { subqueries } from "@/db/subqueries";
 
@@ -64,7 +63,7 @@ function runCutoff(run: ArchiveRun): Date {
 
 function treeIsQuiet(run: ArchiveRun) {
   const active = subqueries
-    .select({ conversationId: juniorThreads.threadId })
+    .select({ threadId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
@@ -73,7 +72,6 @@ function treeIsQuiet(run: ArchiveRun) {
           eq(juniorThreads.rootThreadId, juniorThreadParticipants.rootThreadId),
         ),
         or(
-          ne(juniorThreads.executionStatus, "idle"),
           threadIsActiveSql(juniorThreads),
           gt(
             sql`coalesce(${juniorThreads.stoppedAt}, ${juniorThreads.lastActivityAt})`,
@@ -91,13 +89,13 @@ function treeNeedsNoOne() {
     .from(juniorTodos)
     .where(
       and(
-        eq(juniorTodos.conversationId, juniorThreads.threadId),
+        eq(juniorTodos.threadId, juniorThreads.threadId),
         isNotNull(juniorTodos.assigneeUserId),
         inArray(juniorTodos.status, OPEN_TODO_STATUSES),
       ),
     );
   const needing = subqueries
-    .select({ conversationId: juniorThreads.threadId })
+    .select({ threadId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
@@ -138,7 +136,7 @@ function noParticipantKeepsRoot() {
 function rootIsArchivable() {
   const root = alias(juniorThreads, "archive_root");
   const eligible = subqueries
-    .select({ conversationId: root.threadId })
+    .select({ threadId: root.threadId })
     .from(root)
     .where(
       and(
@@ -166,7 +164,7 @@ function archivableRow(run: ArchiveRun) {
   );
 }
 
-type CandidateCursor = { lastMessageAt: string; rootConversationId: string };
+type CandidateCursor = { lastMessageAt: string; rootThreadId: string };
 
 async function selectCandidateRoots(
   db: JuniorDatabase,
@@ -176,7 +174,7 @@ async function selectCandidateRoots(
   return await db
     .select({
       lastMessageAt: sql<string>`${juniorThreadParticipants.lastMessageAt}::text`,
-      rootConversationId: juniorThreadParticipants.rootThreadId,
+      rootThreadId: juniorThreadParticipants.rootThreadId,
     })
     .from(juniorThreadParticipants)
     .innerJoin(juniorUsers, eq(juniorUsers.id, juniorThreadParticipants.userId))
@@ -184,7 +182,7 @@ async function selectCandidateRoots(
       and(
         archivableRow(run),
         after
-          ? sql`(${juniorThreadParticipants.lastMessageAt}, ${juniorThreadParticipants.rootThreadId}) > (${after.lastMessageAt}::timestamptz, ${after.rootConversationId})`
+          ? sql`(${juniorThreadParticipants.lastMessageAt}, ${juniorThreadParticipants.rootThreadId}) > (${after.lastMessageAt}::timestamptz, ${after.rootThreadId})`
           : undefined,
       ),
     )
@@ -268,7 +266,7 @@ async function archiveUserDoneThreads(
     const rows = await selectCandidateRoots(db, run, after);
     if (rows.length === 0) break;
     scanned += rows.length;
-    const rootIds = rows.map((row) => row.rootConversationId);
+    const rootIds = rows.map((row) => row.rootThreadId);
     archived.push(
       ...(await archiveRoots(
         db,
@@ -381,7 +379,7 @@ export async function setThreadAutoArchive(
     .values({
       autoArchive,
       lastMessageAt: root.lastActivityAt,
-      rootThreadId: rootThreadId,
+      rootThreadId,
       userId: viewer.id,
     })
     .onConflictDoUpdate({

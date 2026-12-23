@@ -27,6 +27,7 @@ import {
 } from "../../threads/threadMemory";
 import { ThreadParticipants } from "../../threads/ThreadParticipants";
 import { ThreadAgents } from "../../threads/ThreadAgents";
+import { ThreadLiveActivity } from "../../live-activities/ThreadLiveActivity";
 import { ThreadTodoList, useListedTodos } from "../../threads/ThreadTodos";
 import {
   ThreadArtifacts,
@@ -46,6 +47,7 @@ type DetailsView =
   | "details"
   | "needs-you"
   | "agents"
+  | "artifacts"
   | "todos"
   | "links"
   | "memories"
@@ -53,6 +55,7 @@ type DetailsView =
 
 const viewTitles: Record<Exclude<DetailsView, "details">, string> = {
   agents: "Agents",
+  artifacts: "Artifacts",
   links: "Linked work",
   memories: "Memories",
   "needs-you": "Needs you",
@@ -82,9 +85,9 @@ export function ThreadDetails(props: {
   const [task, setTask] = useState<ThreadDrawerTarget>();
   const [view, setView] = useState<DetailsView>("details");
   const [needsYouOpenId, setNeedsYouOpenId] = useState<string>();
-  const [viewConversationId, setViewConversationId] = useState(props.threadId);
-  if (viewConversationId !== props.threadId) {
-    setViewConversationId(props.threadId);
+  const [viewThreadId, setViewThreadId] = useState(props.threadId);
+  if (viewThreadId !== props.threadId) {
+    setViewThreadId(props.threadId);
     setView("details");
     setTask(undefined);
     setNeedsYouOpenId(undefined);
@@ -99,6 +102,7 @@ export function ThreadDetails(props: {
   const todos = useListedTodos(props.threadId);
   const hasMemories = Boolean(memoryList?.events.length);
   const origin = threadOrigin(detail);
+  const artifacts = threadArtifacts(detail);
 
   const openTask = (target: ThreadDrawerTarget) => {
     if (mobile) return setTask(target);
@@ -108,7 +112,8 @@ export function ThreadDetails(props: {
   const shown: DetailsView =
     (view === "needs-you" && needsYou.items.length === 0) ||
     (view === "memories" && !(memoryList && hasMemories)) ||
-    (view === "usage" && !props.usage)
+    (view === "usage" && !props.usage) ||
+    (view === "artifacts" && artifacts.length === 0)
       ? "details"
       : view;
   const title = shown === "details" ? "Details" : viewTitles[shown];
@@ -159,6 +164,8 @@ export function ThreadDetails(props: {
             events={detail?.events}
             onOpenTask={openTask}
           />
+        ) : shown === "artifacts" ? (
+          <ThreadArtifacts all artifacts={artifacts} />
         ) : shown === "todos" ? (
           <ThreadTodoList threadId={props.threadId} />
         ) : shown === "links" ? (
@@ -228,7 +235,10 @@ export function ThreadDetails(props: {
               onOpenTask={openTask}
               onShowAll={() => setView("agents")}
             />
-            <ThreadArtifacts artifacts={threadArtifacts(detail)} />
+            <ThreadArtifacts
+              artifacts={artifacts}
+              onShowAll={() => setView("artifacts")}
+            />
             <ThreadLinkedWork
               links={props.links}
               onShowAll={() => setView("links")}
@@ -248,6 +258,7 @@ export function ThreadDetails(props: {
                 title="Memories"
               />
             ) : null}
+            {detail ? <ThreadLiveActivity threadId={props.threadId} /> : null}
           </>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import * as z from "zod";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import {
@@ -184,7 +185,7 @@ export function createSearchThreadEventsTool(
   return zodTool({
     ...searchThreadEventsToolDefinition,
     execute: async (input) => {
-      const currentThreadId = context.conversationId;
+      const currentThreadId = context.threadId;
       const threadId = input.thread_id?.trim() || currentThreadId;
       const afterSeq = input.after_seq ?? undefined;
       const beforeSeq = input.before_seq ?? undefined;
@@ -206,7 +207,7 @@ export function createSearchThreadEventsTool(
       const query = input.query ?? undefined;
       if (query) {
         const matches = await searchThreadEventText(context.app.sql.db(), {
-          conversationId: threadId,
+          threadId,
           limit,
           query,
           ...(threadId === currentThreadId && context.turnId
@@ -222,7 +223,7 @@ export function createSearchThreadEventsTool(
           events: matches.map((match) => ({
             ...projectEvent(match.event, {
               omitPayload: true,
-              otherConversationId: otherThreadId,
+              otherThreadId,
             }),
             excerpt: match.excerpt,
           })),
@@ -238,7 +239,7 @@ export function createSearchThreadEventsTool(
       return {
         thread_id: threadId,
         events: page.events.map((event) =>
-          projectEvent(event, { otherConversationId: otherThreadId }),
+          projectEvent(event, { otherThreadId }),
         ),
         has_older: page.hasOlder,
         has_newer: page.hasNewer,
@@ -251,10 +252,10 @@ function projectEvent(
   event: ThreadEvent,
   options: {
     omitPayload?: boolean;
-    otherConversationId?: string | undefined;
+    otherThreadId?: string | undefined;
   },
 ) {
-  const { data } = event;
+  const data = labeledEventData(event.data);
   const envelope = {
     seq: event.seq,
     created_at: new Date(event.createdAtMs).toISOString(),
@@ -286,11 +287,10 @@ function projectEvent(
   const text = threadEventText(data, { writtenOnly: true }) ?? "";
   const toolCalls = threadEventToolCalls(data);
   const readText = (offset: number) =>
-    readThreadEventCall(event.seq, options.otherConversationId, {
+    readThreadEventCall(event.seq, options.otherThreadId, {
       ...(text === fullText ? { offset } : undefined),
     });
-  const readCall = () =>
-    readThreadEventCall(event.seq, options.otherConversationId);
+  const readCall = () => readThreadEventCall(event.seq, options.otherThreadId);
   return {
     ...fields,
     ...(text
@@ -305,6 +305,12 @@ function projectEvent(
         }
       : undefined),
   };
+}
+
+function labeledEventData(data: ThreadEvent["data"]): ThreadEvent["data"] {
+  if (data.type !== "turn_failed") return data;
+  const { failureCode: _code, failureReason: _reason, ...rest } = data;
+  return { ...rest, ...turnFailureLabels(data) };
 }
 
 function identityField(key: "tool_call_id" | "tool_name", value: unknown) {
@@ -390,7 +396,7 @@ function eventIdentity(data: Record<string, unknown>) {
     "toolName",
     "subagentInvocationId",
     "subagentKind",
-    "childConversationId",
+    "childThreadId",
     "outcome",
     "failureCode",
     "provider",

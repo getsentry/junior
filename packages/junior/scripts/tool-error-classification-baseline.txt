@@ -59,7 +59,7 @@ packages/junior-vimeo/src/tools/upload.ts	throw new Error( `Vimeo video ${id} wa
 packages/junior/src/chat/slack/tools/canvas/create.ts	throw new Error( "Cannot create a canvas without an active assistant channel context (C/G/D).", );
 packages/junior/src/chat/slack/tools/thread-message-search.ts	throw new Error( "Stored Slack conversation search returned an invalid destination", );
 packages/junior/src/automations/tools/create.ts	throw new Error("Automation creation requires a tool-call identity.");
-packages/junior/src/chat/tool-support/create-tools.ts	throw new Error(`Plugin tool "${name}" conflicts with a core tool`);
+packages/junior/src/app/tool-support/create-tools.ts	throw new Error(`Plugin tool "${name}" conflicts with a core tool`);
 packages/junior/src/chat/tools/publish-image.ts	throw new Error( "publishImage requires JUNIOR_BASE_URL or a Vercel deployment URL.", );
 packages/junior/src/chat/tools/runtime/archive-agent.ts	throw new Error( `Archive of child agent ${childThreadId} returned ${result.status}`, );
 packages/junior/src/chat/tools/sandbox/bash.ts	throw new Error("bash can only run when sandbox execution is enabled.");
@@ -70,15 +70,11 @@ packages/junior/src/chat/tools/watch-timer.ts	throw new Error("Timer creation re
 packages/junior/src/chat/tool-support/web/fetch-content.ts	throw new Error(message);
 packages/junior/src/chat/tools/web/image-generate.ts	throw new Error( `image generation failed: configured model "${model}" is not an image generation model. Set AI_IMAGE_MODEL to an AI Gateway image model.`, { cause: error }, );
 packages/junior/src/chat/tool-support/web/network.ts	throw new Error("read timed out");
-packages/junior/src/chat/tool-support/create-tools.ts	throw new Error("Slack tool bound without a Slack context");
+packages/junior/src/app/tool-support/create-tools.ts	throw new Error("Slack tool bound without a Slack context");
 packages/junior-github/src/tool-support/attribution.ts	throw new Error( `GitHub read before update failed with HTTP ${response.status}: ${githubErrorMessage(response.body)}`, );
 packages/junior/src/chat/slack/tool-support/canvas/api.ts	throw new Error( "Canvas has no downloadable URL; bot token may lack file access.", );
 packages/junior/src/chat/slack/tool-support/canvas/api.ts	throw new Error("Slack canvas was created without canvas_id");
 packages/junior/src/chat/slack/tool-support/canvas/api.ts	throw new Error("Slack returned no file metadata for canvas.");
 packages/junior/src/chat/slack/tool-support/list/api.ts	throw new Error( "Cannot add list items because title column could not be inferred", );
 packages/junior/src/chat/slack/tool-support/list/api.ts	throw new Error("Slack list was created without list_id");
-packages/junior/src/chat/tool-support/pi-tool-adapter.ts	throw new Error( `${SEARCH_TOOLS_NAME} and ${EXECUTE_TOOL_NAME} are reserved for tool catalog discovery`, );
-packages/junior/src/chat/tool-support/pi-tool-adapter.ts	throw new Error("Pi tool execution requires a non-empty tool call id.");
-packages/junior/src/chat/tool-support/pi-tool-adapter.ts	throw new Error(`${CODEMODE_TOOL_NAME} is reserved for Code Mode`);
-packages/junior/src/chat/tool-support/pi-tool-adapter.ts	throw new Error(`Tool ${toolName} does not define an executor.`);
 packages/junior/src/chat/tools/codemode.ts	throw new Error("codemode requires a tool call id.");

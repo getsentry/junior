@@ -29,7 +29,7 @@ function latestSentInstructions(
   return latest;
 }
 
-export const SPACE_INSTRUCTIONS_REGISTRATION_NAME = "space-instructions";
+const SPACE_INSTRUCTIONS_REGISTRATION_NAME = "space-instructions";
 
 export function spaceInstructionsRegistration(
   app: Pick<AppContext, "sql">,

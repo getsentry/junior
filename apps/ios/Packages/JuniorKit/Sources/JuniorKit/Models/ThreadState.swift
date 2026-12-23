@@ -16,5 +16,11 @@ public struct ThreadState: Decodable, Sendable {
   public var linkedWork: [LinkedWork]?
   public var pendingMessages: [PendingMessage]
   public var authorization: PendingAuthorization?
-  public var cursor: String
+  public var cursor: FollowCursor
+
+  /// A Turn that waits for the viewer to connect an account needs them, so it
+  /// does not count as work here.
+  public var isWorking: Bool {
+    (thread.turnActive || !pendingMessages.isEmpty) && authorization == nil
+  }
 }

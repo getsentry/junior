@@ -35,7 +35,7 @@ my-junior-plugin/
 Install next to `@sentry/junior`, then export a runtime-safe plugin set.
 
 ```ts
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 
 export const plugins = defineJuniorPlugins(["@acme/junior-my-provider"]);
 ```
@@ -68,7 +68,7 @@ Packages that export runtime hooks must be registered from app code with
 their plugin factory in the same plugin set:
 
 ```ts
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { myProviderPlugin } from "@acme/junior-my-provider";
 
 export const plugins = defineJuniorPlugins([myProviderPlugin()]);

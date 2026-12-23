@@ -1,9 +1,12 @@
 import { bodyLimit } from "hono/body-limit";
 import { Hono } from "hono";
-import { contentVersion, contentVersionHeaders } from "@/api/content-version";
-import { jsonResponse, throwApiError } from "@/api/http";
-import { CONTENT_VERSION_HEADER } from "@/api/schema/response";
-import type { JuniorApiEnv } from "@/api/route";
+import {
+  contentVersion,
+  contentVersionHeaders,
+} from "@/operations/content-version";
+import { jsonResponse, throwApiError } from "@/operations/http";
+import { CONTENT_VERSION_HEADER } from "@/operations/schema/response";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   threadAttachmentParamsSchema,
   threadAttachmentQuerySchema,
@@ -22,8 +25,8 @@ import {
   threadDetailWithMailboxReportSchema,
   threadUnchangedDetailWithMailboxSchema,
 } from "./schema/pending-messages";
-import { validateRequest } from "@/api/validation";
-import { requireViewer } from "@/api/viewer";
+import { validateRequest } from "@/operations/validation";
+import { requireViewer } from "@/operations/viewer";
 import { createThreadAccessReader } from "./access";
 import { threadAttachmentResponse } from "./attachments";
 import { writeAttachmentUploadForViewer } from "./attachment-uploads";
@@ -33,7 +36,7 @@ import { readThreadEvents } from "./event-list";
 import { serializeThreadFeed } from "./feed-response";
 import { readThreadFeed } from "./list";
 import { requireThreadPendingMessages } from "./pending-messages";
-import type { OperationServices } from "@/api/operation";
+import type { OperationServices } from "@/operations/operation";
 
 export const THREADS_API_PATH = "/api/threads";
 
@@ -96,18 +99,13 @@ export function createThreadRoutes(
       "Invalid query parameters.",
     ),
     async (context) => {
-      const { threadId: conversationId } = context.req.valid("param");
+      const { threadId } = context.req.valid("param");
       const { limit, ...boundary } = context.req.valid("query");
       const viewer = context.get("viewer");
-      const report = await readThreadEvents(
-        options.app,
-        conversationId,
-        boundary,
-        {
-          limit,
-          ...(viewer ? { viewer } : undefined),
-        },
-      );
+      const report = await readThreadEvents(options.app, threadId, boundary, {
+        limit,
+        ...(viewer ? { viewer } : undefined),
+      });
       if (!report) throwApiError(404, "Thread not found.");
       return jsonResponse(threadEventPageSchema, report);
     },
@@ -126,13 +124,12 @@ export function createThreadRoutes(
       "Invalid query parameters.",
     ),
     async (context) => {
-      const { attachmentId, threadId: conversationId } =
-        context.req.valid("param");
+      const { attachmentId, threadId } = context.req.valid("param");
       const { download } = context.req.valid("query");
       const viewer = context.get("viewer");
       return await threadAttachmentResponse(options.app, {
         attachmentId,
-        conversationId,
+        threadId,
         download: download === true,
         headOnly: context.req.method === "HEAD",
         range: context.req.header("range"),
@@ -151,19 +148,19 @@ export function createThreadRoutes(
       "Invalid query parameters.",
     ),
     async (context) => {
-      const { threadId: conversationId } = context.req.valid("param");
+      const { threadId } = context.req.valid("param");
       const { mailbox: withMailbox, ...query } = context.req.valid("query");
       const viewer = context.get("viewer");
       const viewerOptions = viewer ? { viewer } : undefined;
       const sentVersion = context.req.header(THREAD_DETAIL_VERSION_HEADER);
       const readAccess = createThreadAccessReader(options.app.sql.db(), viewer);
       const readMailbox = () =>
-        requireThreadPendingMessages(options.app, conversationId, {
+        requireThreadPendingMessages(options.app, threadId, {
           readAccess,
           ...viewerOptions,
         });
       const readVersion = () =>
-        readThreadDetailEtag(options.app.sql.db(), conversationId, {
+        readThreadDetailEtag(options.app.sql.db(), threadId, {
           limit: query.limit,
           readAccess,
           ...viewerOptions,
@@ -191,7 +188,7 @@ export function createThreadRoutes(
             )
           : new Response(null, { status: 304, headers });
       }
-      const report = await readThreadDetail(options.app, conversationId, {
+      const report = await readThreadDetail(options.app, threadId, {
         ...query,
         ...(version
           ? {

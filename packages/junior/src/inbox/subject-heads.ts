@@ -23,7 +23,8 @@ import {
 } from "@/db/schema";
 import { subqueries } from "@/db/subqueries";
 import { subjectAutomation, subjectTodo } from "./subject-joins";
-import { INBOX_SUBJECT_KINDS, pluginSubjectKind } from "./subjects";
+import { pluginSubjectKind } from "@/db/subject";
+import { INBOX_SUBJECT_KINDS } from "./subjects";
 
 const VIEW = "junior_inbox_item_heads";
 

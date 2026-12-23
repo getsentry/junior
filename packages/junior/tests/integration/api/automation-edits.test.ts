@@ -1,4 +1,4 @@
-import { automationTaskText } from "@/automations/task";
+import { automationTaskText } from "@/db/automation-task";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
@@ -234,7 +234,7 @@ describe("Automation edit API", () => {
               undefined,
               "T123",
             ),
-            conversationId: "slack:T123:U123:edit",
+            threadId: "slack:T123:U123:edit",
             resolveActorIdentity: async () => ({
               user,
               identity: user.identities[0]!,

@@ -1,9 +1,9 @@
 import type { AppContext } from "@/app/context-types";
 import { createHash } from "node:crypto";
-import { scheduleThreadTitle } from "@/chat/services/thread-title";
 import { projectThreadMessages } from "./message-projection";
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
-import type { ThreadEventStore } from "./history";
+import type { NewThreadEvent, ThreadEventStore } from "./history";
+import type { StoredMessageMeta } from "./message-meta";
 
 export type ThreadMessageRole = "user" | "assistant" | "system";
 
@@ -12,18 +12,19 @@ export interface NewThreadMessage {
   role: ThreadMessageRole;
   text: string;
   authorIdentityId?: string;
-  meta?: Record<string, unknown>;
+  meta?: StoredMessageMeta;
   createdAtMs: number;
 }
 
 export function toStoredThreadMessage(
   message: ThreadMessage,
 ): NewThreadMessage {
-  const meta: Record<string, unknown> = {};
-  if (message.author) meta["author"] = message.author;
   const { replied, ...restMeta } = message.meta ?? {};
-  Object.assign(meta, restMeta);
-  if (replied === false) meta["replied"] = false;
+  const meta: StoredMessageMeta = {
+    ...(message.author ? { author: message.author } : undefined),
+    ...restMeta,
+    ...(replied === false ? { replied } : undefined),
+  };
   return {
     messageId: message.id,
     role: message.role,
@@ -63,16 +64,14 @@ export async function hydrateThreadMessages(
   app: Pick<AppContext, "stores">,
   args: {
     conversation: ThreadState;
-    conversationId: string | undefined;
+    threadId: string | undefined;
   },
 ): Promise<void> {
-  if (!args.conversationId) {
+  if (!args.threadId) {
     args.conversation.messages = [];
     return;
   }
-  const history = await app.stores.events.loadMessageHistory(
-    args.conversationId,
-  );
+  const history = await app.stores.events.loadMessageHistory(args.threadId);
   args.conversation.historyFromSeq =
     history.historyFromSeq > 0 ? history.historyFromSeq : undefined;
   args.conversation.messages = projectThreadMessages(history);
@@ -81,11 +80,11 @@ export async function hydrateThreadMessages(
 export async function persistThreadMessageWindow(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     historyFromSeq: number;
   },
 ): Promise<void> {
-  await app.stores.events.append(args.conversationId, [
+  await app.stores.events.append(args.threadId, [
     {
       data: {
         type: "messages_summarized",
@@ -97,52 +96,19 @@ export async function persistThreadMessageWindow(
   ]);
 }
 
-export async function persistThreadMessages(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "conversationTitles"
-    | "plugins"
-    | "sql"
-    | "state"
-    | "stores"
-    | "gatewayProviderCopies"
-  >,
-  args: {
-    conversation: ThreadState;
-    conversationId: string | undefined;
-    repliedAtMs?: number;
-  },
-): Promise<void> {
-  if (!args.conversationId || args.conversation.messages.length === 0) return;
-
-  await appendThreadMessages(app.stores.events, {
-    ...args,
-    conversationId: args.conversationId,
-  });
-  scheduleThreadTitle(app, {
-    conversation: args.conversation,
-    conversationId: args.conversationId,
-  });
-}
-
 export async function appendThreadMessages(
   eventStore: ThreadEventStore,
   args: {
     conversation: ThreadState;
-    conversationId: string;
-    repliedAtMs?: number;
+    threadId: string;
   },
 ): Promise<void> {
   if (args.conversation.messages.length === 0) return;
 
-  const history = await eventStore.loadMessageHistory(args.conversationId);
+  const history = await eventStore.loadMessageHistory(args.threadId);
   const existingMessages = new Map(
     projectThreadMessages(history).map((message) => [message.id, message]),
   );
-  const handledAtMs = args.repliedAtMs ?? Date.now();
   const events = args.conversation.messages.flatMap((message) => {
     const stored = toStoredThreadMessage(message);
     const existing = existingMessages.get(stored.messageId);
@@ -150,12 +116,12 @@ export async function appendThreadMessages(
     const changed =
       existing !== undefined &&
       messageUpdateKey(toStoredThreadMessage(existing)) !== updateKey;
-    const messageEvent = existing
+    const messageEvents: NewThreadEvent[] = existing
       ? changed
         ? [
             {
               idempotencyKey: `message:${stored.messageId}:update:${updateKey}`,
-              createdAtMs: handledAtMs,
+              createdAtMs: Date.now(),
               data: {
                 type: "message_updated" as const,
                 messageId: stored.messageId,
@@ -185,21 +151,7 @@ export async function appendThreadMessages(
             },
           },
         ];
-    return [
-      ...messageEvent,
-      ...(message.meta?.replied === true
-        ? [
-            {
-              idempotencyKey: `message:${stored.messageId}:handled`,
-              createdAtMs: handledAtMs,
-              data: {
-                type: "message_handled" as const,
-                messageId: stored.messageId,
-              },
-            },
-          ]
-        : []),
-    ];
+    return messageEvents;
   });
-  await eventStore.append(args.conversationId, events);
+  await eventStore.append(args.threadId, events);
 }

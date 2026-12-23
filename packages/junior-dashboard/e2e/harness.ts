@@ -64,13 +64,13 @@ export function requestedThreadIds(route: Route): string[] {
 
 export async function routeThreadVersion(
   page: Page,
-  conversationVersion: () => string,
+  threadVersion: () => string,
 ): Promise<void> {
   await page.route("**/api/versions*", (route) =>
     route.fulfill({
       json: {
         threadDetails: Object.fromEntries(
-          requestedThreadIds(route).map((id) => [id, conversationVersion()]),
+          requestedThreadIds(route).map((id) => [id, threadVersion()]),
         ),
         threads: "mock",
         inboxItems: "mock",
@@ -303,7 +303,15 @@ export async function startDashboardE2eServer(
   );
   initSentry();
   const { createApp }: typeof Junior = await import(BUILT_JUNIOR);
-  const { context } = await createApp({ allowedDomains: ["example.com"] });
+  const { context } = await createApp({
+    allowedDomains: ["example.com"],
+    mcpGateway: {
+      agents: {
+        "Claude Code": "https://claude.ai/oauth/claude-code-client-metadata",
+        Codex: "https://chatgpt.com/oauth/codex/client.json",
+      },
+    },
+  });
   const { createDashboardApp }: typeof DashboardApp = await import(BUILT_APP);
   const app = createDashboardApp({
     agentName: "Junior",
@@ -328,7 +336,7 @@ export async function startDashboardE2eServer(
     },
     authRequired: options.authRequired,
     basePath: options.basePath,
-    mockConversations: true,
+    mockThreads: true,
   });
 
   let baseURL = "http://127.0.0.1";

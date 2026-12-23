@@ -13,7 +13,6 @@ export type ToolInputSchema = TSchema | JsonSchemaObject;
 export type { ToolExposure };
 
 export interface ToolApprovalResolution {
-  serverHints?: ToolAnnotations;
   skipReview?: true;
   description?: string;
   name?: string;
@@ -40,7 +39,7 @@ export type ActionDescription = Pick<
 export interface ToolExecuteOptions {
   experimental_context?: unknown;
   signal?: AbortSignal;
-  conversationPrivacy?: ThreadPrivacy;
+  threadPrivacy?: ThreadPrivacy;
   toolCallId?: string;
 }
 

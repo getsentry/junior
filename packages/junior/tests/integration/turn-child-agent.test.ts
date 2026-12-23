@@ -22,9 +22,7 @@ describe("a parent message on core", () => {
       text: "Do this instead.",
       source: {
         kind: "parent_message",
-        ...(parentThreadId
-          ? { parentConversationId: parentThreadId }
-          : undefined),
+        ...(parentThreadId ? { parentThreadId } : undefined),
       },
       destination: null,
     });
@@ -35,7 +33,7 @@ describe("a parent message on core", () => {
       .db()
       .select({ droppedAt: juniorTurnInbox.droppedAt })
       .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+      .where(eq(juniorTurnInbox.threadId, harness.threadId));
     expect(input?.droppedAt).toBeInstanceOf(Date);
     await expect(modelCalls()).resolves.toHaveLength(0);
   });
@@ -43,7 +41,7 @@ describe("a parent message on core", () => {
 
 describe("a child's message to its parent on core", () => {
   it("runs as the child Turn's Actor, apart from other Events", async () => {
-    const fixture = await createEngineFixture({ engine: "core" });
+    const fixture = await createEngineFixture();
     fixture.model.reply(
       {
         text: "",
@@ -62,7 +60,7 @@ describe("a child's message to its parent on core", () => {
       },
       "Done.",
     );
-    const rootId = fixture.conversationId("1712345.000100");
+    const rootId = fixture.threadId("1712345.000100");
     await fixture.mention({ text: "delegate", ts: "1712345.000100" });
     await fixture.drain();
     await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
@@ -71,7 +69,7 @@ describe("a child's message to its parent on core", () => {
     const [person, message] = await fixture.turnInputs(rootId);
     expect(message?.payload).toMatchObject({
       actor: { platform: "slack", userId: TEST_USER_ID },
-      agentUpdate: { senderConversationId: expect.stringMatching(/^agent:/) },
+      agentUpdate: { senderThreadId: expect.stringMatching(/^agent:/) },
     });
     expect(message?.payload["actor"]).toEqual(person?.payload["actor"]);
     expect(message?.actorIdentityId).toBe(person?.actorIdentityId);
@@ -83,9 +81,9 @@ describe("a child's message to its parent on core", () => {
 
 describe("a top-level agent's message on core", () => {
   it("runs in a Turn of its sender, apart from Watch Events", async () => {
-    const fixture = await createEngineFixture({ engine: "core" });
-    const other = fixture.conversationId("1712345.000900");
-    const sender = fixture.conversationId("1712345.000100");
+    const fixture = await createEngineFixture();
+    const other = fixture.threadId("1712345.000900");
+    const sender = fixture.threadId("1712345.000100");
     fixture.model.replyIn("OTHER-ROOT", "Waiting.", "Noted.");
     fixture.model.replyIn(
       "delegate",
@@ -104,7 +102,7 @@ describe("a top-level agent's message on core", () => {
 
     const message = (await fixture.turnInputs(other)).at(-1);
     expect(message?.groupKey).toMatch(
-      new RegExp(`:event:agent-message:${sender}$`),
+      new RegExp(`:event:agent-message:${sender}:`),
     );
   });
 });

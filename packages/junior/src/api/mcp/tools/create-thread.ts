@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { createThreadForViewer } from "@/threads/create";
 import { threadTitleSchema } from "@/threads/schema/title";
@@ -9,16 +9,16 @@ import {
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
   readSentMessageFollowUp,
-} from "../thread";
+} from "@/threads/operations/mcp-thread";
 import {
   apiToolError,
   mcpToolResult,
   type McpToolContext,
-} from "../tool-context";
+} from "@/operations/mcp-tool-context";
 
 export function registerCreateThreadTool(
   server: McpServer,
-  { app, attachmentStorage, queue, user }: McpToolContext,
+  { app, attachmentStorage, user }: McpToolContext,
 ): void {
   server.registerTool(
     "createThread",
@@ -26,7 +26,7 @@ export function registerCreateThreadTool(
       title: "Create thread",
       description:
         "Start a new thread as you, with a first message. The agent works on it in the background. Returns the messages that no turn has read yet and a `cursor`. Pass the `cursor` as `after` to getThread to read the reply.",
-      inputSchema: {
+      inputSchema: z.object({
         message: mcpMessageTextSchema,
         title: threadTitleSchema
           .optional()
@@ -40,7 +40,7 @@ export function registerCreateThreadTool(
             "`private` keeps it to its participants. `public` lets people in your workspace find and read it.",
           ),
         idempotencyKey: mcpIdempotencyKeySchema,
-      },
+      }),
       outputSchema: mcpToolAcceptedMessageSchema,
       annotations: {
         destructiveHint: false,
@@ -61,7 +61,7 @@ export function registerCreateThreadTool(
             ...(title ? { title } : undefined),
             visibility,
           },
-          { attachmentStorage, queue },
+          { attachmentStorage },
         );
       } catch (error) {
         return apiToolError(error);

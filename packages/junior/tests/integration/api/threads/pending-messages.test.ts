@@ -12,20 +12,20 @@ import {
 } from "@/threads/web-input";
 import { juniorIdentities } from "@/db/schema";
 import { and, eq, isNotNull } from "drizzle-orm";
-import { appendInboundMessage } from "@/chat/task-execution/store";
 import { createThreadFixture } from "../../../fixtures/thread";
-import { usersInfoOk } from "../../../fixtures/slack/factories/api";
 import { testViewer } from "../../../fixtures/user";
-import { queueSlackApiResponse } from "../../../msw/handlers/slack-api";
 import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useAcceptingQueue } from "../../../fixtures/accepting-queue";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 describe("conversation pending messages API", () => {
   it("returns accepted web mailbox rows before history commit", async () => {
-    const { actor, conversationStore, queue, state } =
-      await createThreadFixture(testApp());
+    const { actor, threadStore, state } = await createThreadFixture(testApp());
     const accepted = await createAndEnqueueThread(
       testApp(),
       {
@@ -33,7 +33,7 @@ describe("conversation pending messages API", () => {
         idempotencyKey: "pending-web-1",
         message: "dashboard follow-up",
       },
-      { conversationStore, queue, state },
+      { threadStore, state },
     );
     const [author] = await testApp()
       .sql.db()
@@ -86,133 +86,8 @@ describe("conversation pending messages API", () => {
     expect(detail.mailbox.messages).toEqual(report.messages);
   });
 
-  it("returns accepted slack interrupt mailbox rows with Slack mention tokens", async () => {
-    const { state } = await createThreadFixture(testApp());
-    queueSlackApiResponse("users.info", {
-      body: usersInfoOk({
-        userId: "U123",
-        userName: "slack.person",
-        realName: "Slack Person",
-        email: "slack.person@example.com",
-      }),
-    });
-    queueSlackApiResponse("users.info", {
-      body: usersInfoOk({
-        userId: "U0MENTIONED",
-        userName: "mentioned.person",
-        realName: "Mentioned Person",
-      }),
-    });
-    const threadId = "slack:C123:1712345.0001";
-    await testApp().stores.conversations.recordActivity({
-      actor: {
-        email: "owner@example.com",
-        platform: "slack",
-        slackUserId: "UOWNER",
-        teamId: "T123",
-      },
-      conversationId: threadId,
-      destination: {
-        channelId: "C123",
-        platform: "slack",
-        teamId: "T123",
-      },
-      nowMs: 1_000,
-      source: "slack",
-      title: "Slack pending",
-      visibility: "public",
-    });
-
-    await appendInboundMessage(testApp(), {
-      message: {
-        conversationId: threadId,
-        createdAtMs: 3_000,
-        delivery: "interrupt",
-        destination: {
-          channelId: "C123",
-          platform: "slack",
-          teamId: "T123",
-        },
-        inboundMessageId: "slack:T123:slack:C123:1712345.0001:1712345.0099",
-        input: {
-          authorId: "U123",
-          metadata: {
-            message: {
-              author: {
-                fullName: "Slack Person",
-                isBot: false,
-                isMe: false,
-                userId: "U123",
-                userName: "slack.person",
-              },
-              formatted: { type: "text", value: "slack interrupt" },
-              id: "1712345.0099",
-              metadata: {
-                dateSent: new Date(3_000).toISOString(),
-                edited: false,
-              },
-              raw: { text: "<@U0MENTIONED> slack interrupt :smile:" },
-              text: "@U0MENTIONED slack interrupt :smile:",
-              threadId: "1712345.0001",
-            },
-            platform: "slack",
-            route: "mention",
-            thread: {
-              _type: "chat:Thread",
-              adapterName: "slack",
-              channelId: "C123",
-              id: "1712345.0001",
-              isDM: false,
-            },
-          },
-          text: "@U0MENTIONED slack interrupt :smile:",
-        },
-        receivedAtMs: 3_100,
-        source: "slack",
-      },
-      nowMs: 3_100,
-      state,
-    });
-
-    const app = await signedInJuniorApi(testApp(), "reader@example.com");
-    const response = await app.request(
-      `http://localhost/api/threads/${encodeURIComponent(threadId)}/queued-messages`,
-    );
-    expect(response.status).toBe(200);
-    const report = threadPendingMessagesReportSchema.parse(
-      await response.json(),
-    );
-
-    expect(report.messages).toEqual([
-      {
-        actorIdentity: {
-          email: "slack.person@example.com",
-          fullName: "Slack Person",
-          slackUserId: "U123",
-          slackUserName: "slack.person",
-        },
-        createdAt: new Date(3_000).toISOString(),
-        delivery: "interrupt",
-        inboundMessageId: "slack:T123:slack:C123:1712345.0001:1712345.0099",
-        mentions: [
-          {
-            fullName: "Mentioned Person",
-            slackUserId: "U0MENTIONED",
-            slackUserName: "mentioned.person",
-          },
-        ],
-        messageId: "1712345.0099",
-        receivedAt: new Date(3_100).toISOString(),
-        role: "user",
-        source: "slack",
-        text: "<@U0MENTIONED> slack interrupt :smile:",
-      },
-    ]);
-  });
-
   it("redacts mailbox content for non-participants on private conversations", async () => {
-    const { actor, conversationStore, queue, state } =
-      await createThreadFixture(testApp());
+    const { actor, threadStore, state } = await createThreadFixture(testApp());
     const accepted = await createAndEnqueueThread(
       testApp(),
       {
@@ -221,7 +96,7 @@ describe("conversation pending messages API", () => {
         message: "secret follow-up",
         visibility: "private",
       },
-      { conversationStore, queue, state },
+      { threadStore, state },
     );
 
     const app = new Hono<{ Variables: JuniorApiVariables }>();
@@ -271,8 +146,7 @@ describe("conversation pending messages API", () => {
   });
 
   it("keeps append-only web continues visible in the mailbox snapshot", async () => {
-    const { actor, conversationStore, queue, state } =
-      await createThreadFixture(testApp());
+    const { actor, threadStore, state } = await createThreadFixture(testApp());
     const created = await createAndEnqueueThread(
       testApp(),
       {
@@ -280,17 +154,17 @@ describe("conversation pending messages API", () => {
         idempotencyKey: "pending-continue-root",
         message: "first",
       },
-      { conversationStore, queue, state },
+      { threadStore, state },
     );
     const continued = await appendAndEnqueueWebMessage(
       testApp(),
       {
         actor,
-        conversationId: created.threadId,
+        threadId: created.threadId,
         idempotencyKey: "pending-continue-2",
         message: "second",
       },
-      { conversationStore, queue, state },
+      { threadStore, state },
     );
 
     const app = await signedInJuniorApi(testApp(), "reader@example.com");

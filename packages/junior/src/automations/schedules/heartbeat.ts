@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { slackMention } from "@/chat/slack/mrkdwn";
+import { slackMention } from "@/chat/identities/slack-mention";
 import { type Dispatch } from "@sentry/junior-plugin-api";
 import {
   dispatchScheduledAutomation,
@@ -9,14 +9,13 @@ import { isTerminalDispatchStatus } from "@/chat/agent-dispatch/store";
 import { AGENT_DISPATCH_MAX_AGE_MS } from "@/chat/agent-dispatch/work";
 import { listOpenAutomationQuestions } from "@/inbox/automation-questions";
 import { renderTaskInput } from "@/chat/task-input";
-import { automationTaskText } from "@/automations/task";
+import { automationTaskText } from "@/db/automation-task";
 import {
   findAutomationSkill,
   missingAutomationSkillReason,
 } from "@/automations/skill";
 import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
 import { logInfo } from "@/chat/logging";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
 import { settleEventAutomationRuns } from "@/automations/events/runs";
 import { automationReplyAttribution } from "@/automations/reply-attribution";
@@ -278,6 +277,7 @@ async function finishClaimedRun(
 export async function runScheduledAutomationHeartbeat(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"
@@ -290,7 +290,6 @@ export async function runScheduledAutomationHeartbeat(
     | "stores"
   >,
   args: {
-    conversationWorkQueue: ThreadWorkQueue;
     nowMs: number;
   },
 ): Promise<number> {
@@ -402,7 +401,6 @@ export async function runScheduledAutomationHeartbeat(
     try {
       dispatch = await dispatchScheduledAutomation(app, {
         automationId: task.id,
-        conversationWorkQueue: args.conversationWorkQueue,
         nowMs: args.nowMs,
         options: {
           idempotencyKey: run.id,

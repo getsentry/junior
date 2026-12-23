@@ -1,7 +1,9 @@
-import type { AppContext } from "@/app/context-types";
 import { loadThreadSlackTenantIds } from "@/threads/sql/event-actor";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { resolveMentions, type MentionSource } from "@/api/mentions";
+import {
+  resolveMentions,
+  type MentionSource,
+} from "@/chat/identities/mentions";
 import type {
   ActorIdentity,
   ThreadActivityPreview,
@@ -44,7 +46,6 @@ function withMentions<T extends object>(
 }
 
 export async function attachThreadMentions(
-  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   threadId: string,
   content: { events: ThreadReportEvent[]; summary?: string },
@@ -62,7 +63,7 @@ export async function attachThreadMentions(
   if (content.summary) {
     sources.push({ tenantId, texts: [content.summary] });
   }
-  const mentions = await resolveMentions(app, executor, sources);
+  const mentions = await resolveMentions(executor, sources);
   return {
     events: content.events.map((event, index) =>
       withMentions(event, mentions[index]!),
@@ -72,23 +73,21 @@ export async function attachThreadMentions(
 }
 
 export async function attachActivityPreviewMentions(
-  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   previews: ReadonlyMap<string, ThreadActivityPreview>,
   tenants: ReadonlyMap<string, string>,
 ): Promise<Map<string, ThreadActivityPreview>> {
   const entries = [...previews];
   const mentions = await resolveMentions(
-    app,
     executor,
-    entries.map(([conversationId, preview]) => ({
-      tenantId: tenants.get(conversationId),
+    entries.map(([threadId, preview]) => ({
+      tenantId: tenants.get(threadId),
       texts: [preview.text],
     })),
   );
   return new Map(
-    entries.map(([conversationId, preview], index) => [
-      conversationId,
+    entries.map(([threadId, preview], index) => [
+      threadId,
       withMentions(preview, mentions[index]!),
     ]),
   );

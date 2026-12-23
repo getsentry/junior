@@ -6,7 +6,7 @@ const CURSOR_CONTEXT = "junior-conversation-report-cursor";
 
 const threadCursorPayloadSchema = z
   .object({
-    conversationId: z.string().min(1),
+    threadId: z.string().min(1),
     seq: z.number().int().min(-1),
     transcript: z.string().min(1).optional(),
     version: z.literal(1),
@@ -43,7 +43,7 @@ export function encodeThreadCursor(
 export function decodeThreadCursor(
   app: Pick<AppContext, "config">,
   args: {
-    conversationId: string;
+    threadId: string;
     cursor: string;
   },
 ): { seq: number; transcript?: string } | undefined {
@@ -59,7 +59,7 @@ export function decodeThreadCursor(
     const parsed = threadCursorPayloadSchema.parse(
       JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")),
     );
-    if (parsed.conversationId !== args.conversationId) {
+    if (parsed.threadId !== args.threadId) {
       return undefined;
     }
     return {

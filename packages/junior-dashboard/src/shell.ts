@@ -18,6 +18,7 @@ import {
   dashboardClientBuildName,
   readDashboardClientManifest,
 } from "./public-assets";
+import { SPLIT_VIEWPORT_SCRIPT } from "./splitViewport";
 import { DASHBOARD_THEME_COLORS, DASHBOARD_THEME_SCRIPT } from "./theme";
 
 export const DASHBOARD_AVATAR_HEADER_PATH = "/_junior/dashboard/avatar.png";
@@ -209,11 +210,11 @@ export function renderDashboard(
   agentName: string,
   {
     bootstrap,
-    conversationDetail,
+    threadDetail,
     sentry,
   }: {
     bootstrap?: DashboardBootstrap | undefined;
-    conversationDetail?: Promise<ThreadOpenDetail | undefined>;
+    threadDetail?: Promise<ThreadOpenDetail | undefined>;
     sentry?: BrowserSentryConfig | undefined;
   } = {},
 ): Response {
@@ -239,6 +240,7 @@ export function renderDashboard(
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="theme-color" content="${DASHBOARD_THEME_COLOR}" />
   <script>${DASHBOARD_THEME_SCRIPT}</script>
+  <script>${SPLIT_VIEWPORT_SCRIPT}</script>
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="${escapeHtml(agentName)}" />
@@ -246,7 +248,7 @@ export function renderDashboard(
   <link rel="icon" href="/favicon.ico" type="image/png" />
   <link rel="apple-touch-icon" href="${DASHBOARD_INSTALL_ICON_PATH}" />
   ${renderSentryHead(sentry)}
-  <script>${threadOpenScript(basePath, Boolean(conversationDetail))}</script>
+  <script>${threadOpenScript(basePath, Boolean(threadDetail))}</script>
   <script>${inboxOpenScript(basePath)}</script>
   ${stylesheetLink()}
   ${clientPreloads}
@@ -318,10 +320,10 @@ export function renderDashboard(
 </body>
 </html>`;
   return new Response(
-    conversationDetail
+    threadDetail
       ? streamDocument(
           shell,
-          conversationDetail.then(
+          threadDetail.then(
             (detail) =>
               `\n  <script>${threadOpenDetailScript(detail)}</script>${end}`,
           ),

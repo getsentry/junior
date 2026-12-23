@@ -6,7 +6,7 @@ import { http, HttpResponse } from "msw";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { objectLinksReportSchema } from "@/api/schema";
 import {
   getMcpStoredOAuthCredentials,
@@ -383,7 +383,7 @@ describe("Notion page link cards", () => {
     if (!plugin) throw new Error("Expected the Notion plugin");
     const turnClient = new PluginMcpClient(app, plugin, {
       authProvider: await createMcpOAuthClientProvider(app, {
-        conversationId: "conversation-1",
+        threadId: "conversation-1",
         provider: "notion",
         sessionId: "turn-1",
         userId: alice.id,

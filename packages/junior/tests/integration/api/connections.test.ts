@@ -1,4 +1,6 @@
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { and, eq } from "drizzle-orm";
+import { createEngineContext } from "@/turn-steps/engine-context";
 import type { AppContext } from "@/app/context";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,10 +21,17 @@ import {
   resetSlackApiMockState,
 } from "../../msw/handlers/slack-api";
 import { createEvalProviderAccountApp } from "../../fixtures/eval-provider-account";
+import { createMcpTestApp } from "../../fixtures/mcp-http";
 import {
   testWaitUntil,
   waitUntilCallbacks,
 } from "../../fixtures/oauth-callback-after-harness";
+import { openSignInLink } from "../../fixtures/oauth-gateway";
+import {
+  SERVICE_ACCOUNT_MCP_CODE,
+  SERVICE_ACCOUNT_MCP_URL,
+  useServiceAccountMcpServer,
+} from "../../fixtures/service-account-mcp";
 import { resetTestEnv } from "../../fixtures/stub-env";
 
 function authenticatedApi(appContext: AppContext, email: string) {
@@ -81,7 +90,7 @@ describe("connections API", () => {
     vi.unstubAllEnvs();
   });
 
-  it("connects and disconnects a plugin account for the dashboard viewer", async () => {
+  it("connects and disconnects the OAuth account of a plugin that also has an MCP server", async () => {
     const app = authenticatedApi(appContext, "person@example.com");
     const otherApp = authenticatedApi(appContext, "other@example.com");
 
@@ -106,7 +115,11 @@ describe("connections API", () => {
     const { authorizationUrl } = (await startResponse.json()) as {
       authorizationUrl: string;
     };
-    const authorization = new URL(authorizationUrl);
+    expect(authorizationUrl).toContain(
+      "https://junior.example.com/_junior/connect/",
+    );
+    const opened = await openSignInLink(appContext, authorizationUrl);
+    const authorization = new URL(opened.providerUrl);
     expect(authorization.origin + authorization.pathname).toBe(
       "https://example.com/junior-eval-oauth/oauth/authorize",
     );
@@ -121,12 +134,15 @@ describe("connections API", () => {
       appContext,
       new Request(
         `https://junior.example.com/api/oauth/callback/eval-oauth?state=${state}&code=eval-oauth-code`,
+        { headers: { cookie: opened.cookie } },
       ),
       "eval-oauth",
       testWaitUntil,
       {
         botName: appContext.config.bot.name,
+        callback: "gateway",
         catalog: appContext.catalog,
+        engineCtx: createEngineContext(appContext),
       },
     );
     for (const callback of waitUntilCallbacks.splice(0)) {
@@ -171,6 +187,66 @@ describe("connections API", () => {
     expect(await evalOAuthIdentities(appContext)).toEqual([]);
   });
 
+  it("connects an MCP account only for the person who started the sign-in", async () => {
+    useServiceAccountMcpServer();
+    const { defineJuniorPlugins } = await import("@/app");
+    const { app, context } = await createMcpTestApp({
+      plugins: defineJuniorPlugins([
+        defineJuniorPlugin({
+          manifest: {
+            name: "docs-mcp",
+            displayName: "Docs",
+            description: "Docs MCP server",
+            mcp: { transport: "http", url: SERVICE_ACCOUNT_MCP_URL },
+          },
+        }),
+      ]),
+    });
+    const api = authenticatedApi(context, "person@example.com");
+    const started = await api.request(
+      "http://localhost/api/connections/docs-mcp",
+      {
+        body: "{}",
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      },
+    );
+    const { authorizationUrl } = (await started.json()) as {
+      authorizationUrl: string;
+    };
+    const openAs = async (email: string) =>
+      await openSignInLink(
+        context,
+        authorizationUrl,
+        await resolveViewerUser(context, email),
+      );
+
+    await expect(openAs("other@example.com")).rejects.toThrow("403");
+    const { cookie, providerUrl } = await openAs("person@example.com");
+    const { searchParams } = new URL(providerUrl);
+    const callbackUrl = `${searchParams.get("redirect_uri")}?code=${SERVICE_ACCOUNT_MCP_CODE}&state=${searchParams.get("state")}`;
+    const otherBrowser = await app.request(callbackUrl);
+    const before = await listConnections(api);
+    const own = await app.request(callbackUrl, { headers: { cookie } });
+    const after = await listConnections(api);
+    await api.request("http://localhost/api/connections/docs-mcp", {
+      method: "DELETE",
+    });
+
+    expect(otherBrowser.status).toBe(403);
+    expect(before).toEqual([
+      {
+        connected: false,
+        description: "Docs MCP server",
+        displayName: "Docs",
+        provider: "docs-mcp",
+      },
+    ]);
+    expect(own.status).toBe(200);
+    expect(after).toEqual([expect.objectContaining({ connected: true })]);
+    expect(await listConnections(api)).toEqual(before);
+  });
+
   it("sends the OAuth callback to the host dashboard base URL", async () => {
     appContext = await createEvalProviderAccountApp(
       { id: "eval-account-1", label: "person" },
@@ -192,7 +268,8 @@ describe("connections API", () => {
     const { authorizationUrl } = (await startResponse.json()) as {
       authorizationUrl: string;
     };
-    expect(new URL(authorizationUrl).searchParams.get("redirect_uri")).toBe(
+    const { providerUrl } = await openSignInLink(appContext, authorizationUrl);
+    expect(new URL(providerUrl).searchParams.get("redirect_uri")).toBe(
       "https://dashboard.example.com/api/oauth/callback/eval-oauth",
     );
   });

@@ -6,7 +6,7 @@ import {
   hasBlockBesideRichText,
   renderRichTextBlocks,
 } from "@/chat/slack/message/rich-text";
-import { SLACK_USER_MENTION_RE } from "@/chat/slack/mrkdwn";
+import { labelSlackMentions } from "@/chat/identities/slack-mention";
 
 export interface MessageContent {
   attachmentText: string;
@@ -64,12 +64,10 @@ export function renderSlackPlainText(
   mrkdwn: string,
   userNames: ReadonlyMap<string, string>,
 ): string {
-  const labeled = mrkdwn
-    .replace(SLACK_USER_MENTION_RE, (mention: string, id: string) => {
-      const name = userNames.get(id);
-      return name ? `<@${id}|${name.replace(/[<>|]/g, "")}>` : mention;
-    })
-    .replace(SLACK_BROADCAST_RE, "@$1");
+  const labeled = labelSlackMentions(mrkdwn, userNames).replace(
+    SLACK_BROADCAST_RE,
+    "@$1",
+  );
   return slackFormat.extractPlainText(labeled).trim();
 }
 
@@ -120,13 +118,4 @@ export function parseContent(
     text: combineText(topLevelText, attachmentText),
     topLevelText,
   };
-}
-
-export function slackDisplayText(raw: unknown, sdkText: string): string {
-  return parseContent({
-    attachments: [],
-    formatted: { type: "root", children: [] },
-    raw,
-    text: sdkText,
-  }).text;
 }

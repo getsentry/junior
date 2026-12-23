@@ -1,4 +1,6 @@
 import { engineQueue } from "@/core/engine-context";
+import { recordThreadInputsTaken } from "@/threads/sql/input-messages";
+import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import { type AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import {
@@ -77,7 +79,7 @@ export const MODEL: ModelSettings = {
 };
 
 export const PLACE_EVERY_INPUT: PlacementRules = {
-  decide: async (_conversationId, inputs) => ({
+  decide: async (_threadId, inputs) => ({
     decisions: new Map(
       inputs.map((input) => [input.inputId, { kind: "place", rank: 0 }]),
     ),
@@ -151,7 +153,7 @@ export async function startTurnEngine(
   const turnId: string = randomUUID();
   await fixture.sql.db().insert(juniorTurns).values({
     id: turnId,
-    conversationId: THREAD_ID,
+    threadId: THREAD_ID,
     state: "queued",
     priority: 0,
   });
@@ -169,6 +171,8 @@ export async function startTurnEngine(
     owner: "worker-a",
     leaseMs: LEASE_MS,
     recordTurnEnd: turnEndRecorder(app),
+    recordTurnsChanged: recordThreadTurnsChanged,
+    recordInputsTaken: recordThreadInputsTaken,
     reportTurnEnded: async (report) => {
       turnEnds.push(report);
     },
@@ -197,7 +201,7 @@ export async function startTurnEngine(
       .insert(juniorTurnInbox)
       .values({
         id: inputId,
-        conversationId: THREAD_ID,
+        threadId: THREAD_ID,
         turnId,
         delivery: "defer",
         actorIdentityId: "identity:actor",
@@ -270,7 +274,7 @@ export async function startTurnEngine(
   function wake(step: Step, leaseMs = LEASE_MS) {
     return advanceThread(
       { ...engineCtx, leaseMs },
-      { conversationId: THREAD_ID },
+      { threadId: THREAD_ID },
       options(step),
     );
   }
@@ -384,7 +388,7 @@ export function staticTools(tools: ToolDefinition[]): TestToolsBuilder {
     Promise.resolve({
       definitions: tools,
       onSilentEnd: () => Promise.resolve([]),
-      waitBeforeRequest: () => Promise.resolve(undefined),
+      beforeRequest: () => Promise.resolve(),
       afterReply: () => Promise.resolve([]),
       close: () => {},
     });

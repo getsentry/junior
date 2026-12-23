@@ -16,14 +16,15 @@ import { combineTurnWatch } from "@/chat/events/turn-watch";
 import type { TurnWatch } from "@/chat/events/watch-creator";
 import { mapBounded } from "@/fan-out";
 import { readTaskInstructions } from "@/chat/task-input";
-import { verifiedTimerWatchSubject } from "@/chat/task-execution/turn-credentials";
+import { verifiedTimerWatchSubject } from "@/turn-steps/turn-credentials";
 import type { EngineContext } from "@/core/engine-context";
 import { findInputsReadBefore, findUnreadInputs } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
 import { turnInputPayloadSchema, type TurnInputPayload } from "./input-payload";
+import { inputRequesterIdentityId } from "./input-requester";
 import { inputSource } from "./input-source";
-import { compat__personMessageId } from "./compat__message-id";
+import { inputMessageId } from "./input-message";
 
 export function isInstructionInput(source: Source): boolean {
   return isPersonSource(source) || source.kind === "local";
@@ -62,6 +63,7 @@ export function inputProvenance(input: {
 
 export type SourcedTurnInput = {
   actorIdentityId: string | null;
+  requesterIdentityId: string | undefined;
   idempotencyKey: string;
   messageId: string;
   payload: TurnInputPayload;
@@ -140,12 +142,13 @@ export async function findTurnRequester(
   }: Pick<EngineContext, "executor"> & {
     app: Pick<AppContext, "config" | "sql">;
   },
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
 ): Promise<TurnRequester> {
   const rows = await executor
     .db()
     .select({
       actorIdentityId: juniorTurnInbox.actorIdentityId,
+      requesterIdentityId: juniorTurnInbox.requesterIdentityId,
       idempotencyKey: juniorTurnInbox.idempotencyKey,
       inputId: juniorTurnInbox.id,
       payload: juniorTurnInbox.payload,
@@ -156,7 +159,8 @@ export async function findTurnRequester(
     .orderBy(asc(juniorTurnInbox.sentAt), asc(juniorTurnInbox.createdAt));
   const inputs = rows.map(({ inputId, ...row }) => ({
     ...row,
-    messageId: compat__personMessageId({ inputId, payload: row.payload }),
+    requesterIdentityId: inputRequesterIdentityId(row),
+    messageId: inputMessageId({ inputId, payload: row.payload }),
     payload: turnInputPayloadSchema.parse(row.payload),
     source: inputSource(row.source),
   }));
@@ -164,12 +168,7 @@ export async function findTurnRequester(
   if (!requester) {
     throw new Error(`Turn ${turn.turnId} has no inputs`);
   }
-  const subject = await delegatedSubject(
-    app,
-    turn.conversationId,
-    inputs,
-    requester,
-  );
+  const subject = await delegatedSubject(app, turn.threadId, inputs, requester);
   return {
     inputs,
     requester,

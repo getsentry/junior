@@ -1,6 +1,6 @@
 declare module "#junior/config" {
   import type { PluginCatalogConfig } from "@/chat/plugins/types";
-  import type { JuniorDashboardOptions } from "@/app";
+  import type { JuniorDashboardOptions } from "@/dashboard-options";
   import type { JuniorPluginSet } from "@/plugins";
   import type { PluginRouteApp } from "@sentry/junior-plugin-api";
 
@@ -28,7 +28,7 @@ declare module "#junior/config" {
 }
 
 declare module "#junior/system-prompts" {
-  import type { SystemPromptTable } from "@/chat/system-prompt-table";
+  import type { SystemPromptTable } from "@/chat/system-prompt-types";
 
   export const systemPrompts: SystemPromptTable;
   export const personality: string;

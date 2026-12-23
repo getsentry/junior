@@ -23,7 +23,7 @@ export async function repositoryCall(
   }
   return {
     target: `${repo.ref}${suffix}`,
-    audience: await repositoryAudience(ctx, repo),
+    audience: (await repositoryAudience(ctx, repo)) ?? "world",
   };
 }
 
@@ -57,10 +57,10 @@ async function isOwnPullRequest(
   number: number,
   ctx: GuardianContext,
 ): Promise<boolean> {
-  const conversationIds = await ctx.threadIds();
-  if (conversationIds.length === 0) return false;
+  const threadIds = await ctx.threadIds();
+  if (threadIds.length === 0) return false;
   const changes = await ctx.codeChanges.list({
-    threadIds: conversationIds,
+    threadIds,
     repository: { name: repo, numbers: [number] },
   });
   return changes.length > 0;

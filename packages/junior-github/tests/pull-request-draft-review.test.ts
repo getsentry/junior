@@ -38,7 +38,7 @@ describe("requester review of a draft", () => {
       await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
       const webhook = route(fixture, calls);
       const upsert = (body?: string) => ({
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         kind: "upsert",
         notice: {
           askedIdentityIds: ["identity-requester"],

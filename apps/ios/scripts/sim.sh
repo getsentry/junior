@@ -6,7 +6,9 @@
 #   scripts/sim.sh boot                      boot one and print its UDID; the caller deletes it
 #
 # A shot is `name|path|theme`, for example `home|/|dark` or
-# `inbox|/inbox|light`. The path is a dashboard route; the app opens it.
+# `inbox|/inbox|light`. The path is a dashboard route; the app opens it. With
+# a text after the theme, such as `|Working hours`, the shot waits for that
+# text and swipes up the scroll view that has it.
 #
 # Machine rules (one simulator can take ~10 GB): take a machine-wide lock,
 # wait for no other booted simulator and for idle CPU, build before booting,
@@ -19,6 +21,9 @@
 #
 # JUNIOR_IOS_ORIENTATION=landscape makes `shots` turn the device to landscape
 # first. `simctl` cannot rotate a simulator, so the UI test does it.
+#
+# JUNIOR_IOS_HINGE=closed|book|open makes `shots` set the hinge of iPhone Duo
+# first, with XCUIHinge (Xcode 27.3 or later).
 #
 # JUNIOR_IOS_SERVER=http://127.0.0.1:<port> points the app and the UI tests
 # at a mock server that you started with PORT=<port>.
@@ -158,6 +163,9 @@ cmd_shots() {
   export TEST_RUNNER_JUNIOR_IOS_SHOTS_DIR
   export TEST_RUNNER_JUNIOR_IOS_SHOTS="$shots"
   export TEST_RUNNER_JUNIOR_IOS_ORIENTATION="${JUNIOR_IOS_ORIENTATION:-portrait}"
+  if [[ -n "${JUNIOR_IOS_HINGE:-}" ]]; then
+    export TEST_RUNNER_JUNIOR_IOS_HINGE="$JUNIOR_IOS_HINGE"
+  fi
   cmd_ui_test ScreenshotUITests/testShots
 }
 

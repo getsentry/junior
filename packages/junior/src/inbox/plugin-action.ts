@@ -13,6 +13,7 @@ import { ownerThreadId, type InboxItem } from "./store";
 export async function runPluginInboxItemAction(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"
@@ -39,9 +40,7 @@ export async function runPluginInboxItemAction(
   const plugin = app.plugins.find((p) => p.manifest.name === pluginName);
   const hook = plugin?.hooks?.inboxItemAction;
   if (!plugin || !hook) return;
-  const events = createEventAppPublisher(app, {
-    conversationWork: () => ({ queue: args.delivery.queue }),
-  });
+  const events = createEventAppPublisher(app);
   await hook({
     ...basePluginContext(app, plugin),
     action: args.action,
@@ -57,7 +56,7 @@ export async function runPluginInboxItemAction(
     inboxItems: {
       forThread: (threadId) =>
         createPluginInboxItems(app, {
-          conversationId: threadId,
+          threadId,
           plugin: pluginName,
           show: args.delivery.show,
         }),

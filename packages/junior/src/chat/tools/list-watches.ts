@@ -71,8 +71,8 @@ export function createListWatchesTool(context: ToolRuntimeContext) {
     ...listWatchesToolDefinition,
     async execute() {
       const [owned, ownChild] = await Promise.all([
-        listOwnedWatches(context.app, context.conversationId),
-        isChildAgent(context.app, context.conversationId),
+        listOwnedWatches(context.app, context.threadId),
+        isChildAgent(context.app, context.threadId),
       ]);
       const catalog = buildEventCatalog(context.app);
       const details = {
@@ -101,7 +101,7 @@ export function createListWatchesTool(context: ToolRuntimeContext) {
           ...(childAgent
             ? {
                 child_agent: {
-                  thread_id: childAgent.conversationId,
+                  thread_id: childAgent.threadId,
                   ...(childAgent.name ? { name: childAgent.name } : undefined),
                 },
               }

@@ -33,12 +33,12 @@ export async function createMcpOAuthClientProvider(
   app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   input: {
     provider: string;
-    conversationId: string;
+    threadId?: string | undefined;
     destination?: Destination | undefined;
     source?: Source | undefined;
-    sessionId: string;
+    sessionId?: string | undefined;
     userId: string;
-    userMessage: string;
+    userMessage?: string | undefined;
     channelId?: string;
     threadTs?: string;
     toolChannelId?: string;
@@ -67,7 +67,7 @@ export async function createMcpOAuthClientProvider(
     {
       provider: input.provider,
       userId: input.userId,
-      conversationId: input.conversationId,
+      threadId: input.threadId,
       ...(input.destination ? { destination: input.destination } : undefined),
       ...(input.source ? { source: input.source } : undefined),
       sessionId: input.sessionId,

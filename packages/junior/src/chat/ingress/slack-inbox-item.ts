@@ -41,18 +41,17 @@ import {
   type SlackMessageTs,
 } from "@/chat/slack/timestamp";
 import { parseSlackUserInputSubmission } from "@/chat/slack/user-input";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   buttonUserInputField,
   type UserInputAnswer,
-} from "@/inbox/user-input-request";
+} from "@/questions/user-input-request";
 import { resolveSlackActingUser } from "./slack-acting-user";
 import {
   buildSlackInteractionInput,
   type SlackInteractionInputFacts,
 } from "./slack-interaction-input";
 import type { SlackInteractivePayload } from "./slack-payload";
-import { inboxItemQuestion } from "@/inbox/request";
+import { inboxItemQuestion } from "@/questions/request";
 
 export interface SlackInboxItemServices {
   adapter: SlackAdapter;
@@ -62,7 +61,6 @@ export interface SlackInboxItemServices {
     message: Message,
     facts?: SlackInteractionInputFacts,
   ) => Promise<void>;
-  queue: ThreadWorkQueue;
   state: StateAdapter;
 }
 
@@ -121,6 +119,7 @@ async function refreshCards(
 async function act(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"
@@ -154,7 +153,6 @@ async function act(
     threadTs: target.threadTs,
   });
   const delivery: InboxItemDelivery = {
-    queue: services.queue,
     show: createInboxItemShow(app, () => services.adapter),
   };
   let recordOnly = args.action === "dismiss";
@@ -167,7 +165,7 @@ async function act(
     recordOnly ||= pluginAnswer;
     item = await actOnInboxItem(app, {
       action: args.action,
-      ...(recordOnly ? undefined : { exceptConversationId: threadId }),
+      ...(recordOnly ? undefined : { exceptThreadId: threadId }),
       firstCloseOnly: !pluginAnswer,
       delivery,
       id: current.id,
@@ -192,7 +190,7 @@ async function act(
     }
     return;
   }
-  if (recordOnly || !item.conversationIds.includes(threadId)) return;
+  if (recordOnly || !item.threadIds.includes(threadId)) return;
   const change = reviewItemChange(args.action, actor.user);
   try {
     await services.persistMessage(
@@ -284,6 +282,7 @@ async function openAnswerForm(
 export async function handleSlackInboxItemClick(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"
@@ -354,6 +353,7 @@ export async function handleSlackInboxItemClick(
 export async function handleSlackInboxItemSubmission(
   app: Pick<
     AppContext,
+    | "apns"
     | "catalog"
     | "config"
     | "paths"

@@ -16,7 +16,6 @@ import {
   listWaitingThreads,
 } from "@/inbox/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { measureSql } from "../fixtures/sql-budget";
 import {
   juniorThreadParticipants,
@@ -29,8 +28,7 @@ import {
 } from "../fixtures/plugin-inbox-owners";
 import { createTestApp } from "../fixtures/test-app";
 
-const services = (app: AppContext) =>
-  createSlackInboxItemToolServices(app, createThreadWorkQueueTestAdapter);
+const services = (app: AppContext) => createSlackInboxItemToolServices(app);
 
 let shown: string[] = [];
 const show = async (itemId: string) => {
@@ -42,8 +40,8 @@ async function thread(
   threadId: string,
   visibility: "public" | "private",
 ): Promise<void> {
-  await app.stores.conversations.recordActivity({
-    conversationId: threadId,
+  await app.stores.threads.recordActivity({
+    threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "C1" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -84,7 +82,7 @@ async function participant(
     .insert(juniorThreadParticipants)
     .values({
       lastMessageAt: new Date(1),
-      rootThreadId: rootThreadId,
+      rootThreadId,
       userId: user.id,
     });
 }
@@ -130,7 +128,7 @@ describe("plugin inbox items", () => {
     const ana = await person(appContext, "ana@example.com");
     await participant(appContext, "slack:C1:1.000001", ana.user);
     const items = ownedPluginInboxItems(appContext, {
-      conversationId: "slack:C1:1.000001",
+      threadId: "slack:C1:1.000001",
       plugin: "github",
       show,
     });
@@ -176,7 +174,7 @@ describe("plugin inbox items", () => {
         checkedReply = true;
         return false;
       },
-      conversationId: "slack:C1:1.000001",
+      threadId: "slack:C1:1.000001",
       delivery: {} as any,
       resolveUser: async () => ana.user,
       text: "Merged it, thanks.",
@@ -189,7 +187,7 @@ describe("plugin inbox items", () => {
     const ana = await person(appContext, "ana@example.com");
     await participant(appContext, "slack:C1:1.000001", ana.user);
     const items = ownedPluginInboxItems(appContext, {
-      conversationId: "slack:C1:1.000001",
+      threadId: "slack:C1:1.000001",
       plugin: "github",
       show,
     });
@@ -206,7 +204,7 @@ describe("plugin inbox items", () => {
     expect(added).toMatchObject({
       owner: { id: "slack:C1:1.000001", kind: "conversation" },
       assignees: [{ email: "ana@example.com", userId: ana.user.id }],
-      conversationIds: ["slack:C1:1.000001"],
+      threadIds: ["slack:C1:1.000001"],
       kind: "notice",
       status: "open",
       subject: { id: NOTICE.subject.id, kind: "github:ready" },
@@ -230,7 +228,7 @@ describe("plugin inbox items", () => {
     await thread(appContext, "slack:C1:1.000002", "public");
     const agent = {
       app: appContext,
-      conversationId: "slack:C1:1.000002",
+      threadId: "slack:C1:1.000002",
       resolveActorIdentity: async () => ({
         identity: { id: ana.identityId } as any,
         user: ana.user,
@@ -268,7 +266,7 @@ describe("plugin inbox items", () => {
     expect(shown).toEqual([added!.id, added!.id, added!.id]);
 
     await ownedPluginInboxItems(appContext, {
-      conversationId: "slack:C1:1.000001",
+      threadId: "slack:C1:1.000001",
       plugin: "linear",
       show,
     }).upsert({ ...NOTICE, askedIdentityIds: [], assigneeIdentityIds: [] });
@@ -288,7 +286,7 @@ describe("plugin inbox items", () => {
     await participant(appContext, "slack:C1:1.000001", ana.user);
     await participant(appContext, "slack:C1:1.000001", bo.user);
     const items = ownedPluginInboxItems(appContext, {
-      conversationId: "slack:C1:1.000001",
+      threadId: "slack:C1:1.000001",
       plugin: "github",
       show,
     });
@@ -376,7 +374,7 @@ describe("plugin inbox items", () => {
     const threadId = "slack:C1:1.000001";
     await thread(appContext, threadId, "public");
     const items = ownedPluginInboxItems(appContext, {
-      conversationId: threadId,
+      threadId,
       plugin: "github",
       show,
     });
@@ -452,7 +450,7 @@ describe("plugin inbox items", () => {
       const ben = await person(appContext, "ben@example.com");
       await participant(appContext, "slack:D1:1.000001", ana.user);
       const items = ownedPluginInboxItems(appContext, {
-        conversationId: "slack:D1:1.000001",
+        threadId: "slack:D1:1.000001",
         plugin: "github",
         show,
       });

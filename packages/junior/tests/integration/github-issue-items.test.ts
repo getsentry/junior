@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { recordThreadParticipant } from "@/threads/sql/participants";
@@ -31,8 +31,13 @@ import {
   slackSpawnInput,
   slackParentThreadId,
 } from "../fixtures/child-agents";
-import { createThreadWorkQueueTestAdapter } from "../fixtures/thread-work";
 import { seedThread } from "../fixtures/thread-retention";
+import {
+  REVIEWER,
+  serveSlackReviewer,
+  serveVerifiedEmails,
+  SLACK_REVIEWER,
+} from "../fixtures/github-verified-emails";
 import { seedLinkedPerson } from "../fixtures/slack-user";
 import { signedInViewer } from "../fixtures/user";
 import { mswServer } from "../msw/server";
@@ -77,7 +82,7 @@ async function createIssue(context: AppContext): Promise<string> {
   await getPluginTools({
     app: context,
     actor: person,
-    conversationId: slackParentThreadId,
+    threadId: slackParentThreadId,
     destination: slackDestination,
     egress: {
       fetch: async ({ request }) => {
@@ -252,7 +257,7 @@ describe("the Inbox item of an issue that Junior created", () => {
       await recordThreadParticipant(appContext.sql, {
         actorIdentityId: identity.id,
         atMs: Date.now(),
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
       });
     }
     const configured = patchConfig(appContext, {
@@ -273,7 +278,7 @@ describe("the Inbox item of an issue that Junior created", () => {
 
       const body = await createIssue(configured);
       await seedThread(configured.sql, {
-        conversationId: "slack:C999:1.0001",
+        threadId: "slack:C999:1.0001",
         lastActivityAtMs: Date.now(),
       });
       await configured.sql
@@ -415,6 +420,36 @@ describe("the Inbox item of an issue that Junior created", () => {
       await fixture.close();
     }
   });
+  it("asks an assignee who never linked GitHub, by the email that GitHub verified", async () => {
+    serveSlackReviewer();
+    serveVerifiedEmails([
+      { databaseId: REVIEWER.id, emails: [SLACK_REVIEWER.email] },
+    ]);
+    ({ app, context: appContext } = await createTestApp({
+      allowedDomains: ["example.com"],
+      plugins: defineJuniorPlugins([githubPlugin()]),
+    }));
+    const { fixture } = await prepareSlackParentThread(appContext);
+    await migrateGitHubPlugin(fixture.sql);
+    const body = await createIssue(
+      patchConfig(appContext, {
+        dashboard: { baseURL: "https://junior.example.com" },
+      }),
+    );
+
+    await sendGitHubWebhook(
+      "issues",
+      issueEvent(body, "assigned", [REVIEWER.login], {
+        assignee: { login: REVIEWER.login },
+      }),
+    );
+
+    expect(await issueItem(appContext)).toMatchObject({
+      assignees: [SLACK_REVIEWER.email],
+      status: "open",
+    });
+  });
+
   it("puts an assignee from outside a private Conversation on the item, without the Conversation", async () => {
     ({ app, context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
@@ -438,7 +473,7 @@ describe("the Inbox item of an issue that Junior created", () => {
     await recordThreadParticipant(appContext.sql, {
       actorIdentityId: creator!.id,
       atMs: Date.now(),
-      conversationId: slackParentThreadId,
+      threadId: slackParentThreadId,
     });
     await makeThreadPrivate(appContext);
     const configured = patchConfig(appContext, {
@@ -489,7 +524,7 @@ describe("the Inbox item of an issue that Junior created", () => {
           kind: "github:issue",
         },
       });
-      expect(card).not.toHaveProperty("rootConversationId");
+      expect(card).not.toHaveProperty("rootThreadId");
       expect(card).not.toHaveProperty("addedByLabel");
 
       await sendGitHubWebhook(
@@ -509,7 +544,6 @@ describe("the Inbox item of an issue that Junior created", () => {
       await actOnInboxItem(configured, {
         action: "dismiss",
         delivery: {
-          queue: createThreadWorkQueueTestAdapter(),
           show: async () => {},
         },
         firstCloseOnly: true,

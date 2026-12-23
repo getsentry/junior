@@ -7,8 +7,8 @@ import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import { resolveObjectLinks } from "@/api/objects/resolve";
-import type { JuniorApiEnv } from "@/api/route";
+import { resolveObjectLinks } from "@/chat/object-cards/resolve";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { objectLinksReportSchema } from "@/api/schema";
 import { putMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
 import { createPluginAnnotations } from "@/chat/plugins/annotations";
@@ -42,7 +42,60 @@ const ISSUES: Record<string, Record<string, unknown>> = {
   "WEB-9": ENG_123,
 };
 
-function fakeLinearMcp(app: AppContext, access: Record<string, string[]>) {
+const ENG_123_ENTITY = {
+  id: ISSUE_UUID,
+  type: "Issue",
+  updatedAt: ENG_123.updatedAt,
+  title: ENG_123.title,
+  identifier: "ENG-123",
+  status: ENG_123.status,
+  priority: "High",
+  team: {
+    id: "5c3af793-df71-4fe2-991c-443f77718f45",
+    name: "Engineering",
+    key: "ENG",
+  },
+  project: {
+    id: "75de8c9d-0eb9-49ce-89fb-50d6acd5794d",
+    name: "Quality",
+    identifier: "P-ENG-1",
+  },
+  assignee: { id: "a2814273-31ba-4dba-848d-742943992f2f", name: "Sam" },
+  cycle: null,
+  labels: [{ id: "bb211828-f9b9-40ed-800a-94349f505f08", name: "Bug" }],
+  dueDate: null,
+  trashed: false,
+  entityName: "Issue",
+};
+
+const OLD_TOOLS = [
+  { name: "get_issue", annotations: { readOnlyHint: true } },
+  { name: "save_issue", annotations: { readOnlyHint: false } },
+];
+const NEW_TOOLS = [
+  { name: "RetrieveEntities", annotations: { readOnlyHint: true } },
+  { name: "CreateIssue", annotations: { readOnlyHint: false } },
+];
+
+function retrievedIssue(
+  id: string,
+  select: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  if (!ISSUES[id]) return undefined;
+  return {
+    ...ENG_123_ENTITY,
+    ...(select?.["url"] ? { url: ISSUE_URL } : undefined),
+    ...(select?.["description"]
+      ? { description: ENG_123.description }
+      : undefined),
+  };
+}
+
+function fakeLinearMcp(
+  app: AppContext,
+  access: Record<string, string[]>,
+  newToolSet: string[] = [],
+) {
   const calls: string[] = [];
   const linear: { down: boolean; stall?: () => void } = { down: false };
   mswServer.use(
@@ -57,7 +110,11 @@ function fakeLinearMcp(app: AppContext, access: Record<string, string[]>) {
         id?: number;
         method: string;
         params?: {
-          arguments?: { id?: string };
+          arguments?: {
+            id?: string;
+            entities?: Array<{ id: string }>;
+            selectByType?: { Issue?: Record<string, unknown> };
+          };
           name?: string;
           protocolVersion?: string;
         };
@@ -73,25 +130,17 @@ function fakeLinearMcp(app: AppContext, access: Record<string, string[]>) {
           });
         case "tools/list":
           return result({
-            tools: [
-              {
-                name: "get_issue",
-                inputSchema: { type: "object" },
-                annotations: { readOnlyHint: true },
-              },
-              {
-                name: "save_issue",
-                inputSchema: { type: "object" },
-                annotations: { readOnlyHint: false },
-              },
-            ],
+            tools: (newToolSet.includes(person) ? NEW_TOOLS : OLD_TOOLS).map(
+              (tool) => ({ ...tool, inputSchema: { type: "object" } }),
+            ),
           });
         case "tools/call": {
           if (linear.stall) {
             linear.stall();
             return new Promise<never>(() => {});
           }
-          const id = message.params?.arguments?.id ?? "";
+          const args = message.params?.arguments;
+          const id = args?.id ?? args?.entities?.[0]?.id ?? "";
           calls.push(`${person} ${message.params?.name} ${id}`);
           const issue = ISSUES[id];
           if (!issue || !access[person]?.includes(String(issue["id"]))) {
@@ -100,8 +149,11 @@ function fakeLinearMcp(app: AppContext, access: Record<string, string[]>) {
               content: [{ type: "text", text: `Entity not found: Issue` }],
             });
           }
+          const body = args?.entities
+            ? { entities: [retrievedIssue(id, args.selectByType?.Issue)] }
+            : issue;
           return result({
-            content: [{ type: "text", text: JSON.stringify(issue) }],
+            content: [{ type: "text", text: JSON.stringify(body) }],
           });
         }
         default:
@@ -150,11 +202,11 @@ async function seedIdentifierTicket(
 ) {
   const threadId = `conversation-${randomUUID()}`;
   await seedThread(app.sql, {
-    conversationId: threadId,
+    threadId,
     lastActivityAtMs: BASE_MS,
   });
   await createPluginAnnotations({
-    conversationId: threadId,
+    threadId,
     db: app.sql.db(),
     plugin: "linear",
   }).upsert({
@@ -246,6 +298,40 @@ describe("Linear issue link cards", () => {
       { ...before, subjectId: ISSUE_UUID },
     ]);
     expect(await savedTicket(app, otherThreadId)).toEqual(otherBefore);
+  });
+
+  it("shows the same issue card to a viewer whose Linear login has the new tool set", async () => {
+    const linear = fakeLinearMcp(
+      app,
+      { alice: ["ENG-123"], dana: ["ENG-123"] },
+      ["dana"],
+    );
+    const alice = testViewer("alice@example.com");
+    await linear.connect(alice, "alice");
+    const dana = testViewer("dana@example.com");
+    await linear.connect(dana, "dana");
+    const threadId = await seedIdentifierTicket(app);
+    const [before] = await savedTicket(app, threadId);
+
+    const { objects: oldSet } = await readCards(app, alice, [ISSUE_URL]);
+    const { objects: newSet } = await readCards(app, dana, [ISSUE_URL]);
+
+    expect(newSet).toEqual(oldSet);
+    expect(newSet.map((card) => card.object)).toMatchObject([
+      {
+        key: "ENG-123",
+        subject: { id: ISSUE_UUID, kind: "issue" },
+        url: ISSUE_URL,
+        description: ENG_123.description,
+      },
+    ]);
+    expect(linear.calls).toEqual([
+      "alice get_issue ENG-123",
+      "dana RetrieveEntities ENG-123",
+    ]);
+    expect(await savedTicket(app, threadId)).toEqual([
+      { ...before, subjectId: ISSUE_UUID },
+    ]);
   });
 
   it("shows the last card with when it was fetched when Linear fails after the card's TTL", async () => {

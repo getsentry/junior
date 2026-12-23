@@ -35,7 +35,7 @@ next: "Threads"
 
 - `webhook.handler.failed`
 - `conversation.work.failed`
-- `conversation.work.pending.requeued`
+- `turn.sweep.requeued`
 - `agent.turn.execution.failed`
 - `conversation.work.dead_lettered`
 - `sandbox.egress.credential.unavailable`

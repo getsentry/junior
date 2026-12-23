@@ -10,13 +10,15 @@ public struct AutomationScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
   @Environment(\.backInHeader) private var backInHeader
-  public let automationId: String
+  public let automationId: AutomationID
 
-  public init(automationId: String) {
+  public init(automationId: AutomationID) {
     self.automationId = automationId
   }
   @State private var detail: (automation: Automation, runs: [AutomationRun])?
   @State private var error: JuniorAPIError?
+  @State private var liveActivity: Bool?
+  @State private var liveActivityError: String?
 
   public var body: some View {
     VStack(spacing: 0) {
@@ -48,10 +50,11 @@ public struct AutomationScreen: View {
 
   private func load() async {
     do {
-      let id: [String: JSONValue] = ["id": .string(automationId)]
+      let id: [String: JSONValue] = ["id": .string(automationId.rawValue)]
       let automation = try await app.call(.getAutomation, id, as: Automation.self)
       let runs = try await app.call(.listAutomationExecutions, id, as: AutomationRunList.self).executions
       detail = (automation, Array(runs.prefix(Self.recentRunLimit)))
+      liveActivity = try? await app.automationLiveActivity(automationId.rawValue)
       error = nil
     } catch let failure as JuniorAPIError {
       if detail == nil { error = failure }
@@ -71,8 +74,9 @@ public struct AutomationScreen: View {
           .accessibilityAddTraits(.isHeader)
         HStack(spacing: 8) {
           Dot(color: statusColor(automation.status))
-          Text(automation.status.capitalized).type(.xs, .medium).foregroundStyle(statusColor(automation.status))
-          if let next = automation.nextRunAt?.date, automation.status == "active" {
+          Text(automation.status.rawValue.capitalized).type(.xs, .medium)
+            .foregroundStyle(statusColor(automation.status))
+          if let next = automation.nextRunAt?.date, automation.status == .active {
             Text("· Next \(app.clock.relative(next))").type(.xs).foregroundStyle(Tokens.textMuted)
           }
         }
@@ -82,15 +86,16 @@ public struct AutomationScreen: View {
         }
       }
       VStack(alignment: .leading, spacing: 10) {
-        fact("calendar-clock", automation.kind == "scheduled" ? "Schedule" : "Trigger", automation.trigger)
+        fact("calendar-clock", automation.kind == .scheduled ? "Schedule" : "Trigger", automation.trigger)
         fact("hash", "Posts to", automation.destination)
-        fact("user", "Created by", automation.ownedByYou ? "You" : automation.createdBy)
+        fact("user", "Created by", automation.ownedByYou ? "You" : automation.createdBy.rawValue)
+        liveActivityToggle
       }
       .padding(16)
       .frame(maxWidth: .infinity, alignment: .leading)
       .panelCard(radius: 10)
       VStack(alignment: .leading, spacing: 8) {
-        Text(automation.task.kind == "skill" ? "Skill" : "Instruction")
+        Text(automation.task.kind == .skill ? "Skill" : "Instruction")
           .type(.xs, .semibold).foregroundStyle(Tokens.text).accessibilityAddTraits(.isHeader)
         MarkdownView(blocks: parseMarkdown(automation.task.text), step: .sm, color: Tokens.text)
       }
@@ -98,6 +103,36 @@ public struct AutomationScreen: View {
         Button("Edit on the web") { window.openLink(url) }
           .buttonStyle(.dashboard(.outline))
       }
+    }
+  }
+
+  /// The web dashboard sets the same choice.
+  private var liveActivityToggle: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Toggle(
+        isOn: Binding(
+          get: { liveActivity ?? false },
+          set: { enabled in Task { await setLiveActivity(enabled) } })
+      ) {
+        Text("Show each run in a Live Activity").type(.xs).foregroundStyle(Tokens.text)
+      }
+      .disabled(liveActivity == nil)
+      if let liveActivityError {
+        Text(liveActivityError).type(.xs).foregroundStyle(Tokens.textMuted)
+      }
+    }
+    .padding(.top, 4)
+  }
+
+  private func setLiveActivity(_ enabled: Bool) async {
+    let before = liveActivity
+    liveActivity = enabled
+    do {
+      liveActivity = try await app.setAutomationLiveActivity(automationId.rawValue, enabled: enabled)
+      liveActivityError = nil
+    } catch {
+      liveActivity = before
+      liveActivityError = "Could not save. Try again."
     }
   }
 
@@ -132,10 +167,10 @@ public struct AutomationScreen: View {
     .accessibilityElement(children: .combine)
   }
 
-  private func statusColor(_ status: String) -> Color {
+  private func statusColor(_ status: Automation.Status) -> Color {
     switch status {
-    case "active": .palette(.emerald, 400)
-    case "blocked": .palette(.amber, 400)
+    case .active: .palette(.emerald, 400)
+    case .blocked: .palette(.amber, 400)
     default: Tokens.textMuted
     }
   }

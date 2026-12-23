@@ -3,31 +3,16 @@ import type {
   PluginInboxSubjectKind,
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
-
-export interface InboxItemSubject {
-  id: string;
-  kind: string;
-}
+import { webLink } from "@/chat/plugins/subject-links";
+import { subjectKindPlugin, type InboxItemSubject } from "@/db/subject";
+import { QUESTION_SUBJECT_KIND } from "@/questions/request";
 
 export const INBOX_SUBJECT_KINDS = {
   automation: "automation",
-  question: "question",
+  question: QUESTION_SUBJECT_KIND,
   reply: "reply",
   todo: "todo",
 } as const;
-
-export function pluginSubjectKind(plugin: string, kind: string): string {
-  return `${plugin}:${kind}`;
-}
-
-export function subjectKindPlugin(kind: string): string | undefined {
-  const split = kind.indexOf(":");
-  return split > 0 ? kind.slice(0, split) : undefined;
-}
-
-export interface InboxItemLinkSource {
-  subject: InboxItemSubject;
-}
 
 export function questionLinks(item: {
   request?: { related?: ReadonlyArray<{ url?: string }> } | null | undefined;
@@ -39,17 +24,6 @@ export function questionLinks(item: {
     return url ? [url] : [];
   });
   return [...new Set(links)];
-}
-
-function webLink(value: string): string | undefined {
-  const url = URL.parse(value);
-  return url?.protocol === "https:" || url?.protocol === "http:"
-    ? value
-    : undefined;
-}
-
-export function subjectLink(subject: InboxItemSubject): string | undefined {
-  return webLink(subject.id);
 }
 
 function registeredSubjectKind(
@@ -89,10 +63,10 @@ export function subjectKindActionLabel(
 
 export function subjectTodo(
   subject: InboxItemSubject,
-): { conversationId: string; id: number } | undefined {
+): { threadId: string; id: number } | undefined {
   if (subject.kind !== INBOX_SUBJECT_KINDS.todo) return undefined;
   const split = subject.id.lastIndexOf(":");
   const id = Number(subject.id.slice(split + 1));
   if (split <= 0 || !Number.isSafeInteger(id) || id <= 0) return undefined;
-  return { conversationId: subject.id.slice(0, split), id };
+  return { threadId: subject.id.slice(0, split), id };
 }

@@ -6,6 +6,7 @@ import { sameActorIdentity } from "@/threads/provenance";
 import type { Thread } from "@/threads/store";
 import { LINE_BREAK } from "@sentry/junior-plugin-api";
 import type { RootThread, RootThreadMessage } from "@/chat/guardian/proposal";
+import { readParentAgentTask } from "@/chat/input-tags";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { isParentMessageAuthor } from "./parent-message";
 
@@ -56,6 +57,13 @@ async function actorIdentityIds(
   return new Set(identities.map((identity) => identity.id));
 }
 
+function eventRequest(data: MessageData): string | undefined {
+  const { eventType, requestText } = data.meta ?? {};
+  return eventType !== undefined && typeof requestText === "string"
+    ? requestText
+    : undefined;
+}
+
 function messageLabel(
   root: Thread,
   data: MessageData,
@@ -69,13 +77,13 @@ function messageLabel(
     return "system";
   }
   const stored = messageAuthorSchema.safeParse(data.meta?.["author"]).data;
-  if (!actor && isParentMessageAuthor(stored)) {
+  if (isParentMessageAuthor(stored)) {
     return "user";
   }
   if (data.meta?.["eventType"] !== undefined) {
-    return "event";
+    return eventRequest(data) === undefined ? "event" : "other person";
   }
-  if (stored?.isBot === true || isParentMessageAuthor(stored)) {
+  if (stored?.isBot === true) {
     return "agent";
   }
   if (data.authorIdentityId && personIdentityIds.has(data.authorIdentityId)) {
@@ -104,8 +112,10 @@ function canAuthorize(message: RootThreadMessage): boolean {
   return message.author === "user" || message.author === "other person";
 }
 
-function normalizeLines(text: string): string {
-  return text.split(LINE_BREAK).join("\n");
+function messageText(data: MessageData): string {
+  const text = eventRequest(data) ?? data.text;
+  const lines = text.split(LINE_BREAK).join("\n").trim();
+  return readParentAgentTask(lines) ?? lines;
 }
 
 function truncate(text: string, maxChars: number): string {
@@ -123,7 +133,7 @@ async function readOpeningMessage(
 ): Promise<{ data: MessageData; seq?: number } | undefined> {
   const store = app.stores.events;
   const event = (
-    await store.query(root.conversationId, {
+    await store.query(root.threadId, {
       afterSeq: -1,
       limit: 1,
       types: ["message"],
@@ -140,16 +150,16 @@ export async function readRootThread(
   app: Pick<AppContext, "sql" | "state" | "stores">,
   args: {
     actor: Actor | undefined;
-    conversationId: string;
+    threadId: string;
   },
 ): Promise<RootThread> {
-  const root = await app.stores.conversations.get({
-    conversationId: args.conversationId,
+  const root = await app.stores.threads.get({
+    threadId: args.threadId,
   });
   if (!root) {
     return { messages: [], truncated: false };
   }
-  const page = await app.stores.events.query(root.conversationId, {
+  const page = await app.stores.events.query(root.threadId, {
     limit: MAX_ROOT_MESSAGE_EVENTS,
     types: ["message", "message_updated"],
   });
@@ -184,7 +194,7 @@ export async function readRootThread(
     : new Set<string>();
   const all: Array<RootThreadMessage & { messageId: string }> = [];
   for (const data of byId.values()) {
-    const text = normalizeLines(data.text).trim();
+    const text = messageText(data);
     if (!text || data.messageId === opening?.messageId) {
       continue;
     }
@@ -194,7 +204,7 @@ export async function readRootThread(
       text: truncate(text, MAX_ROOT_MESSAGE_CHARS),
     });
   }
-  const openingText = opening ? normalizeLines(opening.text).trim() : "";
+  const openingText = opening ? messageText(opening) : "";
   const pinned: RootThreadMessage[] =
     opening && openingText
       ? [
@@ -255,7 +265,7 @@ export async function readRootThread(
     pinnedRead?.seq === undefined || firstSeq === undefined
       ? page.hasOlder
       : (
-          await app.stores.events.query(root.conversationId, {
+          await app.stores.events.query(root.threadId, {
             afterSeq: pinnedRead.seq,
             beforeSeq: firstSeq,
             limit: 1,

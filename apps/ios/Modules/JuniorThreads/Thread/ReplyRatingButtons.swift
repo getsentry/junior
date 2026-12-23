@@ -1,4 +1,5 @@
 import JuniorComponents
+import JuniorKit
 import JuniorState
 import SwiftUI
 
@@ -9,8 +10,8 @@ import SwiftUI
 struct ReplyRatingButtons: View {
   @Environment(AppModel.self) private var app
   let send: @Sendable (ReplyRating) -> Void
-  let threadId: String
-  let messageId: String
+  let threadId: ThreadID
+  let messageId: MessageID
   @State private var rating: ReplyRating.Value?
   @State private var sent = false
   @State private var pendingGood: Task<Void, Never>?

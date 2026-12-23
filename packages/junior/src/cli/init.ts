@@ -30,7 +30,7 @@ export default app;
 function writePluginsFile(targetDir: string): void {
   fs.writeFileSync(
     path.join(targetDir, "plugins.ts"),
-    `import { defineJuniorPlugins } from "@sentry/junior";
+    `import { defineJuniorPlugins } from "@sentry/junior/plugins";
 
 export const plugins = defineJuniorPlugins(["@sentry/junior-maintenance"]);
 `,

@@ -5,15 +5,14 @@ import { describe, expect, it, vi } from "vitest";
 import { migrateSchema } from "@/threads/sql/migrations";
 import type { JuniorSqlMigrationExecutor } from "@/db/db";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
+import { createAppSql } from "@/chat/db";
+import { loadConfig } from "@/config";
 import { juniorThreadEvents, juniorSqlSchema as schema } from "@/db/schema";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { createSqlStore } from "@/threads/sql/store";
 import { projectThreadEvents } from "@/chat/pi/thread-events";
-import { recordTurnSummary } from "@/chat/task-execution/turn-cursor";
 import {
   buildJuniorSqlThread,
   createEmptyJuniorPostgresFixture,
-  createConfiguredJuniorSqlFixture,
   createEmptyJuniorSqlFixture,
   hasJuniorPostgresTestDatabase,
 } from "../fixtures/sql";
@@ -120,18 +119,18 @@ INSERT INTO junior_conversations (
       }
 
       const rows = await fixture.sql.query<{
-        conversationId: string;
+        threadId: string;
         sessionSource: unknown;
       }>(`
 SELECT
-  conversation_id AS "conversationId",
+  conversation_id AS "threadId",
   source_json AS "sessionSource"
 FROM junior_conversations
 ORDER BY conversation_id
 `);
       expect(
         Object.fromEntries(
-          rows.map((row) => [row.conversationId, row.sessionSource]),
+          rows.map((row) => [row.threadId, row.sessionSource]),
         ),
       ).toEqual({
         "local:test:session": {
@@ -177,10 +176,10 @@ ORDER BY conversation_id
       await applyCoreMigrations(fixture, 0, ownershipMigrationIndex);
 
       const threadId = "internal:legacy-mcp-connection";
-      const thread = buildJuniorSqlThread({ threadId: threadId });
+      const thread = buildJuniorSqlThread({ threadId });
       await insertLegacyThread(fixture, thread);
       await insertLegacyThreadEvent(fixture, {
-        conversationId: threadId,
+        threadId,
         createdAt: new Date(1_000),
         historyVersion: 0,
         payload: { provider: "github" },
@@ -227,7 +226,7 @@ ORDER BY conversation_id
       await applyCoreMigrations(fixture, 0, nativeHistoryMigrationIndex);
 
       const threadId = "internal:native-history-migration";
-      const thread = buildJuniorSqlThread({ threadId: threadId });
+      const thread = buildJuniorSqlThread({ threadId });
       await insertLegacyThread(fixture, thread);
       for (const event of [
         {
@@ -301,7 +300,7 @@ ORDER BY conversation_id
         },
       ] as const) {
         await insertLegacyThreadEvent(fixture, {
-          conversationId: threadId,
+          threadId,
           ...event,
         });
       }
@@ -326,7 +325,7 @@ ORDER BY conversation_id
         }
       };
       await insertLegacyThreadEvent(fixture, {
-        conversationId: threadId,
+        threadId,
         createdAt: new Date(1_004),
         historyVersion: 1,
         payload: { message: { role: "system" } },
@@ -351,7 +350,7 @@ ORDER BY conversation_id
         [threadId],
       );
       await insertLegacyThreadEvent(fixture, {
-        conversationId: threadId,
+        threadId,
         createdAt: new Date(1_004),
         historyVersion: 1,
         payload: malformedReplacement,
@@ -502,7 +501,6 @@ ORDER BY indexname ASC
       const indexNames = indexRows.map((row) => row.indexname);
       expect(indexNames).toEqual(
         expect.arrayContaining([
-          "junior_threads_active_idx",
           "junior_threads_actor_activity_idx",
           "junior_threads_destination_activity_idx",
           "junior_threads_last_activity_idx",
@@ -597,21 +595,21 @@ INSERT INTO junior_conversations (
       }
 
       const rows = await fixture.sql.query<{
-        conversationId: string;
-        rootConversationId: string | null;
+        threadId: string;
+        rootThreadId: string | null;
       }>(`
 SELECT
-  conversation_id AS "conversationId",
-  root_conversation_id AS "rootConversationId"
+  conversation_id AS "threadId",
+  root_conversation_id AS "rootThreadId"
 FROM junior_conversations
 ORDER BY conversation_id
 `);
       expect(rows).toEqual([
-        { conversationId: "child", rootConversationId: "root" },
-        { conversationId: "cycle-a", rootConversationId: null },
-        { conversationId: "cycle-b", rootConversationId: null },
-        { conversationId: "grandchild", rootConversationId: "root" },
-        { conversationId: "root", rootConversationId: "root" },
+        { threadId: "child", rootThreadId: "root" },
+        { threadId: "cycle-a", rootThreadId: null },
+        { threadId: "cycle-b", rootThreadId: null },
+        { threadId: "grandchild", rootThreadId: "root" },
+        { threadId: "root", rootThreadId: "root" },
       ]);
     } finally {
       await fixture.close();
@@ -651,7 +649,7 @@ VALUES ('host-migration', 9999999999999)
   });
 
   it.skipIf(!hasJuniorPostgresTestDatabase())(
-    "cancels runtime queries after the configured statement timeout",
+    "cancels runtime queries after the configured statement timeout, and turns off a role default only for migration sessions",
     async () => {
       const fixture = await createEmptyJuniorPostgresFixture();
       const executor = createPostgresJuniorSqlExecutor({
@@ -663,6 +661,38 @@ VALUES ('host-migration', 9999999999999)
         await expect(
           executor.query("SELECT pg_sleep(0.05)"),
         ).rejects.toMatchObject({ code: "57014" });
+
+        await executor.execute(
+          `ALTER ROLE CURRENT_USER IN DATABASE "${fixture.databaseName}" SET statement_timeout = 10`,
+        );
+        const runtime = createAppSql(
+          loadConfig({
+            env: {
+              DATABASE_URL: fixture.connectionString,
+              JUNIOR_ENCRYPTION_KEY_ID: process.env["JUNIOR_ENCRYPTION_KEY_ID"],
+              JUNIOR_ENCRYPTION_KEYS: process.env["JUNIOR_ENCRYPTION_KEYS"],
+              JUNIOR_SQL_STATEMENT_TIMEOUT_MS: "0",
+            },
+          }).sql,
+        );
+        const migration = createPostgresJuniorSqlExecutor({
+          connectionString: fixture.connectionString,
+          migrationSession: true,
+        });
+        try {
+          await expect(
+            runtime.query("SELECT pg_sleep(0.05)"),
+          ).rejects.toMatchObject({ code: "57014" });
+          await expect(
+            migration.query("SELECT pg_sleep(0.05)"),
+          ).resolves.toHaveLength(1);
+        } finally {
+          await runtime.close();
+          await migration.close();
+          await executor.execute(
+            `ALTER ROLE CURRENT_USER IN DATABASE "${fixture.databaseName}" RESET statement_timeout`,
+          );
+        }
       } finally {
         await executor.close();
         await fixture.close();
@@ -731,9 +761,8 @@ INSERT INTO junior_threads (
   title,
   created_at,
   last_activity_at,
-  updated_at,
-  execution_status
-) VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9, $10)
+  updated_at
+) VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9)
 `,
         [
           thread.threadId,
@@ -745,7 +774,6 @@ INSERT INTO junior_threads (
           thread.createdAt.toISOString(),
           thread.lastActivityAt.toISOString(),
           thread.updatedAt.toISOString(),
-          thread.executionStatus,
         ],
       );
 
@@ -753,13 +781,12 @@ INSERT INTO junior_threads (
         channel_name: string;
         thread_id: string;
         destination_json: unknown;
-        execution_status: string;
         actor_json: unknown;
         source: string;
         title: string;
       }>(
         `
-SELECT thread_id, source, destination_json, actor_json, channel_name, title, execution_status
+SELECT thread_id, source, destination_json, actor_json, channel_name, title
 FROM junior_threads
 WHERE thread_id = $1
 `,
@@ -776,7 +803,6 @@ WHERE thread_id = $1
         source: "slack",
         channel_name: "eng-runtime",
         title: "Metadata migration test",
-        execution_status: "idle",
         destination_json: {
           channelId: "C123",
           platform: "slack",
@@ -814,153 +840,4 @@ CREATE TABLE junior_conversations (
       }
     },
   );
-
-  it("mirrors completed scheduler turns into SQL conversation record", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(testApp());
-
-    try {
-      await migrateSchema(fixture.sql);
-      const store = createSqlStore(fixture.sql, testApp().state);
-
-      await recordTurnSummary(testApp(), {
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
-        cumulativeDurationMs: 2400,
-        cumulativeUsage: {
-          inputTokens: 100,
-          outputTokens: 20,
-          reasoningTokens: 5,
-          cost: { total: 0.003 },
-        },
-        destination: {
-          platform: "slack",
-          teamId: "T123",
-          channelId: "C123",
-        },
-        turnId: "dispatch:scheduler-run",
-        sliceId: 1,
-        state: "completed",
-        conversationStore: store,
-        surface: "scheduler",
-      });
-      await recordTurnSummary(testApp(), {
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
-        cumulativeDurationMs: 2_600,
-        turnId: "dispatch:scheduler-run",
-        sliceId: 2,
-        state: "running",
-        conversationStore: store,
-        surface: "scheduler",
-      });
-      await recordTurnSummary(testApp(), {
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
-        cumulativeDurationMs: 3_000,
-        cumulativeUsage: {
-          inputTokens: 150,
-          outputTokens: 30,
-          reasoningTokens: 7,
-          cost: { total: 0.004 },
-        },
-        turnId: "dispatch:scheduler-run",
-        sliceId: 2,
-        state: "completed",
-        conversationStore: store,
-        surface: "scheduler",
-      });
-      const beforeNextTurn = await store.get({
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
-      });
-      await store.recordExecution({
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
-        createdAtMs: beforeNextTurn!.createdAtMs,
-        execution: {
-          runId: "dispatch:scheduler-run-2",
-          status: "running",
-          updatedAtMs: Date.now(),
-        },
-        lastActivityAtMs: Date.now(),
-        metrics: null,
-        actor: { email: "person@example.com", fullName: "Person" },
-        source: "scheduler",
-        updatedAtMs: Date.now(),
-      });
-      await recordTurnSummary(testApp(), {
-        actor: {
-          email: "person@example.com",
-          fullName: "Person",
-          platform: "slack",
-          teamId: "T123",
-          userId: "U123",
-        },
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
-        cumulativeDurationMs: 500,
-        cumulativeUsage: {
-          totalTokens: 25,
-          reasoningTokens: 2,
-          cost: { total: 0.0015 },
-        },
-        turnId: "dispatch:scheduler-run-2",
-        sliceId: 1,
-        state: "completed",
-        conversationStore: store,
-        surface: "scheduler",
-      });
-
-      const thread = await store.get({
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
-      });
-      expect(thread).not.toHaveProperty("actor");
-      expect(thread).toMatchObject({
-        conversationId: "agent-dispatch:dispatch_scheduler_run",
-        destination: {
-          platform: "slack",
-          teamId: "T123",
-          channelId: "C123",
-        },
-        execution: {
-          runId: "dispatch:scheduler-run-2",
-          status: "idle",
-        },
-        source: "scheduler",
-      });
-      const [metrics] = await fixture.sql.query<{
-        durationMs: number;
-        usage: {
-          cost?: { total?: number };
-          reasoningTokens?: number;
-          totalTokens?: number;
-        } | null;
-      }>(`
-SELECT
-  duration_ms::integer AS "durationMs",
-  usage_json AS usage
-FROM junior_threads
-WHERE thread_id = 'agent-dispatch:dispatch_scheduler_run'
-`);
-      expect(metrics).toMatchObject({
-        durationMs: 3_500,
-        usage: {
-          cost: { total: 0.0055 },
-          reasoningTokens: 9,
-          totalTokens: 205,
-        },
-      });
-      const turnActors = await fixture.sql.query<{
-        runId: string;
-        subject: string | null;
-      }>(`
-SELECT DISTINCT m.run_id AS "runId", i.provider_subject_id AS subject
-FROM junior_thread_metrics m
-LEFT JOIN junior_identities i ON i.id = m.actor_identity_id
-WHERE m.thread_id = 'agent-dispatch:dispatch_scheduler_run'
-ORDER BY m.run_id
-`);
-      expect(turnActors).toEqual([
-        { runId: "dispatch:scheduler-run", subject: null },
-        { runId: "dispatch:scheduler-run-2", subject: "U123" },
-      ]);
-    } finally {
-      await testApp().state.close();
-      await fixture.close();
-    }
-  });
 });

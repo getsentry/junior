@@ -26,7 +26,7 @@ function localWorkspaceFromThreadId(threadId: string): string | undefined {
 
 export function destinationUpsertFromDestination(args: {
   channelName?: string | undefined;
-  conversationId?: string;
+  threadId?: string;
   destination: Destination | undefined;
   visibility?: ThreadPrivacy;
 }): DestinationUpsert | undefined {
@@ -56,9 +56,9 @@ export function destinationUpsertFromDestination(args: {
     kind: "local_conversation",
     provider: "local",
     providerTenantId:
-      localWorkspaceFromThreadId(destination.conversationId) ??
-      localWorkspaceFromThreadId(args.conversationId ?? ""),
-    providerDestinationId: destination.conversationId,
+      localWorkspaceFromThreadId(destination.threadId) ??
+      localWorkspaceFromThreadId(args.threadId ?? ""),
+    providerDestinationId: destination.threadId,
     refreshVisibility: args.visibility !== undefined,
     visibility: args.visibility ?? "direct",
     metadata: { platform: "local" },

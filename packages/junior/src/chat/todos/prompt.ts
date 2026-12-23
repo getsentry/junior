@@ -15,7 +15,7 @@ export function renderTodoAssignee(assignee: TodoAssignee): string {
     case "self":
       return SELF_TODO_ASSIGNEE;
     case "agent":
-      return assignee.name ?? assignee.conversationId;
+      return assignee.name ?? assignee.threadId;
     case "user":
       return assignee.email;
   }
@@ -27,7 +27,7 @@ function renderAuthor(todo: Todo): string | undefined {
     return name ? `${name} (${email})` : email;
   }
   if (todo.changedByAgent) {
-    return `child agent ${todo.changedByAgent.name ?? todo.changedByAgent.conversationId}`;
+    return `child agent ${todo.changedByAgent.name ?? todo.changedByAgent.threadId}`;
   }
   return undefined;
 }

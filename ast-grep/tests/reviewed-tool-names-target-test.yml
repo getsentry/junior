@@ -1,0 +1,8 @@
+id: reviewed-tool-names-target
+valid:
+  - "export const tool = definePluginTool({ approvalMode: 'review', guardian: () => ({ target: 'x' }) });"
+  - "const definition = zodToolDefinition({ approvalMode: 'review' }); export function createTool(app) { return zodTool({ ...definition, guardian: async () => ({ target: 'x' }) }); }"
+  - "export const tool = definePluginTool({ approvalMode: 'approve' });"
+invalid:
+  - "export const tool = definePluginTool({ approvalMode: 'review' });"
+  - "const definition = zodToolDefinition({ approvalMode: 'review' }); export function createTool(app) { return zodTool({ ...definition }); }"

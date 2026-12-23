@@ -1,15 +1,12 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { logException } from "@/chat/logging";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { AdvanceTurnOptions } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import { juniorTurnOutbox, juniorTurns } from "@/db/schema";
-import { compat__writeOpenTurnReplies } from "@/delivery/compat__turn-ended";
+import { writeOpenTurnReplyMessages } from "@/delivery/reply-messages";
 import { deliverThread, type Delivery } from "@/delivery/deliver";
-import {
-  findReplyFailure,
-  REPLY_REFUSED_FAILURE_REASON,
-} from "@/delivery/reply-failed";
+import { findReplyFailure } from "@/delivery/reply-failed";
+import { REPLY_REFUSED_FAILURE_REASON } from "@/threads/turn-failure-labels";
 import { publishDeliveryRetry } from "@/delivery/retry";
 import type { HostEngineContext } from "./engine-context";
 
@@ -23,7 +20,6 @@ export function deliverAfterStep(
   args: {
     delivery: Delivery;
     botName: string;
-    compat__mainWorkQueue: ThreadWorkQueue;
   },
   withStepContext: WithStepContext,
 ): WithStepContext {
@@ -31,7 +27,10 @@ export function deliverAfterStep(
     withStepContext(turn, async () => {
       await failAfterRefusedReply(engineCtx, turn);
       const result = await run();
-      await writeOpenTurnReplies(engineCtx, turn, args.botName);
+      await writeOpenTurnReplyMessages(engineCtx, {
+        ...turn,
+        botName: args.botName,
+      });
       const [pending] = await engineCtx.executor
         .db()
         .select({ destinationKey: juniorTurnOutbox.destinationKey })
@@ -41,7 +40,7 @@ export function deliverAfterStep(
           and(
             eq(juniorTurnOutbox.turnId, turn.turnId),
             eq(juniorTurnOutbox.state, "pending"),
-            inArray(juniorTurns.state, ["queued", "running"]),
+            inArray(juniorTurns.state, ["queued", "running", "waiting"]),
           ),
         )
         .limit(1);
@@ -52,20 +51,19 @@ export function deliverAfterStep(
         await deliverThread(
           app,
           engineCtx,
-          turn.conversationId,
+          turn.threadId,
           args.delivery,
           args.botName,
-          args.compat__mainWorkQueue,
         );
       } catch (error) {
         logException(error, "turn.delivery.failed", {
           "app.turn.id": turn.turnId,
-          "gen_ai.conversation.id": turn.conversationId,
+          "gen_ai.conversation.id": turn.threadId,
         });
         await publishDeliveryRetry(
           engineCtx,
           {
-            conversationId: turn.conversationId,
+            threadId: turn.threadId,
             destinationKey: pending.destinationKey,
           },
           { delayMs: RETRY_DELAY_MS },
@@ -75,24 +73,9 @@ export function deliverAfterStep(
     });
 }
 
-async function writeOpenTurnReplies(
-  engineCtx: HostEngineContext,
-  turn: { conversationId: string; turnId: string },
-  botName: string,
-): Promise<void> {
-  try {
-    await compat__writeOpenTurnReplies(engineCtx, { ...turn, botName });
-  } catch (error) {
-    logException(error, "turn.open_replies.write_failed", {
-      "app.turn.id": turn.turnId,
-      "gen_ai.conversation.id": turn.conversationId,
-    });
-  }
-}
-
 async function failAfterRefusedReply(
   engineCtx: HostEngineContext,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
 ): Promise<void> {
   const [refused] = await engineCtx.executor
     .db()

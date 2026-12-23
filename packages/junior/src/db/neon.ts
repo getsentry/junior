@@ -5,6 +5,7 @@ import {
   type Client,
   type CustomTypesConfig,
   type PoolClient,
+  type PoolConfig,
   type QueryResultRow,
 } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-serverless";
@@ -12,6 +13,7 @@ import type { MigrationConfig } from "drizzle-orm/migrator";
 import { Agent } from "undici";
 import type { JuniorDatabase, JuniorSqlExecutor } from "./db";
 import { forwardInfoMessages } from "./info-messages";
+import { turnOffStatementTimeout } from "./statement-timeout";
 import { applyMigrations, waitForMigrationLock } from "./migrate";
 import { logWarn } from "@/chat/logging";
 import * as Sentry from "@/chat/sentry";
@@ -68,24 +70,29 @@ class OverflowPool extends Pool {
   private readonly sql;
   private readonly dispatcher: Agent;
   private readonly statementTimeoutMs: number | false | undefined;
+  private readonly migrationSession: boolean;
 
   constructor(args: {
     connectionString: string;
+    migrationSession?: boolean;
     statementTimeoutMs?: number | false;
     dispatcher: Agent;
     Client: typeof Client;
   }) {
-    super({
+    const config: PoolConfig & { verify?: typeof turnOffStatementTimeout } = {
       connectionString: args.connectionString,
       max: POOL_MAX,
       idleTimeoutMillis: 300_000,
       min: 1,
       statement_timeout: args.statementTimeoutMs,
-    });
+      verify: args.migrationSession ? turnOffStatementTimeout : undefined,
+    };
+    super(config);
     this.Client = args.Client;
     this.sql = neon(args.connectionString, { fullResults: true });
     this.dispatcher = args.dispatcher;
     this.statementTimeoutMs = args.statementTimeoutMs;
+    this.migrationSession = args.migrationSession === true;
     this.on("remove", () => this.reconnectWhenEmpty());
   }
 
@@ -104,6 +111,7 @@ class OverflowPool extends Pool {
     const params: unknown[] = values ?? query.values ?? [];
     /* oxlint-enable typescript/no-explicit-any, typescript/no-unsafe-argument, typescript/no-unsafe-assignment */
     if (
+      this.migrationSession ||
       this.webSocketOnly.getStore() ||
       this.idleCount > this.pendingAcquires ||
       this.totalCount === 0
@@ -348,6 +356,7 @@ class NeonExecutor implements NeonJuniorSqlExecutor {
 export function createNeonJuniorSqlExecutor(args: {
   connectionString: string;
   Client: typeof Client;
+  migrationSession?: boolean;
   onInfo?: ((message: string) => void) | undefined;
   statementTimeoutMs?: number | false;
 }): NeonJuniorSqlExecutor {

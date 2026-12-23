@@ -6,7 +6,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import pLimit from "p-limit";
 import * as z from "zod";
-import { githubConversationIds } from "../conversation-footer.js";
+import { githubThreadIds } from "../conversation-footer.js";
 import { GITHUB_INBOX_SUBJECTS, issueSubject } from "../inbox-subjects.js";
 import { isBotLogin } from "./ownership.js";
 
@@ -42,7 +42,7 @@ const issueEventSchema = z.object({
 export interface GitHubIssueItemEvent {
   asked: string[];
   assignees: string[];
-  conversationIds: string[];
+  threadIds: string[];
   issueId: string;
   number: number;
   open: boolean;
@@ -60,8 +60,8 @@ export function normalizeGitHubIssueItemEvent(args: {
   const { action, assignee, issue } = parsed.data;
   if (issue.pull_request !== undefined) return undefined;
   if (!isBotLogin(issue.user.login, args.botEmail)) return undefined;
-  const conversationIds = githubConversationIds(issue.body);
-  if (conversationIds.length === 0) return undefined;
+  const threadIds = githubThreadIds(issue.body);
+  if (threadIds.length === 0) return undefined;
   const assignees = (issue.assignees ?? []).map((person) => person.login);
   return {
     asked:
@@ -71,7 +71,7 @@ export function normalizeGitHubIssueItemEvent(args: {
           ? [assignee.login]
           : [],
     assignees,
-    conversationIds,
+    threadIds,
     issueId: String(issue.id),
     number: issue.number,
     open: !GONE_ACTIONS.has(action) && issue.state === "open",
@@ -84,35 +84,34 @@ async function issueOwner(
   event: GitHubIssueItemEvent,
 ): Promise<string | undefined> {
   const saved = await pLimit(FOOTER_READ_CONCURRENCY).map(
-    event.conversationIds,
-    async (conversationId) => {
-      const card = (await annotations.forThread(conversationId).list()).find(
+    event.threadIds,
+    async (threadId) => {
+      const card = (await annotations.forThread(threadId).list()).find(
         (annotation) =>
           annotation.kind === "object" &&
           annotation.subject?.kind === GITHUB_INBOX_SUBJECTS.issue &&
           annotation.subject.id === event.issueId,
       );
-      return card ? [{ conversationId, createdAt: card.createdAt }] : [];
+      return card ? [{ threadId, createdAt: card.createdAt }] : [];
     },
   );
-  let first: { conversationId: string; createdAt: string } | undefined;
+  let first: { threadId: string; createdAt: string } | undefined;
   for (const card of saved.flat()) {
     if (
       !first ||
       card.createdAt < first.createdAt ||
-      (card.createdAt === first.createdAt &&
-        card.conversationId < first.conversationId)
+      (card.createdAt === first.createdAt && card.threadId < first.threadId)
     ) {
       first = card;
     }
   }
-  return first?.conversationId;
+  return first?.threadId;
 }
 
 interface SyncArgs {
   annotations: PluginThreadAnnotations;
   event: GitHubIssueItemEvent;
-  findLinkedIdentityIds(
+  findIdentityIds(
     logins: readonly string[],
   ): Promise<ReadonlyMap<string, string>>;
   inboxItems: PluginThreadInboxItems;
@@ -150,7 +149,7 @@ async function showIssueItem(args: SyncArgs): Promise<void> {
     });
     return;
   }
-  const linked = await args.findLinkedIdentityIds(event.assignees);
+  const linked = await args.findIdentityIds(event.assignees);
   const identityOf = (person: string) => linked.get(person.toLowerCase());
   const assigneeIdentityIds = event.assignees.flatMap(
     (person) => identityOf(person) ?? [],

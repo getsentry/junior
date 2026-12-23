@@ -11,7 +11,7 @@ import {
 } from "@/chat/slack/continue-in-slack";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
 import { juniorDestinations } from "@/db/schema";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type {
   ContinueThreadInSlackBody,
   ContinueThreadInSlackResponse,
@@ -53,8 +53,8 @@ export async function continueThreadInSlackForViewer(
   body: ContinueThreadInSlackBody,
 ): Promise<ContinueThreadInSlackResponse> {
   const db = app.sql.db();
-  const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+  const thread = await app.stores.threads.get({
+    threadId,
   });
   const access = thread
     ? (await readThreadAccessFromSql(db, [threadId], viewer)).get(threadId)

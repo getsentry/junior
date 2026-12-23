@@ -22,6 +22,9 @@
     "allowUnusedLabels": false,
 
     /* Completeness */
-    "skipLibCheck": false
+    "skipLibCheck": false,
+
+    /* Speed */
+    "incremental": true
   }
 }

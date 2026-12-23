@@ -18,8 +18,8 @@ async function isFirstRequest(
   ctx: UserPromptContext,
   threadId: string,
 ): Promise<boolean> {
-  const thread = await app.stores.conversations.get({
-    conversationId: threadId,
+  const thread = await app.stores.threads.get({
+    threadId,
   });
   if (
     !thread ||
@@ -27,7 +27,7 @@ async function isFirstRequest(
       kind: thread.kind,
       hasParent: !isTopLevel(thread),
       personInput: isPersonInput(ctx.source.kind),
-    }).relatedConversations
+    }).relatedThreads
   ) {
     return false;
   }
@@ -39,7 +39,10 @@ async function isFirstRequest(
 }
 
 async function rankRelatedThreads(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
   ctx: UserPromptContext,
   threadId: string,
   query: string,
@@ -47,7 +50,7 @@ async function rankRelatedThreads(
   const { conversations, ranking } = await findRelatedWork(app, {
     embedder: ctx.embedder,
     query,
-    requesterConversationId: threadId,
+    requesterThreadId: threadId,
     requesterUserId: async () => (await ctx.users.resolveActor())?.user?.id,
     reranker: ctx.reranker,
   });
@@ -63,7 +66,10 @@ async function rankRelatedThreads(
 }
 
 export async function findRelatedThreads(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
   ctx: UserPromptContext,
 ): Promise<UserPromptContribution[] | undefined> {
   const query = ctx.text.trim();

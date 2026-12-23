@@ -14,7 +14,7 @@ import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
 import type { SandboxRef } from "@/chat/sandbox/ref";
-import type { RepositoryInstructions } from "@/chat/repository-instructions";
+import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 import {
   createSandbox,
   type SandboxAccess,
@@ -36,7 +36,7 @@ export interface AgentSandboxOptions {
   traceContext: LogContext;
   tracePropagation?: SandboxEgressTracePropagationConfig | undefined;
   egressSignals?: SandboxEgressSignalTransport | undefined;
-  conversationId?: string;
+  threadId?: string;
   credentialEgress?: CredentialContext | undefined;
   credentialAuditSource?: CredentialAuditSource;
   files?: FileSync | undefined;
@@ -60,6 +60,7 @@ export interface AgentSandbox {
   readonly workspace: SandboxWorkspace;
   sandboxRef(): SandboxRef | undefined;
   switchWorkspace(workspace: Workspace, signal?: AbortSignal): Promise<void>;
+  recordWorkState(): Promise<void>;
   close(): void;
   writeGeneratedFiles(files: FileUpload[]): Promise<GeneratedFileRef[]>;
 }
@@ -186,7 +187,7 @@ export function createAgentSandbox(
     traceContext: options.traceContext,
     tracePropagation: options.tracePropagation,
     egressSignals: options.egressSignals,
-    conversationId: options.conversationId,
+    threadId: options.threadId,
     credentialEgress: options.credentialEgress,
     credentialAuditSource: options.credentialAuditSource,
     prepare: async (workspace) => {
@@ -206,6 +207,7 @@ export function createAgentSandbox(
     workspace: sandbox.workspace,
     sandboxRef: sandbox.sandboxRef,
     switchWorkspace: sandbox.switchWorkspace,
+    recordWorkState: sandbox.recordWorkState,
     close: sandbox.close,
     tools: {
       supports: sandbox.tools.supports,
@@ -215,7 +217,7 @@ export function createAgentSandbox(
         if (command) {
           const result = await maybeExecuteJrRpcCustomCommand(app, command, {
             locationConfiguration: options.locationConfiguration,
-            conversationId: options.conversationId,
+            threadId: options.threadId,
           });
           if (result.handled) {
             return formatSandboxCommandResult(result.result);

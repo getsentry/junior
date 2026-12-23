@@ -1,9 +1,9 @@
 import type { ToolCall } from "@earendil-works/pi-ai";
 import * as z from "zod";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
+import { ToolActionRejectedError } from "@/chat/guardian/errors";
 import {
   reviewToolActions,
-  ToolActionRejectedError,
   type ToolActionReview,
   type ToolActionReviewResult,
 } from "@/chat/guardian/gate";
@@ -16,8 +16,8 @@ import type { normalizeToolResult } from "@/chat/tool-support/normalize-result";
 import type {
   ScriptToolCall,
   ScriptToolCallOutcome,
-  ToolPipeline,
-} from "@/chat/tool-support/pi-tool-adapter";
+  ScriptToolPipeline,
+} from "@/chat/tool-support/script-tool-call";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
 import { withSpan } from "./tracer";
@@ -55,7 +55,7 @@ export function scriptPipeline(options: {
   takeRun(callId: string): StepToolRun | undefined;
   deadlineAtMs: number;
   afterScriptCall: ScriptCallObserver;
-}): Pick<ToolPipeline, "callFromScript" | "reviewScriptCalls"> {
+}): ScriptToolPipeline {
   return {
     reviewScriptCalls: (actions, signal) =>
       reviewToolActions(actions, options.review, signal),

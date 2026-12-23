@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { threadExecutionStatusSql } from "@/threads/sql/status";
+import { threadIsActiveSql } from "@/threads/sql/status";
 import type { JuniorDatabase } from "@/db/db";
 import type { StateAdapter } from "chat";
 import { createHash } from "node:crypto";
@@ -17,7 +17,7 @@ import {
 import { readPersonMergedChanges } from "@/api/code/overview";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { summaryFromRow } from "@/threads/reporting";
-import { resolvePersonLink } from "@/api/objects/person";
+import { resolvePersonLink } from "@/chat/identities/person-card";
 import {
   PERSON_CARD_RECENT_LIMIT,
   type PersonCardReport,
@@ -33,7 +33,7 @@ function personCardTurns(db: JuniorDatabase, email: string, since: Date) {
   return db
     .select({
       occurredAt: juniorThreadMetrics.occurredAt,
-      rootConversationId: sql<string>`coalesce(
+      rootThreadId: sql<string>`coalesce(
         ${juniorThreads.rootThreadId},
         ${juniorThreads.threadId}
       )`.as("card_root_conversation_id"),
@@ -72,26 +72,25 @@ async function readPersonActivity(
   const lastTurns = db
     .select({
       lastTurnAt: sql<Date>`max(${turns.occurredAt})`.as("card_last_turn_at"),
-      rootConversationId: turns.rootConversationId,
+      rootThreadId: turns.rootThreadId,
     })
     .from(turns)
-    .groupBy(turns.rootConversationId)
+    .groupBy(turns.rootThreadId)
     .as("person_card_roots");
   const recentRows = await db
     .select({
       archivedAt: juniorThreads.archivedAt,
       channelName: juniorThreads.channelName,
-      conversationId: juniorThreads.threadId,
+      threadId: juniorThreads.threadId,
       createdAt: juniorThreads.createdAt,
       durationMs: juniorThreads.durationMs,
-      executionStatus: threadExecutionStatusSql(juniorThreads),
-      executionUpdatedAt: juniorThreads.executionUpdatedAt,
+      turnActive: threadIsActiveSql(juniorThreads),
       kind: juniorThreads.kind,
       lastActivityAt: juniorThreads.lastActivityAt,
       lastTurnAt: sql`${lastTurns.lastTurnAt}`.mapWith(
         juniorThreadMetrics.occurredAt,
       ),
-      parentConversationId: juniorThreads.parentThreadId,
+      parentThreadId: juniorThreads.parentThreadId,
       source: juniorThreads.source,
       status: threadStatusColumn(juniorThreads),
       stoppedAt: juniorThreads.stoppedAt,
@@ -102,18 +101,18 @@ async function readPersonActivity(
     .from(lastTurns)
     .innerJoin(
       juniorThreads,
-      eq(juniorThreads.threadId, lastTurns.rootConversationId),
+      eq(juniorThreads.threadId, lastTurns.rootThreadId),
     )
     .orderBy(desc(lastTurns.lastTurnAt), asc(juniorThreads.threadId))
     .limit(RECENT_CANDIDATES);
   const access = await readThreadAccessFromSql(
     db,
-    recentRows.map((row) => row.conversationId),
+    recentRows.map((row) => row.threadId),
     viewer,
   );
   const recentThreads = recentRows
     .flatMap(({ lastTurnAt, ...row }) => {
-      const rowAccess = access.get(row.conversationId);
+      const rowAccess = access.get(row.threadId);
       if (!rowAccess?.canViewPrivateContent) return [];
       const summary = summaryFromRow(
         {
@@ -128,7 +127,7 @@ async function readPersonActivity(
       );
       return [
         {
-          threadId: row.conversationId,
+          threadId: row.threadId,
           lastTurnAt: lastTurnAt.toISOString(),
           title: summary.displayTitle,
         },

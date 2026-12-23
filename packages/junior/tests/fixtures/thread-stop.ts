@@ -1,12 +1,10 @@
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { type AppContext } from "@/app/context";
-import type { ThreadFixture } from "./thread";
 import { signedInViewer } from "./user";
 
 export function stopRequest(
   appContext: AppContext,
-  fixture: ThreadFixture,
   threadId: string,
   email: string,
 ) {
@@ -19,7 +17,6 @@ export function stopRequest(
     "/",
     createJuniorApi({
       app: appContext,
-      conversationWorkQueue: fixture.queue,
     }),
   );
   return app.request(

@@ -1,10 +1,10 @@
 import type { AppContext } from "@/app/context-types";
-import { threadExecutionStatusSql } from "@/threads/sql/status";
+import { threadIsActiveSql } from "@/threads/sql/status";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { topLevelThread } from "@/threads/sql/listed";
 import { alias } from "drizzle-orm/pg-core";
-import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
+import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorThreads,
@@ -25,7 +25,7 @@ import {
   sumUtcHoursIntoSixHours,
   trailingUtcDayWindow,
   trailingUtcHourWindow,
-} from "../reporting-window";
+} from "@/reporting/window";
 import {
   threadAggregateColumns,
   threadRangeColumns,
@@ -405,7 +405,7 @@ async function recentLocationRows(db: JuniorDatabase, locationId: string) {
   return db
     .select({
       channelName: juniorThreads.channelName,
-      conversationId: juniorThreads.threadId,
+      threadId: juniorThreads.threadId,
       createdAt: juniorThreads.createdAt,
       destinationId: juniorDestinations.id,
       durationMs: juniorThreads.durationMs,
@@ -413,11 +413,11 @@ async function recentLocationRows(db: JuniorDatabase, locationId: string) {
         ${juniorUsers.primaryEmailNormalized},
         ${juniorIdentities.email}
       )`,
-      executionStatus: threadExecutionStatusSql(juniorThreads),
-      executionUpdatedAt: juniorThreads.executionUpdatedAt,
+      turnActive: threadIsActiveSql(juniorThreads),
+      stoppedAt: juniorThreads.stoppedAt,
       fullName: juniorUsers.displayName,
       kind: juniorThreads.kind,
-      parentConversationId: juniorThreads.parentThreadId,
+      parentThreadId: juniorThreads.parentThreadId,
       archivedAt: juniorThreads.archivedAt,
       handle: juniorIdentities.handle,
       lastActivityAt: juniorThreads.lastActivityAt,
@@ -606,12 +606,12 @@ export async function readLocationDetailFromSql(
 
   const activity = activityDays(days, nowMs, ACTIVITY_DAYS);
   const hourlyActivity = activityHours(hours, nowMs);
-  const recentThreadIds = recentRows.map((row) => row.conversationId);
+  const recentThreadIds = recentRows.map((row) => row.threadId);
   const [
-    accessByConversation,
+    accessByThread,
     metricsByRoot,
-    automationTitleByConversation,
-    firstHumanMessageTextByConversation,
+    automationTitleByThread,
+    firstHumanMessageTextByThread,
   ] = await Promise.all([
     readThreadAccessFromSql(db, recentThreadIds, options.viewer),
     readThreadTreeMetricsFromSql(db, recentThreadIds),
@@ -630,12 +630,10 @@ export async function readLocationDetailFromSql(
     generatedAt: new Date(nowMs).toISOString(),
     recentThreads: recentRows.map((row) =>
       summaryFromRow(row, {
-        access: accessByConversation.get(row.conversationId),
-        automationTitle: automationTitleByConversation.get(row.conversationId),
-        firstHumanMessageText: firstHumanMessageTextByConversation.get(
-          row.conversationId,
-        ),
-        metrics: metricsByRoot.get(row.conversationId),
+        access: accessByThread.get(row.threadId),
+        automationTitle: automationTitleByThread.get(row.threadId),
+        firstHumanMessageText: firstHumanMessageTextByThread.get(row.threadId),
+        metrics: metricsByRoot.get(row.threadId),
       }),
     ),
     source: "conversation_index",

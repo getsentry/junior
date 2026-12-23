@@ -1,5 +1,5 @@
-import { defineOperation, writeAnnotations } from "@/api/operation";
-import { readSentMessageFollowUp } from "@/api/mcp/thread";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
+import { readSentMessageFollowUp } from "@/threads/operations/mcp-thread";
 import { createThreadMessageBodySchema } from "../schema/create";
 import { threadPendingMessageDeliverySchema } from "../schema/pending-messages";
 import { appendThreadMessageForViewer } from "../create";
@@ -24,19 +24,12 @@ export const sendThreadMessageOperation = defineOperation({
   }),
   output: sentThreadMessageSchema,
   annotations: { ...writeAnnotations, idempotentHint: false },
-  run: async (
-    viewer,
-    { delivery, threadId: conversationId, ...body },
-    services,
-  ) => {
-    const lastSeq = await readThreadLastEventSeq(
-      services.app.sql,
-      conversationId,
-    );
+  run: async (viewer, { delivery, threadId, ...body }, services) => {
+    const lastSeq = await readThreadLastEventSeq(services.app.sql, threadId);
     const accepted = await appendThreadMessageForViewer(
       services.app,
       viewer,
-      conversationId,
+      threadId,
       body,
       services,
       delivery,

@@ -16,12 +16,12 @@ public struct ThreadScreen: View {
   @State private var atBottom = true
   @State private var atTop = false
   /// The row at the top of the transcript, so loading earlier rows keeps it in place.
-  @State private var topRow: Int?
+  @State private var topRow: MessageSeq?
   @State private var width: CGFloat = 0
   /// Counts the viewer's sends; each one shows the end of the transcript.
   @State private var sends = 0
 
-  public init(threadId: String) {
+  public init(threadId: ThreadID) {
     _model = State(initialValue: ThreadModel(threadId: threadId))
   }
 
@@ -202,7 +202,10 @@ public struct ThreadScreen: View {
         case .message(let message):
           MessageRow(
             threadId: model.threadId, message: message, blocks: model.messageBlocks[message.seq],
-            threadURL: model.thread?.url)
+            threadURL: model.thread?.url
+          ) { question, answer in
+            await model.answer(question, with: answer, app: app)
+          }
         case .events(let seq, let count):
           EventsRow(threadURL: model.thread?.url, seq: seq, count: count)
         }

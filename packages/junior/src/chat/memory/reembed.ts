@@ -1,9 +1,20 @@
-import { and, asc, eq, gt, isNull, notExists, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import {
   juniorMemoryEmbeddings,
   juniorMemoryMemories,
 } from "@/db/schema/memory";
-import { refreshEmbeddings } from "@/db/embeddings";
+import { refreshEmbeddings, type EmbeddingRefresh } from "@/db/embeddings";
+import { withStatementTimeout } from "@/db/statement-timeout";
 import {
   EMBEDDING_METRIC,
   hashEmbeddedContent,
@@ -18,6 +29,7 @@ async function listMissingVectors(args: {
   embedder: MemoryEmbeddingProvider;
   limit: number;
   nowMs: number;
+  timeoutMs: number;
 }): Promise<Array<{ content: string; id: string }>> {
   const currentVector = args.db
     .select({ one: sql`1` })
@@ -33,11 +45,8 @@ async function listMissingVectors(args: {
         ),
       ),
     );
-  return await args.db
-    .select({
-      content: juniorMemoryMemories.content,
-      id: juniorMemoryMemories.id,
-    })
+  const missingIds = args.db
+    .select({ id: juniorMemoryMemories.id })
     .from(juniorMemoryMemories)
     .where(
       and(
@@ -56,17 +65,27 @@ async function listMissingVectors(args: {
     )
     .orderBy(asc(juniorMemoryMemories.id))
     .limit(args.limit);
+  return await withStatementTimeout(args.db, args.timeoutMs, async (tx) => {
+    return await tx
+      .select({
+        content: juniorMemoryMemories.content,
+        id: juniorMemoryMemories.id,
+      })
+      .from(juniorMemoryMemories)
+      .where(inArray(juniorMemoryMemories.id, missingIds))
+      .orderBy(asc(juniorMemoryMemories.id));
+  });
 }
 
 export async function reembedMemories(args: {
   batchSize: number;
   db: MemoryDb;
-  deadlineMs?: number;
+  deadlineMs: number;
   embedder: MemoryEmbeddingProvider;
   now?: () => number;
-}): Promise<number> {
+}): Promise<EmbeddingRefresh> {
   const now = args.now ?? Date.now;
-  const refresh = await refreshEmbeddings<{
+  return await refreshEmbeddings<{
     content: string;
     id: string;
     text: string;
@@ -84,6 +103,7 @@ export async function reembedMemories(args: {
           embedder: args.embedder,
           limit,
           nowMs: now(),
+          timeoutMs: Math.max(1, Math.ceil(args.deadlineMs - now())),
         })
       ).map((memory) => ({
         ...memory,
@@ -121,5 +141,4 @@ export async function reembedMemories(args: {
         });
     },
   });
-  return refresh.embedded;
 }

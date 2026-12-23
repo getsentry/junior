@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { toOptionalTrimmed } from "@/chat/optional-string";
+import { toOptionalTrimmed } from "@/config/optional-string";
 import type { Env } from "@/config/fields";
 
 function isHttpUrl(value: string): boolean {
@@ -13,7 +13,7 @@ export const queueSchema = z
       .string()
       .refine(isHttpUrl, "must be an http or https URL")
       .optional(),
-    conversationWorkTopic: z.string().optional(),
+    threadWorkTopic: z.string().optional(),
   })
   .prefault({});
 
@@ -32,7 +32,7 @@ function parseQueueApiUrl(rawValue: string | undefined): string | undefined {
 export function readQueueEnv(env: Env) {
   return {
     apiUrl: parseQueueApiUrl(env["JUNIOR_QUEUE_API_URL"]),
-    conversationWorkTopic:
+    threadWorkTopic:
       env["JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC"]?.trim() || undefined,
   };
 }

@@ -93,7 +93,7 @@ describe("the Turn context of a core Turn", () => {
     await harness.send({ text: "How many Turns?" });
     await harness.runUntilIdle();
     await addThreadNote(testApp(), {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       createdAtMs: Date.now(),
       key: randomUUID(),
       text: "The deploy finished.",
@@ -142,14 +142,14 @@ describe("the Turn context of a core Turn", () => {
       Array.from({ length: 5 }, (_, index) => reply(`Reply ${index + 1}.`)),
     );
     await changeTodos(testApp(), harness.engineCtx.executor, {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       nowMs: Date.now(),
       change: {
         add: [
           {
             title: "Draft the brief",
             status: "open",
-            assignee: { conversationId: harness.conversationId },
+            assignee: { threadId: harness.threadId },
           },
         ],
         update: [],
@@ -193,7 +193,7 @@ describe("the Turn context of a core Turn", () => {
     });
     await setModelReplies([sendCallReply(), reply("Sent.")]);
     await addThreadNote(testApp(), {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       createdAtMs: Date.now(),
       key: randomUUID(),
       text: "The deploy finished.",
@@ -224,7 +224,7 @@ describe("the Turn context of a core Turn", () => {
       .set({ state: "failed", endedAt: sql`now()` })
       .where(eq(juniorTurns.id, first.turnId));
     await addThreadNote(testApp(), {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       createdAtMs: Date.now(),
       key: randomUUID(),
       text: "The deploy finished.",

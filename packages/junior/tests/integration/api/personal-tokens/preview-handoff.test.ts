@@ -5,7 +5,8 @@ import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { apiErrorSchema, createdPersonalTokenSchema } from "@/api/schema";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-support/tool-state";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
 import { useAppContext } from "../../../fixtures/app-context";
@@ -43,8 +44,8 @@ async function createPreviewAs(
     {},
     {
       app: testApp(),
-      conversationId: THREAD_ID,
-      destination: { platform: "local", conversationId: THREAD_ID },
+      threadId: THREAD_ID,
+      destination: { platform: "local", threadId: THREAD_ID },
       egress: {
         async fetch() {
           return new Response("ok");

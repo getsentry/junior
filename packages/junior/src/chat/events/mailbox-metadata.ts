@@ -16,6 +16,7 @@ export type EventMailboxMetadata = {
     senderIdentityId?: string;
   };
   credentialSubject?: CredentialSubject;
+  requesterIdentityId?: string;
   watchCreator?: unknown;
   task?: EventTaskFacts;
 } & Record<string, unknown>;
@@ -28,6 +29,12 @@ export function isEventMailboxMetadata(
   }
   const record = value as Record<string, unknown>;
   if (record["kind"] !== "event") {
+    return false;
+  }
+  if (
+    record["requesterIdentityId"] !== undefined &&
+    typeof record["requesterIdentityId"] !== "string"
+  ) {
     return false;
   }
   const event = record["event"];

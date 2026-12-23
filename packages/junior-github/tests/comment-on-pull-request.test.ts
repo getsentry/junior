@@ -17,7 +17,7 @@ afterAll(async () => {
   await dbFixture.close();
 });
 
-const requester: PluginWorkOwner = {
+const requester = {
   kind: "person",
   identity: {
     id: "identity-requester",
@@ -36,7 +36,7 @@ const requester: PluginWorkOwner = {
       },
     ],
   },
-};
+} satisfies PluginWorkOwner;
 
 function toolContext(
   response?: Response,
@@ -86,6 +86,10 @@ function toolContext(
       log: { error() {}, info() {}, warn() {} },
       resolveWorkOwner,
       state,
+      users: {
+        readIdentity: async (id: string) =>
+          id === requester.identity.id ? requester : undefined,
+      },
     }),
   };
 }
@@ -108,7 +112,7 @@ async function seedOpener(
     .db()
     .insert(juniorGitHubPullRequestRequesters)
     .values({
-      conversationId: opened ? "slack:C123:1712345.0001" : null,
+      threadId: opened ? "slack:C123:1712345.0001" : null,
       createdAt: at,
       identityId: "identity-requester",
       number,
@@ -277,17 +281,9 @@ describe("commentOnPullRequest", () => {
       number: 705,
       seed: "updated",
     },
-    {
-      case: "the Turn works for someone else",
-      number: 703,
-      seed: true,
-      workOwner: { kind: "system", id: "automation-1", name: "automation" },
-    },
-  ] as const)("asks nobody when $case", async ({ number, seed, ...rest }) => {
-    if (seed) await seedOpener(number, { opened: seed !== "updated" });
-    const { fetch, tool } = toolContext(undefined, undefined, async () =>
-      "workOwner" in rest ? rest.workOwner : requester,
-    );
+  ] as const)("asks nobody when $case", async ({ number, seed }) => {
+    if (seed) await seedOpener(number, { opened: false });
+    const { fetch, tool } = toolContext();
 
     await expect(
       tool.execute(
@@ -301,6 +297,30 @@ describe("commentOnPullRequest", () => {
       ),
     ).resolves.toMatchObject({ requester_asked: false });
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks the pull request's requester when the Turn works for someone else", async () => {
+    await seedOpener(703);
+    const { fetch, tool } = toolContext(undefined, undefined, async () => ({
+      kind: "system",
+      id: "automation-1",
+      name: "automation",
+    }));
+
+    await expect(
+      tool.execute(
+        {
+          repo: "getsentry/junior-comment-tests",
+          pull_request: 703,
+          body: "Which option do you want?",
+          asks_requester: true,
+        },
+        { toolCallId: "ask" },
+      ),
+    ).resolves.toMatchObject({ requester_asked: true });
+    await expect(
+      fetch.mock.calls[2]?.[0]?.request.clone().json(),
+    ).resolves.toEqual({ reviewers: ["Requester"] });
   });
 
   it("posts nothing when the requester lookup fails", async () => {

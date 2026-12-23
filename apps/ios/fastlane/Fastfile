@@ -14,10 +14,18 @@ BUNDLE_ID = "io.sentry.junior"
 TEAM_ID = "97JCY7859U"
 STICKERS_BUNDLE_ID = "#{BUNDLE_ID}.stickers"
 SHARE_BUNDLE_ID = "#{BUNDLE_ID}.share"
+WIDGETS_BUNDLE_ID = "#{BUNDLE_ID}.widgets"
+NOTIFICATIONS_BUNDLE_ID = "#{BUNDLE_ID}.notifications"
 # Each target that a beta signs, and its bundle ID.
-TARGETS = { "Junior" => BUNDLE_ID, "JuniorStickers" => STICKERS_BUNDLE_ID, "JuniorShare" => SHARE_BUNDLE_ID }.freeze
+TARGETS = {
+  "Junior" => BUNDLE_ID, "JuniorStickers" => STICKERS_BUNDLE_ID, "JuniorShare" => SHARE_BUNDLE_ID,
+  "JuniorWidgets" => WIDGETS_BUNDLE_ID, "JuniorNotifications" => NOTIFICATIONS_BUNDLE_ID
+}.freeze
 # The extensions' bundle IDs, which create_signing registers, and their names.
-EXTENSIONS = { STICKERS_BUNDLE_ID => "Junior Stickers", SHARE_BUNDLE_ID => "Junior Share" }.freeze
+EXTENSIONS = {
+  STICKERS_BUNDLE_ID => "Junior Stickers", SHARE_BUNDLE_ID => "Junior Share", WIDGETS_BUNDLE_ID => "Junior Widgets",
+  NOTIFICATIONS_BUNDLE_ID => "Junior Notifications"
+}.freeze
 
 def profile(bundle_id) = "match AppStore #{bundle_id}"
 
@@ -44,14 +52,16 @@ def testflight_builds(app, filter, limit)
   ).to_models
 end
 
-# The version, channel, commit, and notes of this beta, from the latest
-# release tag and the `(ios)` commits since it
-# (Packages/JuniorKit/Sources/junior-changelog). It adds those commits to the
-# root CHANGELOG.md in this checkout only, which the app bundles.
-def prepare_beta
+# The version, channel, commit, and notes of this beta
+# (Packages/JuniorKit/Sources/junior-changelog). The notes list what is new
+# since the newest TestFlight build. It adds the `(ios)` commits since the
+# latest release tag to the root CHANGELOG.md in this checkout only, which the
+# app bundles.
+def prepare_beta(app)
+  previous = testflight_builds(app, {}, 1).first
   Dir.mktmpdir do |dir|
     result = File.join(dir, "result.json")
-    sh(*CHANGELOG_TOOL, "beta", File.join(IOS_DIR, "../../CHANGELOG.md"), result)
+    sh(*CHANGELOG_TOOL, "beta", previous&.app_version.to_s, File.join(IOS_DIR, "../../CHANGELOG.md"), result)
     JSON.parse(File.read(result))
   end
 end
@@ -83,12 +93,13 @@ platform :ios do
     build = latest_testflight_build_number(api_key: key, initial_build_number: 0) + 1
     # ios-beta.yml reports the build number on the pull request.
     File.open(ENV["GITHUB_OUTPUT"], "a") { |file| file.puts("build=#{build}") } if ENV["GITHUB_OUTPUT"]
-    beta = prepare_beta
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    beta = prepare_beta(app)
     UI.message("Junior #{beta["version"]} #{beta["channel"]} #{build} (#{beta["commit"]})")
     # ios-beta.yml keeps them as the build's `testflight-notes-<build>` artifact.
     notes_path = ENV.fetch("TESTFLIGHT_EXTERNAL_NOTES", "")
     unless notes_path.empty?
-      File.write(notes_path, external_notes(Spaceship::ConnectAPI::App.find(BUNDLE_ID), beta["notes"]))
+      File.write(notes_path, external_notes(app, beta["notes"]))
     end
 
     # `sh` runs in fastlane/; the project is generated and not committed.

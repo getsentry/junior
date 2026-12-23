@@ -1,5 +1,5 @@
 import { type AppContext } from "@/app/context";
-import type { ThreadMessageMeta } from "@/chat/state/thread";
+import type { ThreadMessageMeta } from "@/threads/message-meta";
 import { createSqlStore } from "@/threads/sql/store";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
@@ -22,7 +22,7 @@ async function requireViewer(app: AppContext, email: string) {
 export async function seedMcpThread(
   app: AppContext,
   args: {
-    conversationId: string;
+    threadId: string;
     email: string;
     title: string;
     visibility?: "private" | "public";
@@ -30,7 +30,7 @@ export async function seedMcpThread(
 ): Promise<void> {
   const sql = app.sql;
   await createSqlStore(sql, app.state).recordActivity({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     destination: DESTINATION,
     nowMs: Date.now(),
     title: args.title,
@@ -39,7 +39,7 @@ export async function seedMcpThread(
   const viewer = await requireViewer(app, args.email);
   await sql.db().insert(juniorThreadParticipants).values({
     lastMessageAt: new Date(),
-    rootThreadId: args.conversationId,
+    rootThreadId: args.threadId,
     userId: viewer.id,
   });
 }
@@ -113,7 +113,8 @@ export async function seedMcpInboxItem(
   app: AppContext,
   args: {
     assignedToEveryone?: boolean;
-    conversationId: string;
+    createdAtMs?: number;
+    threadId: string;
     email: string;
     kind?: "action" | "notice";
     namesViewer?: boolean;
@@ -122,14 +123,14 @@ export async function seedMcpInboxItem(
 ): Promise<InboxItem> {
   const viewer = await requireViewer(app, args.email);
   const item = await insertInboxItem(app, app.sql.db(), {
-    owner: { id: args.conversationId, kind: "conversation" },
+    owner: { id: args.threadId, kind: "conversation" },
     assignedToEveryone: args.assignedToEveryone ?? false,
     assigneeUserIds: args.namesViewer === false ? [] : [viewer.id],
     body: "Pick one.",
-    conversationIds: [args.conversationId],
-    nowMs: Date.now(),
+    threadIds: [args.threadId],
+    nowMs: args.createdAtMs ?? Date.now(),
     ...(args.kind === "notice"
-      ? { kind: "notice", subject: { id: args.conversationId, kind: "reply" } }
+      ? { kind: "notice", subject: { id: args.threadId, kind: "reply" } }
       : {
           kind: "action",
           subject: { id: args.title, kind: "question" },
@@ -162,7 +163,7 @@ export async function linkMcpSlackIdentity(
       slackUserId: args.slackUserId,
       teamId: DESTINATION.teamId,
     },
-    conversationId: `slack:${DESTINATION.channelId}:${args.slackUserId}:link`,
+    threadId: `slack:${DESTINATION.channelId}:${args.slackUserId}:link`,
     destination: DESTINATION,
     visibility: "public",
   });
@@ -190,7 +191,7 @@ export async function seedMcpAutomation(
       slackUserId: args.slackUserId,
       teamId: destination.teamId,
     },
-    conversationId: `slack:${destination.channelId}:${args.id}`,
+    threadId: `slack:${destination.channelId}:${args.id}`,
     destination,
     visibility: args.visibility,
   });

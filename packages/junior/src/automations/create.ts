@@ -32,7 +32,10 @@ import { resolveTaskOutcomes } from "@/chat/task-outcomes";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { AutomationDestination } from "./creator";
 import type { TaskCandidate } from "./read";
-import { automationTaskDescription, type AutomationTask } from "./task";
+import {
+  automationTaskDescription,
+  type AutomationTask,
+} from "@/db/automation-task";
 import { automationIdForToolCall } from "./tool-support";
 
 export interface AutomationCreator {

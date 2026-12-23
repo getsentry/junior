@@ -46,7 +46,7 @@ export function createStopAgentTool(
     | "attachmentStorage"
     | "catalog"
     | "config"
-    | "conversationTitles"
+    | "threadTitles"
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
@@ -62,8 +62,8 @@ export function createStopAgentTool(
     ...stopAgentToolDefinition,
     execute: async (input) => {
       const stopped = await stopChildAgent(app, {
-        childConversationId: input.thread_id,
-        parentConversationId: threadId,
+        childThreadId: input.thread_id,
+        parentThreadId: threadId,
       });
       if (!stopped) {
         throw new ToolInputError(

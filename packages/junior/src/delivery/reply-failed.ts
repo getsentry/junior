@@ -15,14 +15,12 @@ import type { HostEngineContext } from "@/turn-steps/engine-context";
 
 type EventRow = typeof juniorThreadEvents.$inferSelect;
 
-export const REPLY_REFUSED_FAILURE_REASON = "reply_refused";
-
 export type ReplyFailure = z.output<typeof replyFailedContentSchema>;
 
 export async function recordReplyFailed(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,
   args: {
-    conversationId: string;
+    threadId: string;
     turnId: string;
     rowId: string;
     failure: ReplyFailure;
@@ -30,7 +28,7 @@ export async function recordReplyFailed(
 ): Promise<void> {
   const idempotencyKey = `reply_failed:${args.rowId}`;
   const { eventName, version } = replyFailedEvent;
-  await createSqlThreadEventStore(executor, state).append(args.conversationId, [
+  await createSqlThreadEventStore(executor, state).append(args.threadId, [
     {
       idempotencyKey,
       createdAtMs: Date.now(),
@@ -53,7 +51,7 @@ export async function recordReplyFailed(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.threadId, args.conversationId),
+        eq(juniorThreadEvents.threadId, args.threadId),
         eq(juniorThreadEvents.idempotencyKey, idempotencyKey),
       ),
     );
@@ -73,7 +71,7 @@ export function replyFailedNoticeText(
 
 export async function findReplyFailure(
   { executor }: Pick<HostEngineContext, "executor">,
-  turn: { conversationId: string; turnId: string },
+  turn: { threadId: string; turnId: string },
 ): Promise<ReplyFailure | undefined> {
   const rows = await executor
     .db()
@@ -84,7 +82,7 @@ export async function findReplyFailure(
     .from(juniorThreadEvents)
     .where(
       and(
-        ...replyFailedConditions(turn.conversationId),
+        ...replyFailedConditions(turn.threadId),
         eq(sql`${juniorThreadEvents.payload}->>'turnId'`, turn.turnId),
       ),
     )

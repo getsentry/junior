@@ -4,7 +4,7 @@ import {
   renderTag,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import type { RuntimeInstructionInput } from "@/chat/agent/types";
+import type { RuntimeInstructionInput } from "@/chat/agent/instruction-input";
 
 const artifactCommentSchema = z
   .object({

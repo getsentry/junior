@@ -1,0 +1,251 @@
+import { asc, eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { isEventMessage } from "@/api/schema";
+import { EVENT_MESSAGE_AUTHOR } from "@/chat/events/actor";
+import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
+import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
+import { readThreadEventPage } from "@/threads/event-page";
+import { juniorThreadEvents } from "@/db/schema";
+import {
+  PERSON_TEXT,
+  SPARE_STEPS,
+  THREAD_TS,
+  calls,
+  delegate,
+  messageAgent,
+  promptWith,
+  startAgent,
+} from "../fixtures/agent-teams";
+import { messageTexts } from "../fixtures/ai-gateway";
+import { useAppContext } from "../fixtures/app-context";
+import {} from "../fixtures/engine";
+
+const testApp = useAppContext();
+
+type Kind =
+  | "slack"
+  | "web"
+  | "parent message"
+  | "agent message"
+  | "child result"
+  | "watch event"
+  | "automation";
+
+type Writer = "person" | "system" | "none";
+
+const MAIN_MESSAGES: Record<
+  Kind,
+  { writer: Writer; keys: string[]; author: Record<string, unknown> }
+> = {
+  slack: {
+    writer: "person",
+    keys: [
+      "author",
+      "explicitMention",
+      "slackFileIds",
+      "slackTs",
+      "source",
+      "trustedAuthor",
+    ],
+    author: { isBot: false, userId: "U0TEST" },
+  },
+  web: {
+    writer: "person",
+    keys: ["author", "explicitMention", "source", "trustedAuthor"],
+    author: { email: "alice@example.com" },
+  },
+  "parent message": {
+    writer: "system",
+    keys: ["author", "explicitMention", "requestText"],
+    author: { fullName: "Parent agent", isBot: true },
+  },
+  "agent message": {
+    writer: "system",
+    keys: [
+      "author",
+      "eventIdentifier",
+      "eventNamespace",
+      "eventType",
+      "explicitMention",
+      "replied",
+      "trustedSummary",
+    ],
+    author: EVENT_MESSAGE_AUTHOR,
+  },
+  "child result": {
+    writer: "system",
+    keys: [
+      "author",
+      "eventIdentifier",
+      "eventNamespace",
+      "eventStatus",
+      "eventType",
+      "explicitMention",
+      "replied",
+      "trustedSummary",
+    ],
+    author: EVENT_MESSAGE_AUTHOR,
+  },
+  "watch event": {
+    writer: "system",
+    keys: [
+      "author",
+      "eventIdentifier",
+      "eventNamespace",
+      "eventType",
+      "eventWatchId",
+      "explicitMention",
+      "replied",
+      "trustedSummary",
+    ],
+    author: EVENT_MESSAGE_AUTHOR,
+  },
+  automation: {
+    writer: "none",
+    keys: ["author", "explicitMention", "slackFileIds", "source"],
+    author: { isBot: true, userId: "scheduler" },
+  },
+};
+
+function kindOf(threadId: string, text: string): Kind {
+  if (threadId.startsWith("agent-dispatch:")) return "automation";
+  if (threadId.startsWith("local:web:")) return "web";
+  if (text.startsWith("<parent-agent-task")) return "parent message";
+  if (text.startsWith("<agent-message")) return "agent message";
+  if (text.startsWith("<agent-result")) return "child result";
+  if (text.startsWith('<task about="Timer"')) return "watch event";
+  return "slack";
+}
+
+function writerOf(actorIdentityId: string | null): Writer {
+  if (actorIdentityId === null) return "none";
+  return actorIdentityId === SYSTEM_IDENTITY_ID ? "system" : "person";
+}
+
+async function storedMessages() {
+  const rows = await testApp()
+    .sql.db()
+    .select({
+      actorIdentityId: juniorThreadEvents.actorIdentityId,
+      threadId: juniorThreadEvents.threadId,
+      payload: juniorThreadEvents.payload,
+    })
+    .from(juniorThreadEvents)
+    .where(eq(juniorThreadEvents.type, "message"))
+    .orderBy(asc(juniorThreadEvents.seq));
+  return rows.flatMap(({ actorIdentityId, threadId, payload }) => {
+    if (payload["role"] !== "user") return [];
+    const meta = (payload["meta"] ?? {}) as Record<string, unknown>;
+    return [
+      {
+        kind: kindOf(threadId, String(payload["text"])),
+        writer: writerOf(actorIdentityId),
+        keys: Object.keys(meta).sort(),
+        author: meta["author"],
+      },
+    ];
+  });
+}
+
+const settle = async (
+  fixture: Awaited<ReturnType<typeof delegate>>["fixture"],
+) => {
+  for (let round = 0; round < 3; round++) {
+    await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+    await fixture.drain();
+  }
+};
+
+describe("visible input messages", { timeout: 120_000 }, () => {
+  describe("intake:visible-message-shape", () => {
+    it("stores each input kind's visible message with its meta and author", async () => {
+      const { fixture, run } = await delegate(
+        calls(startAgent({ task: "TASK-DONE." })),
+      );
+      fixture.model.replyIn("TASK-DONE", "DONE-DONE", ...SPARE_STEPS);
+      fixture.model.replyIn(
+        "NOTE-ASK",
+        calls(startAgent({ task: "TASK-NOTE." })),
+        ...SPARE_STEPS,
+      );
+      fixture.model.replyIn(
+        "TASK-NOTE",
+        calls(messageAgent("parent", "NOTE-SENT")),
+        "NOTE-DONE",
+        ...SPARE_STEPS,
+      );
+      fixture.model.replyIn("WEB-ASK", "WEB-DONE");
+      fixture.model.replyIn("AUTOMATION-TASK", "AUTOMATION-DONE");
+      await run();
+      await settle(fixture);
+      await fixture.mention({
+        text: "NOTE-ASK",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await settle(fixture);
+      await fixture.timerFires({
+        threadId: fixture.threadId(THREAD_TS),
+        intent: "TIMER-INTENT",
+      });
+      await settle(fixture);
+      await fixture.webMessage({ text: "WEB-ASK" });
+      await fixture.scheduledRunDue("AUTOMATION-TASK.");
+      await settle(fixture);
+
+      const stored = await storedMessages();
+      expect(new Set(stored.map(({ kind }) => kind))).toEqual(
+        new Set(Object.keys(MAIN_MESSAGES)),
+      );
+      for (const message of stored) {
+        const main = MAIN_MESSAGES[message.kind];
+        expect(message).toMatchObject({
+          kind: message.kind,
+          writer: main.writer,
+          keys: main.keys,
+          author: expect.objectContaining(main.author),
+        });
+      }
+    });
+  });
+
+  describe("agent-teams:result-stored-as-event", () => {
+    it("shows a child's result as an Event, not as the person's message", async () => {
+      const { fixture, run } = await delegate(
+        calls(startAgent({ task: "TASK-STORED." })),
+      );
+      fixture.model.replyIn("TASK-STORED", "STORED-DONE", ...SPARE_STEPS);
+      await run();
+      await settle(fixture);
+
+      const rootId = fixture.threadId(THREAD_TS);
+      const page = await readThreadEventPage(testApp(), {
+        canExposePayload: true,
+        threadId: rootId,
+        limit: 200,
+      });
+      const result = page.events
+        .map((event) => event.data)
+        .find(
+          (data) =>
+            data.type === "message" && data.text?.includes("STORED-DONE"),
+        );
+      expect(result?.type === "message" && isEventMessage(result)).toBe(true);
+      expect(result).not.toHaveProperty("actorIdentityId");
+
+      await fixture.mention({
+        text: "FOLLOW-UP",
+        ts: "1712345.000200",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      const followUp = messageTexts(
+        promptWith(fixture.model.agentPrompts(), "FOLLOW-UP")!,
+      ).join("\n");
+      expect(followUp).toContain(PERSON_TEXT);
+      const threadContext =
+        followUp.match(/<thread-context[^]*?<\/thread-context>/g) ?? [];
+      expect(threadContext.join()).not.toContain("STORED-DONE");
+    });
+  });
+});

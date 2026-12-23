@@ -1,4 +1,4 @@
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { setThreadArchive, stopArchivedWork } from "@/threads/archive";
 import { requireMemberSpace, requireSpace, spaceReport } from "../access";
 import { getSpaceRoot } from "../root";
@@ -15,7 +15,7 @@ export const archiveSpaceOperation = defineOperation({
   input: archiveSpaceBodySchema.safeExtend(spaceIdFields),
   output: spaceSchema,
   annotations: writeAnnotations,
-  run: async (viewer, { archived, spaceId }, { app, queue }) => {
+  run: async (viewer, { archived, spaceId }, { app }) => {
     const space = await requireMemberSpace(app, viewer.id, spaceId);
     const root = await getSpaceRoot(app, spaceId);
     if (archived !== (space.archivedAt !== null)) {
@@ -25,18 +25,18 @@ export const archiveSpaceOperation = defineOperation({
           ? {
               applyToChildren: true,
               archived: true,
-              conversationId: root.conversationId,
+              threadId: root.threadId,
             }
           : {
               applyToChildren: true,
               archived: false,
-              conversationId: root.conversationId,
+              threadId: root.threadId,
               userId: viewer.id,
             },
       );
     }
     if (archived) {
-      await stopArchivedWork(app, root.conversationId, queue);
+      await stopArchivedWork(app, root.threadId);
     }
     return spaceReport(await requireSpace(app, viewer.id, spaceId));
   },

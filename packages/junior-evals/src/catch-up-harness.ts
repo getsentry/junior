@@ -28,7 +28,7 @@ function catchUpHarness(testApp: () => AppContext) {
     run: async ({ input }) => {
       const catchUp = await generateCatchUp(testApp(), {
         completeText,
-        conversationId: "slack:CEVAL:1712345.0001",
+        threadId: "slack:CEVAL:1712345.0001",
         cost: { owner: "none" },
         entries: input.rows.map((row, index) => ({
           ...row,

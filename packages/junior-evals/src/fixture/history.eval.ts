@@ -57,13 +57,14 @@ function stripVolatile(value: unknown): unknown {
 
 async function comparableRows(
   app: AppContext,
-  conversationId: string,
+  threadId: string,
 ): Promise<{ rows: unknown[]; sources: unknown[][] }> {
-  const rows = await app.stores.events.loadHistory(conversationId);
+  const rows = await app.stores.events.loadHistory(threadId);
   const messages = new Map<string, Record<string, unknown>>();
   const messageSources = new Map<string, unknown[]>();
-  const result: unknown[] = [];
+  const result: Record<string, unknown>[] = [];
   const sources: unknown[][] = [];
+  const rowIndexBySeq = new Map<number, number>();
   for (const row of rows) {
     const data = row.data as Record<string, unknown>;
     if (
@@ -102,8 +103,15 @@ async function comparableRows(
       messages.set(String(data["messageId"]), copy);
       messageSources.set(String(data["messageId"]), source);
     }
+    rowIndexBySeq.set(row.seq, result.length);
     result.push(copy);
     sources.push(source);
+  }
+  for (const copy of result) {
+    const { sourceSeq } = copy;
+    if (typeof sourceSeq !== "number") continue;
+    delete copy["sourceSeq"];
+    copy["sourceRow"] = rowIndexBySeq.get(sourceSeq) ?? "not compared";
   }
   return {
     rows: result.map(stripVolatile),
@@ -124,8 +132,8 @@ async function compareWithRealTurn(
     reply(realReply.text),
   );
   const loaded = await run(rest, { history: [input, ...replies] });
-  const realHistory = await comparableRows(app, real.conversationId);
-  const loadedHistory = await comparableRows(app, loaded.conversationId);
+  const realHistory = await comparableRows(app, real.threadId);
+  const loadedHistory = await comparableRows(app, loaded.threadId);
   const realRows = realHistory.rows;
   const loadedPrefix = loadedHistory.rows.slice(0, realRows.length);
   const differing = realRows.findIndex(
@@ -143,11 +151,9 @@ async function compareWithRealTurn(
           `loaded sources: ${JSON.stringify(loadedHistory.sources[differing])}`,
         ].join("\n"),
   ).toEqual(realRows);
-  const store = app.stores.conversations;
-  expect(
-    (await store.get({ conversationId: loaded.conversationId }))?.visibility,
-  ).toBe(
-    (await store.get({ conversationId: real.conversationId }))?.visibility,
+  const store = app.stores.threads;
+  expect((await store.get({ threadId: loaded.threadId }))?.visibility).toBe(
+    (await store.get({ threadId: real.threadId }))?.visibility,
   );
 }
 

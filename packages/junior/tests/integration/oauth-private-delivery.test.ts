@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  deliverOAuthAuthorization,
   deliverPrivateMessage,
-} from "@/chat/oauth-flow";
+  deliverSlackSignIn,
+} from "@/chat/slack/oauth-private-delivery";
 import {
   TEST_CHANNEL_ID,
   TEST_DM_CHANNEL_ID,
@@ -19,9 +19,8 @@ const testApp = useAppContext();
 
 describe("OAuth private Slack delivery", () => {
   it("delivers a channel authorization button ephemerally", async () => {
-    const authorizationUrl =
-      "https://example.com/oauth/authorize?state=private";
-    const result = await deliverOAuthAuthorization(
+    const authorizationUrl = "https://junior.example.com/_junior/connect/link";
+    const result = await deliverSlackSignIn(
       testApp(),
       {
         authorizationUrl,

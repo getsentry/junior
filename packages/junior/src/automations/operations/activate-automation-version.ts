@@ -7,8 +7,8 @@ import {
   automationToolResultSchema,
 } from "@/automations/tool-support";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
-import type { Viewer } from "@/api/viewer";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import type { Viewer } from "@/operations/viewer";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import {
   automationEditSchema,
   automationVersionActivateSchema,
@@ -76,10 +76,10 @@ export const activateAutomationVersionOperation = defineOperation({
     },
     output: {
       schema: automationToolResultSchema,
-      toOutput: async ({ id }, { app, conversationId }, viewer) =>
+      toOutput: async ({ id }, { app, threadId }, viewer) =>
         automationToolResult(
           app,
-          conversationId,
+          threadId,
           await requireToolAutomation(app, { viewer }, id),
           buildEventCatalog(app),
           "changed",

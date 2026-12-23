@@ -12,11 +12,10 @@ import { createAppContext } from "@/app/context";
 import { resolveAppPaths } from "@/chat/discovery";
 import { createSandboxProvider } from "@/chat/sandbox/provider";
 import { loadConfig } from "@/config";
-import { createThreadWebHarness } from "../tests/fixtures/thread";
-import { streamScript } from "../tests/fixtures/thread-work";
+import { devQueueConsumers } from "@/build/dev-queue";
+import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
 
 const DEFAULT_PORT = 3099;
-const DEFAULT_REPLY = "Local Junior ACP completed this Turn.";
 const JUNIOR_PACKAGE_ROOT = path.resolve(import.meta.dirname, "..");
 
 function hasCreateApp(mod: unknown): mod is Pick<typeof Junior, "createApp"> {
@@ -75,44 +74,32 @@ const harnessContext = createAppContext({
   sandboxProvider: createSandboxProvider,
 });
 await migrateSchema(harnessContext.sql);
-const harness = await createThreadWebHarness(
-  harnessContext,
-  streamScript(process.env["JUNIOR_ACP_LOCAL_REPLY"]?.trim() || DEFAULT_REPLY),
-);
+await harnessContext.close();
 delete process.env["JUNIOR_BASE_URL"];
 delete process.env["VERCEL_PROJECT_PRODUCTION_URL"];
 delete process.env["VERCEL_URL"];
-const { app, context } = await createApp({
-  conversationWork: harness.conversationWork,
-  dashboard: { authRequired: false },
-});
-let drainActive = false;
 
-async function drainQueuedWork(): Promise<void> {
-  if (drainActive || !harness.queue.hasQueuedMessages()) return;
-  drainActive = true;
-  try {
-    await harness.drain();
-  } catch (error) {
-    console.error("Local ACP queue drain failed", error);
-    exitAfterShutdown(1);
-  } finally {
-    drainActive = false;
-  }
-}
-
-const drainTimer = setInterval(() => void drainQueuedWork(), 10);
+let appFetch: ((request: Request) => Response | Promise<Response>) | undefined;
 const server = serve({
-  fetch: app.fetch,
+  fetch: (request) =>
+    appFetch ? appFetch(request) : new Response(null, { status: 503 }),
   hostname: "127.0.0.1",
   port: localPort(),
 });
 if (!server.listening) {
   await once(server, "listening");
 }
+const appUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+const queueServer = await startLocalVercelQueueServer({
+  consumers: devQueueConsumers(appUrl, process.env),
+});
+process.env["JUNIOR_QUEUE_API_URL"] = queueServer.url.href;
+const { app, context } = await createApp({
+  dashboard: { authRequired: false },
+});
+appFetch = app.fetch;
 
-const address = server.address() as AddressInfo;
-const url = `http://127.0.0.1:${address.port}/api/acp`;
+const url = `${appUrl}/api/acp`;
 console.log(`Local ACP URL: ${url}`);
 
 let smoke: ReturnType<typeof spawn> | undefined;
@@ -120,13 +107,12 @@ let shutdownPromise: Promise<void> | undefined;
 
 function shutdown(): Promise<void> {
   shutdownPromise ??= (async () => {
-    clearInterval(drainTimer);
     if (smoke?.exitCode === null && smoke.signalCode === null) {
       smoke.kill("SIGTERM");
     }
     server.close();
     await once(server, "close");
-    await Promise.all([context.close(), harnessContext.close()]);
+    await Promise.all([context.close(), queueServer.close()]);
   })();
   return shutdownPromise;
 }

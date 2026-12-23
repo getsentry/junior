@@ -1,13 +1,9 @@
 import type { AppContext } from "@/app/context-types";
-import pLimit from "p-limit";
 import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
-import { FAN_OUT_CONCURRENCY } from "@/fan-out";
-import { getSlackFileId } from "./attachments";
 import type { Attachment } from "chat";
 import type { BotConfig } from "@/chat/config";
 import type { completeText, ThreadModelCost } from "@/chat/core-model";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import type { ThreadState } from "@/chat/state/thread";
 import {
   detectImageMediaType,
   isVisionImageMediaType,
@@ -20,24 +16,15 @@ import {
   type ModelImageCount,
 } from "@/chat/attachments/model-input";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
-import { storeAttachment, type AttachmentFile } from "@/chat/attachments/store";
 import { streamPrivateSlackFile } from "@/chat/slack/client";
 import {
+  getSlackFileId,
   readAttachmentVisionSummary,
   recordSlackAttachment,
+  storeSlackFile,
 } from "@/chat/slack/attachments";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { toOptionalString } from "@/chat/coerce";
-import { logInfo, logWarn } from "@/chat/logging";
-import { parseSlackChannelId, type SlackChannelId } from "@/chat/slack/ids";
-import {
-  parseSlackMessageTs,
-  type SlackMessageTs,
-} from "@/chat/slack/timestamp";
-import {
-  getThreadMessageSlackTs,
-  isHumanThreadMessage,
-} from "@/chat/services/thread-memory";
+import { logWarn } from "@/chat/logging";
 
 export interface UserInputAttachment {
   attachmentId?: string | undefined;
@@ -47,54 +34,18 @@ export interface UserInputAttachment {
   promptText?: string;
 }
 
-interface VisionSlackThreadFile {
-  id?: string;
-  mimetype?: string;
-  name?: string;
-  size?: number;
-  url_private?: string;
-  url_private_download?: string;
-}
-
-interface VisionSlackThreadReply {
-  ts?: string;
-  subtype?: string;
-  bot_id?: string;
-  files?: VisionSlackThreadFile[];
-}
-
 export const MAX_EAGER_SLACK_FILE_BYTES = 25 * 1024 * 1024;
-const MAX_MESSAGE_IMAGE_ATTACHMENTS = 3;
 const MAX_VISION_SUMMARY_CHARS = 500;
 
 type VisionBotConfig = Pick<BotConfig, "modelId" | "visionModelId">;
 
-export interface VisionContextDeps {
+interface VisionContextDeps {
   attachmentStorage?: AttachmentStorage;
   bot: VisionBotConfig;
   completeText: typeof completeText;
-  downloadFile: (url: string) => Promise<Buffer>;
-  listSlackThreadReplies: (input: {
-    channelId: SlackChannelId;
-    threadTs: SlackMessageTs;
-    limit?: number;
-    maxPages?: number;
-    targetMessageTs?: string[];
-  }) => Promise<VisionSlackThreadReply[]>;
 }
 
 export interface VisionContextService {
-  hydrateConversationVisionContext: (
-    thread: ThreadState,
-    context: {
-      conversationId?: string;
-      slackThreadId?: string;
-      channelId?: string;
-      actorId?: string;
-      runId?: string;
-      threadTs?: string;
-    },
-  ) => Promise<void>;
   resolveUserAttachments: (
     attachments: Attachment[] | undefined,
     context: ResolveUserAttachmentsContext,
@@ -102,20 +53,12 @@ export interface VisionContextService {
 }
 
 interface ResolveUserAttachmentsContext {
-  conversationId?: string;
+  threadId?: string;
   slackThreadId?: string;
   actorId?: string;
   channelId?: string;
   runId?: string;
-  conversation?: ThreadState;
-  messageTs?: string;
   modelImages?: ModelImageCount;
-}
-
-export function hasPendingImageHydration(thread: ThreadState): boolean {
-  return thread.messages.some(
-    (message) => isHumanThreadMessage(message) && !message.meta?.imagesHydrated,
-  );
 }
 
 export function hasPotentialImageAttachment(
@@ -140,7 +83,9 @@ export function isVisionEnabled(
   return Boolean(bot.visionModelId);
 }
 
-function agentModelAcceptsImages(bot: Pick<BotConfig, "modelId">): boolean {
+export function agentModelAcceptsImages(
+  bot: Pick<BotConfig, "modelId">,
+): boolean {
   return resolveGatewayModel(bot.modelId).input.includes("image");
 }
 
@@ -226,7 +171,7 @@ function buildFileReferencePromptText(args: {
 }
 
 function visionCost(threadId: string | undefined): ThreadModelCost {
-  return threadId ? { conversationId: threadId } : { owner: "none" };
+  return threadId ? { threadId } : { owner: "none" };
 }
 
 async function summarizeImageWithVision(
@@ -285,26 +230,6 @@ function truncateVisionSummary(summary: string): string {
   return summary.slice(0, MAX_VISION_SUMMARY_CHARS);
 }
 
-function getCachedImageSummaries(args: {
-  conversation?: ThreadState | undefined;
-  messageTs?: string | undefined;
-}): Array<string | undefined> {
-  if (!args.conversation || !args.messageTs) {
-    return [];
-  }
-
-  const threadMessage = args.conversation.messages.find(
-    (message) => getThreadMessageSlackTs(message) === args.messageTs,
-  );
-  if (!threadMessage) {
-    return [];
-  }
-
-  return (threadMessage.meta?.imageFileIds ?? []).map((fileId) =>
-    args.conversation?.vision.byFileId[fileId]?.summary?.trim(),
-  );
-}
-
 function createImageAttachmentProcessingError(attachment: {
   filename?: string | undefined;
 }): ImageAttachmentProcessingError {
@@ -312,33 +237,6 @@ function createImageAttachmentProcessingError(attachment: {
   return new ImageAttachmentProcessingError(
     `Image attachment ${label} arrived, but the vision model could not read it`,
   );
-}
-
-async function storeSlackFile(
-  app: Pick<AppContext, "sql">,
-  args: {
-    conversationId: string;
-    file: AttachmentFile;
-    storage: AttachmentStorage;
-  },
-): Promise<string | undefined> {
-  try {
-    const stored = await storeAttachment({
-      conversationId: args.conversationId,
-      db: app.sql,
-      file: args.file,
-      storage: args.storage,
-    });
-    return stored.id;
-  } catch (error) {
-    logWarn("attachment.storage.failed", {
-      "exception.message":
-        error instanceof Error ? error.message : String(error),
-      "app.file.mime_type": args.file.mimeType,
-      "file.name": args.file.filename,
-    });
-    return undefined;
-  }
 }
 
 async function resolveUserAttachmentsWithDeps(
@@ -356,13 +254,8 @@ async function resolveUserAttachmentsWithDeps(
 
   const results: UserInputAttachment[] = [];
   const modelImages = context.modelImages ?? { used: 0 };
-  const cachedImageSummaries = getCachedImageSummaries({
-    conversation: context.conversation,
-    messageTs: context.messageTs,
-  });
-  let nextCachedImageSummaryIndex = 0;
 
-  /* oxlint-disable no-await-in-loop -- The image cap and the cached summary index follow attachment order. */
+  /* oxlint-disable no-await-in-loop -- The image cap follows attachment order. */
   for (const attachment of attachments) {
     const mediaType = attachment.mimeType ?? "application/octet-stream";
     const isImageAttachment = isVisionImageMediaType(mediaType);
@@ -390,7 +283,7 @@ async function resolveUserAttachmentsWithDeps(
     const slackFileId = getSlackFileId(attachment);
     const url = attachment.url;
     if (
-      context.conversationId &&
+      context.threadId &&
       deps.attachmentStorage &&
       slackFileId &&
       url &&
@@ -405,7 +298,7 @@ async function resolveUserAttachmentsWithDeps(
         source: { id: slackFileId, provider: "slack" },
       };
       const attachmentId = await storeSlackFile(app, {
-        conversationId: context.conversationId,
+        threadId: context.threadId,
         file:
           !isImageAttachment && declaredBytes > MAX_EAGER_SLACK_FILE_BYTES
             ? { ...file, deferred: true }
@@ -460,9 +353,9 @@ async function resolveUserAttachmentsWithDeps(
     }
 
     const attachmentId =
-      context.conversationId && deps.attachmentStorage
+      context.threadId && deps.attachmentStorage
         ? await storeSlackFile(app, {
-            conversationId: context.conversationId,
+            threadId: context.threadId,
             file: {
               data,
               filename: attachment.name ?? "attachment",
@@ -510,7 +403,6 @@ async function resolveUserAttachmentsWithDeps(
         ? detectImageMediaType(data)
         : undefined;
     if (nativeImageMediaType) {
-      nextCachedImageSummaryIndex += 1;
       resolvedAttachment.mediaType = nativeImageMediaType;
       resolvedAttachment.data = data;
       results.push(resolvedAttachment);
@@ -521,20 +413,16 @@ async function resolveUserAttachmentsWithDeps(
       const storedVisionSummary = attachmentId
         ? await readAttachmentVisionSummary({
             attachmentId,
-            conversationId: context.conversationId!,
+            threadId: context.threadId!,
             db: app.sql,
           })
         : undefined;
-      const cachedSummary =
-        storedVisionSummary ??
-        cachedImageSummaries[nextCachedImageSummaryIndex];
-      nextCachedImageSummaryIndex += 1;
-      if (cachedSummary) {
+      if (storedVisionSummary) {
         resolvedAttachment.promptText = buildImageAttachmentPromptText({
           attachmentId,
           filename: attachment.name,
           mediaType,
-          summary: cachedSummary,
+          summary: storedVisionSummary,
         });
         results.push(resolvedAttachment);
         continue;
@@ -544,7 +432,7 @@ async function resolveUserAttachmentsWithDeps(
         const summary = await summarizeImageWithVision(app, {
           completeText: deps.completeText,
           visionModelId: deps.bot.visionModelId,
-          cost: visionCost(context.conversationId),
+          cost: visionCost(context.threadId),
           imageData: data,
           mimeType: mediaType,
           maxTokens: 220,
@@ -555,8 +443,8 @@ async function resolveUserAttachmentsWithDeps(
             "Return plain text only.",
           ].join(" "),
           metadata: {
-            conversationId: context.conversationId ?? "",
-            threadId: context.slackThreadId ?? "",
+            threadId: context.threadId ?? "",
+            slackThreadId: context.slackThreadId ?? "",
             channelId: context.channelId ?? "",
             actorId: context.actorId ?? "",
             runId: context.runId ?? "",
@@ -578,7 +466,7 @@ async function resolveUserAttachmentsWithDeps(
         if (attachmentId) {
           await recordSlackAttachment({
             attachmentId,
-            conversationId: context.conversationId!,
+            threadId: context.threadId!,
             db: app.sql,
             visionSummary: truncatedSummary,
           });
@@ -623,283 +511,6 @@ async function resolveUserAttachmentsWithDeps(
   return results;
 }
 
-async function summarizeThreadImage(
-  app: Pick<
-    AppContext,
-    "config" | "state" | "stores" | "gatewayProviderCopies"
-  >,
-  args: {
-    imageData: Buffer;
-    mimeType: string;
-    fileId: string;
-    context: {
-      conversationId?: string;
-      slackThreadId?: string;
-      channelId?: string;
-      actorId?: string;
-      runId?: string;
-    };
-  },
-  deps: VisionContextDeps,
-): Promise<string | undefined> {
-  const visionModelId = deps.bot.visionModelId;
-  if (!visionModelId) {
-    return undefined;
-  }
-
-  try {
-    const summary = await summarizeImageWithVision(app, {
-      completeText: deps.completeText,
-      visionModelId,
-      cost: visionCost(args.context.conversationId),
-      imageData: args.imageData,
-      mimeType: args.mimeType,
-      maxTokens: 220,
-      prompt: [
-        "Extract concise, factual context from this image for future thread turns.",
-        "Focus on visible text, names, titles, companies, and candidate-identifying details.",
-        "Do not speculate.",
-        "Return plain text only.",
-      ].join(" "),
-      metadata: {
-        conversationId: args.context.conversationId ?? "",
-        threadId: args.context.slackThreadId ?? "",
-        channelId: args.context.channelId ?? "",
-        actorId: args.context.actorId ?? "",
-        runId: args.context.runId ?? "",
-        fileId: args.fileId,
-      },
-    });
-    if (!summary) {
-      return undefined;
-    }
-    return truncateVisionSummary(summary);
-  } catch (error) {
-    logWarn("conversation.image.vision.failed", {
-      "exception.message":
-        error instanceof Error ? error.message : String(error),
-      "app.file.id": args.fileId,
-      "app.file.mime_type": args.mimeType,
-    });
-    return undefined;
-  }
-}
-
-async function hydrateThreadVisionContextWithDeps(
-  app: Pick<
-    AppContext,
-    "config" | "state" | "stores" | "gatewayProviderCopies"
-  >,
-  thread: ThreadState,
-  context: {
-    conversationId?: string;
-    slackThreadId?: string;
-    channelId?: string;
-    actorId?: string;
-    runId?: string;
-    threadTs?: string;
-  },
-  deps: VisionContextDeps,
-): Promise<void> {
-  if (!isVisionEnabled(deps.bot)) {
-    return;
-  }
-
-  if (!context.channelId || !context.threadTs) {
-    return;
-  }
-  const channelId = parseSlackChannelId(context.channelId);
-  if (!channelId) {
-    return;
-  }
-  const threadTs = parseSlackMessageTs(context.threadTs);
-  if (!threadTs) {
-    return;
-  }
-
-  const messagesByTs = new Map<string, (typeof thread.messages)[number]>();
-  for (const message of thread.messages) {
-    if (!isHumanThreadMessage(message)) continue;
-    const missingCachedSummary = (message.meta?.imageFileIds ?? []).some(
-      (fileId) => !thread.vision.byFileId[fileId],
-    );
-    if (message.meta?.imagesHydrated && !missingCachedSummary) continue;
-    const slackTs = getThreadMessageSlackTs(message);
-    if (!slackTs) continue;
-    messagesByTs.set(slackTs, message);
-  }
-  if (messagesByTs.size === 0) {
-    return;
-  }
-
-  let replies: VisionSlackThreadReply[];
-  try {
-    replies = await deps.listSlackThreadReplies({
-      channelId,
-      threadTs,
-      limit: 1000,
-      maxPages: 10,
-      targetMessageTs: [...messagesByTs.keys()],
-    });
-  } catch (error) {
-    logWarn("conversation.image.replies_fetch.failed", {
-      "exception.message":
-        error instanceof Error ? error.message : String(error),
-    });
-    return;
-  }
-
-  let cacheHits = 0;
-  let cacheMisses = 0;
-  let analyzed = 0;
-  const hydratedMessageIds = new Set<string>();
-  const limit = pLimit(FAN_OUT_CONCURRENCY);
-  const started = new Set<string>();
-  const hydrations: Promise<void>[] = [];
-
-  for (const reply of replies) {
-    const ts = toOptionalString(reply.ts);
-    if (!ts || reply.bot_id || reply.subtype === "bot_message") {
-      continue;
-    }
-
-    const threadMessage = messagesByTs.get(ts);
-    if (!threadMessage) {
-      continue;
-    }
-    hydratedMessageIds.add(threadMessage.id);
-    const existingMeta = threadMessage.meta ?? {};
-
-    const imageFiles = (reply.files ?? [])
-      .filter((file) => {
-        const mimeType = toOptionalString(file.mimetype);
-        return Boolean(
-          toOptionalString(file.id) &&
-          mimeType &&
-          isVisionImageMediaType(mimeType),
-        );
-      })
-      .slice(0, MAX_MESSAGE_IMAGE_ATTACHMENTS);
-    if (imageFiles.length === 0) {
-      threadMessage.meta = {
-        ...existingMeta,
-        slackTs: existingMeta.slackTs ?? ts,
-        imagesHydrated: true,
-      };
-      continue;
-    }
-
-    const imageFileIds = imageFiles
-      .map((file) => toOptionalString(file.id))
-      .filter((fileId): fileId is string => Boolean(fileId));
-    threadMessage.meta = {
-      ...existingMeta,
-      slackTs: existingMeta.slackTs ?? ts,
-      imageFileIds,
-      imagesHydrated: true,
-    };
-
-    for (const file of imageFiles) {
-      hydrations.push(
-        limit(async () => {
-          const fileId = toOptionalString(file.id);
-          if (!fileId) return;
-
-          if (thread.vision.byFileId[fileId] || started.has(fileId)) {
-            cacheHits += 1;
-            return;
-          }
-          started.add(fileId);
-          cacheMisses += 1;
-
-          const mimeType =
-            toOptionalString(file.mimetype) ?? "application/octet-stream";
-          const fileSize =
-            typeof file.size === "number" && Number.isFinite(file.size)
-              ? file.size
-              : undefined;
-          if (fileSize && fileSize > MAX_MODEL_ATTACHMENT_BYTES) {
-            logWarn("conversation.image.size_limit.skipped", {
-              "app.file.id": fileId,
-              "file.size": fileSize,
-              "app.file.mime_type": mimeType,
-            });
-            return;
-          }
-
-          const downloadUrl =
-            toOptionalString(file.url_private_download) ??
-            toOptionalString(file.url_private);
-          if (!downloadUrl) {
-            return;
-          }
-
-          let imageData: Buffer;
-          try {
-            imageData = await deps.downloadFile(downloadUrl);
-          } catch (error) {
-            logWarn("conversation.image.download.failed", {
-              "exception.message":
-                error instanceof Error ? error.message : String(error),
-              "app.file.id": fileId,
-              "app.file.mime_type": mimeType,
-            });
-            return;
-          }
-
-          if (imageData.byteLength > MAX_MODEL_ATTACHMENT_BYTES) {
-            logWarn("conversation.image.size_limit.skipped", {
-              "app.file.id": fileId,
-              "file.size": imageData.byteLength,
-              "app.file.mime_type": mimeType,
-            });
-            return;
-          }
-
-          const summary = await summarizeThreadImage(
-            app,
-            {
-              imageData,
-              mimeType,
-              fileId,
-              context,
-            },
-            deps,
-          );
-          if (!summary) {
-            return;
-          }
-
-          thread.vision.byFileId[fileId] = {
-            summary,
-            analyzedAtMs: Date.now(),
-          };
-          analyzed += 1;
-        }),
-      );
-    }
-  }
-  await Promise.all(hydrations);
-
-  if (
-    cacheHits > 0 ||
-    cacheMisses > 0 ||
-    analyzed > 0 ||
-    hydratedMessageIds.size > 0
-  ) {
-    logInfo("conversation.image.context.hydrated", {
-      "app.conversation_image.cache_hits": cacheHits,
-      "app.conversation_image.cache_misses": cacheMisses,
-      "app.conversation_image.analyzed": analyzed,
-      "app.conversation_image.messages_hydrated": hydratedMessageIds.size,
-    });
-  }
-
-  if (!thread.vision.backfillCompletedAtMs) {
-    thread.vision.backfillCompletedAtMs = Date.now();
-  }
-}
-
 export function createVisionContextService(
   app: Pick<
     AppContext,
@@ -910,7 +521,5 @@ export function createVisionContextService(
   return {
     resolveUserAttachments: async (attachments, context) =>
       await resolveUserAttachmentsWithDeps(app, attachments, context, deps),
-    hydrateConversationVisionContext: async (thread, context) =>
-      await hydrateThreadVisionContextWithDeps(app, thread, context, deps),
   };
 }

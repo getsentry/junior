@@ -26,7 +26,8 @@ import {
 import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { listThreadAnnotations } from "@/chat/plugins/annotations";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-support/tool-state";
 import type { ToolExecuteOptions } from "@/chat/tool-support/definition";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorDatabase } from "@/db/db";
@@ -77,9 +78,9 @@ async function useSchedulerSqlPlugin(app: AppContext) {
     "test:schedule-cards",
     "slack:DDM:1700000000.100000",
   ]) {
-    await app.stores.conversations.recordActivity({
-      conversationId: threadId,
-      destination: { platform: "local", conversationId: threadId },
+    await app.stores.threads.recordActivity({
+      threadId,
+      destination: { platform: "local", threadId },
       source: "local",
       nowMs: Date.now(),
     });
@@ -155,7 +156,7 @@ function createContext(
     });
   const runtime = {
     app: appContext,
-    conversationId: "test:schedule-cards",
+    threadId: "test:schedule-cards",
     source,
     destination: { platform: "slack", teamId, channelId },
     actor,
@@ -926,7 +927,7 @@ describe("Scheduled automation tools", () => {
     });
     expect(deleted).not.toHaveProperty("objectCards");
     await expect(
-      listThreadAnnotations(testApp().sql.db(), context.conversationId!),
+      listThreadAnnotations(testApp().sql.db(), context.threadId!),
     ).resolves.toMatchObject([{ key: taskId, objectType: "automation" }]);
 
     const listed = await executeTool(
@@ -1065,8 +1066,8 @@ describe("Scheduled automation tools", () => {
       automation: { id: string };
     };
     const automationId = created.automation.id;
-    await testApp().stores.conversations.recordActivity({
-      conversationId: "slack:C123:schedule-public",
+    await testApp().stores.threads.recordActivity({
+      threadId: "slack:C123:schedule-public",
       destination: {
         platform: "slack",
         teamId: TEST_TEAM_ID,
@@ -1905,6 +1906,28 @@ describe("Scheduled automation tools", () => {
     expect(blocked?.runNowAtMs).toBeUndefined();
   });
 
+  it("gives an update that keeps the destination the stored delivery target", async () => {
+    const context = createContext(testApp(), { channelId: "CENG" });
+    const created = (await createTask(testApp(), context)) as {
+      automation: { id: string };
+    };
+    queueSlackApiResponse("conversations.info", {
+      body: threadsInfoOk({ channelId: "CENG", name: "eng" }),
+    });
+
+    await expect(
+      createUpdateAutomationTool(testApp(), context, NO_EVENTS).guardian?.({
+        automation_id: created.automation.id,
+        title: "Weekly digest",
+      } as never),
+    ).resolves.toEqual({
+      target: {
+        ref: `Automation ${created.automation.id}, delivering to Slack channel #eng`,
+        audience: "internal",
+      },
+    });
+  });
+
   it("removes deleted tasks from scheduler listings", async () => {
     const context = createContext(testApp());
     const created = (await createTask(testApp(), context)) as {
@@ -2285,7 +2308,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         {
           app: configured,
           turnTools: rootTurnTools,
-          conversationId: `slack:DDM:1700000000.100000`,
+          threadId: `slack:DDM:1700000000.100000`,
           source: createSlackSource({
             teamId: TEAM_ID,
             channelId: "DDM",
@@ -2375,7 +2398,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         threadId: string,
         visibility: "public" | "private" = "public",
       ) => ({
-        conversationId: threadId,
+        threadId,
         source: createWebSource(threadId, visibility),
         actor: {
           platform: "web" as const,
@@ -2449,7 +2472,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
           app: testApp(),
           turnTools: rootTurnTools,
           ...webTurn(threadId, "private"),
-          destination: { platform: "local", conversationId: threadId },
+          destination: { platform: "local", threadId },
         },
         { toolState: createToolState() },
       );
@@ -2550,7 +2573,7 @@ describe("Scheduled automation tool wiring via createTools", () => {
         {
           app: testApp(),
           turnTools: rootTurnTools,
-          conversationId: "slack:C123:1700000000.100000",
+          threadId: "slack:C123:1700000000.100000",
           location: {
             id: `location:${TEAM_ID}:C123`,
             provider: "slack",

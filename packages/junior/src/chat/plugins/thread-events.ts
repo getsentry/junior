@@ -33,7 +33,7 @@ function eventIdentityVersion(
 export function createPluginThreadEvents(
   app: Pick<AppContext, "stores">,
   args: {
-    conversationId: string;
+    threadId: string;
     operationId: string;
     plugin: PluginRegistration;
     turnId: string;
@@ -50,7 +50,7 @@ export function createPluginThreadEvents(
       const content = definition.parse(value.data);
       const identityVersion = eventIdentityVersion(args.plugin, definition);
       await app.stores.events.append(
-        args.conversationId,
+        args.threadId,
         [
           {
             createdAtMs: Date.now(),
@@ -74,10 +74,7 @@ export function createPluginThreadEvents(
 }
 
 export function renderPluginThreadEvent(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "plugins">,
   args: {
     content: Record<string, unknown>;
     name: string;

@@ -10,7 +10,7 @@ import {
 import { readChildThreadSender } from "@/chat/child-agents/child-input";
 import { getPersonStopTurnId } from "@/chat/child-agents/ids";
 import { enqueueStarterUpdate } from "@/chat/child-agents/result";
-import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/threads/agent-event-type";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { enqueueAutomatedInput } from "@/threads/session-stop";
 import { CORE_EVENT_NAMESPACE, eventGuidance } from "@/chat/events/catalog";
@@ -21,7 +21,6 @@ import {
 } from "@/chat/events/notification";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { deliverWatch, isQuietEvent } from "@/chat/events/store";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import { renderTaskInput } from "@/chat/task-input";
 import {
   isAgentResourceType,
@@ -43,20 +42,19 @@ export async function deliverAgentUpdate(
     "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
   >,
   args: {
-    conversationId: string;
+    threadId: string;
     eventKey: string;
     nowMs: number;
-    queue: ThreadWorkQueue;
     state?: StateAdapter | undefined;
     update: AgentUpdate;
     watches: readonly MatchedWatch[];
   },
 ): Promise<void> {
-  const thread = await app.stores.conversations.get({
-    conversationId: args.conversationId,
+  const thread = await app.stores.threads.get({
+    threadId: args.threadId,
   });
   const agentResult = renderAgentResult({
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     source: "watch",
     title: thread?.title ?? undefined,
     update: args.update,
@@ -64,7 +62,7 @@ export async function deliverAgentUpdate(
   const event: EventNotification = {
     eventKey: args.eventKey,
     eventType: AGENT_UPDATE_EVENT_TYPE,
-    identifier: args.conversationId,
+    identifier: args.threadId,
     namespace: CORE_EVENT_NAMESPACE,
     occurredAtMs: args.nowMs,
     trustedSummary: SUMMARIES[args.update.status],
@@ -86,7 +84,7 @@ export async function deliverAgentUpdate(
     try {
       await deliverWatch(app, {
         eventType,
-        identifier: args.conversationId,
+        identifier: args.threadId,
         namespace: CORE_EVENT_NAMESPACE,
         nowMs: args.nowMs,
         state: args.state,
@@ -96,14 +94,14 @@ export async function deliverAgentUpdate(
             !isAgentResourceType(current.resourceType) ||
             !(await canReadThread(
               app.sql.db(),
-              current.conversationId,
-              args.conversationId,
+              current.threadId,
+              args.threadId,
             ))
           ) {
             return false;
           }
           if (isQuietEvent(current, eventType)) {
-            if (!turnThreads.has(current.conversationId)) {
+            if (!turnThreads.has(current.threadId)) {
               await addQuietEventNote(app, { event, subscription: current });
             }
             return true;
@@ -124,12 +122,9 @@ export async function deliverAgentUpdate(
                 instructions: current.intent,
               }),
             }),
-            queue: args.queue,
-            queueDelayMs: app.config.bot.eventWaitMs,
-            state: args.state ?? app.state,
           });
           if (result.status === "held") return false;
-          turnThreads.add(current.conversationId);
+          turnThreads.add(current.threadId);
           return result.status === "appended";
         },
       });
@@ -162,10 +157,9 @@ export async function deliverToStarter(
   >,
   args: {
     actor?: Actor | undefined;
-    conversationId: string;
+    threadId: string;
     key: UpdateKey;
     nowMs: number;
-    queue: ThreadWorkQueue;
     state?: StateAdapter | undefined;
     update: () => Promise<AgentUpdate | undefined>;
   },
@@ -176,7 +170,7 @@ export async function deliverToStarter(
    * states. Today only the Watches on the child hear it.
    */
   if (key.type === "waiting") return;
-  const sender = await readChildThreadSender(app, args.conversationId);
+  const sender = await readChildThreadSender(app, args.threadId);
   if (!sender) return;
   const update = await args.update();
   const status = update?.status;
@@ -186,9 +180,7 @@ export async function deliverToStarter(
     actor: args.actor ?? EVENT_SYSTEM_ACTOR,
     messageKey,
     nowMs: args.nowMs,
-    queue: args.queue,
     sender,
-    state: args.state,
     turnId: messageKey,
     update: { status, text: update.text },
   });

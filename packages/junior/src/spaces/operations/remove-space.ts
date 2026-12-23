@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation } from "@/api/operation";
+import { defineOperation } from "@/operations/operation";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { removeSpaceForViewer } from "@/threads/space";
 import { readThreadSpace } from "../configuration";
@@ -44,10 +44,7 @@ export const removeSpaceOperation = defineOperation({
     input: {
       schema: z.object({}).strict(),
       toInput: async (_input, context) => {
-        const space = await readThreadSpace(
-          context.app,
-          context.conversationId,
-        );
+        const space = await readThreadSpace(context.app, context.threadId);
         if (!space) {
           throw new ToolInputError(
             "This conversation is in no Space. No change to the call can fix this.",

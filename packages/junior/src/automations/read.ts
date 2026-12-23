@@ -22,9 +22,12 @@ import {
   viewerAutomationCollection,
   type AutomationActivityPosition,
 } from "./collection";
-import { sumUtcHoursIntoSixHours } from "@/api/reporting-window";
+import { sumUtcHoursIntoSixHours } from "@/reporting/window";
 import { fallbackShortTitle } from "@/chat/services/short-title";
-import { automationTaskDescription, automationTaskSchema } from "./task";
+import {
+  automationTaskDescription,
+  automationTaskSchema,
+} from "@/db/automation-task";
 import {
   emptyAutomationRunWindows,
   readAutomationExecutionByThreadId,
@@ -39,7 +42,7 @@ import {
   type AutomationRunRecord,
 } from "@/automations/execution-stats";
 import { isAutomationCreator } from "@/automations/creator";
-import type { Viewer } from "@/api/viewer";
+import type { Viewer } from "@/operations/viewer";
 import {
   identityAvatarUrl,
   readUserAvatarUrls,
@@ -254,9 +257,7 @@ async function destinationDetails(
 function rowStatsFields(stats: AutomationRowStats | undefined) {
   return {
     lastRunStatus: stats?.lastRunStatus,
-    ...(stats?.lastConversationId
-      ? { lastThreadId: stats.lastConversationId }
-      : undefined),
+    ...(stats?.lastThreadId ? { lastThreadId: stats.lastThreadId } : undefined),
     ...(stats?.lastExecutedAtMs
       ? { lastRunAt: new Date(stats.lastExecutedAtMs).toISOString() }
       : undefined),
@@ -879,15 +880,15 @@ async function readRunCredential(
 export async function readThreadSourceTask(
   app: Pick<AppContext, "sql" | "state">,
   args: {
-    conversationId: string;
+    threadId: string;
     viewer?: User;
   },
 ): Promise<ThreadSourceTask | undefined> {
   const execution = await readAutomationExecutionByThreadId(app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
   if (!execution) return undefined;
-  const dispatchId = getDispatchIdForThread(args.conversationId);
+  const dispatchId = getDispatchIdForThread(args.threadId);
   const base = {
     kind: execution.kind,
     ...(dispatchId

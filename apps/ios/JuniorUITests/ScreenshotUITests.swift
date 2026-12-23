@@ -11,17 +11,32 @@ final class ScreenshotUITests: XCTestCase {
       throw XCTSkip("Run through scripts/screenshots.sh")
     }
     let server = UITestEnvironment.server.value ?? "http://127.0.0.1:4317"
+    if let pose = UITestEnvironment.hinge.value { try setHinge(pose) }
     XCUIDevice.shared.orientation = UITestEnvironment.orientation.value == "landscape" ? .landscapeLeft : .portrait
     // A cold first launch shows the list still loading after the shot delay.
     let warmUp = launch(server: server, path: "/", theme: "dark")
     let row = warmUp.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Investigate checkout latency"))
     XCTAssertTrue(row.firstMatch.waitForExistence(timeout: 30))
+    // iOS asks once, and its alert would cover the shots.
+    let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+    if allow.waitForExistence(timeout: 10) { allow.tap() }
     warmUp.terminate()
-    // A shot is `name|dashboard path|theme`, separated by `;`.
+    // A shot is `name|dashboard path|theme|text`, separated by `;`. With a text,
+    // it waits for the text and swipes up the scroll view that has it.
     for shot in shots.split(separator: ";") {
       let parts = shot.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
       let app = launch(server: server, path: parts[1], theme: parts.count > 2 ? parts[2] : "dark")
       sleep(3)
+      if parts.count > 3 {
+        let hasText = NSPredicate(format: "label == %@", parts[3])
+        let scrollView = app.scrollViews.containing(hasText).firstMatch
+        if scrollView.waitForExistence(timeout: 30) {
+          scrollView.swipeUp(velocity: .slow)
+          sleep(1)
+        } else {
+          XCTFail("\(parts[0]) does not show \(parts[3])")
+        }
+      }
       let file = URL(fileURLWithPath: dir).appending(path: "\(parts[0]).png")
       try png(XCUIScreen.main.screenshot().image).write(to: file)
       app.terminate()
@@ -37,6 +52,15 @@ final class ScreenshotUITests: XCTestCase {
     ]
     app.launch()
     return app
+  }
+
+  /// Opens the hinge of iPhone Duo to a pose. It turns the angle before the
+  /// orientation, because a new angle can move the app to the other display.
+  private func setHinge(_ pose: String) throws {
+    let angles: [String: CGFloat] = ["closed": 0, "book": .pi * 110 / 180, "open": .pi]
+    let angle = try XCTUnwrap(angles[pose], "No hinge pose \(pose)")
+    let hinge = try XCTUnwrap(XCUIDevice.shared.hinge, "The device has no hinge")
+    hinge.angle = angle
   }
 
   /// Redraw so the file is upright whatever orientation the capture has.

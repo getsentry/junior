@@ -1,12 +1,10 @@
-import { serveOperation, type OperationServices } from "./api/operation";
+import { serveOperation } from "./api/serve-operation";
+import type { OperationServices } from "./operations/operation";
 import type { AppContext } from "./app/context-types";
 import { waitUntil as vercelWaitUntil } from "@vercel/functions";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import {
-  REVALIDATED_READ_PATHS,
-  revalidateContent,
-} from "./api/content-version";
+import { REVALIDATED_READ_PATHS, revalidateContent } from "./api/revalidation";
 import {
   ATTACHMENT_UPLOADS_API_PATH,
   THREADS_API_PATH,
@@ -14,7 +12,7 @@ import {
   createThreadRoutes,
 } from "./threads/routes";
 import { createObjectRoutes } from "./api/objects/routes";
-import { jsonResponse } from "./api/http";
+import { jsonResponse } from "./operations/http";
 import { buildOpenApiDocument } from "./api/openapi";
 import { operations } from "./api/operations";
 import { JUNIOR_VERSION } from "./version";
@@ -26,8 +24,8 @@ import {
   SERVICE_ACCOUNTS_API_PATH,
 } from "./api/service-accounts/routes";
 import { INBOX_ITEMS_API_PATH, createInboxItemRoutes } from "./inbox/routes";
-import type { JuniorApiEnv, JuniorApiVariables } from "./api/route";
-import { apiErrorSchema } from "./api/schema/response";
+import type { JuniorApiEnv, JuniorApiVariables } from "./operations/route-env";
+import { apiErrorSchema } from "./operations/schema/response";
 import {
   healthReportSchema,
   pluginsSchema,
@@ -36,9 +34,7 @@ import {
 } from "./api/schema";
 import { logException } from "./chat/logging";
 import { createInboxItemShow } from "./chat/notifications/inbox-item-show";
-import type { ThreadWorkQueue } from "./chat/task-execution/queue";
-import { createVercelThreadWorkQueue } from "./chat/task-execution/vercel-queue";
-import type { WaitUntilFn } from "./handlers/types";
+import type { WaitUntilFn } from "./wait-until";
 import {
   readHealthReport,
   readPlugins,
@@ -54,18 +50,17 @@ export {
   readUserSettings,
   updateUserSettings,
   type UserSettings,
-} from "./api/user-settings";
+} from "./chat/identities/user-settings";
 export {
   readViewerAvatarUrl,
   resolveViewerUser,
   updateViewerDisplayName,
 } from "./chat/plugins/viewer";
-export type { AppContext, ThreadWorkQueue, JuniorApiVariables };
+export type { AppContext, JuniorApiVariables };
 export { jsonResponse, REVALIDATED_READ_PATHS, revalidateContent };
 
 export interface JuniorApiOptions {
   app: AppContext;
-  conversationWorkQueue?: ThreadWorkQueue | undefined;
   waitUntil?: WaitUntilFn | undefined;
 }
 
@@ -95,15 +90,12 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
 
   for (const path of REVALIDATED_READ_PATHS) app.use(path, revalidateContent);
 
-  const queue =
-    options.conversationWorkQueue ?? createVercelThreadWorkQueue(options.app);
   const waitUntil: WaitUntilFn =
     options.waitUntil ??
     ((task) => vercelWaitUntil(typeof task === "function" ? task() : task));
   const services: OperationServices = {
     app: options.app,
     attachmentStorage: options.app.attachmentStorage,
-    queue,
     waitUntil,
   };
   serveOperation(app, getThreadStatsOperation, services);
@@ -117,7 +109,6 @@ export function createJuniorApi(options: JuniorApiOptions): Hono<JuniorApiEnv> {
     createInboxItemRoutes({
       ...services,
       delivery: {
-        queue,
         show: createInboxItemShow(options.app, () =>
           options.app.slackAdapter(),
         ),

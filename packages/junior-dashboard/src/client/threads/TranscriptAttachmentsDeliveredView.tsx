@@ -28,6 +28,7 @@ export function TranscriptAttachmentsDeliveredView(props: {
       </TranscriptMessageHeading>
       <TranscriptAttachments
         attachments={props.part.attachments}
+        pages
         threadId={props.conversation.threadId}
       />
     </TranscriptMessageShell>

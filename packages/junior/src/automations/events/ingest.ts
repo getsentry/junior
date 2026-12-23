@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
-import { automationTaskText } from "@/automations/task";
-import { slackMention } from "@/chat/slack/mrkdwn";
+import { automationTaskText } from "@/db/automation-task";
+import { slackMention } from "@/chat/identities/slack-mention";
 import { createHash } from "node:crypto";
 import {
   EVENT_SUMMARY_MAX_LENGTH,
@@ -38,7 +38,6 @@ import {
 import { logWarn } from "@/chat/logging";
 import { captureMessage } from "@/chat/sentry";
 import type { EventAutomation } from "@/automations/events/types";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import {
   eventAuthorText,
   resolveEventAuthor,
@@ -64,6 +63,7 @@ function eventInput(
   outcomes: TaskOutcome[],
   catalog: EventCatalog,
   author: AuthorTrust,
+  fromOutside: boolean,
   openQuestions: ReadonlyArray<{ id: string; title: string }>,
 ): string {
   const guidance = eventGuidance(catalog, event.namespace, event.eventType);
@@ -83,6 +83,7 @@ function eventInput(
     authorText: eventAuthorText(author),
     externalText: event.untrustedText,
     externalTextMaxLength: EVENT_TEXT_MAX_LENGTH,
+    fromOutside,
   });
 }
 
@@ -103,8 +104,9 @@ export async function ingestEventAutomations(
   >,
   input: unknown,
   options: {
+    admit?: () => Promise<boolean>;
+    author: AuthorTrust;
     nowMs?: number;
-    queue: ThreadWorkQueue;
     teamId: string;
   },
 ): Promise<{ dispatched: number }> {
@@ -122,7 +124,11 @@ export async function ingestEventAutomations(
     slackChannelMessageRunsAutomation(event, task),
   );
   if (tasks.length === 0) return { dispatched: 0 };
-  const author = await resolveEventAuthor(app, event);
+  if (options.admit && !(await options.admit())) return { dispatched: 0 };
+  const { author } = options;
+  const openedBy = await resolveEventAuthor(app, event, event.openedBy);
+  const fromOutside =
+    author.status === "untrusted" || openedBy.status === "untrusted";
   let dispatched = 0;
   const errors: unknown[] = [];
   /* oxlint-disable no-await-in-loop -- Each dispatch takes the shared pending-append index lock, which does not wait. */
@@ -189,7 +195,7 @@ export async function ingestEventAutomations(
         : task.destination;
       const outcomes = effectiveTaskOutcomes(task.outcomes, destination);
       const credentialSubject =
-        task.credentialMode === "creator"
+        task.credentialMode === "creator" && !fromOutside
           ? {
               type: "user" as const,
               userId: task.createdBy.slackUserId,
@@ -200,11 +206,11 @@ export async function ingestEventAutomations(
       await recordEventAutomationRunStarted(db, {
         automation: task,
         dispatchId: eventAutomationDispatchId(idempotencyKey),
+        fromOutside,
         nowMs,
       });
       const dispatch = await dispatchEventAutomation(app, {
         automationId: task.id,
-        conversationWorkQueue: options.queue,
         nowMs,
         options: {
           idempotencyKey,
@@ -217,6 +223,7 @@ export async function ingestEventAutomations(
             outcomes,
             catalog,
             author,
+            fromOutside,
             await listOpenAutomationQuestions(db, task.id),
           ),
           ...(skill ? { skill } : undefined),

@@ -1,14 +1,12 @@
 import { findTags } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
-import { buildPromptInput, instructionForInputs } from "@/chat/agent/prompt";
 import { buildStoredAttachmentPromptText } from "@/chat/attachments/model-input";
 import {
   hasCurrentInstruction,
   renderCurrentInstruction,
   unwrapCurrentInstruction,
 } from "@/chat/current-instruction";
-import { isRuntimeInputText, renderDataTag } from "@/chat/input-tags";
-import { instructionTextForProjection } from "@/chat/pi/transcript";
+import { renderDataTag } from "@/chat/input-tags";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { buildThreadContext } from "@/chat/slack/thread-context";
 import type { ThreadState } from "@/chat/state/thread";
@@ -41,11 +39,10 @@ function expectFenced(text: string, tag: string): void {
   expect(hasCurrentInstruction(text)).toBe(false);
 }
 
-function memoryWith(text: string, summary: string): ThreadState {
+function threadWith(text: string): ThreadState {
   return {
     schemaVersion: 1,
     processing: {},
-    vision: { byFileId: { F1: { analyzedAtMs: 0, summary } } },
     messages: [
       {
         id: "m1",
@@ -53,7 +50,7 @@ function memoryWith(text: string, summary: string): ThreadState {
         text,
         createdAtMs: 0,
         author: { userId: "U1", userName: "alice" },
-        meta: { slackTs: "1.2", imageFileIds: ["F1"], replied: false },
+        meta: { slackTs: "1.2", slackFileIds: ["F1"], replied: false },
       },
     ],
   };
@@ -112,10 +109,23 @@ describe("prompt tag fencing", () => {
       ],
       [
         "thread-context",
-        buildThreadContext(
-          memoryWith(payload("thread-context"), payload("thread-context")),
-          { assistantName: testApp().config.bot.name },
-        ).text!,
+        buildThreadContext(threadWith(payload("thread-context")), {
+          assistantName: testApp().config.bot.name,
+          files: {
+            canViewImages: true,
+            slackFiles: new Map([
+              [
+                "F1",
+                {
+                  id: "A1",
+                  filename: payload("thread-context"),
+                  contentType: "text/plain",
+                  bytes: 1,
+                },
+              ],
+            ]),
+          },
+        }).text!,
       ],
       [
         "plugin-contribution",
@@ -140,42 +150,5 @@ describe("prompt tag fencing", () => {
     for (const [tag, text] of cases) {
       expectFenced(text, tag);
     }
-  });
-
-  it("reads only the person's text back from a Turn", () => {
-    const agentResult = renderDataTag(
-      "agent-result",
-      { source: "child_agent", thread_id: "child-1" },
-      "A child agent",
-      payload("agent-result"),
-    );
-    const prompt = buildPromptInput({
-      instruction: {
-        ...instructionForInputs([
-          { kind: "runtime", text: agentResult },
-          { kind: "person", text: "Ship it." },
-        ]),
-        context: payload("thread-context"),
-      },
-    });
-    const [context] = prompt.contextContentParts.map((part) =>
-      part.type === "text" ? part.text : "",
-    );
-    const [result, person] = prompt.userContentParts.map((part) =>
-      part.type === "text" ? part.text : "",
-    );
-
-    expectFenced(context!, "thread-context");
-    expectFenced(result!, "agent-result");
-    expect(isRuntimeInputText(result!)).toBe(true);
-    expect(
-      isRuntimeInputText(
-        '<review-item-answer id="item-1">\nYes\n</review-item-answer>',
-      ),
-    ).toBe(true);
-    expect(unwrapCurrentInstruction(person!)).toBe("Ship it.");
-    expect(instructionTextForProjection(`${context}\n\n${person}`)).toBe(
-      "Ship it.",
-    );
   });
 });

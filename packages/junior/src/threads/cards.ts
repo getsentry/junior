@@ -47,7 +47,7 @@ export const messageCardRefSchema = removedCardSchema.extend({
 });
 export type MessageCardRef = z.output<typeof messageCardRefSchema>;
 
-export function messageCardRef(card: MessageCard): MessageCardRef {
+function messageCardRef(card: MessageCard): MessageCardRef {
   return card.kind === "object"
     ? { kind: "object", plugin: card.plugin, key: card.key }
     : { kind: "object", plugin: "junior", key: card.id };

@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  getLogContextAttributes,
   logException,
   setSentryScopeContext,
-  setTags,
   withLogContext,
 } from "@/chat/logging";
 import * as Sentry from "@/chat/sentry";
@@ -11,69 +9,7 @@ import { useSentryCapture } from "../../fixtures/sentry";
 
 const sentry = useSentryCapture();
 
-function capturedEvent() {
-  Sentry.captureException(new Error("probe"));
-  return sentry.events.at(-1);
-}
-
 describe("Sentry context", () => {
-  it("extends the active log context with sanitized values", async () => {
-    await withLogContext({ conversationId: "conversation" }, async () => {
-      setTags({
-        destinationName: "Bearer abcdefghijklmnopqrstuvwxyz",
-        runId: "run",
-      });
-
-      expect(getLogContextAttributes()).toEqual({
-        "app.run.id": "run",
-        "gen_ai.conversation.id": "conversation",
-        "messaging.destination.name": "Bearer abcd...wxyz",
-      });
-    });
-
-    expect(getLogContextAttributes()).toEqual({});
-  });
-
-  it("uses native user identity and a small tag allowlist", () => {
-    setTags({
-      conversationId: "thread_123",
-      platform: "slack",
-      messageConversationId: "thread_123",
-      userId: "U123",
-      userName: "alice",
-      userEmail: "Alice@Example.COM",
-      destinationName: "C123",
-      runId: "run_123",
-      assistantUserName: "junior",
-      modelId: "openai/gpt-5.4",
-    });
-
-    const event = capturedEvent();
-    expect(event?.user).toEqual({
-      id: "U123",
-      ip_address: null,
-      username: "alice",
-      email: "alice@example.com",
-    });
-    expect(event?.tags).toEqual(
-      expect.objectContaining({
-        "gen_ai.agent.name": "junior",
-        "gen_ai.request.model": "openai/gpt-5.4",
-        "messaging.system": "slack",
-      }),
-    );
-    for (const key of [
-      "app.run.id",
-      "gen_ai.conversation.id",
-      "messaging.destination.name",
-      "messaging.message.conversation_id",
-      "user.id",
-      "user.name",
-    ]) {
-      expect(event?.tags).not.toHaveProperty([key]);
-    }
-  });
-
   it("keeps user attributes in scoped context without tagging them", () => {
     const scope = new Sentry.Scope();
 
@@ -110,19 +46,15 @@ describe("Sentry context", () => {
 
     const eventId = await withLogContext(
       {
-        conversationId: "thread_123",
+        threadId: "thread_123",
         platform: "slack",
         userId: "U123",
         userName: "alice",
         userEmail: "Alice@Example.COM",
+        assistantUserName: "junior",
+        modelId: "openai/gpt-5.4",
       },
-      async () => {
-        setTags({
-          assistantUserName: "junior",
-          modelId: "openai/gpt-5.4",
-        });
-        return logException(new Error("boom"), "turn.failed");
-      },
+      async () => logException(new Error("boom"), "turn.failed"),
     );
 
     expect(sentry.events).toHaveLength(1);
@@ -153,8 +85,7 @@ describe("Sentry context", () => {
   it("lets explicit exception attributes override inherited tags", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-    await withLogContext({}, async () => {
-      setTags({ modelId: "xai/grok-4.5" });
+    await withLogContext({ modelId: "xai/grok-4.5" }, async () => {
       logException(new Error("boom"), "turn.failed", {
         "gen_ai.request.model": "openai/gpt-6-luna",
       });

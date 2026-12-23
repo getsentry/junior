@@ -8,7 +8,7 @@ import { recordArtifactDraft } from "./publish-store";
 import { artifactToolConfig } from "./tool-support";
 
 export async function saveArtifactDrafts(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "sql">,
   threadId: string,
   sandbox: Pick<AgentSandbox, "runActorCommand" | "sandboxRef" | "workspace">,
 ): Promise<void> {
@@ -23,7 +23,7 @@ export async function saveArtifactDrafts(
     .from(juniorArtifactPreviews)
     .where(
       and(
-        eq(juniorArtifactPreviews.conversationId, threadId),
+        eq(juniorArtifactPreviews.threadId, threadId),
         eq(juniorArtifactPreviews.sandboxId, sandboxId),
       ),
     );

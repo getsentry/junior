@@ -3,13 +3,12 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventSource } from "@sentry/junior-plugin-api";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { EVENT_MAX_WAIT_MS } from "@/chat/task-execution/mailbox-turn";
+import { EVENT_MAX_WAIT_MS } from "@/turn-steps/mailbox-turn";
 import {
   fragment,
   loader,
   skip,
   type FragmentMessage,
-  type PromptLayout,
 } from "@/core/prompt/layout";
 import { findUnreadInputs } from "@/core/turn/inbox";
 import { findTurnReplies } from "@/core/turn/replies";
@@ -19,9 +18,11 @@ import { claimTurn } from "@/core/turn/state";
 import { juniorThreads, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { buildTurnPromptLayouts } from "@/turn-steps/prompt";
 import {
+  expectLayoutPrompt,
   modelCalls,
   setModelReplies,
-  systemPromptOf,
+  systemBlocksOf,
+  threadSystemBlockOf,
 } from "../fixtures/ai-emulator";
 import type { LocalJuniorSqlFixture } from "../fixtures/sql";
 import {
@@ -122,11 +123,6 @@ async function blockedLeaseCheck(after?: string) {
   }
 }
 
-function startsWith(layout: PromptLayout): RegExp {
-  const text = layout.systemPrompt.map((section) => section.text).join("\n\n");
-  return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
-}
-
 function pendingWakes() {
   return harness.queue.pending(TURN_WAKE_TOPIC).length;
 }
@@ -209,7 +205,7 @@ describe("advanceTurn", () => {
       source: {
         kind: "web",
         visibility: "private",
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
       },
       destination: null,
     });
@@ -301,7 +297,7 @@ describe("advanceTurn", () => {
       .set({
         createdAt: sql`${juniorTurnInbox.createdAt} - ${EVENT_MAX_WAIT_MS / 1000}::integer * interval '1 second'`,
       })
-      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+      .where(eq(juniorTurnInbox.threadId, harness.threadId));
     await harness.advanceTime(EVENT_MAX_WAIT_MS / 1000);
     await harness.runUntilIdle();
 
@@ -325,11 +321,9 @@ describe("advanceTurn", () => {
     await harness.runWake();
 
     const [call] = await modelCalls();
-    expect(systemPromptOf(call)).toMatch(
-      startsWith(layouts.slack.conversation),
-    );
-    expect(systemPromptOf(call)).not.toMatch(
-      startsWith(layouts.local.conversation),
+    expectLayoutPrompt(call, layouts.slack.conversation);
+    expect(systemBlocksOf(call)[1]).not.toBe(
+      threadSystemBlockOf(layouts.local.conversation),
     );
   });
 
@@ -342,7 +336,7 @@ describe("advanceTurn", () => {
       .db()
       .update(juniorThreads)
       .set({ location: null })
-      .where(eq(juniorThreads.threadId, harness.conversationId));
+      .where(eq(juniorThreads.threadId, harness.threadId));
     await setModelReplies([
       createAssistantMessage({ type: "text", text: "Three." }),
     ]);
@@ -351,16 +345,14 @@ describe("advanceTurn", () => {
     await harness.runWake();
 
     const [call] = await modelCalls();
-    expect(systemPromptOf(call)).toMatch(
-      startsWith(layouts.local.conversation),
-    );
+    expectLayoutPrompt(call, layouts.local.conversation);
   });
 
   it("gives the model only agent history, not the host's events", async () => {
     await createSqlThreadEventStore(
       harness.engineCtx.executor,
       testApp().state,
-    ).append(harness.conversationId, [
+    ).append(harness.threadId, [
       {
         data: {
           type: "authorization_completed",
@@ -391,11 +383,7 @@ describe("advanceTurn", () => {
     async (state) => {
       const { turnId } = await harness.send({ text: "How many Turns?" });
       if (state === "cancelled") {
-        await stopTurns(
-          harness.engineCtx,
-          harness.conversationId,
-          MOVE_EVERY_INPUT,
-        );
+        await stopTurns(harness.engineCtx, harness.threadId, MOVE_EVERY_INPUT);
       } else {
         await harness.engineCtx.executor
           .db()
@@ -459,7 +447,6 @@ describe("advanceTurn", () => {
         type: "turn_started",
         turnId,
         inputMessageIds: [`inbox:${inputId}`],
-        surface: "slack",
       },
       { type: "structured_event", name: "memories_recalled" },
       { type: "system_message" },
@@ -642,7 +629,7 @@ describe("advanceTurn with a test step", () => {
       return Promise.resolve({
         definitions: [sendTool(executed)],
         onSilentEnd: () => Promise.resolve([]),
-        waitBeforeRequest: () => Promise.resolve(undefined),
+        beforeRequest: () => Promise.resolve(),
         afterReply: () => Promise.resolve([]),
         close: () => {
           closed += 1;
@@ -672,7 +659,7 @@ describe("advanceTurn with a test step", () => {
       Promise.resolve({
         definitions: [sendTool(executed)],
         onSilentEnd: () => Promise.resolve([]),
-        waitBeforeRequest: () => Promise.resolve(undefined),
+        beforeRequest: () => Promise.resolve(),
         afterReply: (messages: Array<{ role: string }>) => {
           const last = messages.at(-1)?.role;
           seen.push(last);

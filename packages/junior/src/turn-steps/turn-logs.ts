@@ -31,23 +31,25 @@ export function logTurnStarted(
   const messageTs = source.kind === "slack" ? source.messageTs : undefined;
   logInfo("agent.turn.started", {
     "app.message.id":
-      payload.compat__messageId ?? messageTs ?? requester.idempotencyKey,
+      payload.message?.messageId ??
+      payload.compat__messageId ??
+      messageTs ??
+      requester.idempotencyKey,
     ...(messageTs ? { "messaging.message.id": messageTs } : undefined),
   });
 }
 
 export async function logTurnEnded(
   app: Pick<AppContext, "config">,
-  report: Pick<TurnEndReport, "outcome" | "conversationId" | "turnId">,
+  report: Pick<TurnEndReport, "outcome" | "threadId" | "turnId">,
   load: () => Promise<{ history: PiMessage[]; counts: LogAttributes }>,
 ): Promise<void> {
   if (!shouldEmitDevAgentTrace(app) || report.outcome === "cancelled") {
     return;
   }
   const base = {
-    "gen_ai.conversation.id": report.conversationId,
+    "gen_ai.conversation.id": report.threadId,
     "app.turn.id": report.turnId,
-    "app.turn.engine": "core",
   };
   const { history, counts } = await load();
   logMessageGenerated(base, history, counts);
@@ -103,7 +105,7 @@ function logMessageGenerated(
 
 export async function logMissingAnswer(
   deps: Pick<EngineContext, "executor">,
-  report: Pick<TurnEndReport, "outcome" | "conversationId" | "turnId">,
+  report: Pick<TurnEndReport, "outcome" | "threadId" | "turnId">,
   requester: TurnRequester,
   history: () => Promise<PiMessage[]>,
 ): Promise<void> {
@@ -120,16 +122,15 @@ export async function logMissingAnswer(
     .at(-1);
   if (!readTurnAnswer(messages) && last?.stopReason !== "error") {
     logWarn("agent.turn.answer.missing", {
-      "gen_ai.conversation.id": report.conversationId,
+      "gen_ai.conversation.id": report.threadId,
       "app.turn.id": report.turnId,
-      "app.turn.engine": "core",
     });
   }
 }
 
 export async function logDeadLetteredInputs(
   { executor }: Pick<EngineContext, "executor">,
-  report: Pick<TurnEndReport, "conversationId" | "turnId" | "failureCode">,
+  report: Pick<TurnEndReport, "threadId" | "turnId" | "failureCode">,
 ): Promise<void> {
   if (report.failureCode !== "attempts_exhausted") {
     return;
@@ -150,7 +151,7 @@ export async function logDeadLetteredInputs(
       .leftJoin(juniorTurns, eq(juniorTurns.id, juniorTurnInbox.turnId))
       .where(
         and(
-          eq(juniorTurnInbox.conversationId, report.conversationId),
+          eq(juniorTurnInbox.threadId, report.threadId),
           isNull(juniorTurnInbox.droppedAt),
           or(
             isNull(juniorTurnInbox.turnId),
@@ -161,9 +162,8 @@ export async function logDeadLetteredInputs(
   ]);
   for (const input of inputs) {
     logWarn("conversation.work.dead_lettered", {
-      "gen_ai.conversation.id": report.conversationId,
+      "gen_ai.conversation.id": report.threadId,
       "app.turn.id": report.turnId,
-      "app.turn.engine": "core",
       "app.conversation.source": inputSource(input.source).kind,
       "app.inbound.attempt_count": turn?.attempts ?? 0,
       "app.inbound.message_id": input.id,

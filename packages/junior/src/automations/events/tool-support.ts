@@ -27,7 +27,7 @@ import {
   automationResultFields,
   automationResultFieldSchemas,
 } from "@/automations/result";
-import { automationTaskSchema } from "@/automations/task";
+import { automationTaskSchema } from "@/db/automation-task";
 
 export const compactEventAutomationResultSchema = z
   .object({
@@ -241,7 +241,10 @@ export function compactEventAutomation(
 }
 
 export async function eventAutomationToolResult(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
+  >,
   threadId: string,
   task: StoredEventAutomation,
   catalog: EventCatalog,

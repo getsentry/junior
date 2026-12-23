@@ -11,6 +11,9 @@ struct ThreadDetailsSheet: View {
   let state: ThreadState
   let close: () -> Void
   @State private var showsAllLinkedWork = false
+  @State private var liveActivity: ThreadLiveActivityChoice?
+  @State private var savingLiveActivity = false
+  @State private var liveActivityError: String?
 
   private var thread: MCPThread { state.thread }
 
@@ -45,6 +48,7 @@ struct ThreadDetailsSheet: View {
             linkedWorkSection(linkedWork)
           }
           stats
+          liveActivitySection
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -138,6 +142,43 @@ struct ThreadDetailsSheet: View {
           }
         }
       }
+    }
+  }
+
+  /// A pinned Thread that Settings shows stays on while it is pinned. The
+  /// web dashboard sets the same choice.
+  private var liveActivitySection: some View {
+    section("Live Activity") {
+      VStack(alignment: .leading, spacing: 4) {
+        Toggle(
+          isOn: Binding(
+            get: { liveActivity.map { $0.enabled || $0.pinned } ?? false },
+            set: { enabled in Task { await setLiveActivity(enabled) } })
+        ) {
+          Text("Show in a Live Activity").type(.xs).foregroundStyle(Tokens.text)
+        }
+        .disabled(liveActivity == nil || liveActivity?.pinned == true || savingLiveActivity)
+        if liveActivity?.pinned == true {
+          Text("Settings shows pinned threads.").type(.xs).foregroundStyle(Tokens.textMuted)
+        }
+        if let liveActivityError {
+          Text(liveActivityError).type(.xs).foregroundStyle(Tokens.textMuted)
+        }
+      }
+    }
+    .task(id: thread.threadId) {
+      liveActivity = try? await app.threadLiveActivity(thread.threadId)
+    }
+  }
+
+  private func setLiveActivity(_ enabled: Bool) async {
+    savingLiveActivity = true
+    defer { savingLiveActivity = false }
+    do {
+      liveActivity = try await app.setThreadLiveActivity(thread.threadId, enabled: enabled)
+      liveActivityError = nil
+    } catch {
+      liveActivityError = "Could not save. Try again."
     }
   }
 

@@ -10,7 +10,7 @@ import {
   juniorThreads,
   juniorUsers,
 } from "@/db/schema";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type {
   ThreadInviteBody,
   ThreadInviteResponse,
@@ -56,7 +56,7 @@ async function setJoined(
   ).get(threadId);
   const joins = joined && access?.visibility === "public";
   if (!access || (!access.isParticipant && !joins)) return "not_participant";
-  if (access.rootConversationId !== threadId) return "not_root";
+  if (access.rootThreadId !== threadId) return "not_root";
   const rootThreadId = threadId;
   const executor = app.sql;
   return await executor.transaction(async () => {
@@ -76,7 +76,7 @@ async function setJoined(
       .insert(juniorThreadParticipants)
       .values({
         lastMessageAt: root.lastActivityAt,
-        rootThreadId: rootThreadId,
+        rootThreadId,
         leftAt,
         userId: person.id,
       })
@@ -114,7 +114,7 @@ async function leaveThreadAs(
   const access = (
     await readThreadAccessFromSql(app.sql.db(), [threadId], person)
   ).get(threadId);
-  const rootThreadId = access?.rootConversationId;
+  const rootThreadId = access?.rootThreadId;
   if (!rootThreadId || !access.isParticipant) return "not_participant";
   if (rootThreadId !== threadId) return "not_root";
   if (!leaveEndsAccess(access)) {
@@ -193,7 +193,7 @@ export async function inviteToThread(
   if (!user) throwApiError(404, "Person not found.");
   const added = await addInvitedParticipants(
     app.sql,
-    thread.rootConversationId,
+    thread.rootThreadId,
     [user.id],
     { refuseArchived: true },
   );
@@ -206,7 +206,7 @@ async function readInvitableThread(
   threadId: string,
 ): Promise<
   | {
-      rootConversationId: string;
+      rootThreadId: string;
       slackTeamId: string | undefined;
       visibility: "private" | "public";
     }
@@ -215,7 +215,7 @@ async function readInvitableThread(
   const access = (await readThreadAccessFromSql(db, [threadId], viewer)).get(
     threadId,
   );
-  const rootThreadId = access?.rootConversationId;
+  const rootThreadId = access?.rootThreadId;
   if (!rootThreadId || !canInviteToThread(access)) {
     if (access?.canViewPrivateContent && !access.isParticipant) {
       throwApiError(
@@ -226,7 +226,7 @@ async function readInvitableThread(
     return undefined;
   }
   return {
-    rootConversationId: rootThreadId,
+    rootThreadId,
     slackTeamId: readableSlackTeamId(access),
     visibility: access.visibility === "public" ? "public" : "private",
   };

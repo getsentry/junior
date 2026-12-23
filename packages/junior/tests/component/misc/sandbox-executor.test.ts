@@ -1,4 +1,5 @@
 import type { AppContext } from "@/app/context";
+import { SandboxCallTimeoutError } from "@/chat/sandbox/errors";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -32,11 +33,9 @@ import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-re
 import { createWorkspace } from "@/workspaces/store";
 import type { Workspace } from "@/workspaces/types";
 import { juniorSnapshots } from "@/db/schema";
-import { isRetryableSandboxFailure } from "@/chat/sandbox/provider";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { setCachedSnapshot } from "@/chat/sandbox/snapshot/resolve";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
-import { SandboxCallTimeoutError } from "@/chat/sandbox/errors";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -211,6 +210,7 @@ function createTestSandboxRuntime(
         ReturnType<typeof createSandboxRuntime>["refreshNetworkPolicy"]
       >
     ) => await getRuntime().refreshNetworkPolicy(...args),
+    recordWorkState: async () => await getRuntime().recordWorkState(),
     close: () => getRuntime().close(),
   };
 }
@@ -1978,7 +1978,6 @@ describe("createTestSandbox", () => {
 
       const error = await read.catch((failure: unknown) => failure);
       expect(error).toBeInstanceOf(SandboxCallTimeoutError);
-      expect(isRetryableSandboxFailure(testApp(), error)).toBe(true);
     } finally {
       timeoutSpy.mockRestore();
     }
@@ -2966,6 +2965,17 @@ describe("createTestSandbox", () => {
     expect(sandbox.extendTimeout).not.toHaveBeenCalled();
   });
 
+  it("checks work state only in a sandbox that the wake already acquired", async () => {
+    const app = await useSandboxConfig();
+    const runtime = createTestSandboxRuntime(app);
+    runtime.configureSkills([]);
+
+    await runtime.recordWorkState();
+
+    expect(sandboxCreateMock).not.toHaveBeenCalled();
+    expect(sandboxGetMock).not.toHaveBeenCalled();
+  });
+
   it("fails the current tool when keepalive finds an unavailable session", async () => {
     const app = await useSandboxConfig({ keepAliveMs: 5000 });
     const unavailable = createClosedStreamError();
@@ -3239,6 +3249,108 @@ describe("createTestSandbox", () => {
       expect(message).toContain("File not found: notes.md");
       expect(message.includes("check the checkout")).toBe(replaced);
       expect(again.result.details).not.toHaveProperty("sandbox_notice");
+    },
+  );
+
+  it.each([
+    { persistent: false, workState: "1 1 0", keeps: true },
+    { persistent: false, workState: "1 0 1", keeps: true },
+    { persistent: false, workState: "1 0 0", keeps: false },
+    { persistent: true, workState: "1 0 0", keeps: false },
+    { persistent: true, workState: "0 0 0", keeps: false },
+    { persistent: true, workState: "", keeps: true },
+  ])(
+    "keeps the files of a sandbox with work at risk for the next wake (persistent: $persistent, work state: $workState)",
+    async ({ persistent, workState, keeps }) => {
+      const createNetworkPolicy = vi.fn((egressId: string) => ({
+        credentialEgress: {
+          credentialToken: egressId,
+          domains: ["api.example.com"],
+        },
+      }));
+      const firstSandbox = makeSandbox("sbx_work_at_risk", { persistent });
+      firstSandbox.update.mockImplementation(
+        async (params: { persistent?: boolean }) => {
+          if (params.persistent !== undefined) {
+            firstSandbox.persistent = params.persistent;
+          }
+        },
+      );
+      firstSandbox.runCommand.mockImplementation(
+        async (input: { args?: string[] }) => {
+          const checksWork = input.args?.some((arg) =>
+            arg.includes("unpushed="),
+          );
+          return {
+            exitCode: checksWork && !workState ? 1 : 0,
+            stdout: async () => (checksWork ? workState : ""),
+            stderr: async () => "",
+          };
+        },
+      );
+      sandboxGetMock.mockResolvedValueOnce(firstSandbox);
+      const firstWake = createTestSandboxRuntime(testApp(), {
+        sandboxId: "sbx_work_at_risk",
+        createNetworkPolicy,
+      });
+      firstWake.configureSkills([]);
+      await firstWake.ensureToolExecutors();
+      await firstWake.recordWorkState();
+      firstWake.close();
+
+      const persistenceUpdates = firstSandbox.update.mock.calls.filter(
+        ([params]) => "persistent" in params,
+      );
+      expect(persistenceUpdates).toEqual(
+        keeps === persistent
+          ? []
+          : [
+              [
+                keeps
+                  ? {
+                      persistent: true,
+                      snapshotExpiration: 4 * 24 * 60 * 60 * 1000,
+                      keepLastSnapshots: { count: 1, deleteEvicted: true },
+                    }
+                  : { persistent: false },
+                undefined,
+              ],
+            ],
+      );
+
+      const resumedSandbox = makeSandbox("sbx_work_at_risk", {
+        persistent: firstSandbox.persistent,
+      });
+      resumedSandbox.session.sessionId = "sbx_work_at_risk_next_session";
+      sandboxGetMock.mockResolvedValueOnce(resumedSandbox);
+      const nextWake = createTestSandboxRuntime(testApp(), {
+        sandboxId: "sbx_work_at_risk",
+        createNetworkPolicy,
+      });
+      nextWake.configureSkills([]);
+      const tools = await nextWake.ensureToolExecutors();
+      nextWake.close();
+
+      expect(tools.keepsFilesAcrossSessions).toBe(keeps);
+      expect(sandboxGetMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ name: "sbx_work_at_risk", resume: true }),
+      );
+      expect(resumedSandbox.update).toHaveBeenCalledWith(
+        {
+          networkPolicy: {
+            allow: {
+              "*": [],
+              "api.example.com": [
+                {
+                  forwardURL:
+                    "https://junior.example.com/api/internal/sandbox-egress/sbx_work_at_risk_next_session",
+                },
+              ],
+            },
+          },
+        },
+        expect.anything(),
+      );
     },
   );
 

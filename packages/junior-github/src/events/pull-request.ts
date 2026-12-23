@@ -100,7 +100,7 @@ const QUIET_PULL_REQUEST_EVENTS = [
 ] as const satisfies readonly GitHubPullRequestEvent[];
 
 const MERGED_GUIDANCE =
-  "This pull request can be one step of a larger request in this Thread. If that request has work left, such as a follow-up that you said you would do, continue it now without asking, and reply with the result.";
+  "This pull request can be one step of a larger request in this Thread. If that request has work left, such as a follow-up that you said you would do, continue it now without asking, and reply with the result, such as the next pull request. A person reviews that pull request next, so the reply is not a status update.";
 
 export function gitHubPullRequestCreateWatch(
   config: GitHubPullRequestSubscriptionConfig,
@@ -151,7 +151,7 @@ const GITHUB_PULL_REQUEST_PAYLOAD_EVENTS = GITHUB_PULL_REQUEST_EVENTS.filter(
   (eventType) => !GITHUB_MERGE_CONFLICT_EVENTS.has(eventType),
 );
 
-const GITHUB_PULL_REQUEST_COMMENT_EVENTS = [
+export const GITHUB_PULL_REQUEST_COMMENT_EVENTS = [
   "pull_request.comment.created",
   "pull_request.review.approved",
   "pull_request.review.changes_requested",

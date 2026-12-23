@@ -1,11 +1,11 @@
 import type { AppContext } from "@/app/context-types";
 import { ingestEventAutomations } from "@/automations/events/ingest";
+import { SYSTEM_AUTHOR } from "@/chat/identities/trust";
 import {
   SLACK_EVENT_NAMESPACE,
   slackChannelMessageEvent,
   type SlackChannelMessageAuthor,
 } from "@/chat/slack/channel-message-events";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { SlackInboundEvent } from "./slack-payload";
 
 export async function ingestChannelMessage(
@@ -24,9 +24,9 @@ export async function ingestChannelMessage(
     | "stores"
   >,
   args: {
+    admit?: () => Promise<boolean>;
     author: SlackChannelMessageAuthor;
     event: SlackInboundEvent;
-    queue: ThreadWorkQueue;
     teamId?: string | undefined;
   },
 ): Promise<void> {
@@ -47,6 +47,10 @@ export async function ingestChannelMessage(
   await ingestEventAutomations(
     app,
     { ...channelMessage, namespace: SLACK_EVENT_NAMESPACE },
-    { queue: args.queue, teamId: args.teamId },
+    {
+      ...(args.admit ? { admit: args.admit } : undefined),
+      author: SYSTEM_AUTHOR,
+      teamId: args.teamId,
+    },
   );
 }

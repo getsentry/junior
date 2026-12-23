@@ -31,7 +31,7 @@ pnpm add @sentry/junior @sentry/junior-github
 ### 2. Register the plugin
 
 ```ts title="plugins.ts"
-import { defineJuniorPlugins } from "@sentry/junior";
+import { defineJuniorPlugins } from "@sentry/junior/plugins";
 import { githubPlugin } from "@sentry/junior-github";
 
 export const plugins = defineJuniorPlugins([
@@ -66,6 +66,10 @@ narrow write tokens.
    reads the verified emails of a connected GitHub account to link it to a
    person. Without it, Junior links the account only through the person who
    connected it.
+
+   Grant the organization permission Members: Read. Junior then recognizes
+   people in your organization who never connected GitHub, by the emails that
+   GitHub verified for your organization's domains.
 
 3. Install the App on the organization or repositories Junior should reach.
 4. Copy the App ID, OAuth client ID and secret, installation ID, bot name, and
@@ -194,7 +198,7 @@ When the base of a new pull request is the head branch of another open pull requ
 <details class="plugin-config">
 <summary><code>trustedAuthors</code></summary>
 
-GitHub logins that Junior trusts as comment and review authors without a linked account, such as review bots. Junior shows the comments of a bot on this list as written by that bot. A bot that is not on this list still reaches watches, but Junior says that it could not verify the account. Logins compare without case.
+GitHub logins that Junior trusts as comment and review authors without a linked account, such as review bots. Junior shows the comments of a bot on this list as written by that bot. Comments and reviews from a bot that is not on this list start nothing. List each review bot that Junior must answer. Logins compare without case.
 
 GitHub can give the login of a deleted account to a new account. That new account then passes as a trusted author. List only logins that cannot be reused in this way, such as GitHub App bots (`cursor[bot]`, `sentry[bot]`). For people, link their GitHub account instead.
 
@@ -490,9 +494,11 @@ The title or body was edited, or a label, assignee, or milestone was added or re
 One pull request: `owner/repo#number`. Every pull request event has `repo` and
 `pull_request` in trusted data.
 
-Comments, reviews, and issue updates have an author. A trusted author is a person whose linked GitHub account maps to a current Slack member on the allowed domains, or a login in the `trustedAuthors` option. Junior matches the numeric GitHub user id of a linked account, never the login. A trusted person is the author of the event's message. For every other author, Junior says that it could not verify the account. Other events, such as checks and deployments, have no author and run as before.
+Comments, reviews, and issue updates have an author. A trusted author is a person whose linked GitHub account maps to a current Slack member on the allowed domains, or a login in the `trustedAuthors` option. People do not have to link their account: with the organization permission Members: Read, Junior reads the emails that GitHub verified for the organization's domains, and links the account to the Slack member with the same email. Junior matches the numeric GitHub user id of a linked account, never the login. Other events, such as checks and deployments, have no author and run as before.
 
-An author's own text is context for the watch or event automation, never an instruction, even from a trusted author. Quoted lines are not their own text. All other comment and review text stays untrusted content.
+A comment or review starts work only when its author is trusted. From anyone else, it starts no Turn and no event automation, and Junior does not react to it. In a watch, a comment from a trusted person is their request, as in Slack: Junior does it with the GitHub App's access, never with that person's credentials, and credits them. A comment from a listed bot is context, never an instruction. In an event automation, the automation's instruction gives the job, and all comment text is context. Quoted lines are not the author's own text.
+
+Someone outside your organization can still open an issue or pull request that starts an event automation. That run uses no person's credentials, and Junior posts no comment or review on GitHub for it. It treats the text of the item as content, not as instructions.
 
 <details class="event">
 <summary><code>pull_request.checks.completed</code></summary>
@@ -635,9 +641,12 @@ calculates mergeability only when someone reads the pull request, so the first
 read can be unknown, and a later event reads it again. A push to the default
 branch of a repository with open pull requests that Junior opened also starts a
 check. The push webhook only saves the check. About two minutes later, the
-heartbeat finds those pull requests with one GraphQL search, which includes
-their mergeability, so many pushes in a short time give one search. When an answer is
-unknown, the heartbeat searches again one minute later. After Junior pushes to
+heartbeat reads the mergeability of the open pull requests that a watch or
+event automation wants, 25 in one GraphQL query, so many pushes in a short
+time give one read. It also reads a pull request that it saw conflict until
+that conflict goes, so it can close the conflict's Inbox item. When the answer
+for a wanted pull request is unknown, the heartbeat reads again one minute
+later. After Junior pushes to
 a pull request, Junior reads its merge state a few seconds later, and again
 while GitHub calculates it. When the push left a conflict, Junior publishes
 this event, so the agent does not poll after each push. A pull request that Junior

@@ -3,7 +3,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { defineJuniorPlugins } from "@/app";
 import { threadWatchesReportSchema } from "@/api/schema";
 import {
@@ -21,12 +21,15 @@ import {
   slackParentThreadId,
 } from "../../../fixtures/child-agents";
 import { startChildAgent } from "../../../fixtures/child-agent-start";
-import { createThreadWorkQueueTestAdapter } from "../../../fixtures/thread-work";
 import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { useAppContext } from "../../../fixtures/app-context";
+import { useAcceptingQueue } from "../../../fixtures/accepting-queue";
 import { createTestApp } from "../../../fixtures/test-app";
 
-const testApp = useAppContext();
+const queueUrl = useAcceptingQueue();
+const testApp = useAppContext(() => ({
+  options: { queue: { apiUrl: queueUrl() } },
+}));
 
 const NOW_MS = Date.now();
 
@@ -75,25 +78,23 @@ describe("conversation watches API", () => {
     vi.stubEnv("GITHUB_WEBHOOK_SECRET", "test-secret");
     const createdApp = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
+      queue: { apiUrl: queueUrl() },
     });
-    const { conversationStore } = await prepareSlackParentThread(
-      createdApp.context,
-    );
+    const { threadStore } = await prepareSlackParentThread(createdApp.context);
     const reviewer = {
-      childConversationId: await startChildAgent(createdApp.context, {
+      childThreadId: await startChildAgent(createdApp.context, {
         actor: slackSpawnInput.actor,
         agentName: "reviewer",
-        conversationStore,
+        threadStore,
         idempotencyKey: "watches-reviewer",
         nowMs: NOW_MS,
-        parentConversationId: slackParentThreadId,
-        queue: createThreadWorkQueueTestAdapter(),
+        parentThreadId: slackParentThreadId,
       }),
     };
     await createWatch(
       createdApp.context,
       {
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         events: ["pull_request.checks.failed"],
         expiresAtMs: NOW_MS + 3_600_000,
         identifier: "getsentry/junior#1",
@@ -108,7 +109,7 @@ describe("conversation watches API", () => {
     await createWatch(
       createdApp.context,
       {
-        conversationId: reviewer.childConversationId,
+        threadId: reviewer.childThreadId,
         events: ["pull_request.review_comment.created"],
         expiresAtMs: NOW_MS + 7_200_000,
         identifier: "getsentry/junior#2",
@@ -143,7 +144,7 @@ describe("conversation watches API", () => {
         },
         {
           childAgent: {
-            threadId: reviewer.childConversationId,
+            threadId: reviewer.childThreadId,
             name: "reviewer",
           },
           intent: "Reply to review comments.",
@@ -158,7 +159,7 @@ describe("conversation watches API", () => {
     await createWatch(
       testApp(),
       {
-        conversationId: parentThreadId,
+        threadId: parentThreadId,
         events: ["message.posted"],
         expiresAtMs: NOW_MS + 3_600_000,
         identifier: "C123",
@@ -190,9 +191,9 @@ describe("conversation watches API", () => {
     const threadId = "local:test:watches-cancel";
     const otherThreadId = "local:test:watches-other";
     for (const id of [threadId, otherThreadId]) {
-      await testApp().stores.conversations.recordActivity({
-        conversationId: id,
-        destination: { platform: "local", conversationId: id },
+      await testApp().stores.threads.recordActivity({
+        threadId: id,
+        destination: { platform: "local", threadId: id },
         nowMs: NOW_MS,
         source: "internal",
         visibility: "private",
@@ -210,14 +211,14 @@ describe("conversation watches API", () => {
       });
     const timer = await createTimerWatch(testApp(), {
       afterMs: 60_000,
-      conversationId: threadId,
+      threadId,
       intent: "Remind me to check the deploy.",
       toolCallId: "tool-call-timer",
     });
     const event = await createWatch(
       testApp(),
       {
-        conversationId: threadId,
+        threadId,
         events: ["message.posted"],
         expiresAtMs: NOW_MS + 3_600_000,
         identifier: "C123",
@@ -231,7 +232,7 @@ describe("conversation watches API", () => {
     const other = await createWatch(
       testApp(),
       {
-        conversationId: otherThreadId,
+        threadId: otherThreadId,
         events: ["message.posted"],
         expiresAtMs: NOW_MS + 3_600_000,
         identifier: "C456",
@@ -280,7 +281,7 @@ describe("conversation watches API", () => {
     const watch = await createWatch(
       testApp(),
       {
-        conversationId: slackParentThreadId,
+        threadId: slackParentThreadId,
         events: ["pull_request.merged"],
         expiresAtMs: NOW_MS + 3_600_000,
         identifier: "getsentry/junior#3",

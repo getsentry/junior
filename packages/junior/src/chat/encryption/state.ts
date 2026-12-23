@@ -7,6 +7,7 @@ import {
 } from "@/chat/encryption/secret";
 import { logWarn } from "@/chat/logging";
 import type { AppContext } from "@/app/context-types";
+import { readLegacyThreadKeys } from "@/threads/legacy-keys";
 
 export interface EncryptedState {
   get(key: string): Promise<unknown>;
@@ -31,7 +32,10 @@ function decode(
     logWarn("encryption.secret.unreadable", { "error.type": error.reason });
     return undefined;
   }
-  return { stale: decrypted.stale, value: JSON.parse(decrypted.text) };
+  return {
+    stale: decrypted.stale,
+    value: readLegacyThreadKeys(JSON.parse(decrypted.text)),
+  };
 }
 
 export function createEncryptedState(

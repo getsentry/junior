@@ -17,8 +17,10 @@ export function credentialPlaceholders(
 
 export function sandboxFacts(
   manifests: readonly PluginManifest[],
+  organizationDomains: readonly string[],
 ): SandboxFacts {
   return {
+    organizationDomains: [...organizationDomains],
     placeholders: credentialPlaceholders(manifests),
     hosts: manifests.flatMap((manifest) => {
       const domains = manifestDomains(manifest);

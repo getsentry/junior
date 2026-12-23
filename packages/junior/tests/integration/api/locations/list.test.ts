@@ -43,7 +43,7 @@ describe("locations API", () => {
       await migrateSchema(fixture.sql);
       const nowMs = Date.parse("2026-06-15T11:00:00.000Z");
       await store.recordActivity({
-        conversationId: "slack:C1:seed",
+        threadId: "slack:C1:seed",
         channelName: "proj-alpha",
         destination: {
           platform: "slack",
@@ -59,14 +59,14 @@ describe("locations API", () => {
         .select()
         .from(juniorDestinations);
       expect(destination).toBeDefined();
-      for (const [conversationId, visibility] of [
+      for (const [threadId, visibility] of [
         ["local:web:public-a", "public"],
         ["local:web:public-b", "public"],
         ["local:web:private", "private"],
       ] as const) {
         await store.recordActivity({
-          conversationId,
-          destination: { platform: "local", conversationId },
+          threadId,
+          destination: { platform: "local", threadId },
           source: "web",
           visibility,
           nowMs,
@@ -147,7 +147,6 @@ describe("locations API", () => {
         { threadId: "slack:C1:retried" },
         {
           threadId: "slack:C1:retried-child",
-          executionStatus: "failed",
           parentThreadId: "slack:C1:retried",
           rootThreadId: "slack:C1:retried",
         },

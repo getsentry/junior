@@ -8,11 +8,11 @@ import SwiftUI
 @MainActor
 @Observable
 final class ThreadModel {
-  let threadId: String
+  let threadId: ThreadID
   var state: ThreadState?
   var messages: [MCPMessage] = []
   /// `nextCursor` for older messages, when there are any.
-  var olderCursor: String?
+  var olderCursor: HistoryCursor?
   var error: JuniorAPIError?
   var actionError: String?
   var sending = false
@@ -21,11 +21,11 @@ final class ThreadModel {
   var refreshFailed = false
 
   /// Follow position: the `cursor` of the newest read.
-  private var cursor: String?
+  private var cursor: FollowCursor?
   private var refreshing = false
-  private var reportedSeq = -1
+  private var reportedSeq: MessageSeq = -1
 
-  init(threadId: String) {
+  init(threadId: ThreadID) {
     self.threadId = threadId
   }
 
@@ -40,7 +40,7 @@ final class ThreadModel {
   /// Pending messages that the transcript does not show yet.
   var queued: [PendingMessage] { unreadPending(state?.pendingMessages ?? [], transcript: messages) }
 
-  private var id: JSONValue { .string(threadId) }
+  private var id: JSONValue { .string(threadId.rawValue) }
 
   /// Open: the state, and the newest page of messages.
   func open(_ app: AppModel) async {
@@ -57,6 +57,7 @@ final class ThreadModel {
       error = nil
       refreshFailed = false
       rebuild()
+      followLiveActivity(app)
       await markRead(app)
     } catch let error as JuniorAPIError {
       if state == nil { self.error = error } else { refreshFailed = true }
@@ -73,7 +74,7 @@ final class ThreadModel {
     do {
       for _ in 0..<5 {
         let next = try await app.call(
-          .getThread, ["threadId": id, "after": .string(after), "includeReasoning": true],
+          .getThread, ["threadId": id, "after": .string(after.rawValue), "includeReasoning": true],
           as: ThreadState.self)
         messages = mergeMessages(messages, next.messages ?? [])
         // The thread and its summary come with every read.
@@ -84,6 +85,7 @@ final class ThreadModel {
       cursor = after
       refreshFailed = false
       rebuild()
+      followLiveActivity(app)
       await markRead(app)
     } catch JuniorAPIError.tool {
       // The cursor stopped working (the transcript was replaced); start over.
@@ -99,7 +101,7 @@ final class ThreadModel {
     guard let before = olderCursor else { return }
     do {
       let page = try await app.call(
-        .listThreadMessages, ["threadId": id, "before": .string(before), "limit": 30],
+        .listThreadMessages, ["threadId": id, "before": .string(before.rawValue), "limit": 30],
         as: MessagePage.self)
       messages = mergeMessages(messages, page.messages)
       olderCursor = page.nextCursor
@@ -110,13 +112,18 @@ final class ThreadModel {
     }
   }
 
+  private func followLiveActivity(_ app: AppModel) {
+    guard let state else { return }
+    app.followLiveActivity(state.thread, working: state.isWorking, reasoning: state.reasoning)
+  }
+
   /// The page opens at the newest message, so reading it marks it read.
   private func markRead(_ app: AppModel) async {
     guard let newest = messages.last?.seq, newest > reportedSeq else { return }
-    struct Read: Decodable, Sendable { var lastReadSeq: Int }
+    struct Read: Decodable, Sendable { var lastReadSeq: MessageSeq }
     // A failed report only leaves the Thread unread elsewhere.
     if let read = try? await app.call(
-      .markThreadRead, ["threadId": id, "lastReadSeq": .number(Double(newest))], as: Read.self)
+      .markThreadRead, ["threadId": id, "lastReadSeq": .number(Double(newest.rawValue))], as: Read.self)
     {
       reportedSeq = max(reportedSeq, read.lastReadSeq)
     }
@@ -125,16 +132,16 @@ final class ThreadModel {
   private(set) var rows: [TranscriptRow] = []
 
   /// Parsed Markdown per message, so polls do not re-parse every row.
-  private(set) var messageBlocks: [Int: [MarkdownBlock]] = [:]
+  private(set) var messageBlocks: [MessageSeq: [MarkdownBlock]] = [:]
   @ObservationIgnored private var parsedByText: [String: [MarkdownBlock]] = [:]
 
   private func rebuild() {
     rows = transcriptRows(messages)
-    var blocks: [Int: [MarkdownBlock]] = [:]
+    var blocks: [MessageSeq: [MarkdownBlock]] = [:]
     var kept: [String: [MarkdownBlock]] = [:]
-    for case .message(let message) in rows where !message.text.isEmpty {
-      let parsed = parsedByText[message.text] ?? parseMarkdown(message.text)
-      kept[message.text] = parsed
+    for case .message(let message) in rows where !message.displayText.isEmpty {
+      let parsed = parsedByText[message.displayText] ?? parseMarkdown(message.displayText)
+      kept[message.displayText] = parsed
       blocks[message.seq] = parsed
     }
     parsedByText = kept
@@ -143,7 +150,7 @@ final class ThreadModel {
 
   /// The draft's idempotency key. A retry after a timeout reuses it, so
   /// Junior keeps one message; it changes only after a send succeeds.
-  private var draftKey = UUID().uuidString
+  private var draftKey = IdempotencyKey(rawValue: UUID().uuidString)
 
   /// `sendThreadMessage`, after the upload of its `files`. `interrupt` joins the
   /// running Turn at its next safe step instead of waiting for it. Returns
@@ -153,22 +160,46 @@ final class ThreadModel {
     defer { sending = false }
     do {
       var arguments: [String: JSONValue] = [
-        "threadId": id, "message": .string(message), "idempotencyKey": .string(draftKey),
+        "threadId": id, "message": .string(message), "idempotencyKey": .string(draftKey.rawValue),
         "delivery": interrupt ? "interrupt" : "defer",
       ]
       if !files.isEmpty {
         let ids = try await app.upload(files, threadId: threadId, idempotencyKey: draftKey)
-        arguments["uploadIds"] = .array(ids.map { .string($0) })
+        arguments["uploadIds"] = .array(ids.map { .string($0.rawValue) })
       }
       let accepted = try await app.call(.sendThreadMessage, arguments, as: AcceptedMessage.self)
-      draftKey = UUID().uuidString
+      draftKey = IdempotencyKey(rawValue: UUID().uuidString)
       actionError = nil
       if let pending = accepted.pendingMessages { state?.pendingMessages = pending }
       if let authorization = accepted.authorization { state?.authorization = authorization }
+      if let thread { app.followLiveActivity(thread, working: true) }
       await refresh(app)
       return true
     } catch {
       actionError = (error as? JuniorAPIError)?.localizedDescription ?? "Message failed to send. Try again."
+      return false
+    }
+  }
+
+  /// Answer a question from its card. The first answer closes it for
+  /// everyone, so a failure reads the newest messages: the card then shows an
+  /// answer that came first. Returns false when it failed.
+  func answer(_ question: MessageQuestion, with answer: QuestionAnswer, app: AppModel) async -> Bool {
+    do {
+      let item = try await app.submitAnswer(answer, to: question.itemId)
+      if let answered = item.form {
+        messages = showing([answered], in: messages)
+        rebuild()
+      }
+      await refresh(app)
+      return true
+    } catch {
+      if let newest = try? await app.call(
+        .listThreadMessages, ["threadId": id, "limit": 30], as: MessagePage.self)
+      {
+        messages = mergeMessages(messages, newest.messages)
+        rebuild()
+      }
       return false
     }
   }
@@ -224,7 +255,7 @@ final class ThreadModel {
     for case .message(let message) in rows {
       lines.append("**\(message.isAssistant ? agentName : message.author ?? "User")**")
       lines.append("")
-      lines.append(message.text)
+      lines.append(message.displayText)
       lines.append("")
     }
     return lines.joined(separator: "\n")

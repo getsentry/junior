@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { automationTaskDescription } from "@/automations/task";
+import { automationTaskDescription } from "@/db/automation-task";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import { getEventAutomation } from "@/automations/events/store";
 import { runBestEffort } from "@/chat/logging";

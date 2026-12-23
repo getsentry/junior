@@ -92,8 +92,11 @@ export const listAutomationRunsToolDefinition = zodToolDefinition({
 });
 
 export function createListAutomationRunsTool(context: {
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">;
-  conversationId: string;
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
+  >;
+  threadId: string;
   db: JuniorDatabase;
   embedder?: PluginEmbedder;
 }) {
@@ -102,7 +105,7 @@ export function createListAutomationRunsTool(context: {
     async execute(input) {
       const automationId =
         input.automation_id ??
-        (await readRootAutomationRun(context.app, context.conversationId))
+        (await readRootAutomationRun(context.app, context.threadId))
           ?.automationId;
       if (!automationId) {
         throw new ToolInputError(
@@ -112,7 +115,7 @@ export function createListAutomationRunsTool(context: {
       const { db } = context;
       const matches = await searchThreads(context.app, db, {
         ...(context.embedder ? { embedder: context.embedder } : undefined),
-        requesterConversationId: context.conversationId,
+        requesterThreadId: context.threadId,
         search: {
           ...(input.after ? { afterMs: Date.parse(input.after) } : undefined),
           automationId,
@@ -127,29 +130,29 @@ export function createListAutomationRunsTool(context: {
           ? await db
               .select({
                 completedAtMs: juniorAutomationRuns.completedAtMs,
-                conversationId: juniorAutomationRuns.conversationId,
+                threadId: juniorAutomationRuns.threadId,
                 startedAtMs: juniorAutomationRuns.startedAtMs,
                 status: juniorAutomationRuns.status,
               })
               .from(juniorAutomationRuns)
               .where(
                 inArray(
-                  juniorAutomationRuns.conversationId,
-                  matches.map((match) => match.conversationId),
+                  juniorAutomationRuns.threadId,
+                  matches.map((match) => match.threadId),
                 ),
               )
           : [];
-      const runs = new Map(rows.map((row) => [row.conversationId, row]));
+      const runs = new Map(rows.map((row) => [row.threadId, row]));
       return {
         runs: matches.flatMap((match) => {
-          const run = runs.get(match.conversationId);
+          const run = runs.get(match.threadId);
           if (!run) return [];
-          const url = getDashboardThreadLink(context.app, match.conversationId);
+          const url = getDashboardThreadLink(context.app, match.threadId);
           const runAtMs =
             run.startedAtMs ?? run.completedAtMs ?? match.updatedAtMs;
           return [
             {
-              thread_id: match.conversationId,
+              thread_id: match.threadId,
               run_at: new Date(runAtMs).toISOString(),
               status: run.status,
               ...(match.summary ? { summary: match.summary } : undefined),

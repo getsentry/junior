@@ -1,4 +1,4 @@
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { setSentryUser } from "@/chat/logging";
 import {
   threadCatchUpBodySchema,
@@ -14,12 +14,12 @@ export const catchUpOnThreadOperation = defineOperation({
   input: threadCatchUpBodySchema.extend(threadIdInput),
   output: threadCatchUpSchema,
   annotations: { ...readAnnotations, idempotentHint: false },
-  run: (viewer, { threadId: conversationId, ...range }, services) => {
+  run: (viewer, { threadId, ...range }, services) => {
     setSentryUser({ id: viewer.id });
     return catchUpOnThread(
       services.app,
       viewer,
-      conversationId,
+      threadId,
       range,
       services.app.config.bot.fastModelId,
     );

@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { automationSkillNameSchema } from "@/automations/task";
+import { automationSkillNameSchema } from "@/db/automation-task";
 import type { Identity, User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { automationListQuerySchema } from "@/automations/schema";
@@ -8,14 +8,14 @@ import { getSlackToolContext } from "@/chat/slack/tool-support/context";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import { destinationFilterValue, type AutomationDestination } from "./creator";
-import type { Viewer } from "@/api/viewer";
+import type { Viewer } from "@/operations/viewer";
 import { requireAutomationCreator, type AutomationCreator } from "./create";
 import { resolveViewerTaskCandidate, type TaskCandidate } from "./read";
 
 type ResolvedActor = { identity: Identity; user?: User };
 
 export interface AutomationToolContext {
-  conversationId: string;
+  threadId: string;
   actor?: UserActor;
   destination?: AutomationDestination;
   titleModelId: string;
@@ -60,7 +60,7 @@ export function automationToolContext(
   const location = getSlackToolContext(context);
   const { source } = context;
   return {
-    conversationId: context.conversationId,
+    threadId: context.threadId,
     ...(actor ? { actor } : undefined),
     ...(location
       ? {

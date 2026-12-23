@@ -27,14 +27,14 @@ describe("url Attachments", () => {
       const threadId = "slack:C123:1700000000.000100";
       const nowMs = Date.now();
       await createSqlStore(fixture.sql, testApp().state).recordActivity({
-        conversationId: threadId,
+        threadId,
         nowMs,
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },
         visibility: "public",
       });
       const storage = createMemoryAttachmentStorage();
       const file = await storeAttachment({
-        conversationId: threadId,
+        threadId,
         db: testApp().sql,
         file: {
           data: Buffer.from("chart"),
@@ -42,6 +42,19 @@ describe("url Attachments", () => {
           mimeType: "image/png",
         },
         nowMs,
+        storage,
+      });
+      await storeAttachment({
+        threadId,
+        db: testApp().sql,
+        file: {
+          bytes: 5,
+          deferred: true,
+          filename: "unopened.png",
+          mimeType: "image/png",
+          source: { id: "F0UNOPENED", provider: "slack" },
+        },
+        nowMs: nowMs + 1,
         storage,
       });
       await testApp().stores.events.append(threadId, [
@@ -71,13 +84,13 @@ describe("url Attachments", () => {
       expect(
         await readLiveAttachment({
           attachmentId: urlId,
-          conversationId: threadId,
+          threadId,
           db: testApp().sql,
         }),
       ).toBeNull();
       expect(
         await matchSlackAttachments({
-          conversationId: threadId,
+          threadId,
           db: testApp().sql,
           providerIds: ["F1"],
         }),

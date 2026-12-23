@@ -1,4 +1,3 @@
-import { messageCardRef, type MessageCard } from "@/threads/cards";
 import type { BotConfig } from "@/chat/config";
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 import { setSpanAttributes } from "@/chat/logging";
@@ -8,10 +7,6 @@ import {
 } from "@/chat/services/context-budget";
 import { estimateTextTokens } from "@/chat/services/token-estimate";
 
-import {
-  parseSlackMessageTs,
-  type SlackMessageTs,
-} from "@/chat/slack/timestamp";
 import { escapeTagTextAndQuotes } from "@sentry/junior-plugin-api";
 
 const CONTEXT_MIN_LIVE_MESSAGES = 12;
@@ -21,30 +16,9 @@ export function normalizeThreadText(text: string): string {
   return text.replace(/\r\n?/g, "\n").trim();
 }
 
-function buildImageContextSuffix(
-  message: ThreadMessage,
-  thread: ThreadState | undefined,
-): string {
-  const byFileId = thread?.vision.byFileId;
-  const imageFileIds = message.meta?.imageFileIds ?? [];
-  if (!byFileId || imageFileIds.length === 0) {
-    return "";
-  }
-
-  const summaries = imageFileIds
-    .map((fileId) => byFileId[fileId]?.summary?.trim())
-    .filter((summary): summary is string => Boolean(summary));
-  if (summaries.length === 0) {
-    return "";
-  }
-
-  return ` [image context: ${escapeTagTextAndQuotes(summaries.join(" | "))}]`;
-}
-
 export function renderThreadMessageLine(
   message: ThreadMessage,
   assistantName: string,
-  thread?: ThreadState,
   text: string = message.text,
 ): string {
   const displayName = escapeTagTextAndQuotes(
@@ -65,8 +39,7 @@ export function renderThreadMessageLine(
   }
 
   const markerSuffix = markers.length > 0 ? ` (${markers.join("; ")})` : "";
-  const imageContext = buildImageContextSuffix(message, thread);
-  return `[${message.role}] ${displayName}: ${lineText}${imageContext}${markerSuffix}`;
+  return `[${message.role}] ${displayName}: ${lineText}${markerSuffix}`;
 }
 
 export function threadAuthorDisplayName(
@@ -93,13 +66,13 @@ function authorDisplayField(
   return value;
 }
 
-export function estimateThreadMessagesTokens(
+function estimateThreadMessagesTokens(
   thread: ThreadState,
   assistantName: string,
 ): number {
   return estimateTextTokens(
     thread.messages
-      .map((message) => renderThreadMessageLine(message, assistantName, thread))
+      .map((message) => renderThreadMessageLine(message, assistantName))
       .join("\n"),
   );
 }
@@ -125,87 +98,6 @@ export function upsertThreadMessage(
 
   thread.messages.push(message);
   return message.id;
-}
-
-export function recordDeliveredAssistantMessage(args: {
-  assistantName: string;
-  cards?: MessageCard[] | undefined;
-  conversation: ThreadState;
-  sessionId: string;
-  source?: "slack" | "web" | undefined;
-  text: string;
-  userMessageId?: string | undefined;
-}): string {
-  const prefix = `${args.sessionId}:assistant:`;
-  const ordinal =
-    args.conversation.messages.filter((message) =>
-      message.id.startsWith(prefix),
-    ).length + 1;
-  const messageId = `${prefix}${ordinal}`;
-  markThreadMessage(args.conversation, args.userMessageId, {
-    replied: true,
-    skippedReason: undefined,
-  });
-  const objectCards = args.cards?.map(messageCardRef);
-  upsertThreadMessage(args.conversation, {
-    id: messageId,
-    role: "assistant",
-    text: normalizeThreadText(args.text),
-    createdAtMs: Date.now(),
-    author: {
-      userName: args.assistantName,
-      isBot: true,
-    },
-    meta: {
-      ...(objectCards?.length ? { objectCards } : undefined),
-      replied: true,
-      ...(args.source ? { source: args.source } : undefined),
-    },
-  });
-  return messageId;
-}
-
-export function turnHasReply(thread: ThreadState, turnId: string): boolean {
-  const assistantPrefix = `${turnId}:assistant:`;
-  return thread.messages.some(
-    (message) =>
-      message.role === "assistant" && message.id.startsWith(assistantPrefix),
-  );
-}
-
-export function markThreadMessage(
-  thread: ThreadState,
-  messageId: string | undefined,
-  patch: Partial<NonNullable<ThreadMessage["meta"]>>,
-): void {
-  if (!messageId) return;
-
-  const messageIndex = thread.messages.findIndex(
-    (entry) => entry.id === messageId,
-  );
-  if (messageIndex < 0) return;
-
-  const current = thread.messages[messageIndex];
-  if (!current) return;
-  thread.messages[messageIndex] = {
-    ...current,
-    meta: {
-      ...(current.meta ?? {}),
-      ...patch,
-    },
-  };
-}
-
-export function latestThreadMessageSeq(
-  thread: Pick<ThreadState, "messages">,
-): number | undefined {
-  let latest: number | undefined;
-  for (const message of thread.messages) {
-    if (message.seq !== undefined && (latest ?? -1) < message.seq) {
-      latest = message.seq;
-    }
-  }
-  return latest;
 }
 
 export function getThreadTitleSourceMessage(
@@ -262,7 +154,7 @@ export async function trimThreadMessages(
       break;
     }
     estimatedTokens -= estimateTextTokens(
-      `${renderThreadMessageLine(message, bot.name, thread)}\n`,
+      `${renderThreadMessageLine(message, bot.name)}\n`,
     );
     dropped += 1;
   }
@@ -285,10 +177,4 @@ export async function trimThreadMessages(
 
 export function isHumanThreadMessage(message: ThreadMessage): boolean {
   return message.role === "user" && message.author?.isBot !== true;
-}
-
-export function getThreadMessageSlackTs(
-  message: ThreadMessage,
-): SlackMessageTs | undefined {
-  return parseSlackMessageTs(message.meta?.slackTs);
 }

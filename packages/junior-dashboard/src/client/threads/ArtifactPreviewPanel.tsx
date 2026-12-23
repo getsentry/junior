@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 
 import { getDashboardAgentName } from "../agentName";
@@ -39,15 +40,25 @@ import { useArtifactVersions } from "./artifactVersions";
 import { useArtifactPreviewOpening } from "./useArtifactPreviewOpening";
 import { useFrameSwap } from "./useFrameSwap";
 
-export type ArtifactPreviewCard = OwnedObjectAnnotation & { url: string };
+export type ArtifactCard = OwnedObjectAnnotation & { url: string };
 
 export const OpenArtifactPreviewContext = createContext<
-  ((card: ArtifactPreviewCard) => void) | null
+  ((card: ArtifactCard) => void) | null
 >(null);
+
+export function isPublishedArtifactCard(
+  card: OwnedObjectAnnotation,
+): card is ArtifactCard {
+  return (
+    card.plugin === "junior" &&
+    card.subject?.kind === "artifact" &&
+    Boolean(card.url)
+  );
+}
 
 export function isArtifactPreviewCard(
   card: OwnedObjectAnnotation,
-): card is ArtifactPreviewCard {
+): card is ArtifactCard {
   return (
     card.plugin === "junior" &&
     card.subject?.kind === "artifact_preview" &&
@@ -56,8 +67,8 @@ export function isArtifactPreviewCard(
 }
 
 export function ArtifactPreviewPanel(props: {
-  card: ArtifactPreviewCard;
-  conversationId: string;
+  card: ArtifactCard;
+  threadId: string;
   editing: boolean;
   onClose(): void;
   onEditingChange(editing: boolean): void;
@@ -75,7 +86,7 @@ export function ArtifactPreviewPanel(props: {
     if (editing && props.working) refresh();
   }, [editing, props.working, props.lastEventSeq, refresh]);
   const opening = useArtifactPreviewOpening(
-    props.conversationId,
+    props.threadId,
     slug,
     editing && versions.loaded && !draftBuildUrl,
   );
@@ -89,33 +100,14 @@ export function ArtifactPreviewPanel(props: {
   const running =
     editing && !draftBuildUrl ? opening.state === "running" : url !== undefined;
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const [blockedHref, setBlockedHref] = useState<string>();
-  const blocked = url !== undefined && blockedHref === url.href;
   const frameHref = url?.href;
   const frameOrigin = url?.origin;
   const frameKey = shown ? `${shown.commitSha} ${frameHref}` : frameHref;
-  useEffect(() => {
-    const frame = frameRef.current;
-    if (!running || !frame || !frameHref) return undefined;
-    const onMessage = (event: MessageEvent<unknown>) => {
-      if (
-        event.source !== frame.contentWindow ||
-        event.origin !== frameOrigin
-      ) {
-        return;
-      }
-      if (
-        typeof event.data === "object" &&
-        event.data !== null &&
-        "type" in event.data &&
-        event.data.type === ARTIFACT_SIGN_IN_BLOCKED_MESSAGE
-      ) {
-        setBlockedHref(frameHref);
-      }
-    };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, [running, frameKey, frameHref, frameOrigin]);
+  const blocked = useSignInBlocked(
+    frameRef,
+    running ? url : undefined,
+    frameKey,
+  );
   const shownFrameRef = useRef<HTMLIFrameElement>(null);
   const newestFrame =
     running && url && frameKey && !blocked
@@ -142,19 +134,7 @@ export function ArtifactPreviewPanel(props: {
     setSelectedSha(undefined);
     props.onEditingChange(true);
   };
-  const openInTab =
-    running && url ? (
-      <a
-        aria-label="Open in a new tab"
-        className={buttonVariants({ size: "icon", variant: "ghost" })}
-        href={url.href}
-        rel="noreferrer"
-        target="_blank"
-        title="Open in a new tab"
-      >
-        <ExternalLink aria-hidden="true" size={15} />
-      </a>
-    ) : null;
+  const openInTab = running && url ? <OpenInTab href={url.href} /> : null;
   return (
     <DetailsPanel
       actions={
@@ -322,30 +302,7 @@ export function ArtifactPreviewPanel(props: {
               title={editing ? "Getting it ready to edit" : "Opening"}
             />
           ) : blocked ? (
-            <PreviewStatus
-              action={
-                <a
-                  className={buttonVariants({
-                    variant: "outline",
-                    className: "gap-1.5",
-                  })}
-                  href={url.href}
-                  rel="noreferrer"
-                  target="_blank"
-                >
-                  <ExternalLink aria-hidden="true" size={14} />
-                  Open in a new tab
-                </a>
-              }
-              description="This browser can't show it here."
-              icon={
-                <ExternalLink
-                  aria-hidden="true"
-                  className="size-5 text-dashboard-text-muted"
-                />
-              }
-              title="Open the preview in a new tab"
-            />
+            <SignInBlocked href={url.href} />
           ) : (
             <div className="relative h-full min-h-[60dvh]">
               {frames.frames.map(({ frame, role }) => (
@@ -407,6 +364,115 @@ export function ArtifactPreviewPanel(props: {
         </AlertDialog>
       ) : null}
     </DetailsPanel>
+  );
+}
+
+export function PublishedArtifactPanel(props: {
+  card: ArtifactCard;
+  onClose(): void;
+}) {
+  const url = new URL(props.card.url);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const blocked = useSignInBlocked(frameRef, url, url.href);
+  return (
+    <DetailsPanel
+      actions={<OpenInTab href={url.href} />}
+      label="Artifact"
+      onClose={props.onClose}
+      sheetTitle={props.card.title}
+      title={
+        <h2 className="m-0 truncate text-base font-semibold text-dashboard-text">
+          {props.card.title}
+        </h2>
+      }
+    >
+      {blocked ? (
+        <SignInBlocked href={url.href} />
+      ) : (
+        <div className="relative h-full min-h-[60dvh]">
+          <iframe
+            className={FRAME_CLASS}
+            ref={frameRef}
+            src={artifactOpenPath(url.host, `${url.pathname}${url.search}`)}
+            title={props.card.title}
+          />
+        </div>
+      )}
+    </DetailsPanel>
+  );
+}
+
+function useSignInBlocked(
+  frameRef: RefObject<HTMLIFrameElement | null>,
+  url: URL | undefined,
+  frameKey: string | undefined,
+): boolean {
+  const [blockedHref, setBlockedHref] = useState<string>();
+  const href = url?.href;
+  const origin = url?.origin;
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame || !href) return undefined;
+    const onMessage = (event: MessageEvent<unknown>) => {
+      if (event.source !== frame.contentWindow || event.origin !== origin) {
+        return;
+      }
+      if (
+        typeof event.data === "object" &&
+        event.data !== null &&
+        "type" in event.data &&
+        event.data.type === ARTIFACT_SIGN_IN_BLOCKED_MESSAGE
+      ) {
+        setBlockedHref(href);
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [frameRef, frameKey, href, origin]);
+  return href !== undefined && blockedHref === href;
+}
+
+function OpenInTab(props: { href: string }) {
+  return (
+    <a
+      aria-label="Open in a new tab"
+      className={buttonVariants({ size: "icon", variant: "ghost" })}
+      href={props.href}
+      rel="noreferrer"
+      target="_blank"
+      title="Open in a new tab"
+    >
+      <ExternalLink aria-hidden="true" size={15} />
+    </a>
+  );
+}
+
+function SignInBlocked(props: { href: string }) {
+  return (
+    <PreviewStatus
+      action={
+        <a
+          className={buttonVariants({
+            variant: "outline",
+            className: "gap-1.5",
+          })}
+          href={props.href}
+          rel="noreferrer"
+          target="_blank"
+        >
+          <ExternalLink aria-hidden="true" size={14} />
+          Open in a new tab
+        </a>
+      }
+      description="This browser can't show it here."
+      icon={
+        <ExternalLink
+          aria-hidden="true"
+          className="size-5 text-dashboard-text-muted"
+        />
+      }
+      title="Open the preview in a new tab"
+    />
   );
 }
 

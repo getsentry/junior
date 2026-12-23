@@ -15,7 +15,7 @@ import {
 } from "../../../components/layout/DashboardChrome";
 import { PaneDestinations } from "../../../inbox/PaneDestinations";
 import { cn, dashboardInteractiveTextClass } from "../../../styles";
-import { MOBILE_LAYOUT_QUERY } from "../../../layoutMedia";
+import { isDesktopLayout, subscribeToLayout } from "../../../layoutMedia";
 import { fadeOverflowClass, fadeWhenOverflowing } from "../../../textFade";
 import { NAV_PAGES } from "../../../navPages";
 
@@ -47,7 +47,7 @@ export function DashboardHeader(props: {
   const onOpenChangeRef = useRef(props.onMobileNavigationOpenChange);
   onOpenChangeRef.current = props.onMobileNavigationOpenChange;
   const mobileBack = useMobileHeaderBack();
-  const conversationMode = Boolean(props.mobileBackTo || mobileBack);
+  const threadMode = Boolean(props.mobileBackTo || mobileBack);
   const title = props.mobileTitle ?? mobileBack?.title;
   const mobileTitle = title === undefined ? "Thread" : title.trim();
 
@@ -62,19 +62,17 @@ export function DashboardHeader(props: {
   useEffect(() => {
     if (!props.mobileNavigationOpen) return;
 
-    const mobile = window.matchMedia(MOBILE_LAYOUT_QUERY);
     const closeWhenDesktop = () => {
-      if (!mobile.matches) onOpenChangeRef.current(false);
+      if (isDesktopLayout()) onOpenChangeRef.current(false);
     };
     closeWhenDesktop();
-    mobile.addEventListener("change", closeWhenDesktop);
-    return () => mobile.removeEventListener("change", closeWhenDesktop);
+    return subscribeToLayout(closeWhenDesktop);
   }, [props.mobileNavigationOpen]);
 
   return (
     <header className="relative bg-dashboard-bg md:hidden">
       <div className="grid w-full min-w-0 grid-cols-[2.5rem_minmax(0,1fr)_minmax(2.5rem,auto)] items-center gap-x-2 px-3 py-2 md:hidden">
-        {conversationMode && mobileBack ? (
+        {threadMode && mobileBack ? (
           <button
             aria-label={mobileBack.label}
             className={cn(
@@ -87,7 +85,7 @@ export function DashboardHeader(props: {
           >
             <ArrowLeft aria-hidden="true" size={20} strokeWidth={2} />
           </button>
-        ) : conversationMode && props.mobileBackTo ? (
+        ) : threadMode && props.mobileBackTo ? (
           <Link
             aria-label={props.mobileBackLabel ?? "Back to threads"}
             className={mobileBackClass}
@@ -109,7 +107,7 @@ export function DashboardHeader(props: {
             <Menu aria-hidden="true" size={20} strokeWidth={2} />
           </button>
         )}
-        {conversationMode ? (
+        {threadMode ? (
           <div className="col-start-2 row-start-1 flex min-w-0 items-center gap-2">
             <MobileHeaderTitleSlot />
             {mobileTitle ? (
@@ -129,7 +127,7 @@ export function DashboardHeader(props: {
           aria-label={`${getDashboardAgentName()} home`}
           className={cn(
             "col-start-2 row-start-1 min-w-0 max-w-full items-center justify-self-center text-inherit no-underline",
-            conversationMode ? "hidden" : "flex",
+            threadMode ? "hidden" : "flex",
           )}
           to={NAV_PAGES.inbox.to}
         >
@@ -140,7 +138,7 @@ export function DashboardHeader(props: {
             {getDashboardAgentName()}
           </span>
         </Link>
-        {conversationMode ? <MobileHeaderActionsSlot /> : null}
+        {threadMode ? <MobileHeaderActionsSlot /> : null}
       </div>
       {props.mobileNavigationOpen ? (
         <MobileNavigationSheet

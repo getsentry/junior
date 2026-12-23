@@ -1,5 +1,9 @@
 import type { Attachment } from "chat";
-import type { MessageAttachment } from "@/chat/attachments/input";
+import {
+  MAX_ATTACHMENT_BYTES,
+  type MessageAttachment,
+} from "@/chat/attachments/input";
+import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
   AttachmentSourceUnavailableError,
   type ReadAttachmentSource,
@@ -13,24 +17,30 @@ import { and, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorAttachments } from "@/db/schema";
 import { threadDetailTouch } from "@/threads/sql/detail-version";
-import { fileFields } from "@/chat/attachments/store";
+import {
+  fileFields,
+  storeAttachment,
+  type AttachmentFile,
+} from "@/chat/attachments/store";
+import { logWarn } from "@/chat/logging";
+import { mapBounded } from "@/fan-out";
 import type { AppContext } from "@/app/context-types";
 
 export async function recordSlackAttachment(args: {
   attachmentId: string;
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   visionSummary: string;
 }): Promise<void> {
   const db = args.db.db();
   await db
-    .with(threadDetailTouch(db, [args.conversationId]))
+    .with(threadDetailTouch(db, [args.threadId]))
     .update(juniorAttachments)
     .set({ visionSummary: args.visionSummary })
     .where(
       and(
         eq(juniorAttachments.id, args.attachmentId),
-        eq(juniorAttachments.conversationId, args.conversationId),
+        eq(juniorAttachments.threadId, args.threadId),
         isNull(juniorAttachments.deleteRequestedAt),
       ),
     );
@@ -38,7 +48,7 @@ export async function recordSlackAttachment(args: {
 
 export async function readAttachmentVisionSummary(args: {
   attachmentId: string;
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
 }): Promise<string | null | undefined> {
   const [row] = await args.db
@@ -48,7 +58,7 @@ export async function readAttachmentVisionSummary(args: {
     .where(
       and(
         eq(juniorAttachments.id, args.attachmentId),
-        eq(juniorAttachments.conversationId, args.conversationId),
+        eq(juniorAttachments.threadId, args.threadId),
         isNull(juniorAttachments.deleteRequestedAt),
       ),
     );
@@ -56,7 +66,7 @@ export async function readAttachmentVisionSummary(args: {
 }
 
 export async function matchSlackAttachments(args: {
-  conversationId: string;
+  threadId: string;
   db: JuniorSqlDatabase;
   providerIds: string[];
 }): Promise<Array<MessageAttachment & { providerId: string | null }>> {
@@ -75,7 +85,7 @@ export async function matchSlackAttachments(args: {
     .from(juniorAttachments)
     .where(
       and(
-        eq(juniorAttachments.conversationId, args.conversationId),
+        eq(juniorAttachments.threadId, args.threadId),
         eq(juniorAttachments.provider, "slack"),
         inArray(juniorAttachments.providerId, args.providerIds),
         isNull(juniorAttachments.deleteRequestedAt),
@@ -107,7 +117,7 @@ export function slackAttachmentsVersionQuery(
     .from(juniorAttachments)
     .where(
       and(
-        eq(juniorAttachments.conversationId, threadId),
+        eq(juniorAttachments.threadId, threadId),
         eq(juniorAttachments.provider, "slack"),
         isNull(juniorAttachments.deleteRequestedAt),
       ),
@@ -123,6 +133,56 @@ export function getSlackFileId(attachment: Attachment): string | undefined {
     ""
   ).match(/(?:^|[-/])(F[A-Z0-9]+)(?:[-/]|$)/);
   return match?.[1];
+}
+
+export async function storeSlackFile(
+  app: Pick<AppContext, "sql">,
+  args: {
+    threadId: string;
+    file: AttachmentFile;
+    storage: AttachmentStorage;
+  },
+): Promise<string | undefined> {
+  try {
+    const stored = await storeAttachment({
+      threadId: args.threadId,
+      db: app.sql,
+      file: args.file,
+      storage: args.storage,
+    });
+    return stored.id;
+  } catch (error) {
+    logWarn("attachment.storage.failed", {
+      "exception.message":
+        error instanceof Error ? error.message : String(error),
+      "app.file.mime_type": args.file.mimeType,
+      "file.name": args.file.filename,
+    });
+    return undefined;
+  }
+}
+
+export async function listSlackFiles(
+  app: Pick<AppContext, "attachmentStorage" | "sql">,
+  threadId: string,
+  attachments: readonly Attachment[],
+): Promise<void> {
+  await mapBounded(attachments, async (attachment) => {
+    const id = getSlackFileId(attachment);
+    const { mimeType, name, size } = attachment;
+    if (!id || !size || size > MAX_ATTACHMENT_BYTES) return;
+    await storeSlackFile(app, {
+      threadId,
+      file: {
+        bytes: size,
+        deferred: true,
+        filename: name ?? "attachment",
+        mimeType: mimeType ?? "application/octet-stream",
+        source: { id, provider: "slack" },
+      },
+      storage: app.attachmentStorage,
+    });
+  });
 }
 
 export function slackAttachmentSourceReader(

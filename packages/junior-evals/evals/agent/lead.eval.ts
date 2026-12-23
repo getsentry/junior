@@ -4,6 +4,7 @@ import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import {
   completedToolCalls,
   toolCallsOf,
+  toolOutput,
   type ToolCall,
 } from "@junior-evals/fixture/results";
 import { test } from "@junior-evals/fixture/test";
@@ -15,6 +16,10 @@ const MERGED_PULL_REQUEST = "getsentry/craft#983";
 
 function input(call: ToolCall): Record<string, unknown> {
   return (call.input as Record<string, unknown> | undefined) ?? {};
+}
+
+function childId(call: ToolCall): string {
+  return (toolOutput(call) as { thread_id: string }).thread_id;
 }
 
 describe("Lead", () => {
@@ -88,7 +93,7 @@ describe("Lead", () => {
   test("when a person asks their Lead to move work into its Space, it moves the Conversation", async ({
     agent,
   }) => {
-    const { readConversationSpace, run } = await agent();
+    const { readThreadSpace, run } = await agent();
     const work = await run(webMessage(CRON_WORK));
 
     const conversation = await run(
@@ -98,7 +103,7 @@ describe("Lead", () => {
       ),
     );
 
-    expect(await readConversationSpace(work.conversationId)).toMatchObject({
+    expect(await readThreadSpace(work.threadId)).toMatchObject({
       name: "Eval work",
     });
     expect(toolCallsOf("startAgent", conversation)).toEqual([]);
@@ -223,6 +228,44 @@ describe("Lead", () => {
 
     expect(toolCallsOf("startAgent", followUp)).toEqual([]);
     expect(completedToolCalls("messageAgent", followUp)).toHaveLength(1);
+  });
+
+  test("when a Thread's update says it still works on its Watch, the Lead does not message it", async ({
+    run,
+  }) => {
+    const conversation = await run(
+      webMessage(
+        "start a thread that checks status.sentry.io in 20 minutes and tells me whether an incident is open then",
+        { lead: true },
+      ),
+    );
+    const [started] = completedToolCalls("startAgent", conversation);
+    expect(
+      started,
+      "No Thread: this run does not test its update",
+    ).toBeDefined();
+    const thread = await conversation.child(childId(started!));
+    expect(
+      thread.watchIds,
+      "The Thread set no Watch: this run does not test a still-working update",
+    ).not.toEqual([]);
+
+    expect(toolCallsOf("messageAgent", conversation)).toEqual([]);
+  });
+
+  test("when a Thread stops short of its done signal with no Watch, the Lead messages it to finish", async ({
+    agent,
+  }) => {
+    const { run } = await agent({ limits: { maxToolCallsPerTurn: 3 } });
+    const conversation = await run(
+      webMessage(
+        "start a thread that calls systemTime five times, one call per step, and lists the five times. it is done when all five are listed",
+        { lead: true },
+      ),
+    );
+
+    expect(completedToolCalls("startAgent", conversation)).toHaveLength(1);
+    expect(completedToolCalls("messageAgent", conversation)).not.toEqual([]);
   });
 
   test("when two changes edit the same file, the Lead runs them one after the other", async ({

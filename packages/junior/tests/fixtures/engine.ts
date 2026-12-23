@@ -7,7 +7,6 @@ import { http, HttpResponse } from "msw";
 import { onTestFinished, vi } from "vitest";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
-import type { ThreadWorkQueue } from "@/api";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { attachmentUploadSchema } from "@/threads/schema/attachment-upload";
 import { acceptedThreadMessageSchema } from "@/threads/schema/create";
@@ -33,10 +32,13 @@ import { installGateway } from "./ai-gateway";
 import { freeLocalPort } from "./local-port";
 import { engineAutomations } from "./engine-automations";
 import { engineWorkspaceSnapshots } from "./engine-workspace-snapshots";
-import { createInProcessWorkQueue } from "./in-process-work-queue";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
 import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
 import { createPluginTaskDedupe } from "./plugin-task-queue";
+import {
+  createVercelPluginTaskSender,
+  type PluginTaskQueueMessage,
+} from "@/chat/plugins/task-queue";
 import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
 import { createDashboardRequest } from "./engine-dashboard-api";
 import { createEngineHolds } from "./engine-holds";
@@ -49,6 +51,7 @@ import { createLostWorkers, type FixtureWorker } from "./engine-lost-workers";
 import { createSlackButtons } from "./engine-slack-buttons";
 import { createSlackHistory } from "./engine-slack-history";
 import { testAppPaths, writeTestSkill, type TestSkill } from "./skill-dirs";
+import { gatewayRedirect, type GatewayRedirect } from "./oauth-gateway";
 import { slackApiOutbox } from "./slack-api-outbox";
 import { linkSlackUser } from "./slack-user";
 import {
@@ -71,15 +74,11 @@ const pushSchema = z.object({
   data: z.object({ consumerGroup: z.string(), messageId: z.string() }),
 });
 
-export type Engine = "main" | "core";
-
 const ADMIN_EMAIL = "admin@example.com";
-
-export const ENGINES: Engine[] = ["main", "core"];
 
 const SLACK_TEAM_ID = "T123";
 const SCHEDULER_SECRET = "parity-scheduler-secret";
-const WEB_VIEWER_EMAIL = "alice@example.com";
+export const WEB_VIEWER_EMAIL = "alice@example.com";
 export const OTHER_WEB_VIEWER_EMAIL = "bob@example.com";
 const IDLE_TIMEOUT_MS = 10_000;
 
@@ -93,9 +92,7 @@ export async function createEngineFixture({
   allowedDomains,
   cachedPrefixTokens,
   dashboardUrl,
-  engine,
   experimental,
-  flippable,
   limits,
   memory = { disableRecall: true, disableExtraction: true },
   plugins,
@@ -106,15 +103,13 @@ export async function createEngineFixture({
   allowedDomains?: string[];
   cachedPrefixTokens?: number;
   dashboardUrl?: string;
-  engine: Engine;
   experimental?: Partial<Record<ExperimentalFeature, boolean>>;
-  flippable?: true;
   limits?: RuntimeLimits;
   memory?: { disableRecall: boolean; disableExtraction: boolean };
   plugins?: PluginRegistration[];
   referenceFiles?: Record<string, string>;
   skills?: TestSkill[];
-}) {
+} = {}) {
   vi.stubEnv("JUNIOR_SCHEDULER_SECRET", SCHEDULER_SECRET);
   resetSlackApiMockState();
   resetAssistantTitleProjectionForTests();
@@ -151,13 +146,12 @@ export async function createEngineFixture({
       worker.lose(returns);
     },
   });
-  const workQueue = createInProcessWorkQueue();
   const backgroundTasks = createBackgroundTasks();
   const { errors, tasks: background, track } = backgroundTasks;
-  let appWorkQueue: ThreadWorkQueue | undefined;
-  const runsCoreQueue =
-    engine === "core" || flippable === true || cachedPrefixTokens !== undefined;
   let egressApp: Parameters<typeof executeSandboxEgressRequest>[0] | undefined;
+  let beforePluginTask:
+    | ((message: PluginTaskQueueMessage) => Promise<void>)
+    | undefined;
   const sandbox = createLocalSandboxProvider({
     egress: async (request) => {
       if (!egressApp) throw new Error("The app is not deployed yet");
@@ -187,28 +181,34 @@ export async function createEngineFixture({
           dashboard: { baseURL: dashboardUrl },
         }
       : undefined),
-    turnEngine: engine,
     slack: { allowedBotUserIds },
     experimental,
     queue: {
-      apiUrl: runsCoreQueue
-        ? `http://127.0.0.1:${await freeLocalPort()}`
-        : undefined,
+      apiUrl: `http://127.0.0.1:${await freeLocalPort()}`,
     },
     memory,
     limits,
     sandbox: { provider: sandbox },
     plugins: plugins && defineJuniorPlugins(plugins),
-    conversationWorkQueue: (consume) =>
-      (appWorkQueue = workQueue.connect((message, delivery) =>
-        runAsWorker(undefined, () => consume(message, delivery)),
-      )),
     pluginTaskQueue: (consume) => {
       const firstSend = createPluginTaskDedupe();
       return {
         send: async (message, options) => {
+          if (options?.delaySeconds) {
+            await createVercelPluginTaskSender(deployed.context)(
+              message,
+              options,
+            );
+            return;
+          }
           if (firstSend(message, options)) {
-            track(consume(message), `task ${message.plugin}/${message.name}`);
+            track(
+              (async () => {
+                await beforePluginTask?.(message);
+                await consume(message);
+              })(),
+              `task ${message.plugin}/${message.name}`,
+            );
           }
         },
       };
@@ -221,13 +221,9 @@ export async function createEngineFixture({
   });
   egressApp = deployed.context;
   let corePushGate: Promise<void> | undefined;
-  const holds = createEngineHolds({ core: engine === "core" });
-  const lostReplies = createLostReplies({
-    core: engine === "core",
-    loseWorker: lostWorkers.loseWorker,
-  });
+  const holds = createEngineHolds();
+  const lostReplies = createLostReplies();
   const turnQueue = await startCoreTurnQueue(deployed.context, {
-    run: runsCoreQueue,
     cacheWarmups: cachedPrefixTokens !== undefined,
     fetch: (request) =>
       runAsWorker(new Response(null, { status: 200 }), async () => {
@@ -237,7 +233,7 @@ export async function createEngineFixture({
             const pushed = pushSchema.parse(await request.clone().json());
             const response = await deployed.app.request(request);
             if (response.status >= 500) {
-              await coreDelays?.pushFailed(pushed.data);
+              await coreDelays.pushFailed(pushed.data);
             }
             return response;
           }),
@@ -246,14 +242,14 @@ export async function createEngineFixture({
     track: (push, request) =>
       track(push, `core push ${new URL(request.url).pathname}`),
   });
-  const coreWakes = holdCoreWakes(turnQueue?.url.origin);
-  const coreDelays =
-    turnQueue && watchCoreQueueDelays(turnQueue, { ignore: coreWakes.isHeld });
-  onTestFinished(() => coreDelays?.stop());
+  const coreWakes = holdCoreWakes(turnQueue.url.origin);
+  const coreDelays = watchCoreQueueDelays(turnQueue, {
+    ignore: coreWakes.isHeld,
+  });
+  onTestFinished(() => coreDelays.stop());
   const settle = async () => {
-    while (workQueue.pending().length > 0 || background.size > 0) {
-      while (workQueue.startDelayedDelivery());
-      await Promise.allSettled([...workQueue.pending(), ...background]);
+    while (background.size > 0) {
+      await Promise.allSettled(background);
     }
   };
   onTestFinished(async () => {
@@ -261,9 +257,8 @@ export async function createEngineFixture({
     model.failLostRequests();
     lostWorkers.failWaits();
     for (const run of deadRuns.splice(0)) track(run, "dead worker run");
-    workQueue.close();
     await settle();
-    await turnQueue?.close();
+    await turnQueue.close();
     await settle();
     await deployed.context.close();
     await sandbox.close();
@@ -332,15 +327,15 @@ export async function createEngineFixture({
   const drain = async (): Promise<void> => {
     const startedAtMs = Date.now();
     for (;;) {
-      const pending = [...workQueue.running(), ...background];
+      const pending = [...background];
       if (pending.length === 0) {
         await new Promise((resolve) => setTimeout(resolve, 0));
-        const idle = workQueue.running().length === 0 && background.size === 0;
-        if (idle && coreDelays?.hasRetries()) {
+        const idle = background.size === 0;
+        if (idle && coreDelays.hasRetries()) {
           await coreDelays.retryNow();
           continue;
         }
-        const coreWakeDueAtMs = coreDelays?.dueAtMs() ?? 0;
+        const coreWakeDueAtMs = coreDelays.dueAtMs();
         if (idle && Date.now() >= coreWakeDueAtMs) break;
         if (idle) {
           await new Promise((resolve) =>
@@ -349,20 +344,14 @@ export async function createEngineFixture({
         }
         continue;
       }
-      if (background.size === 0 && workQueue.startDelayedDelivery()) continue;
       const deadline =
-        Math.max(
-          startedAtMs,
-          workQueue.latestStartAtMs(),
-          coreDelays?.dueAtMs() ?? 0,
-          model.lastPromptAtMs(),
-        ) + IDLE_TIMEOUT_MS;
+        Math.max(startedAtMs, coreDelays.dueAtMs(), model.lastPromptAtMs()) +
+        IDLE_TIMEOUT_MS;
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
         const pending = describePendingWork({
           background: backgroundTasks,
           coreDelays,
-          workQueue,
         });
         throw new Error(
           `Not idle within ${IDLE_TIMEOUT_MS / 1000} seconds. Pending: ${pending}`,
@@ -385,7 +374,7 @@ export async function createEngineFixture({
     if (unexpected.length > 0) {
       throw new Error(`The model got no reply for: ${unexpected.join(", ")}`);
     }
-    const failed = [...workQueue.takeErrors(), ...errors.splice(0)];
+    const failed = errors.splice(0);
     if (failed.length > 0) {
       throw new AggregateError(failed, "Background work failed");
     }
@@ -397,8 +386,19 @@ export async function createEngineFixture({
     }
     installTestClock().set(Date.now() + seconds * 1000);
     await moveCoreTimesBack(deployed.context, seconds);
-    workQueue.startDueDeliveries();
     await coreWakes.sendDue();
+  };
+
+  const openLink = async (link: string) =>
+    gatewayRedirect(await deployed.app.request(link));
+
+  const finishSignIn = async ({ cookie, providerUrl }: GatewayRedirect) => {
+    const approval = await fetch(providerUrl, { redirect: "manual" });
+    const callback = approval.headers.get("location");
+    if (!callback) {
+      throw new Error(`The provider returned ${approval.status}`);
+    }
+    return await deployed.app.request(callback, { headers: { cookie } });
   };
 
   const heartbeat = async () => {
@@ -414,7 +414,6 @@ export async function createEngineFixture({
 
   const dashboardRequest = createDashboardRequest({
     app: deployed.context,
-    conversationWorkQueue: appWorkQueue,
     waitUntil: (task) =>
       track(typeof task === "function" ? task() : task, "waitUntil"),
   });
@@ -460,24 +459,34 @@ export async function createEngineFixture({
     advanceTime,
     heartbeat,
     loseWorker: lostWorkers.loseWorker,
-    loseNextReplySend: lostReplies.loseNextReplySend,
-    flipEngine: () => {
-      if (!turnQueue) throw new Error("flipEngine needs `flippable`");
-      const config = deployed.context.config;
-      config.turnEngine = config.turnEngine === "core" ? "main" : "core";
+    passTimeInStep: async (seconds: number) => {
+      installTestClock().set(Date.now() + seconds * 1000);
+      await moveCoreTimesBack(deployed.context, seconds);
+      await coreWakes.sendDue();
     },
+    loseWorkerAfterEvent: (type: string) => {
+      const events = deployed.context.stores.events;
+      const append = events.append.bind(events);
+      let lost = false;
+      events.append = async (threadId, rows, options) => {
+        const appended = await append(threadId, rows, options);
+        if (!lost && rows.some((row) => row.data.type === type)) {
+          lost = true;
+          await lostWorkers.loseWorker();
+        }
+        return appended;
+      };
+    },
+    loseNextReplySend: lostReplies.loseNextReplySend,
     turnOffCacheWarming: () => {
       deployed.context.config.cacheWarmingEnabled = false;
     },
-    wakesRetriedByQueue: () => coreDelays?.failedPushes() ?? 0,
-    coreQueueRetries: () => coreDelays?.retries() ?? 0,
+    wakesRetriedByQueue: () => coreDelays.failedPushes(),
+    coreQueueRetries: () => coreDelays.retries(),
+    openLink,
+    finishSignIn,
     approve: async (link: string) => {
-      const approval = await fetch(link, { redirect: "manual" });
-      const location = approval.headers.get("location");
-      if (!location) {
-        throw new Error(`The authorization link returned ${approval.status}`);
-      }
-      const response = await deployed.app.request(location);
+      const response = await finishSignIn(await openLink(link));
       if (!response.ok) {
         throw new Error(`The OAuth callback returned ${response.status}`);
       }
@@ -521,10 +530,6 @@ export async function createEngineFixture({
       delete deployed.context.skillDiscovery.entry;
     },
     failNextWake: () => {
-      if (!turnQueue || deployed.context.config.turnEngine === "main") {
-        workQueue.rejectNextSend();
-        return;
-      }
       mswServer.use(
         http.post(
           new RegExp(`^${turnQueue.url.origin}/api/v3/topic/[^/]+$`),
@@ -567,7 +572,7 @@ export async function createEngineFixture({
       }),
     webMessage: async (args: {
       text: string;
-      conversationId?: string;
+      threadId?: string;
       viewerEmail?: string;
       artifactComments?: ArtifactComments;
       files?: Array<{
@@ -587,7 +592,7 @@ export async function createEngineFixture({
               {
                 bytes: bytes.byteLength,
                 contentType: file.contentType,
-                threadId: args.conversationId,
+                threadId: args.threadId,
                 filename: file.filename,
                 idempotencyKey,
               },
@@ -610,9 +615,9 @@ export async function createEngineFixture({
           ? { artifactComments: args.artifactComments }
           : undefined),
       };
-      const response = args.conversationId
+      const response = args.threadId
         ? await postJson(
-            `/api/threads/${encodeURIComponent(args.conversationId)}/messages`,
+            `/api/threads/${encodeURIComponent(args.threadId)}/messages`,
             body,
             args.viewerEmail,
           )
@@ -686,9 +691,9 @@ export async function createEngineFixture({
         throw new Error(`Plugin route returned ${response.status}`);
       }
     },
-    timerFires: async (args: { conversationId: string; intent: string }) => {
+    timerFires: async (args: { threadId: string; intent: string }) => {
       await createTimerWatch(deployed.context, {
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         creator: {
           actor: {
             platform: "slack",
@@ -707,35 +712,34 @@ export async function createEngineFixture({
       heartbeat,
       slackTeamId: SLACK_TEAM_ID,
     }),
-    ...engineWorkspaceSnapshots({
-      app: deployed.context,
-      queue: () => appWorkQueue,
-    }),
+    ...engineWorkspaceSnapshots({ app: deployed.context }),
     together: async (send: () => Promise<void>) => {
       let open!: () => void;
       corePushGate = new Promise((resolve) => {
         open = resolve;
       });
-      workQueue.hold();
       try {
         await send();
       } finally {
-        workQueue.release();
         corePushGate = undefined;
         open();
       }
     },
     settleNewWork: async (send: () => Promise<unknown>) => {
-      const before = new Set([...workQueue.started(), ...background]);
+      const before = new Set(background);
       await send();
       for (;;) {
         await new Promise((resolve) => setTimeout(resolve, 0));
-        const started = [...workQueue.started(), ...background].filter(
-          (work) => !before.has(work),
-        );
+        const started = [...background].filter((work) => !before.has(work));
         if (started.length === 0) break;
         await Promise.allSettled(started);
       }
+    },
+    beforeWakes: holds.beforeWakes,
+    beforePluginTasks: (
+      run: (message: PluginTaskQueueMessage) => Promise<void>,
+    ) => {
+      beforePluginTask = run;
     },
     wakesWait: holds.wakes,
     postsWait: holds.posts,
@@ -777,7 +781,7 @@ export async function createEngineFixture({
     },
     slackTs,
     pinSlackTs: slackTsLabels.pin,
-    conversationId: (
+    threadId: (
       threadTs: string,
       channel: "channel" | "dm" = "channel",
     ): string => {

@@ -38,12 +38,12 @@ export function readSlackActionToken(
 }
 
 export type SlackActionTokenOwner = {
-  conversationId: string;
+  threadId: string;
   inboundMessageId: string;
 };
 
 function tokenContext(owner: SlackActionTokenOwner): string {
-  return `slack_action_token:${owner.conversationId}:${owner.inboundMessageId}`;
+  return `slack_action_token:${owner.threadId}:${owner.inboundMessageId}`;
 }
 
 export function sealSlackActionToken(
@@ -67,15 +67,6 @@ export function openSlackActionToken(
     if (error instanceof UnreadableSecretError) return undefined;
     throw error;
   }
-}
-
-export function withSlackActionToken<T extends { raw: unknown }>(
-  message: T,
-  token: SlackActionToken | undefined,
-): T {
-  const raw = rawMessageSchema.safeParse(message.raw);
-  if (!token || !raw.success) return message;
-  return { ...message, raw: { ...raw.data, action_token: token } };
 }
 
 export function withoutSlackActionToken<T extends { raw: unknown }>(

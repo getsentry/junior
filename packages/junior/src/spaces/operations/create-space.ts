@@ -1,6 +1,6 @@
 import * as z from "zod";
-import { defineOperation, writeAnnotations } from "@/api/operation";
-import { throwApiError } from "@/api/http";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
+import { throwApiError } from "@/operations/http";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { makeThreadSpaceForViewer } from "@/threads/space";
 import { requireSpace, spaceReport } from "../access";
@@ -76,7 +76,7 @@ export const createSpaceOperation = defineOperation({
         })
         .strict(),
       toInput: ({ thread_id, name }, context) => ({
-        threadId: thread_id ?? context.conversationId,
+        threadId: thread_id ?? context.threadId,
         name,
       }),
     },

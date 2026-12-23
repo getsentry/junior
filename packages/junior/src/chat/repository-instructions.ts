@@ -6,6 +6,10 @@ import {
   renderTag,
   unescapeClosingTag,
 } from "@sentry/junior-plugin-api";
+import type {
+  RepositoryInstructions,
+  RepositorySkill,
+} from "@/chat/repository-instructions-types";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
   SANDBOX_REPOS_ROOT,
@@ -34,20 +38,6 @@ export const AGENTS_REPLACEMENT_NOTICE =
   "These AGENTS.md instructions replace all previously provided AGENTS.md instructions.";
 export const AGENTS_REMOVAL_NOTICE =
   "The previously provided AGENTS.md instructions no longer apply.";
-
-export interface RepositoryInstructions {
-  directory?: string;
-  fingerprint: string;
-  skills?: RepositorySkill[];
-  sources: Array<{ content: string; path: string }>;
-  text: string;
-}
-
-export interface RepositorySkill {
-  description: string;
-  name: string;
-  path: string;
-}
 
 export type VisibleAgentsInstructions =
   | { active: false }
@@ -559,18 +549,6 @@ export function renderAgentsInstructions(args: {
   return `${AGENTS_HEADER}${directory}\n\n${renderTag(AGENTS_TAG, {}, [
     escapeClosingTag(args.text, AGENTS_TAG),
   ])}`;
-}
-
-export function buildAgentsInstructionsMessage(args: {
-  directory?: string | undefined;
-  text: string;
-  timestamp?: number;
-}): PiMessage {
-  return {
-    role: "user",
-    content: [{ type: "text", text: renderAgentsInstructions(args) }],
-    timestamp: args.timestamp ?? Date.now(),
-  };
 }
 
 export function findVisibleAgentsInstructions(

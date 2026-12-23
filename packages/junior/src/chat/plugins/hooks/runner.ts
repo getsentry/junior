@@ -18,6 +18,10 @@ import {
   type ToolResultNudge,
 } from "@/chat/plugins/after-tool-hooks";
 import {
+  runBeforeMcpToolHook,
+  type BeforeMcpToolHookInput,
+} from "@/chat/plugins/before-mcp-tool-hook";
+import {
   basePluginContext,
   createPluginWorkspaces,
   createSandboxCapability,
@@ -28,7 +32,6 @@ import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-er
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { resolveWorkOwner } from "@/threads/work-owner";
-import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { Actor } from "@/chat/actor";
 import { workspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
@@ -64,17 +67,10 @@ export function toolExecutionInput({
 export interface AfterMcpToolHookInput {
   arguments: Record<string, unknown>;
   content?: PluginMcpContent[];
-  conversationId?: string;
+  threadId?: string;
   provider: string;
   readOnly: boolean;
   structuredContent?: unknown;
-  toolName: string;
-}
-
-export interface BeforeMcpToolHookInput {
-  arguments: Record<string, unknown>;
-  conversationId: string;
-  provider: string;
   toolName: string;
 }
 
@@ -113,11 +109,11 @@ function normalizeEnv(value: unknown): Record<string, string> {
 export function createPluginHookRunner(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "catalog"
     | "config"
     | "plugins"
     | "sandboxProvider"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -125,6 +121,7 @@ export function createPluginHookRunner(
   input: {
     actor?: Actor | undefined;
     actors?: (() => Actor[]) | undefined;
+    requesterIdentityId?: string | undefined;
     toolRun?: ToolHookTurn & {
       models: PluginModelIds;
       sandbox: () => ToolHookSandbox;
@@ -146,33 +143,17 @@ export function createPluginHookRunner(
       });
     },
     async beforeMcpTool(tool) {
-      const plugin = loaded.find(
-        (candidate) => candidate.manifest.name === tool.provider,
-      );
-      const hook = plugin?.hooks?.beforeMcpTool;
-      if (!plugin || !hook) return tool.arguments;
-      const threadUrl = getDashboardThreadLink(app, tool.conversationId);
-      const replaced = await withPluginHookSpan(
-        plugin.manifest.name,
-        "beforeMcpTool",
-        async () =>
-          await hook({
-            ...basePluginContext(app, plugin),
-            agentName: app.config.bot.name,
-            ...(threadUrl ? { threadLink: { url: threadUrl } } : undefined),
-            resolveWorkOwner: async () =>
-              await resolveWorkOwner(app, {
-                actor: input.actor,
-                conversationId: tool.conversationId,
-                resolveActor: async () =>
-                  input.actor
-                    ? await readActorIdentity(app, input.actor)
-                    : undefined,
-              }),
-            tool: { arguments: tool.arguments, name: tool.toolName },
+      return await runBeforeMcpToolHook(app, {
+        agentName: app.config.bot.name,
+        plugins: loaded,
+        resolveWorkOwner: async () =>
+          await resolveWorkOwner(app, {
+            actor: input.actor,
+            requesterIdentityId: input.requesterIdentityId,
+            threadId: tool.threadId,
           }),
-      );
-      return replaced ?? tool.arguments;
+        tool,
+      });
     },
     async afterMcpTool(tool) {
       const cards: OwnedObjectAnnotation[] = [];
@@ -186,9 +167,9 @@ export function createPluginHookRunner(
         }
 
         const annotations =
-          tool.conversationId && !tool.readOnly
+          tool.threadId && !tool.readOnly
             ? createPluginAnnotations({
-                conversationId: tool.conversationId,
+                threadId: tool.threadId,
                 db: app.sql.db(),
                 plugin: plugin.manifest.name,
               })
@@ -197,9 +178,7 @@ export function createPluginHookRunner(
           // oxlint-disable-next-line no-await-in-loop -- Plugin names are unique, so at most one plugin owns the MCP provider.
           const result = await hook({
             ...basePluginContext(app, plugin),
-            ...(tool.conversationId
-              ? { threadId: tool.conversationId }
-              : undefined),
+            ...(tool.threadId ? { threadId: tool.threadId } : undefined),
             ...(annotations ? { annotations } : undefined),
             result: {
               content: tool.content,
@@ -210,13 +189,13 @@ export function createPluginHookRunner(
               name: tool.toolName,
             },
           });
-          if (result && tool.conversationId) {
+          if (result && tool.threadId) {
             assertToolChangesObjects(plugin.manifest.name, tool.readOnly);
             cards.push(
               // oxlint-disable-next-line no-await-in-loop -- Plugin names are unique, so at most one plugin owns the MCP provider.
               ...(await saveObjectAnnotations(
                 app,
-                tool.conversationId,
+                tool.threadId,
                 plugin.manifest.name,
                 result.objectAnnotations,
               )),
@@ -331,6 +310,12 @@ export function createPluginHookRunner(
               actor: input.actor,
               actors,
               juniorRoot: SANDBOX_JUNIOR_ROOT,
+              resolveWorkOwner: async () =>
+                await resolveWorkOwner(app, {
+                  actor: input.actor,
+                  requesterIdentityId: input.requesterIdentityId,
+                  threadId: input.toolRun?.threadId,
+                }),
               users: {
                 resolveActor: async () =>
                   input.actor

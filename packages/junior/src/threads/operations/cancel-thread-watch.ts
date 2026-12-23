@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { cancelThreadWatchForViewer } from "../watches";
 import { threadIdInput } from "./inputs";
 
@@ -9,13 +9,8 @@ export const cancelThreadWatchOperation = defineOperation({
   input: z.object({ ...threadIdInput, watchId: z.string().min(1) }).strict(),
   output: z.object({}).strict(),
   annotations: { ...writeAnnotations, destructiveHint: true },
-  run: async (viewer, { threadId: conversationId, watchId }, services) => {
-    await cancelThreadWatchForViewer(
-      services.app,
-      viewer,
-      conversationId,
-      watchId,
-    );
+  run: async (viewer, { threadId, watchId }, services) => {
+    await cancelThreadWatchForViewer(services.app, viewer, threadId, watchId);
     return {};
   },
   api: {

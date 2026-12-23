@@ -1,17 +1,20 @@
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
-import { throwApiError } from "@/api/http";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { throwApiError } from "@/operations/http";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
 import { readThreadDetail } from "@/threads/detail";
-import { readThreadEventPageAfter } from "@/threads/event-page";
+import {
+  cutThreadEventPage,
+  readThreadEventPageAfter,
+} from "@/threads/event-page";
 import type { ThreadReportEvent } from "@/threads/schema/thread";
 import {
   mcpThread,
   mcpThreadIdSchema,
   mcpCursorSchema,
   mcpThreadSchema,
-  mcpAuthorizationSchema,
+  mcpAuthorizationsSchema,
   mcpLinkedWork,
   mcpLinkedWorkSchema,
   mcpMessages,
@@ -19,14 +22,15 @@ import {
   type McpAuthors,
   type McpMessage,
   mcpPendingMessagesSchema,
-  mcpToolMessage,
+  mcpToolMessages,
   mcpToolMessageSchema,
   mcpToolPendingMessage,
   mcpToolPendingMessagesSchema,
   readMcpPendingWork,
   withMcpReactions,
-} from "@/api/mcp/thread";
-import { isThreadParticipant } from "@/api/mcp/tool-context";
+} from "@/threads/operations/mcp-thread";
+import { readMcpQuestions } from "@/threads/operations/mcp-questions";
+import { isThreadParticipant } from "@/operations/mcp-tool-context";
 
 const RECENT_EVENT_LIMIT = 100;
 
@@ -34,10 +38,7 @@ const AFTER_EVENT_SCAN_LIMIT = 200;
 const AFTER_MESSAGE_LIMIT = 20;
 
 async function readMessagesAfter(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   threadId: string,
   afterSeq: number,
   authors: McpAuthors,
@@ -45,20 +46,23 @@ async function readMessagesAfter(
   const page = await readThreadEventPageAfter(app, {
     afterSeq,
     canExposePayload: true,
-    conversationId: threadId,
+    threadId,
     limit: AFTER_EVENT_SCAN_LIMIT,
   });
-  const scanned = mcpMessages(page.events, authors);
-  const messages = await withMcpReactions(
-    app.sql.db(),
-    threadId,
-    scanned.slice(0, AFTER_MESSAGE_LIMIT),
+  const { items, seq, hasMore } = cutThreadEventPage(
+    page,
+    afterSeq,
+    mcpMessages(
+      page.events,
+      authors,
+      await readMcpQuestions(app.sql.db(), threadId, page.events),
+    ),
+    AFTER_MESSAGE_LIMIT,
   );
-  const cut = scanned.length > messages.length;
   return {
-    messages,
-    hasMore: cut || page.nextSeq !== undefined,
-    seq: cut ? messages.at(-1)!.seq : (page.events.at(-1)?.seq ?? afterSeq),
+    messages: await withMcpReactions(app.sql.db(), threadId, items),
+    hasMore,
+    seq,
   };
 }
 
@@ -125,7 +129,7 @@ const threadStateSchema = z.object({
     ),
   linkedWork: mcpLinkedWorkSchema.optional(),
   pendingMessages: mcpPendingMessagesSchema,
-  authorization: mcpAuthorizationSchema.optional(),
+  authorizations: mcpAuthorizationsSchema.optional(),
   cursor: mcpCursorSchema,
 });
 
@@ -148,35 +152,25 @@ const mcpToolThreadStateSchema = z.object({
     .describe(
       "True when more messages already follow `cursor`. Call again now, also when `turnActive` is false.",
     ),
-  reasoning: z
-    .string()
-    .optional()
-    .describe(
-      "The latest reasoning of the running Turn. Set only with `includeReasoning` while `turnActive` is true and the Turn has reasoning after its newest message.",
-    ),
-  linkedWork: mcpLinkedWorkSchema.optional(),
   pendingMessages: mcpToolPendingMessagesSchema,
-  authorization: mcpAuthorizationSchema.optional(),
+  authorizations: mcpAuthorizationsSchema.optional(),
   cursor: mcpCursorSchema,
 });
 
 function mcpToolThreadState(
   state: z.output<typeof threadStateSchema>,
 ): z.output<typeof mcpToolThreadStateSchema> {
+  const [lastReply] = state.lastReply ? mcpToolMessages([state.lastReply]) : [];
   return {
     thread: state.thread,
-    ...(state.lastReply
-      ? { lastReply: mcpToolMessage(state.lastReply) }
-      : undefined),
+    ...(lastReply ? { lastReply } : undefined),
     ...(state.messages
-      ? { messages: state.messages.map(mcpToolMessage) }
+      ? { messages: mcpToolMessages(state.messages) }
       : undefined),
     ...(state.hasMore ? { hasMore: state.hasMore } : undefined),
-    ...(state.reasoning ? { reasoning: state.reasoning } : undefined),
-    ...(state.linkedWork ? { linkedWork: state.linkedWork } : undefined),
     pendingMessages: state.pendingMessages.map(mcpToolPendingMessage),
-    ...(state.authorization
-      ? { authorization: state.authorization }
+    ...(state.authorizations
+      ? { authorizations: state.authorizations }
       : undefined),
     cursor: state.cursor,
   };
@@ -185,7 +179,7 @@ function mcpToolThreadState(
 export const getThreadOperation = defineOperation({
   name: "getThread",
   description:
-    "Get one thread: its metadata, including its summary, its linked work, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a thread, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listThreadMessages for older messages.",
+    "Get one thread: its metadata, including its summary, the messages that no turn has read yet, and a `cursor`. Without `after`, it returns the last assistant reply. With `after`, it returns the messages after that point instead. To follow a thread, call it again with the newest `cursor` until `turnActive` is false and `hasMore` is not set. Use listThreadMessages for older messages.",
   input: z.object({
     threadId: mcpThreadIdSchema,
     after: afterSchema,
@@ -198,8 +192,7 @@ export const getThreadOperation = defineOperation({
   annotations: readAnnotations,
   run: async (user, { after, threadId, includeReasoning }, { app }) => {
     const afterSeq = after
-      ? decodeThreadCursor(app, { conversationId: threadId, cursor: after })
-          ?.seq
+      ? decodeThreadCursor(app, { threadId, cursor: after })?.seq
       : undefined;
     if (after && afterSeq === undefined) {
       throwApiError(
@@ -248,7 +241,7 @@ export const getThreadOperation = defineOperation({
       ...(linkedWork.length > 0 ? { linkedWork } : undefined),
       ...(await readMcpPendingWork(app, user, threadId)),
       cursor: encodeThreadCursor(app, {
-        conversationId: threadId,
+        threadId,
         seq: cursorSeq,
       }),
     };
@@ -261,15 +254,8 @@ export const getThreadOperation = defineOperation({
       schema: z.object({
         threadId: mcpThreadIdSchema,
         after: afterSchema,
-        includeReasoning: z
-          .boolean()
-          .default(false)
-          .describe(includeReasoningDescription),
       }),
-      toInput: ({ includeReasoning, ...input }) => ({
-        ...input,
-        includeReasoning: String(includeReasoning),
-      }),
+      toInput: (input) => input,
     },
     output: { schema: mcpToolThreadStateSchema, toOutput: mcpToolThreadState },
   },

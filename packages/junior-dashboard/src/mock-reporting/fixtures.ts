@@ -43,6 +43,7 @@ import {
   mockSentAgentMessage,
 } from "./agent-messages";
 import { mockFeedLinks } from "./feed-links";
+import { mockHtmlPage } from "./html-page";
 import { mockFeedMedia } from "./feed-media";
 import { mockQuestionThreads } from "./question-threads";
 import { mockObjectCardsThread } from "./object-cards-thread";
@@ -292,18 +293,18 @@ function withMockViewerState<
   T extends { threadId: string; displayTitle: string; status: string },
 >(
   report: T & { archivedAt?: string | null | undefined },
-  pinConversationId = report.threadId,
+  pinThreadId = report.threadId,
 ): T & {
   archivedAt: string | undefined;
   pinnedAt: string | null;
   pinPosition?: number;
 } {
-  const pinPosition = mockPinPositions.get(pinConversationId);
+  const pinPosition = mockPinPositions.get(pinThreadId);
   return {
     ...report,
     displayTitle: mockTitles.get(report.threadId) ?? report.displayTitle,
     archivedAt: mockArchivedAt.get(report.threadId),
-    pinnedAt: mockPinnedThreadIds.has(pinConversationId) ? NOW : null,
+    pinnedAt: mockPinnedThreadIds.has(pinThreadId) ? NOW : null,
     ...(pinPosition === undefined ? undefined : { pinPosition }),
   };
 }
@@ -833,6 +834,18 @@ function dashboardQaThread(nowMs: number): ThreadDetailReport {
         createdAt: startedAt,
         updatedAt: iso(Date.parse(startedAt), 20_000),
       },
+      {
+        kind: "object",
+        key: DASHBOARD_QA_THREAD_ID,
+        label: "Check pinned row order",
+        title: "Check pinned row order",
+        objectType: "conversation",
+        plugin: "junior",
+        status: "working",
+        url: `${MOCK_DASHBOARD_ORIGIN}/conversations/${encodeURIComponent(DASHBOARD_QA_THREAD_ID)}`,
+        createdAt: iso(Date.parse(startedAt), 93_000),
+        updatedAt: iso(Date.parse(startedAt), 93_000),
+      },
     ],
     childAgentTotals: {
       count: 3,
@@ -1146,6 +1159,12 @@ Run targeted tests before broad suites, and keep durable explanations beside the
             contentType: "text/markdown",
             bytes: 173,
           },
+          {
+            id: "qa-options-html",
+            filename: "empty-state-options.html",
+            contentType: "text/html",
+            bytes: mockHtmlPage.byteLength,
+          },
         ],
       }),
       reportEvent(16, iso(Date.parse(startedAt), 64_000), {
@@ -1224,7 +1243,16 @@ Run targeted tests before broad suites, and keep durable explanations beside the
         title: "Compare sidebar badges",
         status: "completed",
       }),
-      ...dashboardQaAgentMessages(startedAt, 25),
+      reportEvent(25, iso(Date.parse(startedAt), 93_000), {
+        type: "message",
+        messageId: "qa-thread-started",
+        role: "assistant",
+        text: "I started a Thread to check the pinned row order with the person who reported it.",
+        cards: [
+          { kind: "object", plugin: "junior", key: DASHBOARD_QA_THREAD_ID },
+        ],
+      }),
+      ...dashboardQaAgentMessages(startedAt, 26),
     ],
   });
 }
@@ -1362,7 +1390,7 @@ function advisorThread(
   return {
     ...conversation,
     kind: "task",
-    parentThreadId: parentThreadId,
+    parentThreadId,
     archivedAt: mockArchivedAt.get(threadId) ?? null,
   };
 }
@@ -1381,7 +1409,7 @@ function mockChildThread(
     displayTitle,
     kind: "thread",
     isParticipant: true,
-    parentThreadId: parentThreadId,
+    parentThreadId,
     archivedAt: mockArchivedAt.get(threadId) ?? null,
     actorIdentity: actor("dev@example.com", "Morgan Lee", "morgan"),
     startedAt,
@@ -4699,7 +4727,7 @@ export function readMockAutomationExecutions(
   const tokens = [1_200, 480, 210, 3_400, 90, undefined, 1_800, 320] as const;
   const executions = Array.from({ length: 8 }, (_, index) => {
     const status = statuses[index % statuses.length]!;
-    const hasConversation = index !== 5;
+    const hasThread = index !== 5;
     const costUsd = costs[index % costs.length];
     const durationMs = durations[index % durations.length];
     const totalTokens = tokens[index % tokens.length];
@@ -4716,7 +4744,7 @@ export function readMockAutomationExecutions(
         ? { scheduledFor: new Date(executedAtMs - 60_000).toISOString() }
         : undefined),
       startedAt: new Date(executedAtMs - (durationMs ?? 5_000)).toISOString(),
-      ...(hasConversation
+      ...(hasThread
         ? {
             threadId: index % 2 === 0 ? SCHEDULER_THREAD_ID : ACTIVE_THREAD_ID,
             title: titles[index % titles.length],

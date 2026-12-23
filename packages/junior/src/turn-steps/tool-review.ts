@@ -13,8 +13,8 @@ import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import {
   createToolActionReview,
   type ToolActionReview,
-  type ToolActionReviewUnavailableError,
 } from "@/chat/guardian/gate";
+import { type ToolActionReviewUnavailableError } from "@/chat/guardian/errors";
 import {
   countToolActionRejections,
   type ToolActionRejectionCounts,
@@ -30,7 +30,13 @@ import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
 import { getWorkspace } from "@/workspaces/store";
 import { codeModeAttemptId } from "@/chat/codemode/result";
 import { juniorThreadEvents } from "@/db/schema";
-import { inputProvenance, type TurnRequester } from "./requester";
+import {
+  inputProvenance,
+  instructionText,
+  isAutomationRunInput,
+  type SourcedTurnInput,
+  type TurnRequester,
+} from "./requester";
 import { readTurnThread } from "./turn-behavior";
 import type { TurnContextDeps } from "./turn-context";
 
@@ -59,7 +65,7 @@ const reviewedSchema = z.object({
 
 async function readRejectionCounts(
   { executor }: Pick<TurnContextDeps, "executor">,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   { startSeq }: Pick<ToolsWake, "startSeq">,
 ): Promise<ToolActionRejectionCounts> {
   const rows = await executor
@@ -68,7 +74,7 @@ async function readRejectionCounts(
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.threadId, turn.conversationId),
+        eq(juniorThreadEvents.threadId, turn.threadId),
         gte(juniorThreadEvents.seq, startSeq),
         eq(juniorThreadEvents.type, "guardian_action_reviewed"),
         sql`${juniorThreadEvents.payload}->>'turnId' = ${turn.turnId}`,
@@ -83,9 +89,33 @@ async function readRejectionCounts(
   );
 }
 
+export function requestedText({
+  payload,
+  source,
+}: Pick<SourcedTurnInput, "payload" | "source">): string {
+  if (isAutomationRunInput(source)) {
+    return [
+      payload.automationSkill
+        ? `Run the ${payload.automationSkill} skill.`
+        : "",
+      instructionText(payload, source),
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+  return [
+    payload.runtimeInput?.text ?? payload.text,
+    payload.artifactComments
+      ? artifactCommentsInput(payload.artifactComments).text
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 export async function createTurnToolReview(
   { executor, app }: TurnContextDeps,
-  turn: Pick<ClaimedTurn, "turnId" | "conversationId">,
+  turn: Pick<ClaimedTurn, "turnId" | "threadId">,
   wake: ToolsWake,
   { inputs, requester, credentialContext, watch }: TurnRequester,
   activeWorkspaceId: () => string | undefined,
@@ -99,35 +129,32 @@ export async function createTurnToolReview(
   const userIntent =
     requesterIntentParts(
       inputs.map((input) => ({
-        text: [
-          input.payload.runtimeInput?.text ?? input.payload.text,
-          input.payload.artifactComments
-            ? artifactCommentsInput(input.payload.artifactComments).text
-            : "",
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
+        text: requestedText(input),
         provenance: inputProvenance(input),
       })),
       requesterActor,
     ).join("\n\n") || EMPTY_USER_INTENT;
+  const automationInput = isAutomationRunInput(requester.source)
+    ? requester.payload.text
+    : undefined;
 
   return createToolActionReview({
     context: {
       app,
       actor,
-      conversationId: turn.conversationId,
-      conversationIds: async () =>
-        await readAncestorAndDescendantIds(executor.db(), turn.conversationId),
+      threadId: turn.threadId,
+      threadIds: async () =>
+        await readAncestorAndDescendantIds(executor.db(), turn.threadId),
       plugins: { registrations: app.plugins, catalog: app.catalog },
       credentialContext,
       lead: behavior.promptMode === "lead",
       source: requester.source,
       userIntent: () => userIntent,
+      ...(automationInput ? { automationInput } : undefined),
       evidence: () => buildToolActionEvidence(wake.history),
       ...(requesterActor?.platform !== "system" || watch
         ? {
-            rootConversation: () =>
+            rootThread: () =>
               readRootThread(app, {
                 actor:
                   requesterActor?.platform !== "system"
@@ -135,7 +162,7 @@ export async function createTurnToolReview(
                     : watch?.creator.brief
                       ? undefined
                       : watch?.creator.actor,
-                conversationId: turn.conversationId,
+                threadId: turn.threadId,
               }),
           }
         : undefined),
@@ -149,7 +176,7 @@ export async function createTurnToolReview(
     },
     onDecision: ({ toolCallId, toolName, decision }) =>
       recordGuardianActionReviewed(app, {
-        conversationId: turn.conversationId,
+        threadId: turn.threadId,
         turnId: turn.turnId,
         toolCallId,
         toolName,

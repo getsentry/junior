@@ -18,7 +18,6 @@ import {
 } from "@/chat/plugins/prompt";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";
 import * as z from "zod";
-import { coreRegistrations } from "@/chat/plugins/core-registrations";
 import { invocationPluginContext, safeErrorMessage } from "./context";
 
 const PLUGIN_PROMPT_CONTEXT_MAX_BYTES = 8_000;
@@ -166,13 +165,13 @@ function missingContextNote(
 export async function getPluginUserPromptContributions(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
   >,
   args: {
     context: Pick<
       ToolRuntimeContext,
       | "app"
-      | "conversationId"
+      | "threadId"
       | "locationId"
       | "destination"
       | "actor"
@@ -188,7 +187,7 @@ export async function getPluginUserPromptContributions(
   const contributions: PluginPromptContributionContext[] = [];
   let totalChars = 0;
   let totalContextBytes = 0;
-  const registrations = [...coreRegistrations(app), ...app.plugins];
+  const registrations = [...app.coreRegistrations, ...app.plugins];
   const outcomes = await runPluginHooksAtOnce(registrations, (plugin) => {
     const hook = plugin.hooks?.userPrompt;
     return (

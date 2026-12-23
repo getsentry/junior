@@ -13,7 +13,7 @@ import {
 } from "@/chat/guardian/call-facts";
 import { readAncestorAndDescendantIds } from "@/threads/sql/thread-tree";
 import { resolveWorkOwner } from "@/threads/work-owner";
-import { isCoreRegistrationName } from "@/chat/plugins/core-registrations";
+import { isCoreRegistrationName } from "@/chat/plugins/core-registration-names";
 import { replaceSlackMentions } from "@/chat/identities/slack-mention-text";
 import { userLookupIdentityProviders } from "@/chat/identities/lookup-providers";
 import { findLinkedHandle } from "@/chat/identities/user-lookup";
@@ -37,6 +37,7 @@ import {
   createPluginModel,
 } from "@/chat/plugins/model";
 import { createPluginState } from "@/chat/plugins/state";
+import { readIdentityById } from "@/chat/plugins/viewer";
 import type {
   AnyToolDefinition,
   ToolExecuteOptions,
@@ -95,10 +96,7 @@ function pluginToolDefinitions(
 }
 
 export function getStaticPluginToolDefinitions(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "plugins">,
 ): Record<string, AnyToolDefinition> {
   const definitions: Record<string, AnyToolDefinition> = {};
   for (const plugin of getRegistrations(app)) {
@@ -115,7 +113,7 @@ export function getPluginTools(
   const publicImages = createPluginPublicImages(
     context.app,
     context.attachmentStorage,
-    context.conversationId,
+    context.threadId,
   );
   for (const plugin of getRegistrations(context.app)) {
     const pluginName = plugin.manifest.name;
@@ -133,7 +131,7 @@ export function getPluginTools(
       : undefined;
     const dashboardThreadUrl = getDashboardThreadLink(
       context.app,
-      context.conversationId,
+      context.threadId,
     );
     const slackContext: SlackToolRegistrationHookContext | undefined =
       slackToolContext
@@ -146,21 +144,19 @@ export function getPluginTools(
         : undefined;
     const db = context.app.sql.db();
     const annotations = createPluginAnnotations({
-      conversationId: context.conversationId,
+      threadId: context.threadId,
       db,
       plugin: pluginName,
     });
     const mcp = pluginMcpContext(plugin, context);
-    const events = createPluginWatches(
-      context.app,
-      plugin,
-      context.conversationId,
-      context.watchCreator,
-    );
+    const events = createPluginWatches(context.app, plugin, context.threadId, {
+      creator: context.watchCreator,
+      requesterIdentityId: context.requesterIdentityId,
+    });
     const resolveActor =
       context.resolveActorIdentity ?? (async () => undefined);
     const onCost = createPluginModelCostRecorder(context.app, {
-      conversationId: context.conversationId,
+      threadId: context.threadId,
       pluginName,
       source: "tool",
       ...(context.turnId ? { turnId: context.turnId } : undefined),
@@ -175,26 +171,21 @@ export function getPluginTools(
       resolveWorkOwner: async () =>
         await resolveWorkOwner(context.app, {
           actor: context.actor,
-          conversationId: context.conversationId,
-          resolveActor,
+          requesterIdentityId: context.requesterIdentityId,
+          threadId: context.threadId,
         }),
       ...(publicImages ? { publicImages } : undefined),
       ...(dashboardThreadUrl
         ? { threadLink: { url: dashboardThreadUrl } }
         : undefined),
-      threadId: context.conversationId,
-      threads: createPluginThreads(
-        context.app,
-        context.conversationId,
-        pluginName,
-        {
-          embedder,
-          reranker: createPluginReranker(context.app.config, pluginName, {
-            onCost,
-          }),
-          requesterUserId: async () => (await resolveActor())?.user?.id,
-        },
-      ),
+      threadId: context.threadId,
+      threads: createPluginThreads(context.app, context.threadId, pluginName, {
+        embedder,
+        reranker: createPluginReranker(context.app.config, pluginName, {
+          onCost,
+        }),
+        requesterUserId: async () => (await resolveActor())?.user?.id,
+      }),
       locationId: context.locationId,
       ...(slackContext ? { slack: slackContext } : undefined),
       userText: context.userText,
@@ -212,6 +203,8 @@ export function getPluginTools(
       state: createPluginState(context.app, pluginName),
       users: {
         resolveActor,
+        readIdentity: async (identityId: string) =>
+          await readIdentityById(context.app, identityId),
         async resolveTimezone() {
           const actor = context.actor;
           const resolved = await resolveActor();
@@ -247,7 +240,7 @@ export function getPluginTools(
       ),
     };
     const threadIds = async () =>
-      await readAncestorAndDescendantIds(db, context.conversationId);
+      await readAncestorAndDescendantIds(db, context.threadId);
     let pluginContext: ToolRegistrationHookContext;
     switch (context.source.kind) {
       case "slack":
@@ -344,7 +337,7 @@ export function getPluginTools(
                     input,
                     guardianContext(context.app, {
                       plugin: pluginName,
-                      conversationIds: threadIds,
+                      threadIds,
                     }),
                   ),
                 ),
@@ -355,10 +348,10 @@ export function getPluginTools(
               execute: async (input: unknown, options: ToolExecuteOptions) =>
                 annotateToolResult(
                   context.app,
-                  context.conversationId,
+                  context.threadId,
                   pluginName,
                   await recordToolReply(context.app, {
-                    conversationId: context.conversationId,
+                    threadId: context.threadId,
                     plugin: pluginName,
                     result: await execute(input, options, pluginContext),
                     toolCallId: options.toolCallId,

@@ -7,8 +7,9 @@ import { mswServer } from "../msw/server";
 
 const WAIT_MS = 10_000;
 
-export function createEngineHolds({ core }: { core: boolean }) {
+export function createEngineHolds() {
   let wakeGate: Promise<void> | undefined;
+  let beforeWake: (() => Promise<void>) | undefined;
   const routeRan: Array<() => void> = [];
 
   const gate = () => {
@@ -20,7 +21,6 @@ export function createEngineHolds({ core }: { core: boolean }) {
   };
 
   const nextPassiveRoute = async () => {
-    if (!core) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
       new Promise<void>((resolve) => routeRan.push(resolve)),
@@ -39,12 +39,18 @@ export function createEngineHolds({ core }: { core: boolean }) {
       send: () => Promise<Response> | Response,
     ) => {
       const path = new URL(request.url).pathname;
-      if (path === JUNIOR_TURN_WAKE_CALLBACK_ROUTE) await wakeGate;
+      if (path === JUNIOR_TURN_WAKE_CALLBACK_ROUTE) {
+        await wakeGate;
+        await beforeWake?.();
+      }
       const response = await send();
       if (path === JUNIOR_SLACK_PASSIVE_ROUTE_CALLBACK_ROUTE) {
         for (const resolve of routeRan.splice(0)) resolve();
       }
       return response;
+    },
+    beforeWakes: (run: () => Promise<void>) => {
+      beforeWake = run;
     },
     wakes: async (send: () => Promise<void>) => {
       const { closed, open } = gate();

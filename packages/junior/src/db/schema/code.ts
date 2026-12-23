@@ -50,7 +50,7 @@ export const juniorCodeChanges = pgTable(
   {
     id: uuid("id").primaryKey(),
     closedAt: timestamptz("closed_at"),
-    conversationIds: text("conversation_ids")
+    threadIds: text("conversation_ids")
       .array()
       .notNull()
       .default(sql`ARRAY[]::text[]`),
@@ -90,7 +90,7 @@ export const juniorCodeChanges = pgTable(
     ),
     index("junior_code_changes_conversation_ids_idx").using(
       "gin",
-      table.conversationIds,
+      table.threadIds,
     ),
     index("junior_code_changes_requester_identity_ids_idx").using(
       "gin",

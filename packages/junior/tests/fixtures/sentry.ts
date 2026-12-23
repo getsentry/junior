@@ -10,9 +10,14 @@ type SentryLog = Parameters<
   NonNullable<Sentry.NodeOptions["beforeSendLog"]>
 >[0];
 
+type SentryIntegrations = Exclude<
+  Sentry.NodeOptions["defaultIntegrations"],
+  false | undefined
+>;
+
 const AI_INTEGRATIONS = new Set(["PiAi", "VercelAI"]);
 
-export function aiIntegrations() {
+export function aiIntegrations(): SentryIntegrations {
   const integrations = createSentryOptions({}).integrations;
   return typeof integrations === "function"
     ? integrations([]).filter(({ name }) => AI_INTEGRATIONS.has(name))

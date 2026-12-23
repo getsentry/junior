@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { threadLeaveResponseSchema } from "../schema/participation";
 import { leaveThread } from "../participation";
 import { agentParticipation } from "./agent-tool";
@@ -12,8 +12,8 @@ export const leaveThreadOperation = defineOperation({
   input: z.object(threadIdInput).strict(),
   output: threadLeaveResponseSchema,
   annotations: { ...writeAnnotations, destructiveHint: true },
-  run: (viewer, { threadId: conversationId }, services) =>
-    leaveThread(services.app, viewer, conversationId),
+  run: (viewer, { threadId }, services) =>
+    leaveThread(services.app, viewer, threadId),
   api: {
     method: "DELETE",
     path: "/api/threads/:threadId/participants/me",

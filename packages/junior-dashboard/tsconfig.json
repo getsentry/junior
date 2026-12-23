@@ -54,6 +54,7 @@
     "e2e/artifact-comments.spec.ts",
     "e2e/artifact-preview-panel.spec.ts",
     "e2e/highlighted-code.ts",
+    "e2e/html-page-frame.ts",
     "e2e/inbox/**/*.ts",
     "e2e/clipboard.ts",
     "e2e/paste-text.ts",
@@ -79,6 +80,7 @@
     "e2e/page-load-error.spec.ts",
     "e2e/update-available.spec.ts",
     "playwright.config.ts",
-    "tsdown.client.config.ts"
+    "tsdown.client.config.ts",
+    "tsdown.server.config.ts"
   ]
 }

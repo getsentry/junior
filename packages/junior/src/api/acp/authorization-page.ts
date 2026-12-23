@@ -1,6 +1,11 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { escapeHtml, renderHtmlPage, requestHasSameOrigin } from "@/api/html";
-import { completeAcpAuthorization } from "./auth";
+import { escapeHtml, renderHtmlPage, requestHasSameOrigin } from "@/html-page";
+import {
+  acpSignInMode,
+  approveAcpDesktop,
+  completeAcpAuthorization,
+} from "./auth";
+import { ACP_REFRESH_IDLE_DAYS } from "./connection";
 import type { AcpState } from "./state";
 
 export const ACP_AUTHORIZATION_PATH = "/_junior/acp/auth/:transactionId";
@@ -56,17 +61,48 @@ function renderResult(
   });
 }
 
-function renderConfirmation(agentName: string): Response {
+function redirectToBridge(url: URL): Response {
+  const href = escapeHtml(url.href);
   return renderHtmlPage({
-    bodyHtml: `    <p>Enter the verification code shown by your ACP client.</p>
-    <p class="warning" role="note">Only continue if you started sign-in from your ACP client.</p>
+    title: "Returning to your ACP client",
+    headHtml: `  <meta http-equiv="refresh" content="0;url=${href}">`,
+    bodyHtml: `    <p><a href="${href}">Continue</a> if the browser does not redirect you.</p>`,
+    headers: {
+      "content-security-policy":
+        "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+      "referrer-policy": "no-referrer",
+    },
+    status: 200,
+  });
+}
+
+function renderConfirmation(
+  agentName: string,
+  user: User,
+  mode: { desktop: boolean; persistent: boolean },
+): Response {
+  const notice = mode.persistent
+    ? `<p>This client stays signed in until you sign out or go ${ACP_REFRESH_IDLE_DAYS} days without sending a prompt.</p>`
+    : "";
+  const code = mode.desktop
+    ? ""
+    : '<label>Verification code<input name="code" required autocomplete="one-time-code" inputmode="text"></label>';
+  const warning = mode.desktop
+    ? "Only connect if you started sign-in on this computer."
+    : "Enter the code only if you started sign-in in your ACP client.";
+  return renderHtmlPage({
+    title: mode.desktop
+      ? `Connect ${agentName} on this computer?`
+      : `Connect ${agentName}`,
+    bodyHtml: `    <p>Continue as <strong>${escapeHtml(user.email)}</strong>.</p>
+    ${notice}
+    <p class="warning" role="note">${warning}</p>
     <form method="post">
-      <label>Verification code<input name="code" required autocomplete="one-time-code" inputmode="text"></label>
-      <button type="submit" class="primary">Connect</button>
+      ${code}
+      <button ${mode.desktop ? 'name="action" value="connect" ' : ""}type="submit" class="primary">Connect</button>
     </form>`,
     headers: ACP_PAGE_HEADERS,
     status: 200,
-    title: `Connect ${agentName}`,
   });
 }
 
@@ -86,18 +122,34 @@ export async function handleAcpAuthorizationPage(args: {
   const transactionId = transactionIdFromRequest(args.request);
   if (!transactionId) return renderResult(args.agentName, "expired");
   if (args.request.method === "GET") {
-    return renderConfirmation(args.agentName);
+    const mode = await acpSignInMode(args.state, transactionId);
+    return mode
+      ? renderConfirmation(args.agentName, args.user, mode)
+      : renderResult(args.agentName, "expired");
   }
   if (args.request.method !== "POST" || !requestHasSameOrigin(args.request)) {
     return renderResult(args.agentName, "blocked");
   }
 
-  let userCode: string | undefined;
+  let form: FormData;
   try {
-    const value = (await args.request.formData()).get("code");
-    userCode = typeof value === "string" ? value : undefined;
-  } catch {}
-  if (!userCode?.trim()) return renderResult(args.agentName, "invalid");
+    form = await args.request.formData();
+  } catch {
+    return renderResult(args.agentName, "invalid");
+  }
+  if (form.get("action") === "connect") {
+    const url = await approveAcpDesktop({
+      state: args.state,
+      transactionId,
+      user: args.user,
+    });
+    return url
+      ? redirectToBridge(url)
+      : renderResult(args.agentName, "expired");
+  }
+  const userCode = form.get("code");
+  if (typeof userCode !== "string" || !userCode.trim())
+    return renderResult(args.agentName, "invalid");
 
   const result = await completeAcpAuthorization({
     state: args.state,

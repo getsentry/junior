@@ -1,4 +1,4 @@
-import type { SignedInOperation } from "@/api/operation";
+import type { SignedInOperation } from "@/operations/operation";
 import { clearInboxWakesOperation } from "./operations/clear-inbox-wakes";
 import { countInboxItemsOperation } from "./operations/count-inbox-items";
 import { getInboxItemOperation } from "./operations/get-inbox-item";

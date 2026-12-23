@@ -1,3 +1,4 @@
+import JuniorKit
 import Observation
 import SwiftUI
 import UIKit
@@ -43,15 +44,15 @@ public final class WindowModel {
     let item = components.queryItems?.first { $0.name == "item" }?.value
     drawerOpen = false
     switch parts.first {
-    case "conversations" where parts.count > 1:
+    case "conversations" where parts.count > 1 && parts[1] != "new":
       place = .threads
-      path = [.thread(parts[1])]
+      path = [.thread(ThreadID(rawValue: parts[1]))]
     case "inbox":
       place = .inbox
-      path = item.map { [.inboxItem($0)] } ?? []
-    case "automations" where parts.count > 1 && parts[1] != "runs":
+      path = item.map { [.inboxItem(InboxItemID(rawValue: $0))] } ?? []
+    case "automations" where parts.count > 1 && !["list", "runs"].contains(parts[1]):
       place = .automations
-      path = [.automation(parts[1])]
+      path = [.automation(AutomationID(rawValue: parts[1]))]
     case "automations":
       place = .automations
       path = []
@@ -69,7 +70,17 @@ public final class WindowModel {
     changelogOpen = components.queryItems?.contains { $0.name == "changelog" } == true
   }
 
-  public func openThread(_ id: String) {
+  /// Open a universal link: a page of this server's dashboard here, and a
+  /// link to another server in the default browser.
+  public func open(webpageURL url: URL) {
+    if let path = app.server.dashboardPath(of: url) {
+      open(dashboardPath: path)
+    } else {
+      show(url)
+    }
+  }
+
+  public func openThread(_ id: ThreadID) {
     place = .threads
     path = [.thread(id)]
     drawerOpen = false

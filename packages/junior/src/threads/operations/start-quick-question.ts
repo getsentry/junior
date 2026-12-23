@@ -1,4 +1,4 @@
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import {
   startQuickQuestionBodySchema,
   startQuickQuestionResponseSchema,
@@ -13,8 +13,8 @@ export const startQuickQuestionOperation = defineOperation({
   input: startQuickQuestionBodySchema.extend(threadIdInput),
   output: startQuickQuestionResponseSchema,
   annotations: { ...writeAnnotations, idempotentHint: false },
-  run: (viewer, { threadId: conversationId, ...body }, services) =>
-    startQuickQuestion(services.app, viewer, conversationId, body),
+  run: (viewer, { threadId, ...body }, services) =>
+    startQuickQuestion(services.app, viewer, threadId, body),
   api: {
     method: "POST",
     path: "/api/threads/:threadId/quick-questions",

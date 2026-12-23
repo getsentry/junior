@@ -104,7 +104,7 @@ describe("review again after a change request", () => {
       ];
       await webhook.handler(reviewSubmitted("changes_requested"));
       const ended = {
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         input: {
           subject: SUBJECT,
           reason: "The review request ended.",
@@ -127,7 +127,7 @@ describe("review again after a change request", () => {
       expect(requests).toContain("request requester");
       await webhook.handler(pullRequestAction("review_requested"));
       expect(calls.at(-1)).toEqual({
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         kind: "upsert",
         notice: {
           askedIdentityIds: ["identity-requester"],
@@ -206,7 +206,7 @@ describe("review again after a change request", () => {
       await markFeedback(state, { id: 301, kind: "review_body" });
       expect(requests).toContain("request requester");
       const asked = {
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         kind: "upsert",
         notice: expect.objectContaining({
           body: `Every comment on your review is handled.\n\n${PULL_URL}`,
@@ -225,7 +225,7 @@ describe("review again after a change request", () => {
         }),
       );
       expect(calls.at(-1)).toEqual({
-        conversationId: "slack:C123:1712345.0001",
+        threadId: "slack:C123:1712345.0001",
         input: {
           subject: SUBJECT,
           reason: "The review request ended.",
@@ -311,7 +311,7 @@ describe("review again after a change request", () => {
       expect(requests).toContain("request requester");
       expect(calls).toEqual([
         {
-          conversationId: "slack:C123:1712345.0001",
+          threadId: "slack:C123:1712345.0001",
           kind: "upsert",
           notice: expect.objectContaining({
             body: `Every comment on your review is handled.\n\n${PULL_URL}`,
@@ -354,7 +354,7 @@ describe("review again after a change request", () => {
       await webhook.handler(pullRequestAction("review_requested"));
       expect(calls).toEqual([
         {
-          conversationId: "slack:C123:1712345.0001",
+          threadId: "slack:C123:1712345.0001",
           kind: "upsert",
           notice: expect.objectContaining({
             body: `Every comment on your review is handled.\n\n${PULL_URL}`,
@@ -475,7 +475,7 @@ describe("review again after a change request", () => {
       expect(asks()).toEqual(["request Requester"]);
       expect(calls).toEqual([
         {
-          conversationId: "slack:C123:1712345.0001",
+          threadId: "slack:C123:1712345.0001",
           kind: "upsert",
           notice: expect.objectContaining({
             body: `Checks now pass, and every comment is handled.\n\n${PULL_URL}`,
@@ -608,7 +608,9 @@ describe("review again after a change request", () => {
     const calls: InboxItemCall[] = [];
     const state = memoryState();
     const github: GitHubState = {
+      codeOwners: "* @getsentry/owners",
       draft: true,
+      files: ["src/index.ts"],
       mergeableStates: ["blocked"],
       merged: false,
       requestedReviewers: ["requester"],

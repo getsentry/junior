@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readThreadDetail } from "@/threads/detail";
 import { readThreadFeed } from "@/threads/list";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { updateThreadResponseSchema } from "@/api/schema";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorThreadParticipants } from "@/db/schema";
@@ -35,10 +35,10 @@ function rename(app: Hono<JuniorApiEnv>, threadId: string, title: string) {
 describe("conversation rename API", () => {
   it("lets a participant rename a conversation for every viewer", async () => {
     const threadId = "local:test:rename";
-    const store = testApp().stores.conversations;
+    const store = testApp().stores.threads;
     await store.recordActivity({
-      conversationId: threadId,
-      destination: { platform: "local", conversationId: threadId },
+      threadId,
+      destination: { platform: "local", threadId },
       nowMs: 1_000,
       source: "internal",
       title: "Generated title",
@@ -89,7 +89,7 @@ describe("conversation rename API", () => {
     expect(detail.status).toBe(200);
 
     await store.recordActivity({
-      conversationId: threadId,
+      threadId,
       nowMs: 2_000,
       title: "Another generated title",
     });

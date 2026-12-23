@@ -4,10 +4,10 @@ import { http, HttpResponse } from "msw";
 import { createSlackActor } from "@/chat/actor";
 import { readRootThread } from "@/chat/child-agents/root-thread";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { buildSlackInboundMessage } from "@/chat/task-execution/slack-work";
-import type { InboundMessage } from "@/chat/task-execution/state";
-import { eq } from "drizzle-orm";
-import { juniorTurnInbox } from "@/db/schema";
+import { buildSlackInboundMessage } from "@/chat/ingress/slack-inbound-message";
+import type { InboundMessage } from "@/turn-steps/inbound-message";
+import { and, eq, sql } from "drizzle-orm";
+import { juniorThreadEvents, juniorTurnInbox } from "@/db/schema";
 import {
   appendCoreInboundMessage,
   appendCoreInboundMessages,
@@ -45,7 +45,7 @@ function botMention(ts: string, text: string): InboundMessage {
     isDM: false,
   });
   return buildSlackInboundMessage(testApp(), {
-    conversationId: harness.conversationId,
+    threadId: harness.threadId,
     installation: { teamId },
     message,
     receivedAtMs: Date.now(),
@@ -91,7 +91,7 @@ describe("advanceTurn with a Slack bot's input", () => {
       isDM: false,
     });
     const built = buildSlackInboundMessage(testApp(), {
-      conversationId: harness.conversationId,
+      threadId: harness.threadId,
       installation: { teamId },
       message,
       receivedAtMs: Date.now(),
@@ -111,7 +111,7 @@ describe("advanceTurn with a Slack bot's input", () => {
     };
 
     await appendCoreInboundMessage(harness.withAppQueue(testApp()), inbound, {
-      conversationStore: testApp().stores.conversations,
+      threadStore: testApp().stores.threads,
     });
     await harness.runUntilIdle();
 
@@ -122,13 +122,34 @@ describe("advanceTurn with a Slack bot's input", () => {
     await expect(
       readRootThread(testApp(), {
         actor: bot,
-        conversationId: harness.conversationId,
+        threadId: harness.threadId,
       }),
     ).resolves.toMatchObject({
       messages: [
         { author: "agent", text: message.text },
         { author: "assistant", text: "Done." },
       ],
+    });
+
+    await testApp()
+      .sql.db()
+      .update(juniorThreadEvents)
+      .set({
+        payload: sql`jsonb_set(${juniorThreadEvents.payload}, '{meta,author,fullName}', 'null')`,
+      })
+      .where(
+        and(
+          eq(juniorThreadEvents.threadId, harness.threadId),
+          eq(juniorThreadEvents.seq, stored!.seq),
+        ),
+      );
+    await expect(
+      readRootThread(testApp(), {
+        actor: bot,
+        threadId: harness.threadId,
+      }),
+    ).resolves.toMatchObject({
+      messages: [{ author: "agent", text: message.text }, {}],
     });
   });
   it("gives each bot message with no author Identity its own Turn", async () => {
@@ -148,7 +169,7 @@ describe("advanceTurn with a Slack bot's input", () => {
     await appendCoreInboundMessages(
       harness.withAppQueue(testApp()),
       [botMention(threadTs, "Run the check."), botMention(later, "And this.")],
-      { conversationStore: testApp().stores.conversations },
+      { threadStore: testApp().stores.threads },
     );
     await harness.runUntilIdle();
 
@@ -159,7 +180,7 @@ describe("advanceTurn with a Slack bot's input", () => {
         turnId: juniorTurnInbox.turnId,
       })
       .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.conversationId, harness.conversationId));
+      .where(eq(juniorTurnInbox.threadId, harness.threadId));
     expect(inputs.map((input) => input.actorIdentityId)).toEqual([null, null]);
     expect(new Set(inputs.map((input) => input.turnId)).size).toBe(2);
     const replies = (await harness.history()).filter(

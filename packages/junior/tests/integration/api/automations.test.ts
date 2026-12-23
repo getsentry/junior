@@ -10,7 +10,7 @@ import {
   automationSummarySchema,
 } from "@/automations/schema";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";
 import {
@@ -61,7 +61,7 @@ describe("Automations API", () => {
     try {
       await migrateSchema(fixture.sql);
       await threadStore.recordActivity({
-        conversationId: "slack:C123:tasks-api",
+        threadId: "slack:C123:tasks-api",
         actor: {
           email: "viewer@example.com",
           platform: "slack",
@@ -78,7 +78,7 @@ describe("Automations API", () => {
         visibility: "public",
       });
       await threadStore.recordActivity({
-        conversationId: "slack:C456:tasks-api",
+        threadId: "slack:C456:tasks-api",
         actor: {
           email: "aisha@example.com",
           fullName: "Aisha Patel",
@@ -289,7 +289,7 @@ describe("Automations API", () => {
         "agent-dispatch:event-run-1",
       ]) {
         await threadStore.recordActivity({
-          conversationId: threadId,
+          threadId,
           actor: {
             email: "viewer@example.com",
             platform: "slack",
@@ -306,7 +306,7 @@ describe("Automations API", () => {
         });
       }
       await threadStore.recordActivity({
-        conversationId: "agent-dispatch:foreign-public-run",
+        threadId: "agent-dispatch:foreign-public-run",
         actor: {
           email: "foreign@example.com",
           platform: "slack",
@@ -322,7 +322,7 @@ describe("Automations API", () => {
         visibility: "public",
       });
       await recordAutomationExecution(app, "event_foreign_public", {
-        conversationId: "agent-dispatch:foreign-public-run",
+        threadId: "agent-dispatch:foreign-public-run",
         executionId: "foreign-public-run",
         nowMs: scheduledRun2AtMs + 1_000,
         status: "completed",
@@ -345,13 +345,13 @@ describe("Automations API", () => {
         .where(eq(juniorThreads.threadId, "agent-dispatch:sched-run-1"));
 
       await recordAutomationExecution(app, "sched_tasks_api", {
-        conversationId: "agent-dispatch:sched-run-1",
+        threadId: "agent-dispatch:sched-run-1",
         executionId: "sched-run-1",
         nowMs: scheduledRun1AtMs,
         status: "completed",
       });
       await recordAutomationExecution(app, "sched_tasks_api", {
-        conversationId: "agent-dispatch:sched-run-2",
+        threadId: "agent-dispatch:sched-run-2",
         errorMessage: "Dispatch failed.",
         executionId: "sched-run-2",
         nowMs: scheduledRun2AtMs,
@@ -367,13 +367,13 @@ describe("Automations API", () => {
         })
         .where(eq(juniorAutomationRuns.id, "sched-run-2"));
       await recordAutomationExecution(app, "event_automations_api", {
-        conversationId: "agent-dispatch:event-run-1",
+        threadId: "agent-dispatch:event-run-1",
         executionId: "event-run-1",
         nowMs: eventRunAtMs,
         status: "completed",
       });
       await recordAutomationExecution(app, "sched_tasks_api", {
-        conversationId: "agent-dispatch:sched-run-2",
+        threadId: "agent-dispatch:sched-run-2",
         executionId: "sched-run-2",
         nowMs: scheduledRun2AtMs,
         status: "failed",
@@ -848,7 +848,7 @@ describe("Automations API", () => {
       );
 
       await threadStore.recordActivity({
-        conversationId: "slack:C456:tasks-api-private",
+        threadId: "slack:C456:tasks-api-private",
         actor: {
           email: "aisha@example.com",
           fullName: "Aisha Patel",

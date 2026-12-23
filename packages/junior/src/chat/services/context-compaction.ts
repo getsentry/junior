@@ -73,10 +73,10 @@ const RETAINED_USER_MESSAGE_TOKENS = 20_000;
 export interface ActiveContextCompactionArgs {
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
   >;
   appendedLater?: PiMessage[] | undefined;
-  conversationId: string;
+  threadId: string;
   modelId: string;
   contextWindowTokens: number;
   onCompactionStart?: () => void | Promise<void>;
@@ -436,7 +436,7 @@ async function loadRetainedUserMessages(
   pendingMessages: PiMessage[],
 ) {
   const projection = await loadThreadProjection(args.app, {
-    conversationId: args.conversationId,
+    threadId: args.threadId,
   });
   const pendingKeys = new Set(pendingMessages.map(retainedMessageKey));
   let pendingStart = projection.messages.findIndex((message) =>
@@ -479,7 +479,7 @@ export function renderCompactionSummary(summary: string): string {
 }
 
 async function loadLastInstruction(
-  app: Pick<AppContext, "stores">,
+  app: Pick<AppContext, "coreRegistrations" | "stores">,
   threadId: string,
 ) {
   const event = await app.stores.events.loadLatestInstruction(threadId);
@@ -558,7 +558,7 @@ export async function compactActiveContextIfNeeded(
     const plan = await planActiveCompaction(args, summarize, source, budget);
     if (!("replacement" in plan)) return plan;
     args.signal?.throwIfAborted();
-    const result = await write(args.app, args.conversationId, plan, "summary");
+    const result = await write(args.app, args.threadId, plan, "summary");
     if (result.compacted) {
       const { details } = plan.replacement.data;
       setSpanAttributes({
@@ -618,7 +618,7 @@ async function planActiveCompaction(
   const pending = pendingMessages.map((entry) => entry.message);
   const retainedInstruction =
     pendingMessages.length === 0 && !retainUserMessages
-      ? await loadLastInstruction(args.app, args.conversationId)
+      ? await loadLastInstruction(args.app, args.threadId)
       : undefined;
   const instructionTimestamp = (
     (retainedInstruction?.message ?? pending[0]) as
@@ -690,7 +690,7 @@ async function planActiveCompaction(
       await appendPluginCompactionContext(
         args.app,
         renderCompactionSummary(summary),
-        args.conversationId,
+        args.threadId,
       ),
     ),
     provenance: contextProvenance,

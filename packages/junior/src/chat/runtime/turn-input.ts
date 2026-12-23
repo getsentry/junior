@@ -5,7 +5,7 @@ import type { LocationConfigurationService } from "@/chat/configuration/types";
 export interface TurnContext {
   channelId?: string | undefined;
   actorId?: string | undefined;
-  conversationId: string;
+  threadId: string;
   slackThreadId?: string | undefined;
   runId?: string | undefined;
 }
@@ -20,7 +20,7 @@ export interface TurnToolInvocation {
   toolName: string;
 }
 
-export interface QueuedTurnMessage extends TurnMessageText {
+interface QueuedTurnMessage extends TurnMessageText {
   explicitMention: boolean;
   message: Message;
 }

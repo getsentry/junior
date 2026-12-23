@@ -39,7 +39,7 @@ describe("conversation list API", () => {
       const archivedId = "slack:C123:archived";
       const privateId = "slack:D123:private";
       await store.recordActivity({
-        conversationId: archivedId,
+        threadId: archivedId,
         nowMs: 1_000,
         title: "Archived conversation",
         destination: {
@@ -50,7 +50,7 @@ describe("conversation list API", () => {
         visibility: "public",
       });
       await store.recordActivity({
-        conversationId: privateId,
+        threadId: privateId,
         nowMs: Date.now(),
         title: "Private roadmap conversation",
         destination: {
@@ -61,11 +61,11 @@ describe("conversation list API", () => {
         visibility: "private",
       });
       await storeThreadMetadataFixture(fixture.sql.db(), {
-        conversationId: archivedId,
+        threadId: archivedId,
         summary: "The durable sapphire choice is current.",
       });
       await storeThreadMetadataFixture(fixture.sql.db(), {
-        conversationId: privateId,
+        threadId: privateId,
         summary: "The hidden marigold launch stays private.",
       });
       await fixture.sql
@@ -169,7 +169,7 @@ describe("conversation list API", () => {
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: unfinishedId,
+        threadId: unfinishedId,
         destination: {
           platform: "slack" as const,
           teamId: "T123",
@@ -178,7 +178,7 @@ describe("conversation list API", () => {
         nowMs: nowMs - 60_000,
       });
       await store.recordActivity({
-        conversationId: finishedUpdatedId,
+        threadId: finishedUpdatedId,
         destination: {
           platform: "slack" as const,
           teamId: "T123",
@@ -187,7 +187,7 @@ describe("conversation list API", () => {
         nowMs: nowMs - 30_000,
       });
       await store.recordActivity({
-        conversationId: finishedId,
+        threadId: finishedId,
         destination: {
           platform: "slack" as const,
           teamId: "T123",
@@ -364,7 +364,7 @@ describe("conversation list API", () => {
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: threadId,
+        threadId,
         destination: { platform: "slack", teamId: "T123", channelId: "C123" },
         nowMs: 1_000,
         source: "slack",
@@ -399,7 +399,7 @@ describe("conversation list API", () => {
           slackUserName: "alice",
           teamId: "T1",
         },
-        conversationId: "slack:C1:canonical-name",
+        threadId: "slack:C1:canonical-name",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -417,7 +417,7 @@ describe("conversation list API", () => {
           slackUserName: "workspace-alice",
           teamId: "T1",
         },
-        conversationId: "slack:C1:provider-name",
+        threadId: "slack:C1:provider-name",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -434,7 +434,7 @@ describe("conversation list API", () => {
           slackUserName: "unlinked",
           teamId: "T1",
         },
-        conversationId: "slack:C1:unlinked-name",
+        threadId: "slack:C1:unlinked-name",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -518,7 +518,7 @@ describe("conversation list API", () => {
           slackUserId: "U2",
           teamId: "T1",
         },
-        conversationId: "slack:C1:newest-overall",
+        threadId: "slack:C1:newest-overall",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -552,7 +552,7 @@ describe("conversation list API", () => {
           slackUserId: "U1",
           teamId: "T1",
         },
-        conversationId: "slack:C1:morgan-newest",
+        threadId: "slack:C1:morgan-newest",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -568,7 +568,7 @@ describe("conversation list API", () => {
           slackUserId: "U1",
           teamId: "T1",
         },
-        conversationId: "slack:C1:morgan-older",
+        threadId: "slack:C1:morgan-older",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -585,7 +585,7 @@ describe("conversation list API", () => {
           slackUserName: "morgan-linked",
           teamId: "T1",
         },
-        conversationId: "slack:D1:morgan-linked",
+        threadId: "slack:D1:morgan-linked",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -678,7 +678,7 @@ describe("conversation list API", () => {
           slackUserId: "U1",
           teamId: "T1",
         },
-        conversationId: "slack:C1:morgan-older",
+        threadId: "slack:C1:morgan-older",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -711,7 +711,7 @@ describe("conversation list API", () => {
           slackUserId: "U-OWNER",
           teamId: "T1",
         },
-        conversationId: "slack:C1:shared-thread",
+        threadId: "slack:C1:shared-thread",
         destination: {
           platform: "slack" as const,
           teamId: "T1",
@@ -727,7 +727,7 @@ describe("conversation list API", () => {
           slackUserId: "U-OTHER",
           teamId: "T1",
         },
-        conversationId: "slack:C1:unrelated",
+        threadId: "slack:C1:unrelated",
         destination: {
           platform: "slack" as const,
           teamId: "T1",

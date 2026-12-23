@@ -16,7 +16,7 @@ import { compactWithPreparedSummary } from "@/chat/services/context-compaction-s
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
 import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
 import type { ModelClient } from "@/core/model/client";
-import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
+import { foldCurrentSystemMessage } from "@/core/prompt/system-messages";
 import type { AdvanceTurnOptions, ModelCallRequest } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
@@ -53,7 +53,7 @@ export function turnCompaction(
                 summarySignal ?? signal,
               ),
             ),
-          async (_app, _conversationId, chosen) => {
+          async (_app, _threadId, chosen) => {
             plan = chosen;
             return { compacted: true };
           },
@@ -122,7 +122,7 @@ function compactionArgs(
   );
   return {
     app,
-    conversationId: turn.conversationId,
+    threadId: turn.threadId,
     modelId: request.model.id,
     contextWindowTokens: bot.contextWindowTokens,
     mode: startsTurn ? "blocking" : "active",
@@ -152,7 +152,7 @@ async function sendSummaryRequest(
   maxTokens: number,
   signal: AbortSignal,
 ) {
-  const folded = foldLeadingSystemMessages(request.baseSystemPrompt, messages);
+  const folded = foldCurrentSystemMessage(request.baseSystemPrompt, messages);
   const reply = await client.complete(
     {
       model: request.model,

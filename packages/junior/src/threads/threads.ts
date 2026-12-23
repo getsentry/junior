@@ -22,14 +22,14 @@ function findThreadPlacement(
 ): { listedId: string; parentId: string } | undefined {
   let placement: string | undefined;
   for (const ancestor of threadAncestors(tree, threadId)) {
-    if (rootIds.has(ancestor.conversationId)) {
+    if (rootIds.has(ancestor.threadId)) {
       return {
-        listedId: ancestor.conversationId,
-        parentId: placement ?? ancestor.conversationId,
+        listedId: ancestor.threadId,
+        parentId: placement ?? ancestor.threadId,
       };
     }
     if (ancestor.archivedAt) return undefined;
-    if (isThread(ancestor)) placement ??= ancestor.conversationId;
+    if (isThread(ancestor)) placement ??= ancestor.threadId;
   }
   return undefined;
 }
@@ -45,7 +45,7 @@ export async function readFeedThreadRecords(
   const rows = await selectThreadRecords(db)
     .innerJoin(
       threadSubtree(rootIds),
-      eq(threadSubtreeColumns.conversationId, juniorThreads.threadId),
+      eq(threadSubtreeColumns.threadId, juniorThreads.threadId),
     )
     .where(
       and(
@@ -69,7 +69,7 @@ export async function readFeedThreadRecords(
     readThreadTreeStates(
       app,
       db,
-      threads.map(({ conversation }) => conversation.conversationId),
+      threads.map(({ conversation }) => conversation.threadId),
     ),
   ]);
   return {
@@ -95,11 +95,7 @@ export function nestFeedThreads(
   const childrenByParent = new Map<string, ThreadFeedItem[]>();
   const placedByRoot = new Map<string, number>();
   for (const { conversation, row } of threads) {
-    const placement = findThreadPlacement(
-      conversation.conversationId,
-      tree,
-      rootIds,
-    );
+    const placement = findThreadPlacement(conversation.threadId, tree, rootIds);
     if (!placement) continue;
     const { listedId, parentId } = placement;
     placedByRoot.set(listedId, (placedByRoot.get(listedId) ?? 0) + 1);
@@ -107,10 +103,9 @@ export function nestFeedThreads(
       access: accessByRoot.get(listedId),
       conversation,
       durationMs: row.conversation.durationMs,
-      firstHumanMessageText: firstHumanMessageTexts.get(
-        conversation.conversationId,
-      ),
+      firstHumanMessageText: firstHumanMessageTexts.get(conversation.threadId),
       status: row.status,
+      turnActive: row.turnActive,
       ...(row.conversation.usage
         ? { usage: row.conversation.usage }
         : undefined),
@@ -118,7 +113,7 @@ export function nestFeedThreads(
     const siblings = childrenByParent.get(parentId) ?? [];
     siblings.push({
       ...summary,
-      ...treeStates.get(conversation.conversationId),
+      ...treeStates.get(conversation.threadId),
     });
     childrenByParent.set(parentId, siblings);
   }

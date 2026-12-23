@@ -1,6 +1,9 @@
 import type { AppContext } from "@/app/context-types";
 import type { PluginMarkdownFormat } from "@/chat/plugins/hooks/prompt";
-import { isTableRow, normalizeSlackReplyMarkdown } from "@/chat/slack/mrkdwn";
+import {
+  isTableRow,
+  normalizeSlackReplyMarkdown,
+} from "@/chat/slack/reply-markdown";
 
 const MAX_INLINE_CHARS = 4000;
 

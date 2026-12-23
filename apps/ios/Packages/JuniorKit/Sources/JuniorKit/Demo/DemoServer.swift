@@ -10,6 +10,13 @@ public actor DemoServer {
   private var inboxItems: [JSONObject]
   /// `{ automation, runs }` for each Automation.
   private var automations: [JSONObject]
+  /// Live Activity choices: Threads and Automations by id, and pinned Threads.
+  private var liveActivities: Set<String> = []
+  private var liveActivityPinnedThreads = false
+  private var liveActivityStaleMinutes = 60
+  private var notificationSchedule: JSONObject = [
+    "followSlack": false, "workingHoursOnly": true, "days": .array([1, 2, 3, 4, 5]), "start": "09:00", "end": "18:00",
+  ]
   /// Idempotency keys of sent messages, so a retry sends nothing.
   private var sent: [String: (threadId: String, messageId: String)] = [:]
   private let now: @Sendable () -> Date
@@ -84,6 +91,32 @@ public actor DemoServer {
     case .pinThread: return try pin(arguments)
     case .updateThread: return try update(arguments)
     case .leaveThread: return try leave(arguments)
+    case .startLiveActivity:
+      let index = try threadIndex(arguments)
+      return .object(["threadId": .string(threads[index].id)])
+    case .saveApnsToken, .deleteApnsToken: return .object([:])
+    case .getNotificationSettings, .deletePushDevice: return notificationSettings()
+    case .saveNotificationSchedule:
+      notificationSchedule = arguments
+      return notificationSettings()
+    case .sendTestNotification: throw DemoToolError("The demo sends no notifications.")
+    case .getThreadLiveActivity, .setThreadLiveActivity:
+      let id = try threads[threadIndex(arguments)].id
+      if route == .setThreadLiveActivity { setLiveActivity(id, arguments.flag("enabled")) }
+      return .object(["enabled": .bool(liveActivities.contains(id)), "pinned": false])
+    case .getAutomationLiveActivity, .setAutomationLiveActivity:
+      let id = arguments.text("id") ?? ""
+      if route == .setAutomationLiveActivity { setLiveActivity(id, arguments.flag("enabled")) }
+      return .object(["enabled": .bool(liveActivities.contains(id))])
+    case .getLiveActivitySettings, .saveLiveActivitySettings:
+      if route == .saveLiveActivitySettings {
+        if let pinned = arguments.flag("pinnedThreads") { liveActivityPinnedThreads = pinned }
+        if let minutes = arguments.integer("staleMinutes") { liveActivityStaleMinutes = minutes }
+      }
+      return .object([
+        "pinnedThreads": .bool(liveActivityPinnedThreads),
+        "staleMinutes": .number(Double(liveActivityStaleMinutes)),
+      ])
     case .markThreadRead:
       let index = try threadIndex(arguments)
       let lastReadSeq = arguments.integer("lastReadSeq") ?? threads[index].lastSeq
@@ -106,10 +139,23 @@ public actor DemoServer {
         throw DemoToolError("Inbox item not found.")
       }
       return .object(item)
+    case .actOnInboxItem: throw DemoToolError("The demo cannot answer questions.")
     case .searchAutomations: return searchAutomations(arguments)
     case .getAutomation: return try automation(arguments)["automation"] ?? .null
     case .listAutomationExecutions: return try automationRuns(arguments)
     }
+  }
+
+  private func notificationSettings() -> JSONValue {
+    let timezone = notificationSchedule.text("timezone")
+    return .object([
+      "schedule": .object(notificationSchedule), "timezone": .string(timezone ?? TimeZone.current.identifier),
+      "timezoneSource": timezone == nil ? "default" : "manual", "devices": .array([]),
+    ])
+  }
+
+  private func setLiveActivity(_ id: String, _ enabled: Bool?) {
+    if enabled == true { liveActivities.insert(id) } else { liveActivities.remove(id) }
   }
 
   // MARK: Threads

@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { Actor, SubscribableResource } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
-import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/threads/agent-event-type";
 import type { AgentUpdate } from "@/chat/child-agents/agent-update";
 import {
   CORE_EVENT_NAMESPACE,
@@ -9,7 +9,6 @@ import {
 } from "@/chat/events/catalog";
 import { findMatchingWatches, type Watch } from "@/chat/events/store";
 import { logException } from "@/chat/logging";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 
 export const AGENT_RESOURCE_TYPE = "agent";
 
@@ -44,11 +43,11 @@ export function agentEvents(): EventRegistrationInput {
 }
 
 export function agentWatch(input: {
-  conversationId: string;
+  threadId: string;
   title: string;
 }): SubscribableResource {
   return {
-    identifier: input.conversationId,
+    identifier: input.threadId,
     label: `Thread ${input.title}`,
     namespace: CORE_EVENT_NAMESPACE,
     supported_events: AGENT_EVENTS,
@@ -106,7 +105,6 @@ export async function publishAgentUpdate(
   key: UpdateKey,
   options: {
     nowMs?: number;
-    queue: ThreadWorkQueue;
     skip?: () => Promise<boolean>;
     starter?: Actor | false;
     state?: StateAdapter | undefined;
@@ -122,10 +120,9 @@ export async function publishAgentUpdate(
     const { deliverToStarter } = await delivery();
     await deliverToStarter(app, {
       actor: options.starter,
-      conversationId: threadId,
+      threadId,
       key,
       nowMs,
-      queue: options.queue,
       state: options.state,
       update: readUpdate,
     });
@@ -142,10 +139,9 @@ export async function publishAgentUpdate(
     if (!ready) return;
     const { deliverAgentUpdate } = await delivery();
     await deliverAgentUpdate(app, {
-      conversationId: threadId,
+      threadId,
       eventKey,
       nowMs,
-      queue: options.queue,
       state: options.state,
       update: ready,
       watches,

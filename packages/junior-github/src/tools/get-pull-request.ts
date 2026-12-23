@@ -274,7 +274,7 @@ export const gitHubGetPullRequestTool = definePluginTool({
         title: z.string(),
       })
       .parse(response.body);
-    const [checks, relatedConversations] = await Promise.all([
+    const [checks, relatedThreads] = await Promise.all([
       readPullRequestChecks(ctx.egress, repo, providerResult.number),
       readRelatedConversations(
         ctx.threads,
@@ -298,8 +298,8 @@ export const gitHubGetPullRequestTool = definePluginTool({
       head_sha: providerResult.head.sha.toLowerCase(),
       merged: providerResult.merged,
       number: providerResult.number,
-      ...(relatedConversations.length > 0
-        ? { related_conversations: relatedConversations }
+      ...(relatedThreads.length > 0
+        ? { related_conversations: relatedThreads }
         : undefined),
       state: providerResult.state,
       ...(subscribable ? { subscribable } : undefined),

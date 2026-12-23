@@ -1,0 +1,7 @@
+id: no-engine-context-outside-root
+valid:
+  - 'import type { HostEngineContext } from "@/turn-steps/engine-context";'
+  - 'import { type HostEngineContext } from "./engine-context";'
+invalid:
+  - 'import { createEngineContext } from "@/turn-steps/engine-context";'
+  - 'import { createEngineContext, type HostEngineContext } from "./engine-context";'

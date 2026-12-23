@@ -33,12 +33,14 @@ export function latestUserMessageQuery(db: JuniorDatabase) {
   );
 }
 
+const notLegacyQuietReplySql = sql`(${juniorThreadEvents.payload}->'meta'->>'quiet') is distinct from 'true' and (${juniorThreadEvents.payload}->'meta'->>'progress') is distinct from 'true'`;
+
 export function lastMessageAtSql(db: JuniorDatabase): SQL<Date | null> {
   const payload = juniorThreadEvents.payload;
   const message = latestUserMessageQuery(db);
   const reply = latestMessageAtQuery(
     db,
-    sql`${payload}->>'role' = 'assistant' and (${payload}->'meta'->>'quiet') is distinct from 'true' and (${payload}->'meta'->>'progress') is distinct from 'true'`,
+    sql`${payload}->>'role' = 'assistant' and ${notLegacyQuietReplySql}`,
   );
   return sql<Date | null>`greatest((${message}), (${reply}))`.mapWith(
     juniorThreads.lastMessageAt,
@@ -55,4 +57,16 @@ export async function refreshLastMessageAt(
     .update(juniorThreads)
     .set({ lastMessageAt: lastMessageAtSql(db) })
     .where(eq(juniorThreads.threadId, threadId));
+}
+
+export async function readLastMessageAtMs(
+  executor: JuniorSqlDatabase,
+  threadId: string,
+): Promise<number | undefined> {
+  const [row] = await executor
+    .db()
+    .select({ lastMessageAt: juniorThreads.lastMessageAt })
+    .from(juniorThreads)
+    .where(eq(juniorThreads.threadId, threadId));
+  return row?.lastMessageAt?.getTime();
 }

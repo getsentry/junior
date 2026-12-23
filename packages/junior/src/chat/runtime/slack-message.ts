@@ -1,6 +1,6 @@
 import type { Message, Thread as SlackThread } from "chat";
 import { toOptionalString } from "@/chat/coerce";
-import { isDmChannel, normalizeSlackChannelId } from "@/chat/slack/client";
+import { normalizeSlackChannelId } from "@/chat/slack/client";
 import { getWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { isSlackTeamId } from "@/chat/slack/ids";
 import {
@@ -72,23 +72,6 @@ export function stripLeadingBotMention(
   return next;
 }
 
-export function getSlackThreadId(
-  slackThread: SlackThread,
-  _message: Message,
-): string | undefined {
-  return toOptionalString(slackThread.id);
-}
-
-export function getRunId(
-  slackThread: SlackThread,
-  message: Message,
-): string | undefined {
-  return (
-    readOptionalStringField(slackThread, "runId") ??
-    readOptionalStringField(message, "runId")
-  );
-}
-
 export function getChannelId(
   slackThread: SlackThread,
   message: Message,
@@ -97,27 +80,6 @@ export function getChannelId(
     normalizeSlackChannelId(toOptionalString(slackThread.channelId)) ??
     resolveSlackChannelIdFromMessage(message)
   );
-}
-
-export function getSlackThreadTs(message: Message): SlackMessageTs | undefined {
-  const rawContext = readSlackRawMessageContext(message);
-  return rawContext?.threadTs ?? rawContext?.messageTs;
-}
-
-export function getAssistantThreadContext(
-  message: Message,
-): { channelId: string; threadTs: string } | undefined {
-  const rawContext = readSlackRawMessageContext(message);
-  const channelId = rawContext?.channelId;
-  if (channelId) {
-    const threadTs = isDmChannel(channelId)
-      ? rawContext.threadTs
-      : (rawContext.threadTs ?? rawContext.messageTs);
-    if (threadTs) {
-      return { channelId, threadTs };
-    }
-  }
-  return undefined;
 }
 
 export function getMessageTs(message: Message): SlackMessageTs | undefined {

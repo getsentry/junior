@@ -6,10 +6,11 @@ import { loadTurnProjection } from "./projection";
 import { contextProvenance } from "./provenance";
 import { nextDetailVersion } from "./sql/detail-version";
 import { withThreadEventLock } from "@/thread-events/lock";
-import { recordWebThreadActivity, webActorFromUser } from "./web-input";
+import { webActorFromUser } from "@/chat/actor";
+import { recordWebThreadActivity } from "./web-input";
 import { piMessageFromHistoryItem } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { compat__loadReplyAgentMessage } from "@/delivery/compat__turn-ended";
+import { loadReplyAgentMessage } from "@/delivery/reply-messages";
 import { appendHistoryBase } from "@/core/history/base";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import { isForkable } from "./kind-behavior";
@@ -26,26 +27,26 @@ export class ThreadForkError extends Error {}
 export async function forkThreadAtReply(
   app: Pick<AppContext, "sql" | "stores">,
   input: {
-    sourceConversationId: string;
+    sourceThreadId: string;
     messageId: string;
-    conversationId: string;
+    threadId: string;
     viewer: User;
     kind: TopLevelThreadKind;
     visibility: ThreadPrivacy;
     titlePrefix: string;
     instructions: string;
   },
-): Promise<{ conversationId: string }> {
-  const { conversationId } = input;
+): Promise<{ threadId: string }> {
+  const { threadId } = input;
   const executor = app.sql;
   const events = app.stores.events;
-  const store = app.stores.conversations;
-  return withThreadEventLock(executor, input.sourceConversationId, () =>
-    withThreadEventLock(executor, conversationId, async () => {
-      if (await store.get({ conversationId })) return { conversationId };
+  const store = app.stores.threads;
+  return withThreadEventLock(executor, input.sourceThreadId, () =>
+    withThreadEventLock(executor, threadId, async () => {
+      if (await store.get({ threadId })) return { threadId };
 
       const source = await store.get({
-        conversationId: input.sourceConversationId,
+        threadId: input.sourceThreadId,
       });
       if (!source || source.transcriptPurgedAtMs !== undefined) {
         throw new ThreadForkError("The source history is no longer available.");
@@ -56,12 +57,12 @@ export async function forkThreadAtReply(
 
       const boundary =
         (await events.loadByIdempotencyKey(
-          input.sourceConversationId,
+          input.sourceThreadId,
           `message:${input.messageId}:agent`,
         )) ??
-        (await compat__loadReplyAgentMessage(
+        (await loadReplyAgentMessage(
           app,
-          input.sourceConversationId,
+          input.sourceThreadId,
           input.messageId,
         ));
       const reply =
@@ -80,7 +81,7 @@ export async function forkThreadAtReply(
       }
 
       const projection = await loadTurnProjection(app, {
-        conversationId: input.sourceConversationId,
+        threadId: input.sourceThreadId,
         committedSeq: boundary.seq,
         includeTail: false,
       });
@@ -98,8 +99,8 @@ export async function forkThreadAtReply(
       const nowMs = Date.now();
       await recordWebThreadActivity(app, {
         actor: webActorFromUser(input.viewer),
-        conversationId,
-        conversationStore: store,
+        threadId,
+        threadStore: store,
         nowMs,
         rootVisibility: input.visibility,
         rootKind: input.kind,
@@ -108,24 +109,24 @@ export async function forkThreadAtReply(
         .db()
         .update(juniorThreads)
         .set({
-          forkedFromThreadId: source.conversationId,
+          forkedFromThreadId: source.threadId,
           title: source.title
             ? `${input.titlePrefix}: ${source.title}`
             : input.titlePrefix,
           detailVersion: nextDetailVersion,
         })
-        .where(eq(juniorThreads.threadId, conversationId));
+        .where(eq(juniorThreads.threadId, threadId));
       await appendHistoryBase(
         executor,
-        conversationId,
+        threadId,
         {
-          sourceConversationId: source.conversationId,
+          sourceThreadId: source.threadId,
           historyVersion: boundary.historyVersion,
           throughSeq: boundary.seq,
         },
         nowMs,
       );
-      await events.append(conversationId, [
+      await events.append(threadId, [
         {
           idempotencyKey: FORK_NOTE_KEY,
           createdAtMs: nowMs,
@@ -142,7 +143,7 @@ export async function forkThreadAtReply(
           },
         },
       ]);
-      return { conversationId };
+      return { threadId };
     }),
   );
 }

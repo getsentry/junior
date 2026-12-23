@@ -6,7 +6,7 @@ import {
   writeAttachmentUpload,
 } from "@/chat/attachments/uploads";
 import type { AppContext } from "@/app/context-types";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type {
   AttachmentUpload,
   CreateAttachmentUploadBody,
@@ -37,7 +37,7 @@ export async function createAttachmentUploadForViewer(
       filename: body.filename,
     },
     scope: {
-      conversationId: threadId,
+      threadId,
       idempotencyKey: body.idempotencyKey,
       userId: viewer.id,
     },

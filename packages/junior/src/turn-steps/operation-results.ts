@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { createToolState } from "@/chat/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-support/tool-state";
 import type { ToolState } from "@/chat/tool-support/types";
 import { juniorTurnOperationResults } from "@/db/schema";
 
@@ -28,8 +28,7 @@ export async function loadTurnToolState(
   }
   return {
     getOperationResult: <T>(operationKey: string): T | undefined =>
-      state.getOperationResult<T>(storedOperationKey(operationKey)) ??
-      state.getOperationResult<T>(operationKey),
+      state.getOperationResult<T>(storedOperationKey(operationKey)),
     setOperationResult: async (operationKey: string, result: unknown) => {
       const key = storedOperationKey(operationKey);
       await state.setOperationResult(key, result);

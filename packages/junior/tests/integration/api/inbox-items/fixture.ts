@@ -5,9 +5,7 @@ import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import type { AppContext } from "@/app/context";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { insertInboxItem } from "@/inbox/store";
-import type { UserInputRequest } from "@/inbox/user-input-request";
-import { getThread } from "@/chat/task-execution/store";
-import type { ThreadFixture } from "../../../fixtures/thread";
+import type { UserInputRequest } from "@/questions/user-input-request";
 import { user } from "../../../fixtures/slack-viewer";
 
 export const REQUEST: UserInputRequest = {
@@ -27,8 +25,8 @@ export async function slackConversation(
   appContext: AppContext,
   threadId: string,
 ): Promise<void> {
-  await appContext.stores.conversations.recordActivity({
-    conversationId: threadId,
+  await appContext.stores.threads.recordActivity({
+    threadId,
     destination: { platform: "slack", teamId: "T123", channelId: "CPUB" },
     nowMs: Date.parse("2026-10-01T12:00:00.000Z"),
     source: "slack",
@@ -58,7 +56,7 @@ export async function addItem(
     assignedToEveryone: everyone,
     assigneeUserIds,
     body: input.body,
-    conversationIds: [owner, ...(input.thread_ids ?? [])],
+    threadIds: [owner, ...(input.thread_ids ?? [])],
     kind: input.kind,
     nowMs: Date.now(),
     owner: { id: owner, kind: "conversation" },
@@ -69,11 +67,7 @@ export async function addItem(
   return item!.id;
 }
 
-export function inboxItemsApi(
-  appContext: AppContext,
-  fixture: ThreadFixture,
-  viewer: User,
-) {
+export function inboxItemsApi(appContext: AppContext, viewer: User) {
   const app = new Hono<{ Variables: JuniorApiVariables }>();
   app.use("*", async (context, next) => {
     context.set("viewer", viewer);
@@ -83,7 +77,6 @@ export function inboxItemsApi(
     "/",
     createJuniorApi({
       app: appContext,
-      conversationWorkQueue: fixture.queue,
     }),
   );
   return {
@@ -96,17 +89,6 @@ export function inboxItemsApi(
     get: (path: string) =>
       app.request(`http://localhost/api/inbox-items${path}`),
   };
-}
-
-export async function pendingMessages(
-  appContext: AppContext,
-  threadId: string,
-) {
-  const thread = await getThread({
-    state: appContext.state,
-    conversationId: threadId,
-  });
-  return thread?.execution.pendingMessages ?? [];
 }
 
 export async function savedChanges(

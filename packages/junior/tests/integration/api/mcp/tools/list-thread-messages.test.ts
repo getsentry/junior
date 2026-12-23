@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { juniorIdentities } from "@/db/schema";
 import {
@@ -28,7 +28,7 @@ const OTHER_THREAD_ID = "slack:C123:1700000000.000400";
 describe("listThreadMessages MCP tool", () => {
   it("pages back from the newest message with a cursor", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
@@ -66,7 +66,7 @@ describe("listThreadMessages MCP tool", () => {
 
   it("shows the agent's reactions on the message, also on a page before the reaction", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
@@ -118,7 +118,7 @@ describe("listThreadMessages MCP tool", () => {
 
   it("names each author, and leaves their photo to the REST API", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
@@ -183,12 +183,12 @@ describe("listThreadMessages MCP tool", () => {
 
   it("rejects a cursor from another Conversation and hides other Conversations", async () => {
     await seedMcpThread(testApp(), {
-      conversationId: THREAD_ID,
+      threadId: THREAD_ID,
       email: MCP_TEST_VIEWER,
       title: "Viewer incident",
     });
     await seedMcpThread(testApp(), {
-      conversationId: OTHER_THREAD_ID,
+      threadId: OTHER_THREAD_ID,
       email: MCP_TEST_OTHER_VIEWER,
       title: "Other incident",
     });
@@ -197,7 +197,7 @@ describe("listThreadMessages MCP tool", () => {
       { role: "assistant", text: "Second." },
     ]);
     await seedMcpThread(testApp(), {
-      conversationId: "slack:C123:1700000000.000500",
+      threadId: "slack:C123:1700000000.000500",
       email: MCP_TEST_VIEWER,
       title: "Second viewer incident",
     });

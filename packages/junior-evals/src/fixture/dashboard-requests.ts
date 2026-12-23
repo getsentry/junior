@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { AppContext } from "@/app/context";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   acceptedThreadMessageSchema,
   attachmentUploadSchema,
@@ -9,15 +9,11 @@ import {
   spaceSchema,
 } from "@/api/schema";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
-import type { InProcessWorkQueue } from "@junior-tests/fixtures/in-process-work-queue";
 import { WEB_VIEWER_EMAIL } from "./history";
 import type { FileInput, WebMessageInput } from "./inputs";
 import { VIEWER_HEADER } from "./results";
 
-export function createViewerApi(
-  app: AppContext,
-  queue: InProcessWorkQueue,
-): Hono<JuniorApiEnv> {
+export function createViewerApi(app: AppContext): Hono<JuniorApiEnv> {
   const api = new Hono<JuniorApiEnv>();
   api.use("*", async (request, next) => {
     const email = request.req.header(VIEWER_HEADER) ?? WEB_VIEWER_EMAIL;
@@ -26,14 +22,14 @@ export function createViewerApi(
     request.set("viewer", viewer);
     await next();
   });
-  api.route("/", createJuniorApi({ app, conversationWorkQueue: queue }));
+  api.route("/", createJuniorApi({ app }));
   return api;
 }
 
 async function uploadWebFiles(
   api: Hono<JuniorApiEnv>,
   message: {
-    conversationId?: string;
+    threadId?: string;
     files: FileInput[];
     idempotencyKey: string;
     viewerEmail: string;
@@ -48,9 +44,7 @@ async function uploadWebFiles(
       jsonRequest(message.viewerEmail, {
         bytes: file.content.byteLength,
         contentType: file.mimeType,
-        ...(message.conversationId
-          ? { conversationId: message.conversationId }
-          : undefined),
+        ...(message.threadId ? { threadId: message.threadId } : undefined),
         filename: file.name,
         idempotencyKey: message.idempotencyKey,
       }),
@@ -105,16 +99,16 @@ async function expectAccepted(response: Response) {
 export async function postWebMessage(
   api: Hono<JuniorApiEnv>,
   message: {
-    conversationId?: string | undefined;
+    threadId?: string | undefined;
     idempotencyKey: string;
     input: WebMessageInput;
     viewerEmail: string;
   },
 ): Promise<void> {
-  const { conversationId, idempotencyKey, input, viewerEmail } = message;
+  const { threadId, idempotencyKey, input, viewerEmail } = message;
   const uploadIds = input.files?.length
     ? await uploadWebFiles(api, {
-        ...(conversationId ? { conversationId } : undefined),
+        ...(threadId ? { threadId } : undefined),
         files: input.files,
         idempotencyKey,
         viewerEmail,
@@ -122,8 +116,8 @@ export async function postWebMessage(
     : undefined;
   await expectAccepted(
     await api.request(
-      conversationId
-        ? `/api/threads/${encodeURIComponent(conversationId)}/messages`
+      threadId
+        ? `/api/threads/${encodeURIComponent(threadId)}/messages`
         : "/api/threads",
       jsonRequest(viewerEmail, {
         idempotencyKey,
@@ -155,10 +149,10 @@ export async function createSpace(
 export async function readThreadSpace(
   api: Hono<JuniorApiEnv>,
   viewerEmail: string,
-  conversationId: string,
+  threadId: string,
 ): Promise<{ id: string; name: string } | null> {
   const response = await api.request(
-    `/api/threads/${encodeURIComponent(conversationId)}`,
+    `/api/threads/${encodeURIComponent(threadId)}`,
     { headers: { [VIEWER_HEADER]: viewerEmail } },
   );
   if (response.status !== 200) {

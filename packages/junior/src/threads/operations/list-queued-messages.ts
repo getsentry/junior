@@ -1,4 +1,4 @@
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { threadPendingMessagesReportSchema } from "../schema/pending-messages";
 import { requireThreadPendingMessages } from "../pending-messages";
 import { threadIdOnly } from "./inputs";
@@ -10,8 +10,8 @@ export const listQueuedMessagesOperation = defineOperation({
   input: threadIdOnly,
   output: threadPendingMessagesReportSchema,
   annotations: readAnnotations,
-  run: (viewer, { threadId: conversationId }, services) =>
-    requireThreadPendingMessages(services.app, conversationId, {
+  run: (viewer, { threadId }, services) =>
+    requireThreadPendingMessages(services.app, threadId, {
       viewer,
     }),
   api: {

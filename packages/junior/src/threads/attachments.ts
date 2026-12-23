@@ -17,7 +17,7 @@ import type { JuniorDatabase } from "@/db/db";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { parseSlackTeamId } from "@/chat/slack/ids";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { readThreadAccessFromSql, type ThreadAccess } from "./access";
 
 const INLINE_TYPES: readonly string[] = [
@@ -114,7 +114,7 @@ export async function threadAttachmentResponse(
   app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state">,
   args: {
     attachmentId: string;
-    conversationId: string;
+    threadId: string;
     download: boolean;
     headOnly: boolean;
     range: string | undefined;
@@ -124,13 +124,13 @@ export async function threadAttachmentResponse(
 ): Promise<Response> {
   const access = await requireAttachmentAccess(
     app.sql.db(),
-    args.conversationId,
+    args.threadId,
     args.viewer,
   );
 
   const attachment = await readLiveAttachment({
     attachmentId: args.attachmentId,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     db: app.sql,
   });
   if (!attachment || attachment.storageProvider !== args.storage.provider) {

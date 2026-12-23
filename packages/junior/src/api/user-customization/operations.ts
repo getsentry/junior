@@ -5,19 +5,19 @@ import {
   readUserCustomization,
   saveUserCustomization,
 } from "../../chat/identities/customization";
-import { throwApiError } from "../http";
+import { throwApiError } from "@/operations/http";
 import {
   defineOperation,
   type SignedInOperation,
   readAnnotations,
   writeAnnotations,
-} from "../operation";
+} from "@/operations/operation";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   USER_CUSTOMIZATION_MAX_CHARS,
   userCustomizationSchema,
   userCustomizationTextSchema,
-} from "../schema/user-customization";
+} from "@/chat/identities/schema/customization";
 
 const USER_CUSTOMIZATION_TOOL_SOURCE = {
   id: "user-customization",

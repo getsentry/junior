@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { threadUsageCostExpr } from "@/threads/aggregate";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   automationExecutionListSchema,
   automationSummarySchema,
@@ -21,6 +21,7 @@ import { juniorThreads } from "@/db/schema/threads";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { expectSqlBudget } from "../../fixtures/sql-budget";
 import { useAppContext } from "../../fixtures/app-context";
+import { recordThreadRun } from "../../fixtures/thread-run";
 
 const testApp = useAppContext();
 
@@ -56,7 +57,7 @@ describe("Automation run cost", () => {
       const runThreadId = "agent-dispatch:cost-run";
       await threadStore.recordActivity({
         actor,
-        conversationId: runThreadId,
+        threadId: runThreadId,
         destination,
         title: "Automation run",
         visibility: "public",
@@ -97,10 +98,10 @@ describe("Automation run cost", () => {
         updatedAtMs: nowMs,
       });
       const recordTurn = async (runId: string, costUsd: number) =>
-        await threadStore.recordExecution({
-          conversationId: runThreadId,
+        await recordThreadRun(fixture.sql, testApp().state, {
+          threadId: runThreadId,
           createdAtMs: runAtMs,
-          execution: { runId, status: "idle", updatedAtMs: Date.now() },
+          runId,
           lastActivityAtMs: Date.now(),
           metrics: {
             durationMs: 1_000,
@@ -133,7 +134,7 @@ describe("Automation run cost", () => {
 
       await recordTurn("turn-1", 0.2);
       await recordAutomationExecution(testApp(), "sched_cost", {
-        conversationId: runThreadId,
+        threadId: runThreadId,
         executionId: "cost-run",
         nowMs: runAtMs,
         status: "completed",
@@ -155,7 +156,7 @@ describe("Automation run cost", () => {
         .from(juniorAutomationRuns)
         .innerJoin(
           juniorThreads,
-          eq(juniorThreads.threadId, juniorAutomationRuns.conversationId),
+          eq(juniorThreads.threadId, juniorAutomationRuns.threadId),
         )
         .where(eq(juniorAutomationRuns.id, "cost-run"));
       expect(parity).toEqual({ conversation: 0.25, run: 250_000 });

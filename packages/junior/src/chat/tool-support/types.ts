@@ -9,6 +9,8 @@ import type {
   Destination,
   Identity,
   Location,
+  Platform,
+  PluginSandbox,
   LocalDestination,
   LocalSource,
   PluginDispatchSource,
@@ -22,15 +24,15 @@ import type {
 } from "@sentry/junior-plugin-api";
 import type { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import type { AgentTurnSurface } from "@/chat/task-execution/checkpoint";
-import type { Skill } from "@/chat/skills";
+import type { AgentTurnSurface } from "@/chat/agent/types";
+import type { Skill, SkillMetadata } from "@/chat/skills";
+import type { ToolRegistry } from "@/chat/tool-support/definition";
 import type { JuniorToolOutput } from "@/chat/tool-support/structured-result";
 import type { WebActor, LocalActor, Actor, SlackActor } from "@/chat/actor";
 import type { SlackActionToken } from "@/chat/slack/action-token";
 import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";
 import type { MessageAgent, SpawnAgent } from "@/chat/agent/types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { ThreadWorkQueue } from "@/chat/task-execution/queue";
 import type { Workspace } from "@/workspaces/types";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
@@ -75,15 +77,14 @@ export interface ToolHooks {
 interface BaseToolRuntimeContext {
   app: AppContext;
   attachmentStorage?: AttachmentStorage | undefined;
-  conversationWorkQueue?: ThreadWorkQueue | undefined;
   messageAgent?: MessageAgent;
   spawnAgent?: SpawnAgent;
-  conversationId: string;
+  threadId: string;
   turnId?: string;
   requesterMessageId?: string | undefined;
   turnTools: TurnBehavior["tools"];
   listedTools?: TurnBehavior["tools"];
-  parentConversationId?: string;
+  parentThreadId?: string;
   location?: Location;
   forkPromptLocation?: SlackLocation | undefined;
   /*
@@ -91,7 +92,7 @@ interface BaseToolRuntimeContext {
    * Location directly.
    */
   locationId?: string;
-  conversationPrivacy?: ThreadPrivacy | undefined;
+  threadPrivacy?: ThreadPrivacy | undefined;
   spaceId?: string | undefined;
 
   destination: Destination;
@@ -102,6 +103,7 @@ interface BaseToolRuntimeContext {
     | (() => Promise<{ identity: Identity; user?: User } | undefined>)
     | undefined;
   source: Source;
+  requesterIdentityId?: string | undefined;
   watchCreator?: WatchCreator | undefined;
   surface?: AgentTurnSurface;
   userText?: string;
@@ -159,3 +161,25 @@ export interface ToolState {
   getOperationResult: <T>(operationKey: string) => T | undefined;
   setOperationResult: (operationKey: string, result: unknown) => Promise<void>;
 }
+
+export interface CreateToolsOptions {
+  automationSkills?: readonly SkillMetadata[];
+  pluginSandbox?: PluginSandbox;
+  toolState: ToolState;
+}
+
+export type CreateTools = (
+  availableSkills: SkillMetadata[],
+  hooks: ToolHooks,
+  context: ToolRuntimeContext,
+  options: CreateToolsOptions,
+) => ToolRegistry;
+
+export interface ToolDefinitionsKey {
+  platform: Platform;
+}
+
+export type ListToolDefinitions = (
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "stores">,
+  key: ToolDefinitionsKey,
+) => ToolRegistry;

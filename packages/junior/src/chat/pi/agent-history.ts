@@ -9,7 +9,7 @@ import {
   type SystemMessage,
 } from "@earendil-works/pi-ai/compat";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
+import { foldCurrentSystemMessage } from "@/core/prompt/system-messages";
 
 export type AgentRequestStreamFn = (
   model: Model<Api>,
@@ -21,20 +21,8 @@ function isSystemMessage(message: PiMessage | undefined): boolean {
   return (message as { role?: unknown } | undefined)?.role === "system";
 }
 
-export function readAgentHistory<T extends PiMessage>(
-  messages: readonly T[],
-): T[] {
+function readAgentHistory<T extends PiMessage>(messages: readonly T[]): T[] {
   return isSystemMessage(messages[0]) ? messages.slice(1) : [...messages];
-}
-
-export function writeAgentHistory(
-  current: readonly PiMessage[],
-  history: readonly PiMessage[],
-): PiMessage[] {
-  const leading = current[0];
-  return leading && isSystemMessage(leading)
-    ? [leading, ...history]
-    : [...history];
 }
 
 export function foldSystemMessages(
@@ -73,7 +61,7 @@ export function withAgentRequest(
     base(
       model,
       {
-        ...foldLeadingSystemMessages(
+        ...foldCurrentSystemMessage(
           request.systemPrompt,
           readAgentHistory(context.messages),
         ),

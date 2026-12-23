@@ -38,7 +38,7 @@ describe("decideWarmup", () => {
   it("warms when people usually reply within the next cache TTL", () => {
     const decision = decideWarmup({
       ...prices,
-      conversationGapsMs: [],
+      threadGapsMs: [],
       globalGapsMs: [...gaps(80, 7 * MINUTE), ...gaps(20, 3 * 60 * MINUTE)],
       idleMs: 4 * MINUTE,
       prefixTokens: 200_000,
@@ -51,7 +51,7 @@ describe("decideWarmup", () => {
   it("stops when the conversation's own replies come much later", () => {
     const decision = decideWarmup({
       ...prices,
-      conversationGapsMs: gaps(100, 3 * 60 * MINUTE),
+      threadGapsMs: gaps(100, 3 * 60 * MINUTE),
       globalGapsMs: gaps(100, 7 * MINUTE),
       idleMs: 4 * MINUTE,
       prefixTokens: 200_000,
@@ -64,7 +64,7 @@ describe("decideWarmup", () => {
     const returnProbability = (ownGaps: number) =>
       decideWarmup({
         ...prices,
-        conversationGapsMs: gaps(ownGaps, 3 * 60 * MINUTE),
+        threadGapsMs: gaps(ownGaps, 3 * 60 * MINUTE),
         globalGapsMs: gaps(2_000, 5 * MINUTE),
         idleMs: 4 * MINUTE,
         prefixTokens: 200_000,
@@ -77,7 +77,7 @@ describe("decideWarmup", () => {
   it("counts idle periods with no reply and stops at the idle horizon", () => {
     const input = {
       ...prices,
-      conversationGapsMs: [],
+      threadGapsMs: [],
       prefixTokens: 200_000,
     };
     expect(
@@ -106,7 +106,7 @@ describe("decideWarmup", () => {
   it("warms past the default horizon only within a longer idle horizon", () => {
     const input = {
       ...prices,
-      conversationGapsMs: [],
+      threadGapsMs: [],
       globalGapsMs: [...gaps(50, 70 * MINUTE), ...gaps(50, NO_REPLY_GAP_MS)],
       prefixTokens: 200_000,
       idleHorizonMs: CHILD_WAIT_IDLE_HORIZON_MS,
@@ -137,7 +137,7 @@ describe("decideWarmup", () => {
   it("uses the cache TTL of the model", () => {
     const input = {
       ...prices,
-      conversationGapsMs: [],
+      threadGapsMs: [],
       prefixTokens: 200_000,
       globalGapsMs: [...gaps(30, 40 * MINUTE), ...gaps(70, NO_REPLY_GAP_MS)],
     };
@@ -159,7 +159,7 @@ describe("decideWarmup", () => {
   it("warms for returns a few TTLs away", () => {
     const decision = decideWarmup({
       ...prices,
-      conversationGapsMs: [],
+      threadGapsMs: [],
       globalGapsMs: gaps(100, 10 * MINUTE),
       idleMs: 4 * MINUTE,
       prefixTokens: 200_000,
@@ -172,7 +172,7 @@ describe("decideWarmup", () => {
   it("gives no credit for returns that the current cache still covers", () => {
     const decision = decideWarmup({
       ...prices,
-      conversationGapsMs: [],
+      threadGapsMs: [],
       globalGapsMs: [...gaps(20, 4.5 * MINUTE), ...gaps(80, NO_REPLY_GAP_MS)],
       idleMs: 4.25 * MINUTE,
       cacheExpiryIdleMs: 5 * MINUTE,
@@ -185,7 +185,7 @@ describe("decideWarmup", () => {
   it("counts warmups every TTL minus the margin in a plan", () => {
     const decision = decideWarmup({
       ...prices,
-      conversationGapsMs: [],
+      threadGapsMs: [],
       globalGapsMs: [...gaps(23, 20 * MINUTE), ...gaps(77, NO_REPLY_GAP_MS)],
       idleMs: 4 * MINUTE,
       prefixTokens: 200_000,
@@ -197,14 +197,16 @@ describe("decideWarmup", () => {
   it("uses one threshold for each warmup and stops when returns get rare", () => {
     const input = {
       ...prices,
-      conversationGapsMs: [],
+      threadGapsMs: [],
       globalGapsMs: [...gaps(50, 6 * MINUTE), ...gaps(50, NO_REPLY_GAP_MS)],
       prefixTokens: 200_000,
     };
 
     const first = decideWarmup({ ...input, idleMs: 4 * MINUTE });
     expect(first).toMatchObject({ warm: true });
-    expect(first.threshold).toBeCloseTo(0.22 / 4.8);
+    expect(first.threshold).toBeCloseTo(
+      prices.cacheReadPrice / (prices.cacheWritePrice - prices.cacheReadPrice),
+    );
     const later = decideWarmup({ ...input, idleMs: 9 * MINUTE });
     expect(later).toMatchObject({ warm: false, reason: "unlikely_return" });
     expect(later.threshold).toBeCloseTo(first.threshold);
@@ -221,7 +223,7 @@ describe("decideWarmup", () => {
   it("does not warm a small prefix or with too few observed gaps", () => {
     const input = {
       ...prices,
-      conversationGapsMs: [],
+      threadGapsMs: [],
       idleMs: 4 * MINUTE,
     };
 
@@ -247,7 +249,7 @@ describe("decideWarmup", () => {
   it("leans on the parent segment only while the segment is thin", () => {
     const input = {
       ...prices,
-      conversationGapsMs: [],
+      threadGapsMs: [],
       idleMs: 4 * MINUTE,
       prefixTokens: 200_000,
     };
@@ -290,7 +292,7 @@ describe("decideWarmup", () => {
       for (let idleMs = 4 * MINUTE; idleMs < 90 * MINUTE; idleMs += MINUTE) {
         const input = {
           ...prices,
-          conversationGapsMs: [],
+          threadGapsMs: [],
           globalGapsMs,
           idleMs,
           prefixTokens: 200_000,
@@ -307,9 +309,9 @@ describe("decideWarmup", () => {
 
 describe("timerFloorMaxDueIdleMs", () => {
   it("warms for a timer only while the warmups cost less than a miss", () => {
-    expect(timerFloorMaxDueIdleMs(prices)).toBe(101 * MINUTE);
+    expect(timerFloorMaxDueIdleMs(prices)).toBe(6_620_000);
     expect(timerFloorMaxDueIdleMs({ ...prices, cacheReadPrice: 0.4 })).toBe(
-      2_980_000,
+      3_260_000,
     );
     expect(timerFloorMaxDueIdleMs({ ...prices, cacheReadPrice: 0 })).toBe(0);
   });
@@ -359,7 +361,7 @@ describe("chooseIdleCompaction", () => {
   ) =>
     chooseIdleCompaction({
       ...prices,
-      conversationGapsMs: [],
+      threadGapsMs: [],
       globalGapsMs,
       idleMs: 4.25 * MINUTE,
       cacheExpiryIdleMs: 5 * MINUTE,
@@ -384,7 +386,7 @@ describe("chooseIdleCompaction", () => {
   });
 
   it("warms first and compacts at a later slot when half return quickly", () => {
-    const mixed = [...gaps(50, 6 * MINUTE), ...gaps(50, 40 * MINUTE)];
+    const mixed = [...gaps(50, 6 * MINUTE), ...gaps(50, 45 * MINUTE)];
 
     expect(slot(mixed).choice).toBe("warm");
     expect(

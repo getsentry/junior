@@ -1,4 +1,4 @@
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import {
   archiveThreadsBodySchema,
   archiveThreadsResponseSchema,
@@ -12,8 +12,7 @@ export const archiveThreadsOperation = defineOperation({
   input: archiveThreadsBodySchema,
   output: archiveThreadsResponseSchema,
   annotations: writeAnnotations,
-  run: (viewer, body, services) =>
-    archiveThreads(services.app, viewer, body, services),
+  run: (viewer, body, { app }) => archiveThreads(app, viewer, body),
   api: { method: "POST", path: "/api/threads/archive" },
   mcp: { title: "Archive conversations", scope: "conversations:manage" },
 });

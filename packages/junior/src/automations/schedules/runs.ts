@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { automationTaskText } from "@/automations/task";
+import { automationTaskText } from "@/db/automation-task";
 import {
   and,
   asc,
@@ -99,7 +99,7 @@ async function writeRun(
     claimedAtMs: stored.claimedAtMs,
     completedAtMs: stored.completedAtMs ?? null,
     ...(dispatchThreadId
-      ? { conversationId: existingThreadId(dispatchThreadId) }
+      ? { threadId: existingThreadId(dispatchThreadId) }
       : undefined),
     costMicroUsd: dispatchThreadId ? threadCostOf(dispatchThreadId) : null,
     dispatchId: stored.dispatchId ?? null,

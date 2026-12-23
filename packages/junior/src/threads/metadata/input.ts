@@ -3,8 +3,8 @@ import type { CodeChangeState } from "@sentry/junior-plugin-api";
 import { arrayContains, eq } from "drizzle-orm";
 import type { ThreadReportEvent } from "@/threads/schema/thread";
 import { readThreadEventPage } from "@/threads/event-page";
-import { annotationLabel } from "@/api/objects/live-annotations";
-import { codeChangeUrl } from "@/chat/code/links";
+import { annotationLabel } from "@/chat/object-cards/live-annotations";
+import { codeChangeUrl } from "@/chat/plugins/code-links";
 import { createSqlStore } from "@/threads/sql/store";
 import { listThreadAnnotations } from "@/chat/plugins/annotations";
 import { juniorCodeChanges, juniorCodeRepositories } from "@/db/schema";
@@ -33,10 +33,7 @@ export type ThreadMetadataInput = {
 };
 
 async function readReportEventsThrough(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   threadId: string,
   throughSeq: number,
 ): Promise<ThreadReportEvent[]> {
@@ -47,7 +44,7 @@ async function readReportEventsThrough(
     const page = await readThreadEventPage(app, {
       beforeSeq,
       canExposePayload: true,
-      conversationId: threadId,
+      threadId,
       limit: EVENT_PAGE_SIZE,
     });
     pages.unshift(page.events);
@@ -63,14 +60,14 @@ async function readReportEventsThrough(
 export async function threadMetadataInputFromSql(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
   >,
   threadId: string,
   throughSeq: number,
 ): Promise<ThreadMetadataInput> {
   const db = app.sql.db();
   const thread = await createSqlStore(app.sql, app.state).get({
-    conversationId: threadId,
+    threadId,
   });
   if (!thread) {
     throw new Error(`Thread ${threadId} is unavailable`);
@@ -93,7 +90,7 @@ export async function threadMetadataInputFromSql(
         juniorCodeRepositories,
         eq(juniorCodeRepositories.id, juniorCodeChanges.repositoryId),
       )
-      .where(arrayContains(juniorCodeChanges.conversationIds, [threadId])),
+      .where(arrayContains(juniorCodeChanges.threadIds, [threadId])),
   ]);
   const location = thread.location;
   return {

@@ -25,9 +25,8 @@
       "@/*": ["./src/*"],
       "@sentry/junior": ["./src/app.ts"]
     },
-    "types": ["node", "vitest/globals"],
-    "incremental": true
+    "types": ["node", "vitest/globals"]
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["dist", "node_modules"]
+  "exclude": ["dist", "node_modules", ".tsbuild"]
 }

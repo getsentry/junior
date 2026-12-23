@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
-import { readUserSettings } from "@/api/user-settings";
+import { readUserSettings } from "@/chat/identities/user-settings";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { findUserByEmail } from "@/chat/plugins/viewer";
 import { createDashboardApp } from "../src/app";
@@ -592,7 +592,7 @@ describe("dashboard routes", () => {
           name: "Person",
         },
       }),
-      mockConversations: true,
+      mockThreads: true,
     });
 
     const response = await app.fetch(
@@ -700,7 +700,7 @@ describe("dashboard routes", () => {
       authRequired: true,
       authPath: "/api/auth",
       basePath: "/",
-      sentryConversationLinks: true,
+      sentryThreadLinks: true,
       version: expect.stringMatching(/\S+/),
     });
   });

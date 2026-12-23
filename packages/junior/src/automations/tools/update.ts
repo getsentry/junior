@@ -10,7 +10,10 @@ import {
   automationInstructionToolSchema,
   automationTitleSchema,
 } from "@/automations/edit-schema";
-import type { AutomationTask } from "@/automations/task";
+import {
+  automationTaskDescription,
+  type AutomationTask,
+} from "@/db/automation-task";
 import type { TaskCandidate } from "@/automations/read";
 import { automationRevision } from "@/automations/revision";
 import {
@@ -23,6 +26,7 @@ import {
   automationDeliveryTarget,
   automationDestinationParam,
   resolveToolDestination,
+  storedAutomationDeliveryTarget,
 } from "@/automations/tool-destination";
 import {
   automationSkillToolSchema,
@@ -256,6 +260,7 @@ async function updateEvent(
 export function createUpdateAutomationTool(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "catalog"
     | "config"
     | "paths"
@@ -339,16 +344,34 @@ export function createUpdateAutomationTool(
     exposure: "deferred",
     source: AUTOMATIONS_TOOL_SOURCE,
     approvalMode: "review",
-    guardian: async (input) =>
-      input.destination
+    guardian: async (input) => {
+      const current = await requireToolCaller(context)
+        .then((caller) =>
+          requireToolAutomation(app, caller, input.automation_id),
+        )
+        .catch((error: unknown) => {
+          if (error instanceof ToolInputError) return undefined;
+          throw error;
+        });
+      if (!input.destination) {
+        return current
+          ? { target: await storedAutomationDeliveryTarget(app, current.task) }
+          : undefined;
+      }
+      const target = await automationDeliveryTarget(
+        app,
+        context,
+        input.destination,
+      );
+      const keepsTask =
+        !input.instruction && !input.skill && input.context === undefined;
+      return current && keepsTask
         ? {
-            target: await automationDeliveryTarget(
-              app,
-              context,
-              input.destination,
-            ),
+            target,
+            summary: `Changes where this Automation posts. Its instruction stays the same: ${automationTaskDescription(current.task.task)}`,
           }
-        : undefined,
+        : { target };
+    },
     annotations: {
       destructiveHint: true,
       idempotentHint: true,
@@ -440,7 +463,7 @@ export function createUpdateAutomationTool(
       }
       return automationToolResult(
         app,
-        context.conversationId,
+        context.threadId,
         saved,
         catalog,
         "changed",

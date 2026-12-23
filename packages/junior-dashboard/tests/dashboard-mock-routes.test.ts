@@ -87,7 +87,7 @@ describe("dashboard canonical-event mock routes", () => {
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
-      mockConversations: true,
+      mockThreads: true,
     });
 
     const me = await app.fetch(new Request("http://localhost/api/me"));
@@ -130,7 +130,7 @@ describe("dashboard canonical-event mock routes", () => {
     );
     const nextBody = (await nextPage.json()) as typeof body;
     expect(nextBody.nextCursor).toBeUndefined();
-    const allConversations = [...body.threads, ...nextBody.threads];
+    const allThreads = [...body.threads, ...nextBody.threads];
     expect(body.threads[0]?.threadId).toBe("slack:CQA123:1770003600.000200");
     expect(body.threads.map((item) => item.threadId)).toContain(
       DASHBOARD_QA_ROOT_THREAD_ID,
@@ -205,10 +205,10 @@ describe("dashboard canonical-event mock routes", () => {
     };
     const statsDays = statsBody.metricDays;
     expect(statsDays.reduce((sum, day) => sum + day.threads, 0)).toBe(
-      allConversations.length,
+      allThreads.length,
     );
     expect(statsDays.reduce((sum, day) => sum + day.durationMs, 0)).toBe(
-      allConversations.reduce(
+      allThreads.reduce(
         (sum, conversation) => sum + conversation.cumulativeDurationMs,
         0,
       ),
@@ -259,7 +259,7 @@ describe("dashboard canonical-event mock routes", () => {
         (sum, item) => sum + item.threads,
         locationBody.privateActivity.threads,
       ),
-    ).toBe(allConversations.length);
+    ).toBe(allThreads.length);
     const locationResponse = await app.fetch(
       new Request(
         `http://localhost/api/locations/${encodeURIComponent(
@@ -288,7 +288,7 @@ describe("dashboard canonical-event mock routes", () => {
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
-      mockConversations: true,
+      mockThreads: true,
     });
 
     const readDetail = async (threadId: string) => {
@@ -351,9 +351,15 @@ describe("dashboard canonical-event mock routes", () => {
           plugin: "github",
           status: "merged",
         }),
+        expect.objectContaining({
+          kind: "object",
+          key: "junior:internal:dashboard-qa:thread",
+          objectType: "conversation",
+          plugin: "junior",
+        }),
       ]),
     );
-    expect(dashboardQa.annotations).toHaveLength(4);
+    expect(dashboardQa.annotations).toHaveLength(5);
     expect(dashboardQa.sidebarAnnotations).toEqual([
       {
         icon: "git-merge",
@@ -384,14 +390,12 @@ describe("dashboard canonical-event mock routes", () => {
       state: "failed",
     });
 
-    const privateConversation = await readDetail(
-      "slack:DQA123:1770007200.000300",
-    );
-    expect(privateConversation.eventHistory).toEqual({
+    const privateThread = await readDetail("slack:DQA123:1770007200.000300");
+    expect(privateThread.eventHistory).toEqual({
       status: "redacted",
       reason: "non_public_conversation",
     });
-    expect(privateConversation.events[0]?.data).toMatchObject({
+    expect(privateThread.events[0]?.data).toMatchObject({
       type: "message",
       redacted: true,
     });
@@ -440,7 +444,7 @@ describe("dashboard canonical-event mock routes", () => {
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
-      mockConversations: true,
+      mockThreads: true,
     });
     const qaThreads = async () =>
       threadFeedSchema
@@ -553,7 +557,7 @@ describe("dashboard canonical-event mock routes", () => {
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
-      mockConversations: true,
+      mockThreads: true,
     });
     const parentPath = `http://localhost/api/threads/${encodeURIComponent(
       DASHBOARD_QA_ROOT_THREAD_ID,
@@ -611,7 +615,7 @@ describe("dashboard mock sends", () => {
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
-      mockConversations: true,
+      mockThreads: true,
     });
   });
   const post = (path: string, body: unknown) =>
@@ -763,7 +767,7 @@ describe("dashboard mock Spaces", () => {
       agentName: "Junior",
       authRequired: false,
       allowedDomains: [],
-      mockConversations: true,
+      mockThreads: true,
     });
   });
   const patch = (path: string, body: unknown) =>

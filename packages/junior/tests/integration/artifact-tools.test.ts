@@ -63,14 +63,12 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       editPage(slug, "Ingest latency"),
       catalogCall("publishArtifact", () => ({
         slug: created,
-        path: CHECKOUT,
         message: "First draft",
       })),
       call("bash", () => ({ command: frameworkChange })),
       editPage(slug, "Ingest latency v2"),
       catalogCall("publishArtifact", () => ({
         slug: created,
-        path: CHECKOUT,
         message: "Add the chart",
       })),
       stopDevServer,
@@ -94,7 +92,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       results;
     expect(first).toEqual({
       branch: `artifact/${created}`,
-      directory: `artifacts/${created}`,
+      directory: `${CHECKOUT}/artifacts/${created}`,
       objectCards: [
         expect.objectContaining({
           key: `artifact-preview:${created}`,
@@ -183,13 +181,11 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       editPage(() => created, "Ingest latency"),
       catalogCall("publishArtifact", () => ({
         slug: created,
-        path: CHECKOUT,
         message: "init",
       })),
       editPage(() => created, "Ingest latency chart"),
       catalogCall("publishArtifact", () => ({
         slug: created,
-        path: CHECKOUT,
         message: "Add the chart",
       })),
       stopDevServer,
@@ -199,7 +195,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     await fixture.drain();
 
     const db = testApp().sql.db();
-    const threadId = fixture.conversationId(THREAD_TS);
+    const threadId = fixture.threadId(THREAD_TS);
     await fixture.webJoin(threadId);
     const base = `/api/artifacts/${created}`;
     const post = (path: string) =>
@@ -280,7 +276,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       }),
       catalogCall("openArtifactPreview", () => ({
         slug: created,
-        path: CHECKOUT,
       })),
       stopDevServer,
       "Done.",
@@ -292,6 +287,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       typeof result === "string" ? JSON.parse(result) : result,
     );
     expect(results[3]).toEqual({
+      directory: `${CHECKOUT}/artifacts/${created}`,
       objectCards: [
         expect.objectContaining({
           key: `artifact-preview:${created}`,
@@ -310,10 +306,10 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       .where(eq(juniorArtifactPreviews.slug, created));
     expect(preview?.upstreamUrl).toMatch(/-5173\.preview\.localhost$/);
     expect(preview?.checkoutPath).toBe(CHECKOUT);
-    await fixture.webJoin(fixture.conversationId(THREAD_TS));
+    await fixture.webJoin(fixture.threadId(THREAD_TS));
     const detail = await readThreadDetail(
       testApp(),
-      fixture.conversationId(THREAD_TS),
+      fixture.threadId(THREAD_TS),
       { viewer: testViewer(VIEWER) },
     );
     expect(detail?.annotations).toContainEqual(
@@ -349,7 +345,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
 
   it("works in a shallow clone of main, and commits as the plugin's git identity", async () => {
     const fixture = await createArtifactFixture([identity]);
-    const fresh = "/vercel/sandbox/fresh";
     let created = "";
     const pushAndCloneMain = () =>
       [
@@ -359,8 +354,9 @@ describe("artifact tools", { timeout: 60_000 }, () => {
         "git switch -q main && echo v2 > framework.txt",
         "git add -A && git commit -qm 'Framework v2' && git push -q origin main",
         "bare=file://$(echo /vercel/sandbox/origin.git)",
-        `git clone -q --depth 1 --single-branch "$bare" ${fresh}`,
-        `cd ${fresh} && git remote set-url origin ${ORIGIN}`,
+        `cd /vercel/sandbox && rm -rf ${CHECKOUT}`,
+        `git clone -q --depth 1 --single-branch "$bare" ${CHECKOUT}`,
+        `cd ${CHECKOUT} && git remote set-url origin ${ORIGIN}`,
         `git config "url.$bare.insteadOf" ${ORIGIN}`,
       ].join(" && ");
     fixture.model.reply(
@@ -373,15 +369,13 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       stopDevServer,
       catalogCall("openArtifactPreview", () => ({
         slug: created,
-        path: fresh,
       })),
       stopDevServer,
       call("bash", () => ({
-        command: `cd ${fresh} && echo '<title>Fresh</title>' > artifacts/${created}/index.html`,
+        command: `cd ${CHECKOUT} && echo '<title>Fresh</title>' > artifacts/${created}/index.html`,
       })),
       catalogCall("publishArtifact", () => ({
         slug: created,
-        path: fresh,
         message: "From a fresh clone",
       })),
       call("bash", () => ({
@@ -445,7 +439,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       call("bash", () => ({ command: `${showDraft()} && ${recloneScript()}` })),
       catalogCall("openArtifactPreview", () => ({
         slug: created,
-        path: CHECKOUT,
       })),
       call("bash", (prompt) => {
         keep(prompt);
@@ -462,7 +455,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       }),
       catalogCall("publishArtifact", () => ({
         slug: created,
-        path: CHECKOUT,
         message: "From the draft",
       })),
       call("bash", (prompt) => {
@@ -577,7 +569,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     expect(new Set(Object.keys(built.manifest ?? {}))).toEqual(
       new Set(["assets/vendor-1a2b.js", "index.html"]),
     );
-    await fixture.webJoin(fixture.conversationId(THREAD_TS));
+    await fixture.webJoin(fixture.threadId(THREAD_TS));
     const versions = await (
       await fixture.dashboardRequest(
         VIEWER,
@@ -639,7 +631,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
       await fixture.drain();
 
-      const threadId = fixture.conversationId(THREAD_TS);
+      const threadId = fixture.threadId(THREAD_TS);
       const base = `/api/artifacts/${created}`;
       const versions = async () =>
         await (
@@ -735,7 +727,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       }),
       catalogCall("openArtifactPreview", () => ({
         slug: created,
-        path: CHECKOUT,
       })),
       "Done.",
     );
@@ -759,7 +750,6 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       }),
       catalogCall("publishArtifact", () => ({
         slug: created,
-        path: CHECKOUT,
         message: "Broken",
       })),
       stopDevServer,
@@ -783,6 +773,48 @@ describe("artifact tools", { timeout: 60_000 }, () => {
     expect(versions).toEqual([]);
   });
 
+  it("clones the artifacts repository when the sandbox has no checkout", async () => {
+    const hostDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), "artifacts-origin-"),
+    );
+    const bare = path.join(hostDir, "origin.git");
+    const gitConfig = path.join(hostDir, "gitconfig");
+    await fs.writeFile(
+      gitConfig,
+      `[url "${bare}"]\n\tinsteadOf = ${REPOSITORY}\n`,
+    );
+    vi.stubEnv("GIT_CONFIG_GLOBAL", gitConfig);
+    try {
+      const fixture = await createArtifactFixture();
+      fixture.model.reply(
+        call("bash", () => ({
+          command: checkoutScript(REPOSITORY, bare, "/vercel/sandbox/seed"),
+        })),
+        createCall,
+        call("bash", () => ({
+          command: `git -C ${CHECKOUT} branch --show-current && git -C ${CHECKOUT} config --get remote.origin.url`,
+        })),
+        stopDevServer,
+        "Done.",
+      );
+      await fixture.mention({ text: "Make an artifact.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const results = toolResults(fixture.model.agentPrompts());
+      const created = JSON.parse(String(results[1]));
+      expect(created["directory"]).toBe(
+        `${CHECKOUT}/artifacts/${created["slug"]}`,
+      );
+      expect(
+        String(JSON.parse(String(results[2]))["stdout"])
+          .trim()
+          .split("\n"),
+      ).toEqual([`artifact/${created["slug"]}`, REPOSITORY]);
+    } finally {
+      await fs.rm(hostDir, { force: true, recursive: true });
+    }
+  });
+
   it("refuses a checkout of another repository", async () => {
     const fixture = await createArtifactFixture();
     fixture.model.reply(
@@ -799,7 +831,7 @@ describe("artifact tools", { timeout: 60_000 }, () => {
 
     const results = toolResults(fixture.model.agentPrompts());
     expect(String(results[1])).toBe(
-      `The origin of ${CHECKOUT} is git.example.com/acme/other, not ${REPOSITORY}. Clone ${REPOSITORY}, and call this tool with the path of that clone.`,
+      `The origin of ${CHECKOUT} is git.example.com/acme/other, not ${REPOSITORY}. Move ${CHECKOUT} away, and call this tool again.`,
     );
     expect(await testApp().sql.db().select().from(juniorArtifacts)).toEqual([]);
   });
@@ -823,19 +855,16 @@ describe("artifact tools", { timeout: 60_000 }, () => {
       editPage(() => created, "one"),
       catalogCall("publishArtifact", () => ({
         slug: created,
-        path: CHECKOUT,
         message: "one",
       })),
       editPage(() => created, "two"),
       catalogCall("publishArtifact", () => ({
         slug: created,
-        path: CHECKOUT,
         message: "two",
       })),
       call("bash", () => ({ command: rollBack() })),
       catalogCall("publishArtifact", () => ({
         slug: created,
-        path: CHECKOUT,
         message: "unused",
       })),
       stopDevServer,

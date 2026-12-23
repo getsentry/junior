@@ -1,5 +1,8 @@
+import {
+  storedMessageMetaReadSchema,
+  storedMessageMetaSchema,
+} from "./message-meta";
 import * as z from "zod";
-import type { ThreadStatusWrite } from "./sql/stored-status";
 import {
   agentHistoryItemSchema,
   historyBaseDataSchema,
@@ -103,6 +106,10 @@ const threadMessageRoleSchema = z.union([
   z.literal("system"),
 ]);
 
+export const threadNoticeKindSchema = z.enum(["failure", "sign_in"]);
+
+export type ThreadNoticeKind = z.output<typeof threadNoticeKindSchema>;
+
 const messageEventDataSchema = z
   .object({
     type: z.literal("message"),
@@ -110,7 +117,9 @@ const messageEventDataSchema = z
     role: threadMessageRoleSchema,
     text: z.string(),
     authorIdentityId: z.string().min(1).optional(),
-    meta: z.record(z.string(), z.unknown()).optional(),
+    sourceSeq: z.number().int().nonnegative().optional(),
+    noticeKind: threadNoticeKindSchema.optional(),
+    meta: storedMessageMetaSchema.optional(),
   })
   .strict();
 
@@ -162,6 +171,15 @@ export type ThreadTurnFailureCode = z.output<
   typeof threadTurnFailureCodeSchema
 >;
 
+const storedTurnFailureCodeSchema = z.union([
+  z.enum(["step_failed", "attempts_exhausted", "model_failed"]),
+  threadTurnFailureCodeSchema,
+]);
+
+export type StoredTurnFailureCode = z.output<
+  typeof storedTurnFailureCodeSchema
+>;
+
 export const threadTurnFailureReasonSchema = z.enum([
   "auth",
   "permission",
@@ -192,7 +210,7 @@ const turnStartedEventDataSchema = z
     type: z.literal("turn_started"),
     turnId: z.string().min(1),
     inputMessageIds: z.array(z.string().min(1)).min(1),
-    surface: threadTurnSurfaceSchema,
+    surface: threadTurnSurfaceSchema.optional(),
     threadContextThroughSeq: z.number().int().nonnegative().optional(),
   })
   .strict()
@@ -285,8 +303,8 @@ const turnFailedEventDataSchema = z
   .object({
     type: z.literal("turn_failed"),
     turnId: z.string().min(1),
-    failureCode: threadTurnFailureCodeSchema,
-    failureReason: threadTurnFailureReasonSchema.optional(),
+    failureCode: storedTurnFailureCodeSchema,
+    failureReason: z.string().min(1).optional(),
     eventId: z
       .string()
       .regex(/^[a-f0-9]{32}$/i)
@@ -305,7 +323,7 @@ const subagentStartedEventDataSchema = z
     modelId: z.string().min(1).optional(),
     parentToolCallId: z.string().min(1).optional(),
     reasoningLevel: z.string().min(1).optional(),
-    childConversationId: z.string().min(1),
+    childThreadId: z.string().min(1),
   })
   .strict();
 
@@ -439,6 +457,7 @@ const threadEventEnvelopeSchema = z
     seq: z.number().int().nonnegative(),
     historyVersion: z.number().int().nonnegative(),
     idempotencyKey: z.string().min(1).optional(),
+    turnId: z.string().min(1).optional(),
     createdAtMs: z.number().finite(),
   })
   .strict();
@@ -477,6 +496,41 @@ const storedThreadEventSchema = threadEventEnvelopeSchema.extend({
   payload: z.unknown(),
 });
 
+function eventDataObjects(schema: z.core.$ZodType): z.ZodObject[] {
+  if (schema instanceof z.ZodUnion) {
+    return schema.options.flatMap(eventDataObjects);
+  }
+  if (schema instanceof z.ZodObject) return [schema];
+  throw new Error("Thread event data schemas must be objects");
+}
+
+function storedEventDataSchema(schema: z.ZodObject): z.ZodObject {
+  if (
+    schema === messageEventDataSchema ||
+    schema === messageUpdatedEventDataSchema
+  ) {
+    return schema.extend({ meta: storedMessageMetaReadSchema }).strip();
+  }
+  return schema.def.catchall instanceof z.ZodNever ? schema.strip() : schema;
+}
+
+const [firstStoredEventData, ...restStoredEventData] = eventDataObjects(
+  threadEventDataSchema,
+).map(storedEventDataSchema);
+
+const storedThreadEventDataSchema = z.union([
+  firstStoredEventData!,
+  ...restStoredEventData,
+]);
+
+function decodeStoredEventData(type: string, payload: unknown): unknown {
+  const data =
+    typeof payload === "object" && payload !== null && !Array.isArray(payload)
+      ? { ...payload, type }
+      : { type };
+  return storedThreadEventDataSchema.parse(data);
+}
+
 export function decodeStoredThreadEvent(
   value: z.input<typeof storedThreadEventSchema>,
 ): ThreadEvent {
@@ -490,11 +544,10 @@ export function decodeStoredThreadEvent(
     });
   }
   if (stored.schemaVersion === 1 && knownType) {
-    const data =
-      typeof payload === "object" && payload !== null && !Array.isArray(payload)
-        ? { ...payload, type }
-        : { type };
-    return threadEventSchema.parse({ ...envelope, data });
+    return threadEventSchema.parse({
+      ...envelope,
+      data: decodeStoredEventData(type, payload),
+    });
   }
   return threadEventSchema.parse({
     ...envelope,
@@ -506,6 +559,7 @@ export const newThreadEventSchema = z
   .object({
     data: appendableThreadEventDataSchema,
     idempotencyKey: z.string().min(1).optional(),
+    turnId: z.string().min(1).optional(),
     createdAtMs: z.number().finite(),
   })
   .strict();
@@ -533,7 +587,6 @@ export interface ThreadEventStore {
     events: NewThreadEvent[],
     options?: {
       activity?: "preserve";
-      status?: ThreadStatusWrite;
     },
   ): Promise<Array<Pick<ThreadEvent, "seq" | "historyVersion">>>;
   replaceHistory(

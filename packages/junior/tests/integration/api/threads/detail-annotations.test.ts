@@ -7,7 +7,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readThreadDetail } from "@/threads/detail";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   THREAD_DETAIL_VERSION_HEADER,
   THREAD_VERSION_HEADER,
@@ -48,14 +48,14 @@ const testApp = useAppContext();
 describe("conversation detail annotations", () => {
   it("only returns annotations to viewers with private-content access", async () => {
     const threadId = "slack:C-private:annotated-detail";
-    await testApp().stores.conversations.recordActivity({
+    await testApp().stores.threads.recordActivity({
       actor: {
         email: "Participant@Example.com",
         platform: "slack",
         slackUserId: "U-participant",
         teamId: "TPRIVATE",
       },
-      conversationId: threadId,
+      threadId,
       destination: {
         channelId: "CPRIVATE",
         platform: "slack",
@@ -67,7 +67,7 @@ describe("conversation detail annotations", () => {
       visibility: "private",
     });
     const annotations = createPluginAnnotations({
-      conversationId: threadId,
+      threadId,
       db: testApp().sql.db(),
       plugin: "github",
     });
@@ -77,7 +77,7 @@ describe("conversation detail annotations", () => {
       url: "https://github.com/getsentry/junior/pull/1081",
     });
     await storeThreadMetadataFixture(testApp().sql.db(), {
-      conversationId: threadId,
+      threadId,
       summary: "The private summary is participant-only.",
     });
 
@@ -132,16 +132,16 @@ describe("conversation detail annotations", () => {
     });
     await linkGitHubMember(appContext);
     const threadId = "local:test:live-annotations";
-    await appContext.stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId: threadId },
-      conversationId: threadId,
+    await appContext.stores.threads.recordActivity({
+      destination: { platform: "local" as const, threadId },
+      threadId,
       nowMs: 1,
       source: "internal",
       title: "Pull request with screenshots",
       visibility: "public",
     });
     await createPluginAnnotations({
-      conversationId: threadId,
+      threadId,
       db: appContext.sql.db(),
       plugin: "github",
     }).upsert({
@@ -253,16 +253,16 @@ describe("conversation detail annotations", () => {
       plugins: defineJuniorPlugins([sentryPlugin()]),
     });
     const threadId = "local:test:sentry-annotations";
-    await appContext.stores.conversations.recordActivity({
-      destination: { platform: "local" as const, conversationId: threadId },
-      conversationId: threadId,
+    await appContext.stores.threads.recordActivity({
+      destination: { platform: "local" as const, threadId },
+      threadId,
       nowMs: 1,
       source: "internal",
       title: "Checkout crash",
       visibility: "public",
     });
     await createPluginAnnotations({
-      conversationId: threadId,
+      threadId,
       db: appContext.sql.db(),
       plugin: "sentry",
     }).upsert({
@@ -435,16 +435,16 @@ async function annotatedPullRequestPage(
 ) {
   await linkGitHubMember(appContext);
   const threadId = `local:test:provider-change-${number}`;
-  await appContext.stores.conversations.recordActivity({
-    destination: { platform: "local" as const, conversationId: threadId },
-    conversationId: threadId,
+  await appContext.stores.threads.recordActivity({
+    destination: { platform: "local" as const, threadId },
+    threadId,
     nowMs: 1,
     source: "internal",
     title: "Pull request that changes",
     visibility: "public",
   });
   await createPluginAnnotations({
-    conversationId: threadId,
+    threadId,
     db: appContext.sql.db(),
     plugin: "github",
   }).upsert({

@@ -31,12 +31,11 @@ export const eventTaskFactsSchema = z.object({
       verified: z.boolean(),
     })
     .optional(),
-  authorIsCreator: z.literal(true).optional(),
 });
 
 export type EventTaskFacts = z.output<typeof eventTaskFactsSchema>;
 
-export const turnWatchSchema = z.object({
+const turnWatchSchema = z.object({
   creator: watchCreatorSchema,
   events: z.array(eventTaskFactsSchema),
 });

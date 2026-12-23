@@ -1,19 +1,19 @@
 import { Hono } from "hono";
-import { jsonResponse } from "@/api/http";
-import type { JuniorApiEnv } from "@/api/route";
-import { apiErrorSchema } from "@/api/schema/response";
+import { jsonResponse } from "@/operations/http";
+import type { JuniorApiEnv } from "@/operations/route-env";
+import { apiErrorSchema } from "@/operations/schema/response";
 import {
   inboxItemActionSchema,
   inboxItemParamsSchema,
   inboxItemSchema,
 } from "@/inbox/schema";
-import { validateRequest } from "@/api/validation";
-import { requireViewer } from "@/api/viewer";
+import { validateRequest } from "@/operations/validation";
+import { requireViewer } from "@/operations/viewer";
 import { inboxItemReaderForUser } from "@/inbox/access";
 import { actOnInboxItem, InboxItemActionError } from "@/inbox/actions";
 import type { InboxItemDelivery } from "@/inbox/changes";
 import { clearInboxWakeReasons } from "@/inbox/snoozes/store";
-import type { OperationServices } from "@/api/operation";
+import type { OperationServices } from "@/operations/operation";
 import { INBOX_ITEM_ERROR_STATUS } from "./actions";
 import { inboxItemPayloads } from "./payload";
 

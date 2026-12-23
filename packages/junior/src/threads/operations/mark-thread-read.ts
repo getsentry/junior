@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { threadReadPositionSchema } from "../schema/read-position";
 import { reportThreadRead } from "../read-position";
 import { threadIdInput } from "./inputs";
@@ -11,8 +11,8 @@ export const markThreadReadOperation = defineOperation({
   input: threadReadPositionSchema.extend(threadIdInput),
   output: threadReadPositionSchema,
   annotations: writeAnnotations,
-  run: (viewer, { threadId: conversationId, ...body }, services) =>
-    reportThreadRead(services.app, viewer, conversationId, body),
+  run: (viewer, { threadId, ...body }, services) =>
+    reportThreadRead(services.app, viewer, threadId, body),
   api: {
     method: "PUT",
     path: "/api/threads/:threadId/read-position",
@@ -34,8 +34,8 @@ export const markThreadReadOperation = defineOperation({
             ),
         })
         .strict(),
-      toInput: ({ threadId: conversationId, lastReadSeq }) => ({
-        threadId: conversationId,
+      toInput: ({ threadId, lastReadSeq }) => ({
+        threadId,
         lastReadSeq: lastReadSeq ?? Number.MAX_SAFE_INTEGER,
       }),
     },

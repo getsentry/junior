@@ -11,18 +11,16 @@ import {
   type InboxItem,
   type InboxItemAssignee,
 } from "@/inbox/store";
-import {
-  escapeSlackMrkdwnText,
-  normalizeSlackReplyMarkdown,
-} from "@/chat/slack/mrkdwn";
+import { escapeSlackMrkdwnText } from "@/chat/slack/mrkdwn";
+import { normalizeSlackReplyMarkdown } from "@/chat/slack/reply-markdown";
 import {
   buildSlackUserInputForm,
   slackUserInputAnswerNote,
   slackUserInputText,
 } from "@/chat/slack/user-input";
-import { buttonUserInputField } from "@/inbox/user-input-request";
+import { buttonUserInputField } from "@/questions/user-input-request";
 import { safeLinkUrl } from "@/net/link-url";
-import { inboxItemQuestion } from "@/inbox/request";
+import { inboxItemQuestion } from "@/questions/request";
 import { subjectKindActionLabel, subjectKindActions } from "@/inbox/subjects";
 import { inboxItemHeadline } from "@/inbox/subject-heads";
 

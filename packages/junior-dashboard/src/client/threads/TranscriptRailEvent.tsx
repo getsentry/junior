@@ -59,9 +59,7 @@ export function TranscriptRailEvent(props: {
         aria-hidden="true"
         className={cn(
           "grid h-6 place-items-center",
-          !nested &&
-            (props.kind === "thread" || props.kind === "message_context") &&
-            "mt-1.5",
+          !nested && props.kind === "message_context" && "mt-1.5",
           marker.className,
         )}
       >

@@ -8,7 +8,7 @@ import {
 import { createJuniorApi } from "@/api";
 import { userPageListSchema } from "@/api/schema";
 import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
@@ -165,7 +165,7 @@ describe("plugin user page API", () => {
     try {
       await migrateSchema(fixture.sql);
       await store.recordActivity({
-        conversationId: "slack:C123:user-page",
+        threadId: "slack:C123:user-page",
         actor: {
           email: "viewer@example.com",
           platform: "slack",
@@ -181,7 +181,7 @@ describe("plugin user page API", () => {
         visibility: "public",
       });
       await store.recordActivity({
-        conversationId: "slack:C123:other-user-page",
+        threadId: "slack:C123:other-user-page",
         actor: {
           email: "other@example.com",
           platform: "slack",

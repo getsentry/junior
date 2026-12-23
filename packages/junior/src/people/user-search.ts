@@ -1,7 +1,7 @@
 import type { JuniorDatabase } from "@/db/db";
 import type { User } from "@sentry/junior-plugin-api";
 import { readThreadAccessFromSql } from "@/threads/access";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type { UserSearchQuery, UserSearchResult } from "./schema/user-search";
 import {
   readUserSearchFromSql,
@@ -25,12 +25,12 @@ async function readUserSearchTarget(
   viewer: User,
   query: UserSearchQuery,
 ): Promise<UserSearchTarget> {
-  const { threadId: conversationId } = query;
-  const access = (
-    await readThreadAccessFromSql(db, [conversationId], viewer)
-  ).get(conversationId);
-  if (!access?.canViewPrivateContent || !access.rootConversationId) {
+  const { threadId } = query;
+  const access = (await readThreadAccessFromSql(db, [threadId], viewer)).get(
+    threadId,
+  );
+  if (!access?.canViewPrivateContent || !access.rootThreadId) {
     throwApiError(404, "Thread not found.");
   }
-  return { rootConversationId: access.rootConversationId };
+  return { rootThreadId: access.rootThreadId };
 }

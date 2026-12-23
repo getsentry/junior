@@ -4,20 +4,23 @@ import type {
 } from "@sentry/junior-plugin-api";
 import pLimit from "p-limit";
 import * as z from "zod";
+import { readCheckouts } from "./checkouts.js";
 import { repositoryAudience } from "./repository-audience.js";
 import { githubApi, parseRepo, repoPath } from "./tool-support/github-api.js";
 
 const MAX_PULL_REQUESTS = 10;
-const MAX_REPOSITORIES = 10;
+const MAX_REPOSITORIES = 30;
 const READ_CONCURRENCY = 4;
 const BRANCH_TTL_MS = 10 * 60 * 1000;
 const BRANCH_NAME = /^[\w./-]{1,100}$/;
 
 const pullRequestSchema = z.object({ head: z.object({ ref: z.string() }) });
 
+type Repository = ReturnType<typeof parseRepo>;
+
 async function headBranch(
   ctx: GuardianFactsContext,
-  repo: { name: string; owner: string; ref: string },
+  repo: Repository,
   number: number,
 ): Promise<string | undefined> {
   try {
@@ -45,7 +48,7 @@ async function headBranch(
   }
 }
 
-function repository(name: string) {
+function repository(name: string): Repository | undefined {
   try {
     return parseRepo(name);
   } catch {
@@ -69,17 +72,16 @@ const pullRequestInputSchema = z.object({
 });
 
 async function pullRequestCallContext(
-  input: Record<string, unknown>,
   ctx: GuardianFactsContext,
+  { input }: PluginGuardianCall,
+  threadIds: string[],
 ): Promise<string[]> {
   const parsed = pullRequestInputSchema.safeParse(input);
   const repo = parsed.success ? repository(parsed.data.repo) : undefined;
-  if (!parsed.success || !repo) return [];
-  const conversationIds = await ctx.threadIds();
-  if (conversationIds.length === 0) return [];
+  if (!parsed.success || !repo || threadIds.length === 0) return [];
   const number = parsed.data.pull_request;
   const changes = await ctx.codeChanges.list({
-    threadIds: conversationIds,
+    threadIds,
     state: "open",
     repository: { name: repo.ref, numbers: [number] },
   });
@@ -89,50 +91,80 @@ async function pullRequestCallContext(
   ];
 }
 
-export async function githubGuardianContext(
-  call: PluginGuardianCall | undefined,
+function mayReachOutsiders({ tool, audience }: PluginGuardianCall): boolean {
+  return audience !== "internal" || tool.startsWith("mcp__");
+}
+
+async function repositoryLines(
   ctx: GuardianFactsContext,
+  call: PluginGuardianCall,
+  threadIds: string[],
+  ownPullRequestRepos: readonly Repository[],
 ): Promise<string[]> {
-  if (call?.tool.startsWith("github_")) {
-    return await pullRequestCallContext(call.input, ctx);
-  }
-  if (!call) return [];
-  const conversationIds = await ctx.threadIds();
-  const [changes, workspaceRepos] = await Promise.all([
-    conversationIds.length > 0
-      ? ctx.codeChanges.list({ threadIds: conversationIds, state: "open" })
-      : Promise.resolve([]),
-    call.tool === "bash" ? ctx.workspaceRepos() : Promise.resolve([]),
+  if (!mayReachOutsiders(call)) return [];
+  const [[own = [], ...relatives], workspaceRepos] = await Promise.all([
+    readCheckouts(ctx.cache, threadIds),
+    ctx.workspaceRepos(),
   ]);
-  const pulls = changes.slice(-MAX_PULL_REQUESTS).flatMap((change) => {
-    const repo = repository(change.repository.name);
-    return repo ? [{ repo, number: change.number }] : [];
-  });
-  if (call.tool !== "bash") {
-    return pulls.map(({ repo, number }) =>
-      ownPullRequestLine(repo.ref, number, undefined),
-    );
-  }
-  const repos = new Map<string, NonNullable<ReturnType<typeof repository>>>();
+  const inWorkspace = workspaceRepos
+    .filter((entry) => entry.provider === "github")
+    .map((entry) => entry.repo);
+  const repos = new Map<string, Repository>();
   for (const repo of [
-    ...workspaceRepos
-      .filter((entry) => entry.provider === "github")
-      .map((entry) => repository(entry.repo)),
-    ...pulls.map((pull) => pull.repo),
+    ...[...own, ...inWorkspace].map(repository),
+    ...ownPullRequestRepos,
+    ...relatives.flat().map(repository),
   ]) {
     if (repo && repos.size < MAX_REPOSITORIES) {
       repos.set(repo.ref.toLowerCase(), repo);
     }
   }
-  const limit = pLimit(READ_CONCURRENCY);
+  const lines = await pLimit(READ_CONCURRENCY).map(
+    [...repos.values()],
+    async (repo) => {
+      const audience = await repositoryAudience(ctx, repo);
+      return audience
+        ? [`Repository ${repo.ref} has audience ${audience}.`]
+        : [];
+    },
+  );
+  return lines.flat();
+}
+
+export async function githubGuardianContext(
+  call: PluginGuardianCall | undefined,
+  ctx: GuardianFactsContext,
+): Promise<string[]> {
+  if (!call) return [];
+  const threadIds = await ctx.threadIds();
+  if (call.tool.startsWith("github_")) {
+    const [pullLines, repoLines] = await Promise.all([
+      pullRequestCallContext(ctx, call, threadIds),
+      repositoryLines(ctx, call, threadIds, []),
+    ]);
+    return [...pullLines, ...repoLines];
+  }
+  const changes =
+    threadIds.length > 0
+      ? await ctx.codeChanges.list({ threadIds, state: "open" })
+      : [];
+  const pulls = changes.slice(-MAX_PULL_REQUESTS).flatMap((change) => {
+    const repo = repository(change.repository.name);
+    return repo ? [{ repo, number: change.number }] : [];
+  });
   const [pullLines, repoLines] = await Promise.all([
-    limit.map(pulls, async ({ repo, number }) =>
-      ownPullRequestLine(repo.ref, number, await headBranch(ctx, repo, number)),
+    pLimit(READ_CONCURRENCY).map(pulls, async ({ repo, number }) =>
+      ownPullRequestLine(
+        repo.ref,
+        number,
+        call.tool === "bash" ? await headBranch(ctx, repo, number) : undefined,
+      ),
     ),
-    limit.map(
-      [...repos.values()],
-      async (repo) =>
-        `Repository ${repo.ref} has audience ${await repositoryAudience(ctx, repo)}.`,
+    repositoryLines(
+      ctx,
+      call,
+      threadIds,
+      pulls.map(({ repo }) => repo),
     ),
   ]);
   return [...pullLines, ...repoLines];

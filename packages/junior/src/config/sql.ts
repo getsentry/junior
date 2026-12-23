@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { toOptionalTrimmed } from "@/chat/optional-string";
+import { toOptionalTrimmed } from "@/config/optional-string";
 import { positiveInt, type Env } from "@/config/fields";
 
 export const DEFAULT_SQL_STATEMENT_TIMEOUT_MS = 30_000;

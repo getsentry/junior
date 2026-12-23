@@ -4,7 +4,7 @@ import { withSpan } from "@/chat/logging";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createSearchMcpToolsTool } from "@/chat/tools/skill/search-mcp-tools";
 import { useSentryCapture } from "../../fixtures/sentry";
-import { createToolState } from "@/chat/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-support/tool-state";
 
 function fakeManager(tools: ManagedMcpTool[]) {
   return {
@@ -44,7 +44,7 @@ describe("callMcpTool", () => {
     });
     expect(execute).toHaveBeenCalledWith(
       { query: "hello" },
-      { conversationPrivacy: "private" },
+      { threadPrivacy: "private" },
     );
   });
 
@@ -85,11 +85,6 @@ describe("callMcpTool", () => {
         arguments: { query: "errors" },
       }),
     ).toEqual({
-      serverHints: {
-        destructiveHint: false,
-        openWorldHint: true,
-        readOnlyHint: true,
-      },
       description: "Search the remote workspace.",
       name: "mcp__demo__search",
       source: {
@@ -159,12 +154,12 @@ describe("callMcpTool", () => {
         tool_name: "mcp__demo__ping",
         arguments: { query: "hello" },
       },
-      { conversationPrivacy: "public" },
+      { threadPrivacy: "public" },
     );
 
     expect(execute).toHaveBeenCalledWith(
       { query: "hello" },
-      { conversationPrivacy: "public" },
+      { threadPrivacy: "public" },
     );
   });
 
@@ -235,6 +230,7 @@ describe("callMcpTool schema disclosure", () => {
     const manager = {
       activateProvider: vi.fn(async () => true),
       getAvailableProviderCatalog: () => [],
+      isAuthorizationPending: () => false,
       getActiveToolCatalog: () => tools,
       getResolvedActiveTools: () => tools,
     };

@@ -2,10 +2,6 @@ import type { AppContext } from "@/app/context-types";
 import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import * as z from "zod";
-import {
-  compat__turnEngineSchema,
-  type TurnEngine,
-} from "@/chat/configuration/compat__turn-engine";
 import { logInfo, logWarn, setSpanStatus, withSpan } from "@/chat/logging";
 import {
   decideWarmup,
@@ -45,7 +41,6 @@ const storedWaitSchema = z
     prefixTokens: z.number(),
     warmed: z.boolean(),
     warmups: z.number().int().nonnegative().optional(),
-    engine: compat__turnEngineSchema.optional(),
   })
   .strict();
 
@@ -80,7 +75,6 @@ export function createToolWaitWarmer(
     "config" | "sql" | "state" | "stores" | "gatewayProviderCopies"
   >,
   threadId: string,
-  engine: TurnEngine,
 ): ToolWaitWarmer {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let waiting: Waiting | undefined;
@@ -120,9 +114,8 @@ export function createToolWaitWarmer(
       "cache_warming.warmup",
       "cache_warming.warmup",
       {
-        conversationId: threadId,
+        threadId,
         modelId: request.model.id,
-        turnEngine: engine,
       },
       async (setSpanAttributes) => {
         const setOutcome = (
@@ -153,7 +146,7 @@ export function createToolWaitWarmer(
             return;
           }
           const decision = decideWarmup({
-            conversationGapsMs: [],
+            threadGapsMs: [],
             globalGapsMs: await state.getList<number>(TOOL_WAIT_GAPS_KEY),
             idleMs: Date.now() - request.startedAtMs,
             idleHorizonMs: IDLE_HORIZON_MS,
@@ -180,7 +173,7 @@ export function createToolWaitWarmer(
           }
           const startedAtMs = Date.now();
           const warmup = await sendWarmup(app, state, {
-            conversationId: threadId,
+            threadId,
             modelId: request.model.id,
             context: request.context,
             ...(request.reasoning
@@ -264,7 +257,6 @@ export function createToolWaitWarmer(
     await recordIdlePeriodSavings(app, previous.modelId, savings, {
       warmed: previous.warmed,
       outcome: idlePeriodOutcome(gap, savings, previous.warmups ?? 0),
-      engine: previous.engine,
     });
   };
 
@@ -274,7 +266,6 @@ export function createToolWaitWarmer(
     prefixTokens: open.prefixTokens,
     warmed: open.warmed,
     warmups: open.warmups,
-    engine,
   });
 
   return {

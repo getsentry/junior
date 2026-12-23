@@ -1,6 +1,6 @@
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { threadOutlineSchema } from "../schema/outline";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { readThreadOutline } from "../outline";
 import { threadIdOnly } from "./inputs";
 
@@ -10,8 +10,8 @@ export const getThreadOutlineOperation = defineOperation({
   input: threadIdOnly,
   output: threadOutlineSchema,
   annotations: readAnnotations,
-  run: async (viewer, { threadId: conversationId }, services) => {
-    const outline = await readThreadOutline(services.app, conversationId, {
+  run: async (viewer, { threadId }, services) => {
+    const outline = await readThreadOutline(services.app, threadId, {
       viewer,
     });
     if (!outline) throwApiError(404, "Thread not found.");

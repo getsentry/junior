@@ -5,6 +5,7 @@ import { readThreadRoot } from "@/threads/root";
 export interface ThreadAutomationRun {
   automationId: string;
   automationRunId?: string;
+  fromOutside?: true;
   kind: "scheduled" | "event";
 }
 
@@ -13,12 +14,13 @@ export async function readThreadAutomationRun(
   threadId: string,
 ): Promise<ThreadAutomationRun | undefined> {
   const run = await readAutomationExecutionByThreadId(app, {
-    conversationId: threadId,
+    threadId,
   });
   return run
     ? {
         automationId: run.automationId,
         automationRunId: run.runId,
+        ...(run.fromOutside ? { fromOutside: true as const } : undefined),
         kind: run.kind,
       }
     : undefined;
@@ -29,5 +31,5 @@ export async function readRootAutomationRun(
   threadId: string,
 ): Promise<ThreadAutomationRun | undefined> {
   const root = await readThreadRoot(app, threadId);
-  return await readThreadAutomationRun(app, root?.conversationId ?? threadId);
+  return await readThreadAutomationRun(app, root?.threadId ?? threadId);
 }

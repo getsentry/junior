@@ -27,7 +27,7 @@ import {
   type ViewerInboxSnooze,
 } from "@/inbox/snoozes/store";
 import { snoozeSubjectResource } from "@/inbox/snoozes/subject";
-import { readLinkObjectType } from "@/api/objects/resolve";
+import { readLinkObjectType } from "@/chat/object-cards/resolve";
 import type { ActorIdentity } from "@/threads/schema/thread";
 import type {
   InboxSnoozeWake,
@@ -36,15 +36,15 @@ import type {
 import type { InboxSnoozeWakeReason } from "@/db/schema/inbox-snoozes";
 import { readHiddenOwners, readItemRoots } from "./item-roots";
 import { readInboxItemMentions } from "./mentions";
-import { subjectKey } from "@/inbox/subject-links";
+import { subjectKey } from "@/chat/plugins/subject-links";
 import {
   resolveInboxItemSubjects,
   type InboxSubjectView,
 } from "./resolve-subjects";
-import { inboxItemQuestion } from "@/inbox/request";
+import { inboxItemQuestion } from "@/questions/request";
 
 function subjectPayload(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "config" | "coreRegistrations" | "plugins">,
   item: Pick<InboxItem, "ask" | "request" | "subject">,
   views: ReadonlyMap<string, InboxSubjectView>,
 ): InboxItemPayload["subject"] {
@@ -147,7 +147,7 @@ function viewerSnoozePayload(
 }
 
 function inboxItemPayload(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins">,
   item: InboxItem,
   viewer: User,
   roots: Awaited<ReturnType<typeof readItemRoots>>,
@@ -179,7 +179,7 @@ function inboxItemPayload(
       canActOnInboxItem(item, viewer.id) &&
       !isOnlyAssignee(item, viewer.id) &&
       !hasAssigneeRoles(app, item),
-    threadIds: threadHidden ? [] : item.conversationIds,
+    threadIds: threadHidden ? [] : item.threadIds,
     createdAt: item.createdAt.toISOString(),
     id: item.id,
     kind: item.kind,
@@ -190,7 +190,7 @@ function inboxItemPayload(
     updatedAt: item.updatedAt.toISOString(),
     visibility: item.visibility,
     ...(threadId
-      ? { rootThreadId: root?.rootConversationId ?? threadId }
+      ? { rootThreadId: root?.rootThreadId ?? threadId }
       : undefined),
     ...(item.answer ? { answer: item.answer } : undefined),
     ...(item.answeredBy ? { answeredBy: item.answeredBy } : undefined),
@@ -219,14 +219,7 @@ function inboxItemPayload(
 export async function inboxItemPayloads(
   app: Pick<
     AppContext,
-    | "catalog"
-    | "config"
-    | "plugins"
-    | "slackAdapter"
-    | "slackTeamDomains"
-    | "slackUsers"
-    | "sql"
-    | "state"
+    "catalog" | "config" | "plugins" | "coreRegistrations" | "sql" | "state"
   >,
   items: readonly InboxItem[],
   viewer: User,
@@ -236,7 +229,7 @@ export async function inboxItemPayloads(
   const [roots, hidden, mentions, related, snoozes, views] = await Promise.all([
     readItemRoots(db, items, viewer),
     readHiddenOwners(app, db, items, viewer),
-    readInboxItemMentions(app, app.sql, items),
+    readInboxItemMentions(app.sql, items),
     readRelatedReviewWork(db, reader, viewer, items),
     readViewerInboxSnoozes(db, {
       inboxItemIds: items

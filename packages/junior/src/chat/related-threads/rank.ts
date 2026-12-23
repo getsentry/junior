@@ -20,11 +20,14 @@ function rerankDocument(result: ThreadSearchResult): string | undefined {
 }
 
 export async function rankRelatedWork(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
+  >,
   input: {
     embedder: PluginEmbedder;
     query: string;
-    requesterConversationId: string;
+    requesterThreadId: string;
     reranker: PluginReranker;
   },
 ): Promise<RelatedWorkRanking> {
@@ -32,7 +35,7 @@ export async function rankRelatedWork(
   if (!query) return { candidateCount: 0, results: [] };
   const results = await searchThreads(app, app.sql.db(), {
     embedder: input.embedder,
-    requesterConversationId: input.requesterConversationId,
+    requesterThreadId: input.requesterThreadId,
     search: {
       afterMs: Date.now() - RECENT_ACTIVITY_MS,
       includeArchived: false,

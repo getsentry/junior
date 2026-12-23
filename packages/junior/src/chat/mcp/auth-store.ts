@@ -34,11 +34,11 @@ export interface McpAuthSessionState {
   authSessionId: string;
   provider: string;
   userId: string;
-  conversationId: string;
+  threadId?: string | undefined;
   destination?: Destination;
   source?: Source;
-  sessionId: string;
-  userMessage: string;
+  sessionId?: string | undefined;
+  userMessage?: string | undefined;
   channelId?: string;
   threadTs?: string;
   toolChannelId?: string | undefined;
@@ -102,11 +102,11 @@ const mcpAuthSessionSchema = z.object({
   authSessionId: z.string(),
   provider: z.string(),
   userId: z.string(),
-  conversationId: z.string(),
+  threadId: optionalStoredString,
   destination: destinationSchema.optional(),
   source: sourceSchema.optional(),
-  sessionId: z.string(),
-  userMessage: z.string(),
+  sessionId: optionalStoredString,
+  userMessage: optionalStoredString,
   channelId: optionalStoredString,
   threadTs: optionalStoredString,
   toolChannelId: optionalStoredString,
@@ -114,7 +114,7 @@ const mcpAuthSessionSchema = z.object({
   authorizationUrl: optionalStoredString,
   codeVerifier: optionalStoredString,
   coreTurn: z
-    .object({ conversationId: z.string().min(1), turnId: z.string().min(1) })
+    .object({ threadId: z.string().min(1), turnId: z.string().min(1) })
     .optional()
     .catch(undefined),
   createdAtMs: z.number(),
@@ -259,7 +259,7 @@ export async function patchMcpAuthSession(
     authSessionId: current.authSessionId,
     provider: current.provider,
     userId: current.userId,
-    conversationId: current.conversationId,
+    threadId: current.threadId,
     ...(current.destination ? { destination: current.destination } : undefined),
     sessionId: current.sessionId,
     userMessage: current.userMessage,
@@ -387,6 +387,21 @@ export async function putMcpStoredOAuthCredentials(
     credentialsKey(userId, provider),
     value,
     ttlMs,
+  );
+}
+
+export async function forgetMcpClientRegistration(
+  app: Pick<AppContext, "config" | "sql" | "state">,
+  userId: string,
+  provider: string,
+): Promise<void> {
+  const credentials = await getMcpStoredOAuthCredentials(app, userId, provider);
+  if (!credentials?.clientInformation && !credentials?.discoveryState) return;
+  await putMcpStoredOAuthCredentials(
+    app,
+    userId,
+    provider,
+    credentials.tokens ? { tokens: credentials.tokens } : {},
   );
 }
 

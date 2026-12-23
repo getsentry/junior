@@ -1,6 +1,6 @@
 import * as z from "zod";
-import { throwApiError } from "@/api/http";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { throwApiError } from "@/operations/http";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
 import { readThreadEventPage } from "@/threads/event-page";
 import { readThreadAuthors } from "@/threads/participants";
@@ -10,10 +10,11 @@ import {
   mcpMessages,
   mcpMessageSchema,
   withMcpReactions,
-  mcpToolMessage,
+  mcpToolMessages,
   mcpToolMessageSchema,
-} from "@/api/mcp/thread";
-import { isThreadParticipant } from "@/api/mcp/tool-context";
+} from "@/threads/operations/mcp-thread";
+import { readMcpQuestions } from "@/threads/operations/mcp-questions";
+import { isThreadParticipant } from "@/operations/mcp-tool-context";
 
 const EVENT_SCAN_LIMIT = 200;
 
@@ -55,8 +56,7 @@ export const listThreadMessagesOperation = defineOperation({
       : undefined;
     if (!record) throwApiError(404, "Thread not found.");
     const beforeSeq = before
-      ? decodeThreadCursor(app, { conversationId: threadId, cursor: before })
-          ?.seq
+      ? decodeThreadCursor(app, { threadId, cursor: before })?.seq
       : undefined;
     if (before && beforeSeq === undefined) {
       throwApiError(
@@ -70,13 +70,14 @@ export const listThreadMessagesOperation = defineOperation({
     const page = await readThreadEventPage(app, {
       beforeSeq,
       canExposePayload: true,
-      conversationId: threadId,
+      threadId,
       limit: EVENT_SCAN_LIMIT,
     });
-    const scanned = mcpMessages(
-      page.events,
-      (await readThreadAuthors(app.sql.db(), threadId)).authors,
-    );
+    const [{ authors }, questions] = await Promise.all([
+      readThreadAuthors(app.sql.db(), threadId),
+      readMcpQuestions(app.sql.db(), threadId, page.events),
+    ]);
+    const scanned = mcpMessages(page.events, authors, questions);
     const messages = await withMcpReactions(
       app.sql.db(),
       threadId,
@@ -90,7 +91,7 @@ export const listThreadMessagesOperation = defineOperation({
         ? undefined
         : {
             nextCursor: encodeThreadCursor(app, {
-              conversationId: threadId,
+              threadId,
               seq: olderSeq,
             }),
           }),
@@ -106,7 +107,7 @@ export const listThreadMessagesOperation = defineOperation({
       }),
       toOutput: ({ messages, ...page }) => ({
         ...page,
-        messages: messages.map(mcpToolMessage),
+        messages: mcpToolMessages(messages),
       }),
     },
   },

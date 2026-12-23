@@ -14,11 +14,11 @@ import {
   type EventTriggerDescription,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { nextCursorSchema } from "../api/schema/page";
+import { nextCursorSchema } from "../operations/schema/page";
 import {
   automationSkillNameSchema,
   automationTaskSchema,
-} from "@/automations/task";
+} from "@/db/automation-task";
 import { actorIdentitySchema } from "../threads/schema/thread";
 
 const automationDestinationSchema = z

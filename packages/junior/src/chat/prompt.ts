@@ -15,7 +15,7 @@ import {
 } from "@/chat/sandbox/paths";
 import type { SlackChannelContext } from "@/chat/slack/channel-context";
 import type { SkillMetadata } from "@/chat/skills";
-import type { ActiveMcpCatalogSummary } from "@/chat/tool-support/skill/mcp-tool-summary";
+import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { PluginPromptContributionContext } from "@/chat/plugins/prompt";
 import {
   escapeClosingTag,
@@ -25,6 +25,7 @@ import {
   indentTagLines,
   LINE_BREAK,
   openingTag,
+  renderEmptyTag,
   renderInlineTag,
   renderTag,
   unescapeTagText,
@@ -35,12 +36,15 @@ import {
 } from "@sentry/junior-plugin-api";
 import type { Workspace } from "@/workspaces/types";
 import {
-  buildIdentityHeader,
-  buildRuleBlocks,
+  buildSharedRuleBlocks,
+  buildThreadRuleBlocks,
   SLACK_MENTION_FORMAT_RULE,
+  SYSTEM_PROMPT_HEADER,
   type PromptMode,
   type TurnInputSender,
 } from "@/chat/system-prompt-rules";
+import type { SystemPromptSection } from "@/chat/system-prompt-types";
+import { THREAD_SECTION_HEADING } from "@/core/prompt/system-messages";
 
 const DEFAULT_SOUL = "You are a practical and concise assistant.";
 
@@ -218,10 +222,12 @@ function formatActiveMcpCatalogsForPrompt(
             ),
           ),
           childLine(
-            renderInlineTag(
-              "available-tool-count",
-              String(catalog.available_tool_count),
-            ),
+            "needs_sign_in" in catalog
+              ? renderEmptyTag("needs-sign-in", {})
+              : renderInlineTag(
+                  "available-tool-count",
+                  String(catalog.available_tool_count),
+                ),
           ),
         ]),
       ),
@@ -321,17 +327,16 @@ type PromptPlatform = Platform;
 const TURN_CONTEXT_HEADER =
   "Runtime context for this request. `<context-trust>` in the system prompt says how much authority each block has. The static system prompt remains authoritative.";
 
-function buildIdentitySection(platform: PromptPlatform, bot: BotNames): string {
+function buildIdentityLines(platform: PromptPlatform, bot: BotNames): string[] {
   if (platform !== "slack") {
-    return ["# Identity", `Your assistant name is \`${bot.name}\`.`].join("\n");
+    return [`Your assistant name is \`${bot.name}\`.`];
   }
   const name =
     bot.name === bot.slackUserName ? "" : `Your name is \`${bot.name}\`. `;
   return [
-    "# Identity",
     `${name}Your Slack username is \`${bot.slackUserName}\`. Your Slack user ID is \`slack.bot_user_id\` in the runtime context.`,
     `${SLACK_MENTION_FORMAT_RULE} A mention of your own user ID means you.`,
-  ].join("\n");
+  ];
 }
 
 function buildPersonalitySection(soul: string): string {
@@ -347,13 +352,13 @@ function buildWorldSection(world: string | null): string | null {
 }
 
 function buildRuntimeSection(params: {
-  conversationId?: string | undefined;
+  threadId?: string | undefined;
   slackChannel?: SlackChannelContext | undefined;
 }): string | null {
   const lines = [
     `- sandbox.workspace_root: ${escapeTagTextAndQuotes(SANDBOX_WORKSPACE_ROOT)}`,
-    params.conversationId
-      ? `- gen_ai.conversation.id: ${escapeTagTextAndQuotes(params.conversationId)}`
+    params.threadId
+      ? `- gen_ai.conversation.id: ${escapeTagTextAndQuotes(params.threadId)}`
       : "",
     params.slackChannel?.type
       ? `- slack.channel.type: ${escapeTagTextAndQuotes(params.slackChannel.type)}`
@@ -414,7 +419,7 @@ function formatSourceLines(source: Source): string[] {
     case "local":
       return [
         `- source.kind: ${source.kind}`,
-        `- source.thread_id: ${escapeTagTextAndQuotes(source.conversationId)}`,
+        `- source.thread_id: ${escapeTagTextAndQuotes(source.threadId)}`,
       ];
     case "slack":
       return [
@@ -447,7 +452,7 @@ function formatDestinationLines(destination: Destination): string[] {
   if (destination.platform === "local") {
     return [
       "- destination.platform: local",
-      `- destination.thread_id: ${escapeTagTextAndQuotes(destination.conversationId)}`,
+      `- destination.thread_id: ${escapeTagTextAndQuotes(destination.threadId)}`,
     ];
   }
 
@@ -564,7 +569,7 @@ function buildContextSection(params: {
 }
 
 const REPLIES_ON_WEB =
-  "This Thread replies on the web, not in Slack, so you are a helper assistant here, not a Slack-based one. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
+  "This Thread replies on the web, not in Slack. `<slack-actions>` and the Slack-flavored Markdown rules in `<output>` do not apply: use concise Markdown for web output, with GFM tables when a grid is clearer than bullets.";
 
 export function buildCapabilitySections(params: {
   availableSkills: SkillMetadata[];
@@ -673,7 +678,7 @@ function buildThreadNotesSection(notes: string[] | undefined): string | null {
     ...notes.map((note) => `- ${note}`),
   ];
   return renderTagBlock(
-    REQUEST_CONTEXT_SECTION_TAG.conversationNotes,
+    REQUEST_CONTEXT_SECTION_TAG.threadNotes,
     escapeTagTextAndQuotes(lines.join("\n")),
   );
 }
@@ -709,12 +714,12 @@ export function buildPluginSystemPromptContributions(
 type TurnContextPromptInput = {
   askerTimezone?: string | undefined;
   includeSessionContext?: boolean;
-  conversationNotes?: string[];
+  threadNotes?: string[];
   pluginPromptContributions?: PluginPromptContributionContext[];
   userCustomization?: string;
   turnInput?: TurnInputSender;
   runtime?: {
-    conversationId?: string | undefined;
+    threadId?: string | undefined;
     slackChannel?: SlackChannelContext | undefined;
   };
   dispatch?: {
@@ -735,25 +740,30 @@ type TurnContextPromptInput = {
   space?: { id: string; name: string } | undefined;
 };
 
-export type SystemPromptSection = { name: string; text: string };
-
 export function buildCoreSystemPromptSections(
-  platform: PromptPlatform,
-  mode: PromptMode,
-  bot: BotNames,
   files: SystemPromptFiles,
 ): SystemPromptSection[] {
   const world = buildWorldSection(files.world);
   return [
-    {
-      name: "header",
-      text: buildIdentityHeader(platform, mode),
-    },
-    { name: "identity", text: buildIdentitySection(platform, bot) },
-    { name: "rules", text: buildRuleBlocks(platform, mode).join("\n\n") },
+    { name: "header", text: SYSTEM_PROMPT_HEADER },
+    { name: "rules", text: buildSharedRuleBlocks().join("\n\n") },
     { name: "personality", text: buildPersonalitySection(files.soul) },
     ...(world ? [{ name: "world", text: world }] : []),
   ];
+}
+
+export function buildThreadSystemPromptSection(
+  platform: PromptPlatform,
+  mode: PromptMode,
+  bot: BotNames,
+): SystemPromptSection {
+  return {
+    name: "thread",
+    text: [
+      [THREAD_SECTION_HEADING, ...buildIdentityLines(platform, bot)].join("\n"),
+      ...buildThreadRuleBlocks(platform, mode),
+    ].join("\n\n"),
+  };
 }
 
 export function buildTurnContextPrompt(
@@ -763,7 +773,7 @@ export function buildTurnContextPrompt(
   const pluginPromptContributions = renderPluginContextSection(
     params.pluginPromptContributions,
   );
-  const threadNotes = buildThreadNotesSection(params.conversationNotes);
+  const threadNotes = buildThreadNotesSection(params.threadNotes);
   const userCustomization = buildUserCustomizationSection(
     params.userCustomization,
   );

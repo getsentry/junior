@@ -10,7 +10,7 @@ import {
   taskOutcomeSchema,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { automationSkillNameSchema } from "@/automations/task";
+import { automationSkillNameSchema } from "@/db/automation-task";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
 import { withLock } from "@/chat/state/locks";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
@@ -200,10 +200,6 @@ export function getDispatchIdForThread(threadId: string): string | undefined {
   return threadId.slice(DISPATCH_ID_PREFIX.length) || undefined;
 }
 
-export function getDispatchTurnId(dispatchId: string): string {
-  return `dispatch:${dispatchId}`;
-}
-
 function toDispatchProjection(record: DispatchRecord): DispatchProjection {
   return {
     id: record.id,
@@ -383,33 +379,8 @@ async function transitionDispatch(
   });
 }
 
-export async function markDispatchRunning(
-  app: Pick<AppContext, "state">,
-  id: string,
-): Promise<DispatchRecord | undefined> {
-  return await transitionDispatch(app, id, (record) =>
-    isTerminalDispatchStatus(record.status)
-      ? record
-      : { ...record, status: "running", errorMessage: undefined },
-  );
-}
-
-export async function markDispatchAwaitingResume(
-  app: Pick<AppContext, "state">,
-  id: string,
-): Promise<DispatchRecord | undefined> {
-  return await transitionDispatch(app, id, (record) =>
-    isTerminalDispatchStatus(record.status)
-      ? record
-      : {
-          ...record,
-          status: "awaiting_resume",
-        },
-  );
-}
-
 async function recordEventAutomationExecution(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql">,
   previous: DispatchRecord | undefined,
   next: DispatchRecord | undefined,
   status: "blocked" | "completed" | "failed",
@@ -419,7 +390,7 @@ async function recordEventAutomationExecution(
   const eventAutomationId = next.metadata?.["eventAutomationId"];
   if (!eventAutomationId) return;
   await recordAutomationExecution(app, eventAutomationId, {
-    conversationId: getDispatchThreadId(next),
+    threadId: getDispatchThreadId(next),
     errorMessage: next.errorMessage,
     executionId: next.id,
     nowMs: next.updatedAtMs,
@@ -428,7 +399,7 @@ async function recordEventAutomationExecution(
 }
 
 export async function markDispatchBlocked(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
   id: string,
   errorMessage: string,
   resultMessageTs?: string,
@@ -468,7 +439,7 @@ export async function markDispatchBlocked(
 }
 
 export async function markDispatchCompleted(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
   id: string,
   resultMessageTs?: string,
 ): Promise<DispatchRecord | undefined> {
@@ -488,7 +459,7 @@ export async function markDispatchCompleted(
 }
 
 export async function markDispatchFailed(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
   id: string,
   errorMessage: string,
   resultMessageTs?: string,

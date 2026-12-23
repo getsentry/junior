@@ -105,6 +105,7 @@ describe("resolveGatewayModel", () => {
     ["openai/gpt-6-astra", 1_050_000],
     ["openai/gpt-6-luna", 1_050_000],
     ["anthropic/claude-opus-5.5", 1_000_000],
+    ["anthropic/claude-opus-5.6", 1_000_000],
   ] as const)(
     "loads %s before pi-ai publishes it",
     async (modelId, contextWindow) => {
@@ -264,6 +265,35 @@ describe("completeText", () => {
       }),
     ).rejects.toThrow("AI provider error: network");
     expect(reportedFailures()).toEqual([]);
+  });
+
+  it("classifies a deadline that ends during retry backoff as a timeout", async () => {
+    const requests = answerGateway("language-model", () =>
+      HttpResponse.json(
+        { error: { message: "overloaded", type: "internal_server_error" } },
+        { status: 503, headers: { "retry-after-ms": "5000" } },
+      ),
+    );
+
+    const { completeObject } = await import("@/chat/pi/client");
+
+    await expect(
+      completeObject({
+        gatewayApiKey,
+        modelId: "openai/gpt-6-luna",
+        schema: z.object({ ok: z.boolean() }),
+        prompt: "return json",
+        signal: AbortSignal.any([
+          new AbortController().signal,
+          AbortSignal.timeout(100),
+        ]),
+      }),
+    ).rejects.toMatchObject({
+      kind: "timeout",
+      retryable: true,
+      cause: { name: "AbortError", message: "Delay was aborted" },
+    });
+    expect(requests).toHaveLength(1);
   });
 
   it("classifies invalid structured output without capturing it or its text", async () => {

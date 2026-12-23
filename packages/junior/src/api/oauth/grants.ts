@@ -1,7 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
-import { grantScopeValueSchema, parseMcpScopes, type McpScope } from "./scopes";
+import type { McpScope } from "@/operations/mcp-scopes";
+import { grantScopeValueSchema, parseMcpScopes } from "./scopes";
 import { oauthStateKey, readRecord, sha256Hex, type OAuthState } from "./state";
 
 const CODE_TTL_MS = 60 * 1000;
@@ -252,7 +253,11 @@ export async function refreshGrant(args: {
   return await issueTokens(args.state, token.grantId, grant);
 }
 
-export type McpAccessGrant = { email: string; scopes: McpScope[] };
+export type McpAccessGrant = {
+  clientId: string;
+  email: string;
+  scopes: McpScope[];
+};
 
 async function readAccessGrant(args: {
   resource: string;
@@ -277,7 +282,11 @@ export async function authenticateMcpAccessToken(args: {
 }): Promise<McpAccessGrant | undefined> {
   const grant = await readAccessGrant(args);
   return (
-    grant && { email: grant.email, scopes: parseMcpScopes(grant.scope) ?? [] }
+    grant && {
+      clientId: grant.clientId,
+      email: grant.email,
+      scopes: parseMcpScopes(grant.scope) ?? [],
+    }
   );
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { useAppContext } from "../../fixtures/app-context";
+import { patchConfig } from "../../fixtures/config";
 import { createTestApp } from "../../fixtures/test-app";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { codeModeAttemptId } from "@/chat/codemode/result";
@@ -7,9 +8,9 @@ import {
   createToolActionReview,
   MAX_TOOL_ACTION_BATCH,
   reviewToolActions,
-  ToolActionReviewUnavailableError,
   type ToolAction,
 } from "@/chat/guardian/gate";
+import { ToolActionReviewUnavailableError } from "@/chat/guardian/errors";
 import type { Guardian, ReviewRequest } from "@/chat/guardian/guardian";
 import { countToolActionRejections } from "@/chat/guardian/rejection-counts";
 import type { ToolActionDecision } from "@/chat/guardian/proposal";
@@ -52,7 +53,7 @@ describe("tool action review", () => {
       await expect(action).rejects.toThrow(
         decision === "ask"
           ? "ask for that confirmation now, the way your instructions say to ask."
-          : "If the reason is missing or withheld authorization",
+          : "no approval makes it run, so do not ask for one",
       );
     }
   });
@@ -196,7 +197,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
@@ -229,11 +230,11 @@ describe("tool action review", () => {
       const actionReview = createToolActionReview({
         context: {
           actor,
-          conversationId: "local:approval-test",
+          threadId: "local:approval-test",
           ...guardianAppDeps(testApp(), "local:approval-test"),
           source: LOCAL_SOURCE,
           userIntent: () => "yes",
-          rootConversation: async () => ({
+          rootThread: async () => ({
             messages: [
               { author: "user", text: "Draft the weekly report." },
               { author: "assistant", text: "Send it to the list?" },
@@ -279,11 +280,11 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "yes, go ahead",
-        rootConversation: async () => ({
+        rootThread: async () => ({
           messages: [
             { author: "user", text: "Draft the weekly report." },
             { author: "assistant", text: "Generate report weekly now?" },
@@ -357,7 +358,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(app, "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Put the numbers on the page.",
@@ -375,36 +376,43 @@ describe("tool action review", () => {
       onDecision: vi.fn(async () => undefined),
     });
 
-    await reviewToolAction(
-      "tool-call",
-      "callMcpTool",
-      definition({
-        approvalMode: "review",
-        resolveApprovalMetadata: async () => ({
-          serverHints: { readOnlyHint: false },
-          name: "mcp__notes__update_page",
-          source: { description: "Notes", id: "notes" },
+    const connected = {
+      name: "mcp__notes__update_page",
+      source: { description: "Notes", id: "notes" },
+    };
+    const notYetConnected = undefined;
+    for (const metadata of [connected, notYetConnected]) {
+      await reviewToolAction(
+        "tool-call",
+        "callMcpTool",
+        definition({
+          approvalMode: "review",
+          resolveApprovalMetadata: async () => metadata,
         }),
-      }),
-      { tool_name: "mcp__notes__update_page", arguments: {} },
-      actionReview,
-    );
+        { tool_name: "mcp__notes__update_page", arguments: {} },
+        actionReview,
+      );
 
-    expect(requests[0]!.actions[0]!).toMatchObject({
-      target: {
-        ref: "notes",
-        audience: "internal",
-      },
-    });
+      expect(requests.at(-1)!.actions[0]!).toMatchObject({
+        target: {
+          ref: "notes",
+          audience: "internal",
+        },
+      });
+    }
+    expect(requests).toHaveLength(2);
   });
 
-  it("reviews a shell command from its text, with the placeholders", async () => {
+  it("reviews a shell command from its text, with the placeholders and the allowed domains", async () => {
     const requests: ReviewRequest[] = [];
+    const app = patchConfig(testApp(), {
+      trust: { allowedBotUserIds: [], allowedDomains: ["acme.example"] },
+    });
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
-        ...guardianAppDeps(testApp(), "local:approval-test"),
+        threadId: "local:approval-test",
+        ...guardianAppDeps(app, "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Push the fix.",
       },
@@ -435,7 +443,11 @@ describe("tool action review", () => {
     expect(requests[0]!.actions[0]!).toMatchObject({
       tool: "bash",
     });
-    expect(requests[0]!.sandbox).toEqual({ placeholders: [], hosts: [] });
+    expect(requests[0]!.sandbox).toEqual({
+      placeholders: [],
+      hosts: [],
+      organizationDomains: ["acme.example"],
+    });
   });
 
   it("reviews the tools that have no approval mode but hand work on", async () => {
@@ -447,7 +459,7 @@ describe("tool action review", () => {
       const actionReview = createToolActionReview({
         context: {
           actor: { platform: "local", userId: "local-user" },
-          conversationId: "local:approval-test",
+          threadId: "local:approval-test",
           ...guardianAppDeps(testApp(), "local:approval-test"),
           source: LOCAL_SOURCE,
           userIntent: () => "Tell me when acme/app#1 merges.",
@@ -491,7 +503,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Update both pages.",
@@ -546,7 +558,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",
@@ -661,7 +673,7 @@ describe("tool action review", () => {
     const actionReview = createToolActionReview({
       context: {
         actor: { platform: "local", userId: "local-user" },
-        conversationId: "local:approval-test",
+        threadId: "local:approval-test",
         ...guardianAppDeps(testApp(), "local:approval-test"),
         source: LOCAL_SOURCE,
         userIntent: () => "Generate the report.",

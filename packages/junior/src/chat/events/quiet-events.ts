@@ -8,7 +8,7 @@ export async function isChildAgent(
   threadId: string,
 ): Promise<boolean> {
   const lineage = await readThreadLineage(app, threadId);
-  return Boolean(lineage.at(-1)?.parentConversationId);
+  return Boolean(lineage.at(-1)?.parentThreadId);
 }
 
 export function deliveredQuietEvents(

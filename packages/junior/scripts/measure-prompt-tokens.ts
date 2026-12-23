@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse, passthrough } from "msw";
 import { setupServer } from "msw/node";
 import { runChat } from "@/cli/chat";
 import { runUpgrade } from "@/cli/upgrade";
@@ -9,7 +9,7 @@ import { CAPABILITY_SECTION_TAG } from "@/chat/turn-context-tag";
 const GATEWAY_ORIGIN = "https://ai-gateway.vercel.sh";
 const PROMPT = "Reply with ok.";
 const CORE_HEADINGS = new Map([
-  ["# Identity", "Identity"],
+  ["# This Thread", "This Thread"],
   ["# Personality", "Personality"],
   ["# World", "World"],
 ]);
@@ -121,6 +121,7 @@ function measure(name: string, text: string, model: string): Measured {
 async function captureAgentRequest(): Promise<AnthropicRequest> {
   const requests: AnthropicRequest[] = [];
   const server = setupServer(
+    http.all(/^http:\/\/127\.0\.0\.1:\d+\//, () => passthrough()),
     http.post(`${GATEWAY_ORIGIN}/v1/messages`, async ({ request }) => {
       const body = (await request.json()) as AnthropicRequest;
       requests.push(body);

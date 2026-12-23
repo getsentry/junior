@@ -6,7 +6,11 @@ import {
   githubInboxSubjectKinds,
 } from "./inbox-subjects.js";
 import { githubIssueLinks, githubPullRequestLinks } from "./issue-links.js";
-import { linkedGitHubLogin } from "./tool-support/attribution.js";
+import {
+  linkedGitHubLogin,
+  requesterPerson,
+  resolveGitHubRequester,
+} from "./tool-support/attribution.js";
 import { githubApi, repoPath } from "./tool-support/github-api.js";
 import {
   defineJuniorPlugin,
@@ -20,12 +24,16 @@ import {
 } from "./permissions.js";
 import { createGitHubTools, type GitHubPluginExperiments } from "./tools.js";
 import { loadGitHubStatusIncidents } from "./github-status.js";
+import { findGitHubAccount } from "./webhooks/find-account.js";
+import {
+  GITHUB_PUBLISH_EVENTS_TASK,
+  githubPublishEventsTask,
+} from "./webhooks/publish.js";
 import {
   GITHUB_COMMIT_CHECKS_TASK,
   githubCommitChecksTask,
 } from "./webhooks/commit-checks-task.js";
 import { createGitHubWebhookRoute } from "./webhooks/handler.js";
-import { botLoginFromEmail } from "./webhooks/ownership.js";
 import { runGitHubConflictChecks } from "./merge-conflict-checks/heartbeat.js";
 import { resumeGitHubConflictFixes } from "./merge-conflict-checks/resume.js";
 import { reconcileGitHubPullRequests } from "./pull-request-outcomes/reconcile.js";
@@ -47,7 +55,7 @@ import {
   loadPullRequestCommitPages,
   loadPullRequestCards,
   loadPullRequestHeadFacts,
-  searchOpenPullRequestMergeability,
+  loadPullRequestMergeabilities,
   loadRepositoryRole,
   markPullRequestFeedbackReviewing,
 } from "./webhooks/installation-requests.js";
@@ -115,7 +123,7 @@ import {
   startGitHubAnnotationNames,
 } from "./annotation-names.js";
 import { githubImageSource } from "./images.js";
-import { listGitHubConversationWork } from "./pull-request-outcomes/conversation-work.js";
+import { listGitHubThreadWork } from "./pull-request-outcomes/conversation-work.js";
 import {
   additionalActorCoauthorTrailers,
   gitHooksPath,
@@ -123,10 +131,11 @@ import {
   setGitHooksPathEnv,
 } from "./git-config.js";
 import { mentionGitHubLogins } from "./login-mentions.js";
-import { loadGitHubConversationTitleContext } from "./conversation-title-context.js";
+import { loadGitHubThreadTitleContext } from "./conversation-title-context.js";
 import { prepareWorkspace } from "./workspace-prepare.js";
 import { githubCloneCommandRedirect } from "./clone-command.js";
 import { gitHooksPathOverrideRedirect } from "./hooks-path-command.js";
+import { GITHUB_WAIT_REDIRECT, gitHubWaitReason } from "./wait-command.js";
 import {
   githubGrantForEgress,
   githubPermissionDeniedMessage,
@@ -217,6 +226,13 @@ export function githubPlugin(
           botEmail: () => readEnv(botEmailEnv),
           env: { appIdEnv, installationIdEnv, privateKeyEnv },
         }),
+      [GITHUB_PUBLISH_EVENTS_TASK]: githubPublishEventsTask({
+        markFeedbackReviewing: async (target) =>
+          await markPullRequestFeedbackReviewing(
+            { appIdEnv, installationIdEnv, privateKeyEnv },
+            target,
+          ),
+      }),
       [GITHUB_COMMIT_CHECKS_TASK]: githubCommitChecksTask({
         botEmail: () => readEnv(botEmailEnv),
         env: { appIdEnv, installationIdEnv, privateKeyEnv },
@@ -358,7 +374,7 @@ export function githubPlugin(
     hooks: {
       guardian: { context: githubGuardianContext },
       async threadTitleContext(ctx) {
-        return await loadGitHubConversationTitleContext({
+        return await loadGitHubThreadTitleContext({
           config: ctx.config,
           log: ctx.log,
           text: ctx.text,
@@ -393,13 +409,11 @@ export function githubPlugin(
       threadSidebar(ctx) {
         return {
           annotationsByThreadId: Object.fromEntries(
-            ctx.threadIds.flatMap((conversationId) => {
+            ctx.threadIds.flatMap((threadId) => {
               const annotations = githubSidebarAnnotations(
-                ctx.annotationsByThreadId[conversationId] ?? [],
+                ctx.annotationsByThreadId[threadId] ?? [],
               );
-              return annotations.length > 0
-                ? [[conversationId, annotations]]
-                : [];
+              return annotations.length > 0 ? [[threadId, annotations]] : [];
             }),
           ),
         };
@@ -419,7 +433,7 @@ export function githubPlugin(
         const db = gitHubDbSchema.parse(ctx.db);
         const pullRequestId = ctx.subject.id;
         const opened = await wasGitHubPullRequestOpenedIn(db, {
-          conversationId: ctx.threadId,
+          threadId: ctx.threadId,
           pullRequestId,
         });
         const [change] = opened
@@ -427,7 +441,7 @@ export function githubPlugin(
           : [];
         if (!change) {
           ctx.log.warn("GitHub merge conflict Resume found no pull request", {
-            conversationId: ctx.threadId,
+            threadId: ctx.threadId,
             pullRequestId,
           });
           return;
@@ -475,16 +489,8 @@ export function githubPlugin(
           log: ctx.log,
           now: new Date(ctx.nowMs),
           inboxItems: ctx.inboxItems,
-          search: async (input) => {
-            const login = botLoginFromEmail(requireEnv(botEmailEnv));
-            if (!login) {
-              throw new Error(`${botEmailEnv} is not a GitHub bot address`);
-            }
-            return await searchOpenPullRequestMergeability(installationEnv, {
-              ...input,
-              author: `app/${login.replace(/\[bot\]$/, "")}`,
-            });
-          },
+          loadPullRequests: async (refs) =>
+            await loadPullRequestMergeabilities(installationEnv, refs),
           state: ctx.state,
         });
         await reconcileGitHubPullRequests({
@@ -523,7 +529,7 @@ export function githubPlugin(
         });
       },
       async unfinishedWork(ctx) {
-        return await listGitHubConversationWork(ctx.codeChanges, ctx.threadIds);
+        return await listGitHubThreadWork(ctx.codeChanges, ctx.threadIds);
       },
       routes(ctx) {
         const installationEnv = {
@@ -568,8 +574,8 @@ export function githubPlugin(
               linkedGitHubLogin(
                 (await ctx.users.readIdentity(identityId))?.user,
               ),
-            findLinkedIdentityIds: async (logins) =>
-              await ctx.users.findLinkedIdentityIds(logins),
+            findIdentityIds: async (logins) =>
+              await ctx.users.findIdentityIds(logins),
             loadPullRequestConflictHistory: async (pullRequest) =>
               await loadPullRequestConflictHistory(
                 installationEnv,
@@ -613,6 +619,14 @@ export function githubPlugin(
         if (typeof command !== "string") {
           return;
         }
+        const waitReason =
+          ctx.tool.input["allow_wait"] === true
+            ? undefined
+            : gitHubWaitReason(command);
+        if (waitReason) {
+          ctx.decision.redirect(GITHUB_WAIT_REDIRECT, { reason: waitReason });
+          return;
+        }
         const cloneRedirect = await githubCloneCommandRedirect(command, ctx);
         if (cloneRedirect) {
           ctx.decision.redirect(cloneRedirect, {
@@ -637,18 +651,10 @@ export function githubPlugin(
         ctx.env.set("GIT_COMMITTER_NAME", botName);
         ctx.env.set("GIT_COMMITTER_EMAIL", botEmail);
         setGitHooksPathEnv(ctx.env, gitHooksPath(ctx.juniorRoot));
-        let currentUser;
-        if (ctx.actor) {
-          try {
-            currentUser = (await ctx.users.resolveActor())?.user;
-          } catch {
-            currentUser = undefined;
-          }
-        }
         const actorTrailers = additionalActorCoauthorTrailers({
-          actors: [...(ctx.actor ? [ctx.actor] : []), ...(ctx.actors ?? [])],
+          actors: ctx.actors ?? [],
           botEmail,
-          currentUser,
+          owner: requesterPerson(await resolveGitHubRequester(ctx)),
         });
         ctx.env.set(
           "JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS",
@@ -679,6 +685,12 @@ export function githubPlugin(
         if (message) {
           ctx.permissionDenied(message);
         }
+      },
+      async findAccount(ctx) {
+        return await findGitHubAccount(
+          { appIdEnv, installationIdEnv, privateKeyEnv },
+          ctx,
+        );
       },
       async resolveOAuthAccount(ctx) {
         const [account, verifiedEmails] = await Promise.all([

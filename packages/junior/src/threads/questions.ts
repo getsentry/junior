@@ -7,16 +7,16 @@ import {
   canAnswerInboxItem,
   isInboxItemForEveryone,
 } from "@/inbox/access";
-import { inboxItemQuestion } from "@/inbox/request";
+import { inboxItemQuestion } from "@/questions/request";
 import { listOpenQuestionItems } from "@/inbox/store";
 import { juniorQuestions, juniorUsers } from "@/db/schema";
-import { throwApiError } from "@/api/http";
-import { resolveMentions } from "@/api/mentions";
+import { throwApiError } from "@/operations/http";
+import { resolveMentions } from "@/chat/identities/mentions";
 import type { ThreadQuestionsReport } from "./schema/questions";
 import { readThreadAccessFromSql } from "./access";
 
 export async function requireThreadQuestions(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
   threadId: string,
   questionIds: readonly string[],
   viewer: User | undefined,
@@ -41,7 +41,7 @@ export async function requireThreadQuestions(
       )
       .where(
         and(
-          eq(juniorQuestions.conversationId, threadId),
+          eq(juniorQuestions.threadId, threadId),
           inArray(juniorQuestions.id, [...questionIds]),
         ),
       )
@@ -55,7 +55,6 @@ export async function requireThreadQuestions(
   const waitingIds = rows.filter((row) => !row.closedAt).map((row) => row.id);
   const [mentions, openItems] = await Promise.all([
     resolveMentions(
-      app,
       sql,
       rows.map((row) => ({
         tenantId,

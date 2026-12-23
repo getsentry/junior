@@ -35,7 +35,7 @@ async function readThreadEventRows(
   args: {
     afterSeq?: number | SQL | undefined;
     beforeSeq?: number | undefined;
-    conversationId: string;
+    threadId: string;
     direction: "backward" | "forward";
     limit: number;
     subagentMarkerIds?: string[];
@@ -55,12 +55,12 @@ async function readThreadEventRows(
           '[]'::jsonb
         )
         else ${juniorThreadEvents.payload}
-      end`,
+      end`.mapWith(juniorThreadEvents.payload),
     })
     .from(juniorThreadEvents)
     .where(
       and(
-        eq(juniorThreadEvents.threadId, args.conversationId),
+        eq(juniorThreadEvents.threadId, args.threadId),
         args.beforeSeq === undefined
           ? undefined
           : lt(juniorThreadEvents.seq, args.beforeSeq),
@@ -131,7 +131,7 @@ async function readThreadIds(
     ...new Set(
       events.flatMap((event) =>
         event.data.type === "subagent_started"
-          ? [event.data.childConversationId]
+          ? [event.data.childThreadId]
           : [],
       ),
     ),
@@ -139,7 +139,7 @@ async function readThreadIds(
   if (ids.length === 0) return new Set();
   const rows = await executor
     .db()
-    .select({ conversationId: juniorThreads.threadId })
+    .select({ threadId: juniorThreads.threadId })
     .from(juniorThreads)
     .where(
       and(
@@ -147,7 +147,7 @@ async function readThreadIds(
         eq(juniorThreads.kind, "thread"),
       ),
     );
-  return new Set(rows.map((row) => row.conversationId));
+  return new Set(rows.map((row) => row.threadId));
 }
 
 async function readFirstEvent(
@@ -178,13 +178,10 @@ function projectEventPage(
 }
 
 async function projectThreadEvents(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   args: {
     canExposePayload: boolean;
-    conversationId: string;
+    threadId: string;
     events: ThreadEvent[];
     firstEvent?: ThreadEvent;
   },
@@ -206,7 +203,7 @@ async function projectThreadEvents(
       firstSeq === undefined
         ? []
         : readThreadEventRows(app.sql, {
-            conversationId: args.conversationId,
+            threadId: args.threadId,
             beforeSeq: firstSeq,
             direction: "backward",
             limit: 1,
@@ -215,7 +212,7 @@ async function projectThreadEvents(
       firstSeq === undefined
         ? []
         : readThreadEventRows(app.sql, {
-            conversationId: args.conversationId,
+            threadId: args.threadId,
             beforeSeq: firstSeq,
             direction: "backward",
             limit: 1,
@@ -224,7 +221,7 @@ async function projectThreadEvents(
       endedMarkerIds.length === 0
         ? []
         : readThreadEventRows(app.sql, {
-            conversationId: args.conversationId,
+            threadId: args.threadId,
             direction: "forward",
             limit: endedMarkerIds.length,
             subagentMarkerIds: endedMarkerIds,
@@ -233,14 +230,14 @@ async function projectThreadEvents(
       toolResultIds.length === 0
         ? []
         : readThreadEventRows(app.sql, {
-            conversationId: args.conversationId,
+            threadId: args.threadId,
             direction: "forward",
             limit: toolResultIds.length,
             toolCallIds: toolResultIds,
             types: ["tool_execution_started"],
           }),
       args.canExposePayload
-        ? hydrateMessageAttachments(app.sql, args.conversationId, events)
+        ? hydrateMessageAttachments(app.sql, args.threadId, events)
         : undefined,
     ]);
 
@@ -248,7 +245,7 @@ async function projectThreadEvents(
   const [threadIds, agentMessagePeers] = await Promise.all([
     readThreadIds(app.sql, [...events, ...subagentStartEvents]),
     args.canExposePayload
-      ? readAgentMessagePeers(app, args.conversationId, events)
+      ? readAgentMessagePeers(app, args.threadId, events)
       : undefined,
   ]);
   const projected = projectEventPage({
@@ -271,27 +268,23 @@ async function projectThreadEvents(
 }
 
 async function scanThreadEventPage(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   args: {
     afterSeq?: number | SQL;
     beforeSeq?: number | undefined;
     canExposePayload: boolean;
-    conversationId: string;
+    threadId: string;
     direction: "backward" | "forward";
     limit: number;
   },
 ): Promise<ThreadReportEvent[]> {
   const scanSize = Math.max(args.limit + 1, MIN_SCAN_SIZE);
-  const firstEventRead = readFirstEvent(app.sql, args.conversationId);
+  const firstEventRead = readFirstEvent(app.sql, args.threadId);
   const windowed = args.direction === "backward" && args.afterSeq === undefined;
   const events: ThreadEvent[] = [];
   let { afterSeq, beforeSeq } = args;
   if (windowed && beforeSeq === undefined) {
-    beforeSeq =
-      (await readThreadLastEventSeq(app.sql, args.conversationId)) + 1;
+    beforeSeq = (await readThreadLastEventSeq(app.sql, args.threadId)) + 1;
   }
   let windowSize = scanSize;
   let firstEvent: ThreadEvent | undefined;
@@ -304,7 +297,7 @@ async function scanThreadEventPage(
       readThreadEventRows(app.sql, {
         afterSeq: windowStart === undefined ? afterSeq : windowStart - 1,
         beforeSeq,
-        conversationId: args.conversationId,
+        threadId: args.threadId,
         direction: args.direction,
         limit: scanSize,
       }),
@@ -341,21 +334,18 @@ async function scanThreadEventPage(
 
   return projectThreadEvents(app, {
     canExposePayload: args.canExposePayload,
-    conversationId: args.conversationId,
+    threadId: args.threadId,
     events,
     ...(firstEvent ? { firstEvent } : undefined),
   });
 }
 
 export async function readThreadEventPage(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   args: {
     beforeSeq?: number | undefined;
     canExposePayload: boolean;
-    conversationId: string;
+    threadId: string;
     latestTurns?: number | undefined;
     limit: number;
   },
@@ -367,7 +357,7 @@ export async function readThreadEventPage(
   const pageStart =
     latestTurns === undefined
       ? undefined
-      : readLatestTurnsPageStart(app.sql, args.conversationId, latestTurns);
+      : readLatestTurnsPageStart(app.sql, args.threadId, latestTurns);
   const [projected, startRows] = await Promise.all([
     scanThreadEventPage(app, {
       ...pageArgs,
@@ -388,13 +378,10 @@ export async function readThreadEventPage(
 }
 
 export async function readThreadEventPageAround(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   args: {
     canExposePayload: boolean;
-    conversationId: string;
+    threadId: string;
     limit: number;
     seq: number;
   },
@@ -429,14 +416,11 @@ export async function readThreadEventPageAround(
 }
 
 export async function readThreadEventPageAfter(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "sql">,
   args: {
     afterSeq: number;
     canExposePayload: boolean;
-    conversationId: string;
+    threadId: string;
     limit: number;
   },
 ): Promise<{
@@ -453,6 +437,21 @@ export async function readThreadEventPageAfter(
     ...(projected.length > events.length
       ? { nextSeq: events.at(-1)!.seq }
       : undefined),
+  };
+}
+
+export function cutThreadEventPage<Item extends { seq: number }>(
+  page: { events: readonly ThreadReportEvent[]; nextSeq?: number },
+  afterSeq: number,
+  items: readonly Item[],
+  limit: number,
+): { items: Item[]; seq: number; hasMore: boolean } {
+  const sent = items.slice(0, limit);
+  const cut = items.length > sent.length;
+  return {
+    items: sent,
+    seq: cut ? sent.at(-1)!.seq : (page.events.at(-1)?.seq ?? afterSeq),
+    hasMore: cut || page.nextSeq !== undefined,
   };
 }
 

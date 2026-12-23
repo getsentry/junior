@@ -21,6 +21,8 @@ import {
 import { Spinner } from "../components/ui/spinner";
 import { DashboardApiError, checkDashboardDownload } from "../http";
 import type { TranscriptViewMessage } from "../types";
+import { isHtmlPageAttachment } from "./htmlPage";
+import { TranscriptHtmlPage } from "./TranscriptHtmlPage";
 import { TextAttachmentPreview } from "./TextAttachmentPreview";
 import { textPreviewLanguage } from "./textPreview";
 import { HighlightText, useTranscriptSearch } from "./transcriptSearch";
@@ -136,10 +138,16 @@ const TRANSCRIPT_IMAGE_TRIGGER_CLASS = `${MEDIA_FRAME_CLASS} transition-colors h
 
 export function TranscriptAttachments(props: {
   attachments: MessageAttachment[];
+  pages?: boolean;
   threadId: string;
 }) {
   const search = useTranscriptSearch();
   if (props.attachments.length === 0) return null;
+  const isPage = (attachment: MessageAttachment) =>
+    props.pages === true &&
+    !search.active &&
+    !attachment.pending &&
+    isHtmlPageAttachment(attachment);
   const isMedia = (attachment: MessageAttachment) =>
     !search.active &&
     !attachment.pending &&
@@ -148,10 +156,21 @@ export function TranscriptAttachments(props: {
     attachment,
     key: `${attachment.id}:${index}`,
   }));
+  const pages = entries.filter((entry) => isPage(entry.attachment));
   const media = entries.filter((entry) => isMedia(entry.attachment));
-  const files = entries.filter((entry) => !isMedia(entry.attachment));
+  const files = entries.filter(
+    (entry) => !isPage(entry.attachment) && !isMedia(entry.attachment),
+  );
   return (
     <div className="grid min-w-0 gap-2">
+      {pages.map((entry) => (
+        <TranscriptHtmlPage
+          attachment={entry.attachment}
+          href={threadAttachmentUrl(props.threadId, entry.attachment.id)}
+          key={entry.key}
+          meta={attachmentMeta(entry.attachment)}
+        />
+      ))}
       {media.length > 0 ? (
         <div className={MEDIA_GRID_CLASS}>
           {media.map((entry) => (
@@ -341,11 +360,7 @@ function PendingFileRow(props: {
       <FileRowLabel
         filename={filename}
         meta={attachmentMeta(props.attachment)}
-        status={
-          error
-            ? { error: true, label: error }
-            : { label: "Too large to preview" }
-        }
+        status={error ? { error: true, label: error } : { label: "In Slack" }}
       />
       <button
         aria-busy={check.isPending}

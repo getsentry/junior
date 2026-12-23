@@ -421,14 +421,14 @@ describe("chat config", () => {
 
   it("enables conversation work by default", () => {
     const config = loadConfig({ env: BASE_ENV });
-    expect(config.conversationWorkEnabled).toBe(true);
+    expect(config.threadWorkEnabled).toBe(true);
   });
 
   it("disables conversation work when configured", () => {
     const config = loadConfig({
       env: { ...BASE_ENV, JUNIOR_CONVERSATION_WORK_ENABLED: "false" },
     });
-    expect(config.conversationWorkEnabled).toBe(false);
+    expect(config.threadWorkEnabled).toBe(false);
   });
 
   it("enables cache warming and compaction on idle unless their kill switches are off", () => {
@@ -456,25 +456,6 @@ describe("chat config", () => {
         env: { ...BASE_ENV, JUNIOR_CONVERSATION_WORK_ENABLED: "sometimes" },
       }),
     ).toThrow("JUNIOR_CONVERSATION_WORK_ENABLED must be true or false");
-  });
-
-  it("runs Turns on main unless the Turn engine is core", () => {
-    const coreEnv = { ...BASE_ENV, JUNIOR_TURN_ENGINE: "core" };
-    expect(loadConfig({ env: BASE_ENV }).turnEngine).toBe("main");
-    expect(loadConfig({ env: coreEnv }).turnEngine).toBe("core");
-    expect(
-      loadConfig({ env: coreEnv, options: { turnEngine: "main" } }).turnEngine,
-    ).toBe("main");
-    expect(
-      loadConfig({ env: coreEnv, options: { turnEngine: undefined } })
-        .turnEngine,
-    ).toBe("core");
-  });
-
-  it("rejects an unknown Turn engine", () => {
-    expect(() =>
-      loadConfig({ env: { ...BASE_ENV, JUNIOR_TURN_ENGINE: "next" } }),
-    ).toThrow("JUNIOR_TURN_ENGINE must be main or core");
   });
 
   it("uses a 30 second SQL statement timeout by default", () => {
@@ -940,12 +921,12 @@ describe("misc config", () => {
     expect(
       loadConfig({
         env: { ...BASE_ENV, JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC: " work " },
-      }).queue.conversationWorkTopic,
+      }).queue.threadWorkTopic,
     ).toBe("work");
     expect(
       loadConfig({
         env: { ...BASE_ENV, JUNIOR_CONVERSATION_WORK_QUEUE_TOPIC: " " },
-      }).queue.conversationWorkTopic,
+      }).queue.threadWorkTopic,
     ).toBeUndefined();
   });
 });
@@ -968,6 +949,9 @@ describe("createApp option groups", () => {
     expect(config.eventEmbeddings.enabled).toBeUndefined();
     expect(config.experimental).toEqual({});
     expect(config.configDefaults).toEqual({});
-    expect(config.trust).toEqual({ allowedBotUserIds: [], allowedDomains: [] });
+    expect(config.trust).toEqual({
+      allowedBotUserIds: [],
+      allowedDomains: [],
+    });
   });
 });

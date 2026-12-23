@@ -94,7 +94,7 @@ export function initializeRequest(id: acp.JsonRpcId = 1): Request {
   });
 }
 
-async function authorizeFromElicitation(
+export async function authorizeFromElicitation(
   app: AppContext,
   args: {
     email: string;
@@ -233,26 +233,36 @@ export async function withAcpClient<T>(
     app: Hono;
     email: string;
     fetch?: typeof globalThis.fetch;
+    onSignIn?: (
+      params: acp.CreateElicitationRequest,
+    ) => Promise<acp.CreateElicitationResponse>;
+    onSignInComplete?: (elicitationId: string) => void;
     onUpdate?: (update: acp.SessionUpdate) => void;
     run: (context: acp.ClientContext) => Promise<T>;
     state: StateAdapter;
+    stream?: acp.Stream;
   },
 ): Promise<T> {
-  const stream = createHttpStream(ACP_TEST_URL, {
-    fetch: args.fetch ?? appFetch(args.app),
-  });
+  const stream =
+    args.stream ??
+    createHttpStream(ACP_TEST_URL, {
+      fetch: args.fetch ?? appFetch(args.app),
+    });
   try {
     return await acp
       .client({ name: "junior-acp-test" })
-      .onRequest(
-        acp.methods.client.elicitation.create,
-        async (context) =>
-          await authorizeFromElicitation(app, {
-            email: args.email,
-            params: context.params,
-            state: args.state,
-          }),
+      .onRequest(acp.methods.client.elicitation.create, async (context) =>
+        "sessionId" in context.params && args.onSignIn
+          ? await args.onSignIn(context.params)
+          : await authorizeFromElicitation(app, {
+              email: args.email,
+              params: context.params,
+              state: args.state,
+            }),
       )
+      .onNotification(acp.methods.client.elicitation.complete, (context) => {
+        args.onSignInComplete?.(context.params.elicitationId);
+      })
       .onNotification(acp.methods.client.session.update, (context) => {
         args.onUpdate?.(context.params.update);
       })
