@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { DEFAULT_BASH_COMMAND_TIMEOUT_MS } from "@/chat/sandbox/tool-executors";
+import { BASH_RESULT_MAX_CHARS } from "@/chat/tool-support/result-cap";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 
@@ -10,8 +11,7 @@ export const bashToolDefinition = zodToolDefinition({
     openWorldHint: false,
     readOnlyHint: false,
   },
-  description:
-    "Run a bash script in the sandbox workspace. Put steps that need no judgment between them in one script, such as several reads, a search and the reads it selects, or edits and their check. Do not use for network-sensitive or destructive actions unless explicitly required.",
+  description: `Run a bash script in the sandbox workspace. Put steps that need no judgment between them in one script, such as several reads, a search and the reads it selects, or edits and their check. Print only the lines you need: a result over ${BASH_RESULT_MAX_CHARS.toLocaleString("en-US")} characters is cut in the middle, and the full text is saved to a file. Do not use for network-sensitive or destructive actions unless explicitly required.`,
   inputSchema: z.object({
     command: z
       .string()

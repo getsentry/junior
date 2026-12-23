@@ -4,7 +4,11 @@ import { logException } from "@/chat/logging";
 import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
-import { capToolResult } from "@/chat/tool-support/result-cap";
+import {
+  BASH_RESULT_MAX_CHARS,
+  capToolResult,
+  TOOL_RESULT_MAX_CHARS,
+} from "@/chat/tool-support/result-cap";
 import { toolErrorSpanAttributes } from "@/chat/tool-support/tool-error-handler";
 import { projectTimedOutToolResult } from "@/chat/tool-support/timed-out-tool-result";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
@@ -121,6 +125,8 @@ export function turnToolHooks(options: {
       const capped = await capToolResult(projected, {
         toolCallId: call.id,
         workspace: options.workspace,
+        maxChars:
+          call.name === "bash" ? BASH_RESULT_MAX_CHARS : TOOL_RESULT_MAX_CHARS,
       });
       if (!isAnswerToolName(call.name)) {
         return { result: capped };
