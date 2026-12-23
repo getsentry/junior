@@ -54,7 +54,6 @@ import { threadVisibilityFromSlackChannelType } from "@/chat/slack/channel-conte
 import {
   parseContent,
   replaceTopLevelText,
-  slackDisplayText,
 } from "@/chat/slack/message/content";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
 import { lookupSlackUser } from "@/chat/slack/user";
@@ -98,7 +97,7 @@ import {
 import { keepFilesOfDuplicateInput } from "./input-redelivery";
 import { inputRequesterIdentityId } from "./input-requester";
 import {
-  turnInputPayloadSchema,
+  turnInputPayloadWriteSchema,
   type SlackFile,
   type TurnInputPayload,
 } from "./input-payload";
@@ -127,7 +126,6 @@ type InputFacts = {
   agentUpdate?: TurnInputPayload["agentUpdate"];
   visibleMessage: VisibleMessage;
   messageId?: string | undefined;
-  compat__slackText?: TurnInputPayload["compat__slackText"];
   source: Source;
   text: string;
 };
@@ -150,7 +148,7 @@ async function slackFacts(
   >,
   message: InboundMessage,
   context: IngressContext,
-): Promise<InputFacts & Required<Pick<InputFacts, "compat__slackText">>> {
+): Promise<InputFacts> {
   const { destination } = message;
   const { authorId, metadata } = message.input;
   if (destination?.platform !== "slack" || !authorId) {
@@ -242,7 +240,6 @@ async function slackFacts(
       text,
       trusted: saved.authorTrusted === true,
     }),
-    compat__slackText: slackDisplayText(saved.message.raw, message.input.text),
     source,
     text,
   };
@@ -564,7 +561,7 @@ async function coreInput(
     groupKey: facts.actorIdentityId
       ? turnGroupKey(facts.actorIdentityId, facts.source, facts.groupPartition)
       : `input:${message.inboundMessageId}`,
-    payload: turnInputPayloadSchema.parse({
+    payload: turnInputPayloadWriteSchema.parse({
       text: facts.text,
       actor: facts.actor,
       receivedAtMs: message.receivedAtMs,
@@ -606,10 +603,6 @@ async function coreInput(
         : undefined),
       ...(facts.agentUpdate ? { agentUpdate: facts.agentUpdate } : undefined),
       [INPUT_MESSAGE_PAYLOAD_FIELD]: inputMessage,
-      // TODO: Stop writing this in the release after nothing reads it. Older code throws without it.
-      ...(facts.compat__slackText !== undefined
-        ? { compat__slackText: facts.compat__slackText }
-        : undefined),
       ...(answer
         ? {
             runtimeInput: {

@@ -119,12 +119,3 @@ export function parseContent(
     topLevelText,
   };
 }
-
-export function slackDisplayText(raw: unknown, sdkText: string): string {
-  return parseContent({
-    attachments: [],
-    formatted: { type: "root", children: [] },
-    raw,
-    text: sdkText,
-  }).text;
-}
