@@ -5,6 +5,7 @@ import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
 import { capToolResult } from "@/chat/tool-support/result-cap";
+import { toolErrorSpanAttributes } from "@/chat/tool-support/tool-error-handler";
 import { projectTimedOutToolResult } from "@/chat/tool-support/timed-out-tool-result";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
@@ -80,7 +81,10 @@ export function turnToolHooks(options: {
       try {
         prepared = await options.prepareCall(call, tool);
       } catch (error) {
-        return { result: errorResult(error) };
+        return {
+          result: errorResult(error),
+          spanAttributes: toolErrorSpanAttributes(error),
+        };
       }
       const before = dispatchedCallSpan(call, prepared);
       let reviews;

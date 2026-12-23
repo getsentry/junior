@@ -136,6 +136,8 @@ export function createSandboxRuntime(
   let closed = false;
 
   const timeoutMs = options.timeoutMs ?? 1000 * 60 * 30;
+  const sessionTimeoutMs =
+    options.timeoutMs ?? (app.config.sandbox.keepAliveMs || timeoutMs);
   const traceContext = options.traceContext ?? {};
   let activeWorkspace = options.workspace;
   let dependencyProfileHash =
@@ -340,7 +342,7 @@ export function createSandboxRuntime(
       try {
         // oxlint-disable-next-line no-await-in-loop -- Boot again only after the try before fails.
         return await createSession({
-          timeoutMs,
+          timeoutMs: sessionTimeoutMs,
           ...(networkPolicy
             ? { name: sandboxName, persistent: false, networkPolicy }
             : undefined),
@@ -391,7 +393,7 @@ export function createSandboxRuntime(
       const networkPolicy = preflightNetworkPolicy(sandboxName);
       const resources = getSandboxResources(app, params.workspace);
       const session = await createSession({
-        timeoutMs,
+        timeoutMs: sessionTimeoutMs,
         runtime,
         ...(networkPolicy
           ? { name: sandboxName, persistent: false, networkPolicy }
@@ -468,7 +470,7 @@ export function createSandboxRuntime(
         "sandbox.create",
         {
           "app.sandbox.reused": false,
-          "app.sandbox.timeout_ms": timeoutMs,
+          "app.sandbox.timeout_ms": sessionTimeoutMs,
           "app.sandbox.runtime": runtime,
         },
         async () => {
@@ -656,7 +658,7 @@ export function createSandboxRuntime(
       "sandbox.acquire",
       {
         "app.sandbox.id_hint_present": Boolean(sandboxRef),
-        "app.sandbox.timeout_ms": timeoutMs,
+        "app.sandbox.timeout_ms": sessionTimeoutMs,
         "app.sandbox.runtime": SANDBOX_RUNTIME,
         "app.sandbox.skills_count": availableSkills.length,
       },
@@ -899,12 +901,11 @@ export function createSandboxRuntime(
               "app.sandbox.work_state.dirty_repos": report.dirtyRepos,
               "app.sandbox.work_state.unpushed_repos": report.unpushedRepos,
             });
-            const persistent = report.state === "dirty";
             if (
-              report.state !== "unknown" &&
-              persistent !== active.session.keepsFilesAcrossSessions
+              report.state === "dirty" &&
+              !active.session.keepsFilesAcrossSessions
             ) {
-              await active.session.update({ persistent });
+              await active.session.update({ persistent: true });
             }
             setSpanAttributes({
               "app.sandbox.persistent": active.session.keepsFilesAcrossSessions,
