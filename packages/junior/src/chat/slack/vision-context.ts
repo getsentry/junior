@@ -45,7 +45,7 @@ interface VisionContextDeps {
   completeText: typeof completeText;
 }
 
-export interface VisionContextService {
+interface VisionContextService {
   resolveUserAttachments: (
     attachments: Attachment[] | undefined,
     context: ResolveUserAttachmentsContext,
@@ -77,9 +77,7 @@ export function countPotentialImageAttachments(
   );
 }
 
-export function isVisionEnabled(
-  bot: Pick<BotConfig, "visionModelId">,
-): boolean {
+function isVisionEnabled(bot: Pick<BotConfig, "visionModelId">): boolean {
   return Boolean(bot.visionModelId);
 }
 
