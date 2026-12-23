@@ -18,7 +18,7 @@ import {
   scheduleThreadTitle,
   settleThreadTitleWork,
 } from "@/turn-steps/thread-title";
-import { coerceThreadState } from "@/chat/state/thread";
+import { coerceThreadState } from "@/threads/thread-state";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { logException, withLogContext } from "@/chat/logging";

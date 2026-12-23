@@ -15,7 +15,7 @@ import {
   type Destination,
   type Source,
 } from "@sentry/junior-plugin-api";
-import type { Location } from "@/threads/location";
+import type { Location } from "@/records/location";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { projectThreadEvents } from "@/threads/pi-messages";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";

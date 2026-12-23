@@ -9,7 +9,7 @@ import {
 import { renderDataTag } from "@/chat/input-tags";
 import { buildTurnContextPrompt } from "@/chat/prompt";
 import { buildThreadContext } from "@/turn-steps/thread-context-text";
-import type { ThreadState } from "@/chat/state/thread";
+import type { ThreadState } from "@/threads/thread-state";
 import { renderTaskInput } from "@/chat/task-input";
 import { useAppContext } from "../fixtures/app-context";
 

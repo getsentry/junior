@@ -5,7 +5,7 @@ import {
   setSpanAttributes,
   type SetSpanAttributes,
 } from "@/chat/logging";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import {
   getOAuthProviderErrorAttributes,
   OAuthProviderError,

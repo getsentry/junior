@@ -15,7 +15,7 @@ import type {
   PluginTaskContext,
 } from "@sentry/junior-plugin-api";
 import { pluginRunContextSchema } from "@sentry/junior-plugin-api";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import { withSpan } from "@/chat/logging";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { createPluginThreadEvents } from "@/threads/plugin-events";
@@ -39,9 +39,9 @@ import {
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 import { resolveThreadRouting } from "@/turn-steps/turn-routing";
 import { readActorIdentity } from "@/chat/identities/viewer";
-import { coerceThreadState } from "@/chat/state/thread";
+import { coerceThreadState } from "@/threads/thread-state";
 import { hydrateThreadMessages } from "@/threads/messages";
-import type { ThreadMessage } from "@/chat/state/thread";
+import type { ThreadMessage } from "@/threads/thread-state";
 import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 import {
   sameActorIdentity,

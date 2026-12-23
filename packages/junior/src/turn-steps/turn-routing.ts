@@ -1,8 +1,8 @@
 import type { ThreadsContext } from "@/threads/context";
 import type { Destination, SlackDestination } from "@sentry/junior-plugin-api";
 import type { Thread, ThreadStore } from "@/threads/store";
-import type { Location } from "@/threads/location";
-import type { SessionSource } from "@/chat/source";
+import type { Location } from "@/records/location";
+import type { SessionSource } from "@/records/session-source";
 
 /*
  * TODO(dcramer): Remove TurnSessionRouting and this module after every resume

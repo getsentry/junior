@@ -25,10 +25,8 @@ import {
   stripRuntimeTurnContext,
 } from "@/chat/pi/transcript";
 import { serializeGenAiAttribute, type LogContext } from "@/chat/logging";
-import {
-  toCanonicalInputMessage,
-  type ThreadPrivacy,
-} from "@/chat/thread-privacy";
+import { toCanonicalInputMessage } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import type { SkillMetadata } from "@/chat/skill-types";
 import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";

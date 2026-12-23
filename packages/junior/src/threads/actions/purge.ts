@@ -20,7 +20,7 @@ import {
 import { alias, pgTable, text, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { withStatementTimeout } from "@/db/statement-timeout";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import { requestAttachmentDeletion } from "@/chat/attachments/store";
 import { purgePluginThreadContent } from "@/chat/plugins/purge-threads";
 import { purgeTurns } from "@/core/turn/purge";

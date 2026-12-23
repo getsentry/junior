@@ -1,7 +1,7 @@
 import type { Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ThreadKind } from "@/threads/store";
+import type { ThreadKind } from "@/records/thread-values";
 import { juniorThreads } from "@/db/schema";
 import { buildTurnPromptLayouts } from "@/turn-steps/prompt";
 import { readTurnThread } from "@/turn-steps/turn-behavior";

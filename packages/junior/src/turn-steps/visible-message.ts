@@ -6,7 +6,7 @@ import { dispatchInputMessage } from "@/turn-steps/dispatch-message";
 import { webThreadMessage } from "@/turn-steps/mailbox-input";
 import { webMessageAuthor } from "@/turn-steps/mailbox-turn";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
-import type { ThreadMessage } from "@/chat/state/thread";
+import type { ThreadMessage } from "@/threads/thread-state";
 import type { VisibleMessage } from "./input-message";
 
 export function toVisibleMessage(message: ThreadMessage): VisibleMessage {

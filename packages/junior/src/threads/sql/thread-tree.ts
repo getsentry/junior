@@ -1,5 +1,5 @@
 import { and, eq, inArray, SQL } from "drizzle-orm";
-import type { ThreadKind } from "@/threads/store";
+import type { ThreadKind } from "@/records/thread-values";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
 import { threadKindOf } from "./thread-row";

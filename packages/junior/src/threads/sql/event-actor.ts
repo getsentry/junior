@@ -2,7 +2,7 @@ import type { StateAdapter } from "chat";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import * as z from "zod";
 import { isSlackUserId, parseActorUserId } from "@/chat/actor";
-import { parseSessionSource } from "@/chat/source";
+import { parseSessionSource } from "@/records/session-source";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { logWarn } from "@/chat/logging";
 import type { JuniorSqlDatabase } from "@/db/db";

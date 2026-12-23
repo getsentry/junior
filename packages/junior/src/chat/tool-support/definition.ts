@@ -3,7 +3,7 @@ import type { ToolExecutionMode } from "@earendil-works/pi-agent-core";
 import type { ToolAnnotations, ToolExposure } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { ActionDescription } from "@/chat/tool-support/action-description";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 
 export interface JsonSchemaObject {
   [key: string]: unknown;

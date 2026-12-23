@@ -20,7 +20,7 @@ import {
   setSpanAttributes,
   withSpan,
 } from "@/chat/logging";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import { toGenAiPayloadMetadata } from "@/chat/thread-privacy";
 import {
   serviceAccountOnly,

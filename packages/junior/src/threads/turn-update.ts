@@ -1,6 +1,6 @@
 import type { ChildAgentResult } from "./schema/child-agents";
 import type { ThreadTurnFailureCode } from "./history";
-import type { ThreadKind } from "./store";
+import type { ThreadKind } from "@/records/thread-values";
 
 export type AgentUpdateStatus = ChildAgentResult | "stopped" | "waiting";
 

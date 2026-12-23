@@ -2,7 +2,7 @@ import { actorSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { credentialContextSchema } from "@/chat/credentials/context";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
-import { agentTypeSchema } from "@/threads/agent-type";
+import { agentTypeSchema } from "@/records/agent-type";
 import { CHILD_AGENT_KINDS } from "@/threads/sql/child-agents";
 
 const exactStringSchema = z

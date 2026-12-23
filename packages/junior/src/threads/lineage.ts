@@ -2,7 +2,7 @@ import type { BaseContext } from "@/base-context";
 import { desc, eq, sql } from "drizzle-orm";
 import { juniorThreads } from "@/db/schema";
 import { threadKindOf } from "./sql/thread-row";
-import type { ThreadKind } from "./store";
+import type { ThreadKind } from "@/records/thread-values";
 
 export interface ThreadLineageEntry {
   threadId: string;

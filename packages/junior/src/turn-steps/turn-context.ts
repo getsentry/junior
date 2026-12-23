@@ -21,7 +21,7 @@ import {
 import { resolveThreadConfiguration } from "@/chat/configuration/thread";
 import { ownLocalDestination } from "@/threads/destination";
 import { loadTurnThreadNotes } from "@/threads/notes";
-import { locationSchema, type Location } from "@/threads/location";
+import { locationSchema, type Location } from "@/records/location";
 import { getPluginUserPromptContributions } from "@/chat/plugin-hooks/prompt";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
 import { pluginPromptHistoryMessages } from "@/chat/plugin-hooks/prompt-history-messages";

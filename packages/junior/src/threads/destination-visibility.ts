@@ -1,6 +1,6 @@
 import type { ThreadsContext } from "@/threads/context";
 import type { Destination } from "@sentry/junior-plugin-api";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 
 export async function resolveDestinationVisibility(
   app: Pick<ThreadsContext, "stores">,

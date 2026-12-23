@@ -3,7 +3,7 @@ import type { ThreadsContext } from "@/threads/context";
 import { hydrateThreadMessages } from "@/threads/messages";
 import { buildTurnThreadContext } from "@/turn-steps/thread-context-text";
 import { agentModelAcceptsImages } from "@/turn-steps/vision-context";
-import { coerceThreadState } from "@/chat/state/thread";
+import { coerceThreadState } from "@/threads/thread-state";
 import {
   fragment,
   loader,

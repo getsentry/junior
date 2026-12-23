@@ -17,7 +17,7 @@ import {
 } from "@/chat/mcp/errors";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { PluginHookRunner } from "@/chat/plugin-hooks/runner";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import {
   createMcpAuthOrchestration,
   type McpSignInPause,

@@ -3,10 +3,8 @@ import type { BotNames } from "@/chat/bot-name";
 import type { Platform, Source } from "@sentry/junior-plugin-api";
 import type { BotConfig } from "@/chat/config";
 import { instructionActorFor } from "@/chat/agent/prompt";
-import {
-  resolveThreadPrivacy,
-  type ThreadPrivacy,
-} from "@/chat/thread-privacy";
+import { resolveThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import {
   isPersonSource,
   steeredInputNamesAuthor,

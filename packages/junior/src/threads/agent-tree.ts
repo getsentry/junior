@@ -6,7 +6,7 @@ import { readAgentConfig } from "@/threads/sql/agent-config";
 import { readChildThreadSender } from "@/threads/sql/child-agents";
 import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import { readThreadLineage } from "@/threads/lineage";
-import type { ThreadKind } from "@/threads/store";
+import type { ThreadKind } from "@/records/thread-values";
 import type { ThreadAgentTreeNode } from "./schema/thread";
 import type { ThreadAccessReader } from "./access";
 import { readFirstHumanMessageTexts } from "./first-message";

@@ -1,4 +1,4 @@
-import type { AgentType } from "@/threads/agent-type";
+import type { AgentType } from "@/records/agent-type";
 
 export const AGENT_TYPES = ["explore", "reviewer"] as const;
 

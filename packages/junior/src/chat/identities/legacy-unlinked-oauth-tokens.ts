@@ -11,7 +11,7 @@ import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-s
 import { mapBounded } from "@/fan-out";
 import { withSpan } from "@/chat/logging";
 import { getOAuthAccountProviders } from "@/chat/plugins/credential-hooks";
-import { isNativeIdentityProvider } from "./identity";
+import { isNativeIdentityProvider } from "@/records/identity";
 
 const KEY_PREFIX = "junior:identities:legacy_unlinked_oauth_tokens";
 const DONE_KEY = `${KEY_PREFIX}:done`;

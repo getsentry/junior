@@ -12,18 +12,34 @@ const SHARED_SERVICES = "shared services";
 const LAYERS = {
   [BASE]: [
     "base-context.ts",
+    "chat/coerce.ts",
+    "chat/emoji.ts",
     "chat/encryption",
+    "chat/identity-email.ts",
+    "chat/log-context.ts",
+    "chat/log-event-name.ts",
+    "chat/logging.ts",
+    "chat/pi/gateway-models.ts",
+    "chat/reasoning-level.ts",
+    "chat/secret-redaction.ts",
+    "chat/sentry.ts",
     "chat/state",
     "config",
     "core",
     "db",
+    "deployment.ts",
     "env",
+    "fan-out.ts",
     "net",
     "questions",
     "queue",
+    "records",
     "search",
     "thread-events",
     "time-zone.ts",
+    "usage-schema.ts",
+    "usage.ts",
+    "version.ts",
   ],
   [SHARED_SERVICES]: [
     "chat/attachments",
@@ -116,11 +132,13 @@ const LAYERS = {
     "reporting.ts",
     "vercel.ts",
     "virtual-module.ts",
+    "virtual-modules.d.ts",
   ],
 };
 const LAYER_ORDER = Object.keys(LAYERS);
 // TODO: Remove when shared services, the engine, and features have a context type of their own.
 const APP_CONTEXT = "app/context-types.ts";
+const LAYERS_WITHOUT_LOOPS = [BASE, SHARED_SERVICES];
 const NEVER_IMPORTS_APP_CONTEXT = new Set(["chat/memory"]);
 
 const ENTRIES = Object.entries(LAYERS)
@@ -163,14 +181,14 @@ export function findLayerCrossings(imports) {
   return [...crossings].sort();
 }
 
-export function findSharedServiceLoop(imports) {
+export function findLayerLoop(imports, layer) {
   const targetsOf = new Map();
   for (const [file, targets] of imports) {
     const from = findLayer(file);
-    if (from?.layer !== SHARED_SERVICES) continue;
+    if (from?.layer !== layer) continue;
     for (const target of targets) {
       const to = findLayer(target);
-      if (to?.layer !== SHARED_SERVICES || to.entry === from.entry) continue;
+      if (to?.layer !== layer || to.entry === from.entry) continue;
       const links = targetsOf.get(from.entry) ?? new Map();
       if (!links.has(to.entry)) links.set(to.entry, { file, target });
       targetsOf.set(from.entry, links);
@@ -227,16 +245,18 @@ export async function run({ root, files }) {
     fs.readFileSync(path.join(root, BASELINE_PATH), "utf8"),
   );
   const imports = await readImports(root);
-  const loop = findSharedServiceLoop(imports);
   return [
     ...checkCrossings(findLayerCrossings(imports), baseline, {
       advice: ADVICE,
       baselinePath: BASELINE_PATH,
     }),
-    ...(loop.length > 0
-      ? [
-          `${SHARED_SERVICES} import each other in a loop. Remove one of these imports: move the shared code to the lower folder, or pass a function in.\n  ${loop.join("\n  ")}`,
-        ]
-      : []),
+    ...LAYERS_WITHOUT_LOOPS.flatMap((layer) => {
+      const loop = findLayerLoop(imports, layer);
+      return loop.length > 0
+        ? [
+            `${layer}: folders import each other in a loop. Remove one of these imports: move the shared code to the lower folder, or pass a function in.\n  ${loop.join("\n  ")}`,
+          ]
+        : [];
+    }),
   ];
 }

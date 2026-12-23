@@ -7,7 +7,7 @@ import { FORK_INSTRUCTIONS } from "./fork-history";
 import { getParentMessageId } from "./ids";
 import { renderParentAgentTask } from "@/chat/input-tags";
 import { agentTypeInstructions } from "./agent-types";
-import type { AgentType } from "@/threads/agent-type";
+import type { AgentType } from "@/records/agent-type";
 import { type ParentMessage } from "./parent-message-input";
 
 export function buildParentMessage(args: {

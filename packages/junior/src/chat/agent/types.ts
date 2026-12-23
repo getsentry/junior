@@ -16,7 +16,7 @@ import type {
   SystemActor,
   TaskOutcome,
 } from "@sentry/junior-plugin-api";
-import type { Location } from "@/threads/location";
+import type { Location } from "@/records/location";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import type { CredentialContext } from "@/chat/credentials/context";
 import type { PiMessage } from "@/core/model/pi-messages";

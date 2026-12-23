@@ -17,7 +17,7 @@ import {
 import type { EventAuthorText } from "@/chat/identities/author-text";
 import { createSlackActor } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { isNativeIdentityProvider } from "@/chat/identities/identity";
+import { isNativeIdentityProvider } from "@/records/identity";
 import {
   findLinkedSlackUser,
   findSlackUserByPrimaryEmail,

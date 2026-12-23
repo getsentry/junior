@@ -2,7 +2,7 @@ import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import type { BotConfig } from "@/chat/config";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import { logWarn } from "@/chat/logging";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {

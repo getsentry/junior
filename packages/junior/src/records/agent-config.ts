@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { agentTypeSchema } from "@/threads/agent-type";
+import { agentTypeSchema } from "@/records/agent-type";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 
 export const agentConfigSchema = z

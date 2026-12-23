@@ -35,7 +35,7 @@ import {
 } from "@/chat/slack-format/message/content";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
 import { buildThreadContext } from "@/turn-steps/thread-context-text";
-import { coerceThreadState } from "@/chat/state/thread";
+import { coerceThreadState } from "@/threads/thread-state";
 import { withLock } from "@/chat/state/locks";
 import {
   inboundMessageSchema,

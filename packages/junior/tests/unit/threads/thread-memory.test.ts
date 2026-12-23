@@ -3,7 +3,7 @@ import {
   getThreadTitleSourceMessage,
   normalizeThreadText,
 } from "@/threads/thread-memory";
-import { coerceThreadState } from "@/chat/state/thread";
+import { coerceThreadState } from "@/threads/thread-state";
 
 describe("conversation memory title source", () => {
   it("selects the earliest human message known for the thread", () => {

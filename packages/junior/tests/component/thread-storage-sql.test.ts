@@ -13,7 +13,7 @@ import {
   hydrateThreadMessages,
   persistThreadMessageWindow,
 } from "@/threads/messages";
-import { coerceThreadState } from "@/chat/state/thread";
+import { coerceThreadState } from "@/threads/thread-state";
 import { migrateSchema } from "@/threads/sql/migrations";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";

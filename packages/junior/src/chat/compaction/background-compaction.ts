@@ -15,10 +15,8 @@ import {
   requestContextSummary,
   type ContextSummary,
 } from "@/chat/compaction/context-summary";
-import {
-  runWithThreadPrivacy,
-  type ThreadPrivacy,
-} from "@/chat/thread-privacy";
+import { runWithThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import type { ThreadEvent } from "@/threads/history";
 import { piMessageFromHistoryItem } from "@/core/history/items";
 import { createContextImageFitter } from "@/chat/images/model-fit";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildThreadContext } from "@/turn-steps/thread-context-text";
-import { coerceThreadState } from "@/chat/state/thread";
+import { coerceThreadState } from "@/threads/thread-state";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();

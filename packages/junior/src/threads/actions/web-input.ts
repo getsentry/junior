@@ -8,9 +8,11 @@ import {
 import { createHash } from "node:crypto";
 import type { StateAdapter } from "chat";
 import { createWebSource, type Destination } from "@sentry/junior-plugin-api";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
-import { type StoredSlackActor, type WebActor } from "@/chat/actor";
-import type { Thread, ThreadStore, TopLevelThreadKind } from "@/threads/store";
+import type { ThreadPrivacy } from "@/records/thread-values";
+import type { WebActor } from "@/chat/actor";
+import type { StoredSlackActor } from "@/records/slack-actor";
+import type { Thread, ThreadStore } from "@/threads/store";
+import type { TopLevelThreadKind } from "@/records/thread-values";
 import { getActiveTraceContext } from "@/chat/logging";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import type { AgentInput } from "@/turn-steps/inbound-message";

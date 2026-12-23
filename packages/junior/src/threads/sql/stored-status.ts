@@ -13,7 +13,7 @@ import type { RecordTurnsChanged } from "@/core/engine-context";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnState } from "@/db/schema/turns";
-import type { StoredThreadStatus } from "@/threads/store";
+import type { StoredThreadStatus } from "@/records/thread-values";
 import { nextDetailVersion } from "@/db/thread-detail-version";
 import { coreInputWaitsWhere } from "./status";
 

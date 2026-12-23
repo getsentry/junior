@@ -1,7 +1,7 @@
 import type { StateAdapter } from "chat";
 import { toOptionalString } from "@/chat/coerce";
-import { buildThreadStatePatch } from "@/chat/state/thread";
-import type { ThreadState } from "@/chat/state/thread";
+import { buildThreadStatePatch } from "@/threads/thread-state";
+import type { ThreadState } from "@/threads/thread-state";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 

@@ -33,7 +33,7 @@ import {
 } from "@/chat/notifications/reply-notice";
 import { isInboxItemOpen } from "@/inbox-items/store";
 import { isThreadWaitingOnUser } from "@/inbox-items/waiting";
-import type { ThreadMessage } from "@/chat/state/thread";
+import type { ThreadMessage } from "@/threads/thread-state";
 import { logException, logInfo, setSpanAttributes } from "@/chat/logging";
 import { findUserByEmailFromSql } from "@/chat/identities/viewer";
 import { mapBounded } from "@/fan-out";

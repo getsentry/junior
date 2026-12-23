@@ -4,7 +4,7 @@ import {
   LISTED_TURN_TOOLS,
   turnBehavior,
 } from "@/threads/kind-behavior";
-import type { ThreadKind } from "@/threads/store";
+import type { ThreadKind } from "@/records/thread-values";
 
 const KINDS = [
   "thread",

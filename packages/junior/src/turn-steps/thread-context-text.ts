@@ -14,7 +14,7 @@ import {
   threadAuthorDisplayName,
   renderThreadMessageLine,
 } from "@/threads/thread-memory";
-import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
+import type { ThreadMessage, ThreadState } from "@/threads/thread-state";
 import { indentTagLines, renderTag } from "@sentry/junior-plugin-api";
 
 const CONTEXT_MAX_MESSAGE_CHARS = 8_000;

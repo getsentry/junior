@@ -5,7 +5,7 @@ import {
   resolveThreadRouting,
   resolveTurnSessionRouting,
 } from "@/turn-steps/turn-routing";
-import type { SessionSource } from "@/chat/source";
+import type { SessionSource } from "@/records/session-source";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();

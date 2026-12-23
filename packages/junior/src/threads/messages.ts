@@ -1,7 +1,7 @@
 import type { ThreadsContext } from "@/threads/context";
 import { createHash } from "node:crypto";
 import { projectThreadMessages } from "./message-projection";
-import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
+import type { ThreadMessage, ThreadState } from "@/threads/thread-state";
 import type { NewThreadEvent, ThreadEventStore } from "./history";
 import type { StoredMessageMeta } from "./message-meta";
 

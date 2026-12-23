@@ -3,7 +3,7 @@ import type { BaseContext } from "@/base-context";
 import { randomUUID } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import { makeSpaceRoot } from "@/spaces/space-root";
 import type { SpaceKind } from "./schema/space";
 import { readSpace, type Space } from "@/threads/sql/spaces";

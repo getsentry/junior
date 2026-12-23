@@ -3,7 +3,7 @@ import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import { spawnChildAgent } from "@/chat/child-agents/create";
 import { buildParentMessage } from "@/chat/child-agents/parent-message";
-import type { AgentConfig } from "@/threads/agent-config";
+import type { AgentConfig } from "@/records/agent-config";
 import type { ThreadStore } from "@/threads/store";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";

@@ -19,9 +19,13 @@ layer or a lower one, for types too. From the top:
   feature registers a plugin hook.
 - Shared services: what the engine and features build on, such as `threads`,
   `chat/plugins`, and `chat/sandbox`. A shared service does not start or stop
-  a Turn. Its caller passes in a function for that. Shared services do not
-  import each other in a loop.
-- Base: runs Turns and stores records, such as `core` and `db`.
+  a Turn. Its caller passes in a function for that.
+- Base: runs Turns and stores records, such as `core` and `db`. `records` holds
+  the types of stored values, so a database column does not import the code that
+  uses it.
+
+Folders in base do not import each other in a loop. The same is true for shared
+services.
 
 `scripts/check-import-layers.mjs` holds the layer of each folder. A new folder
 needs an entry there.

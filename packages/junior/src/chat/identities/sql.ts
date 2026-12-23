@@ -14,7 +14,7 @@ import {
   GOOGLE_IDENTITY_PROVIDER,
   type IdentityUpsert,
   type StoredIdentity,
-} from "./identity";
+} from "@/records/identity";
 import { normalizeIdentityEmail } from "@/chat/identity-email";
 
 type IdentityRow = typeof juniorIdentities.$inferSelect;

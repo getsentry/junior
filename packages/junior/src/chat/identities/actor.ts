@@ -9,7 +9,7 @@ import type {
 } from "@/chat/actor";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorIdentities } from "@/db/schema";
-import type { IdentityUpsert } from "./identity";
+import type { IdentityUpsert } from "@/records/identity";
 import { normalizeIdentityEmail } from "@/chat/identity-email";
 import { upsertIdentity } from "./sql";
 

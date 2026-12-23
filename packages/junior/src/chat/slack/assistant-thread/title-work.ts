@@ -10,7 +10,7 @@ import {
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { maybeSyncAssistantTitle } from "@/chat/slack/assistant-thread/title";
 import { isDmChannel } from "@/chat/slack-format/ids";
-import { coerceThreadState } from "@/chat/state/thread";
+import { coerceThreadState } from "@/threads/thread-state";
 import type { EngineContext } from "@/core/engine-context";
 import { signedTopic } from "@/core/queue";
 import type { ClaimedTurn } from "@/core/turn/state";

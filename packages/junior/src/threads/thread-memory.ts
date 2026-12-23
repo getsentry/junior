@@ -1,5 +1,5 @@
 import type { BotConfig } from "@/chat/config";
-import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
+import type { ThreadMessage, ThreadState } from "@/threads/thread-state";
 import { setSpanAttributes } from "@/chat/logging";
 import {
   calculateContextCompactionTargetTokens,

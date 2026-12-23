@@ -40,7 +40,7 @@ import {
 } from "@/chat/identities/sql";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { readIdentityById } from "@/chat/identities/viewer";
-import { isNativeIdentityProvider } from "@/chat/identities/identity";
+import { isNativeIdentityProvider } from "@/records/identity";
 import type { SlackActor, WebActor } from "@/chat/actor";
 import type { PluginProviderAccount } from "@sentry/junior-plugin-api";
 import { lookupSlackUserProfile } from "@/chat/slack/users";

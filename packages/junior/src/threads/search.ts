@@ -31,7 +31,7 @@ import {
   type AnnotationFilter,
 } from "@/threads/sql/annotation-filter";
 import { threadStatusColumn } from "@/threads/sql/stored-status";
-import type { StoredThreadStatus } from "@/threads/store";
+import type { StoredThreadStatus } from "@/records/thread-values";
 import {
   juniorAutomationRuns,
   juniorThreadEmbeddings,

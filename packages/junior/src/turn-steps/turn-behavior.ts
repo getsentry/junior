@@ -1,7 +1,7 @@
 import type { Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { isPersonSource, turnBehavior } from "@/threads/kind-behavior";
-import { locationSchema } from "@/threads/location";
+import { locationSchema } from "@/records/location";
 import { threadKindOf } from "@/threads/sql/thread-row";
 import type { EngineContext } from "@/core/engine-context";
 import type { ClaimedTurn } from "@/core/turn/state";

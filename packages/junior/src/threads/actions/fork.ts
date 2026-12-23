@@ -15,8 +15,8 @@ import { loadReplyAgentMessage } from "@/delivery/reply-messages";
 import { appendHistoryBase } from "@/core/history/base";
 import { juniorThreads } from "@/db/schema";
 import { isForkable } from "@/threads/kind-behavior";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
-import type { TopLevelThreadKind } from "@/threads/store";
+import type { ThreadPrivacy } from "@/records/thread-values";
+import type { TopLevelThreadKind } from "@/records/thread-values";
 
 const FORK_NOTE =
   "This Thread is a fork: the earlier messages come from another Thread. Its Sandbox files, active work, approvals, credentials, Watches, Automations, and delivery location do not carry over, and earlier file paths and runtime context belong to it. Verify files in the current Sandbox before you use them.";

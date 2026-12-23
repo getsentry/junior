@@ -2,7 +2,7 @@ import type { BaseContext } from "@/base-context";
 import { and, eq, inArray, isNull, not, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { ownLocalDestination } from "@/threads/destination";
-import type { Location } from "@/threads/location";
+import type { Location } from "@/records/location";
 import { nextDetailVersion } from "@/db/thread-detail-version";
 import {
   destinationUpsertFromDestination,

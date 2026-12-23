@@ -18,7 +18,7 @@ import { commitForkHistory } from "./fork-history";
 import { readChildThreadSender } from "@/threads/sql/child-agents";
 import { listOpenChildAgents } from "@/threads/sql/child-agents";
 import { recordSubagentStartedMarker, type SubagentStart } from "./markers";
-import { agentConfigSchema, type AgentConfig } from "@/threads/agent-config";
+import { agentConfigSchema, type AgentConfig } from "@/records/agent-config";
 import { readAgentConfig } from "@/threads/sql/agent-config";
 import { nextDetailVersion } from "@/db/thread-detail-version";
 import {

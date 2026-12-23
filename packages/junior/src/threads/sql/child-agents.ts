@@ -9,7 +9,7 @@ import {
   threadLastTurnOutcomeSql,
 } from "@/threads/sql/status";
 import { threadStatusColumn } from "@/threads/sql/stored-status";
-import type { StoredThreadStatus } from "@/threads/store";
+import type { StoredThreadStatus } from "@/records/thread-values";
 import { TURN_OUTCOME_STATUSES } from "@/threads/turn-update";
 import { hasOpenWorkSql } from "@/core/turn/inbox";
 import {

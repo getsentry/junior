@@ -8,7 +8,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { IdentityKind } from "@/chat/identities/identity";
+import type { IdentityKind } from "@/records/identity";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";
 

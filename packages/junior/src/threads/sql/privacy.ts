@@ -1,6 +1,6 @@
 import { and, eq, isNull, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorThreads, juniorDestinations } from "@/db/schema";
 import { nextDetailVersion } from "@/db/thread-detail-version";

@@ -8,7 +8,8 @@ import {
   personalSpendReportSchema,
 } from "@/api/schema";
 import { readPersonalSpendFromSql } from "@/people/spend.query";
-import type { StoredSlackActor, WebActor } from "@/chat/actor";
+import type { WebActor } from "@/chat/actor";
+import type { StoredSlackActor } from "@/records/slack-actor";
 import { createSqlStore } from "@/threads/sql/store";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {

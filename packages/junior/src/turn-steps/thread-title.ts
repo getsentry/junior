@@ -14,7 +14,7 @@ import { getPluginThreadTitleContext } from "@/chat/plugin-hooks/thread-title-co
 import { getThreadTitleSourceMessage } from "@/threads/thread-memory";
 import { fallbackShortTitle, generateShortTitle } from "@/threads/short-title";
 import type { Destination } from "@sentry/junior-plugin-api";
-import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
+import type { ThreadMessage, ThreadState } from "@/threads/thread-state";
 
 const TITLE_ATTACHMENT_MAX_BYTES = 2_000;
 

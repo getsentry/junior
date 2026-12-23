@@ -2,7 +2,7 @@ import { createMemoryState } from "@chat-adapter/state-memory";
 import { createRedisState } from "@chat-adapter/state-redis";
 import type { RedisStateAdapter } from "@chat-adapter/state-redis";
 import type { Lock, QueueEntry, StateAdapter } from "chat";
-import type { ChatConfig } from "@/chat/config";
+import type { JuniorConfig } from "@/config";
 import { mapBounded } from "@/fan-out";
 import { ACTIVE_LOCK_TTL_MS } from "@/chat/state/locks";
 import {
@@ -280,7 +280,7 @@ export interface AppState extends StateAdapter {
 }
 
 export function createAppState(
-  config: Pick<ChatConfig, "bot" | "state">,
+  config: Pick<JuniorConfig, "bot" | "state">,
 ): AppState {
   const activeLockMaxAgeMs = config.bot.turnTimeoutMs + ACTIVE_LOCK_TTL_MS;
   let redis: RedisStateAdapter | undefined;

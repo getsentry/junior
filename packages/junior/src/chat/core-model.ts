@@ -6,8 +6,8 @@ import {
   getCurrentThreadPrivacy,
   resolveThreadPrivacy,
   runWithThreadPrivacy,
-  type ThreadPrivacy,
 } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
 import { runBestEffort } from "@/chat/logging";
 import * as gateway from "@/chat/pi/client";

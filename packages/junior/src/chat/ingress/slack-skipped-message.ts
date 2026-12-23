@@ -6,7 +6,7 @@ import { slackMentionedUserIds } from "@/chat/slack-format/mention";
 import { saveSlackUserNames } from "@/chat/slack/user";
 import { listSlackFiles } from "@/chat/slack/attachments";
 import { parseContent } from "@/chat/slack-format/message/content";
-import { coerceThreadState } from "@/chat/state/thread";
+import { coerceThreadState } from "@/threads/thread-state";
 
 export async function saveSkippedSlackMessage(
   app: Pick<

@@ -5,8 +5,9 @@ import {
 } from "@/chat/slack-format/channel-context";
 import { parseSlackThreadId } from "@/chat/slack-format/message-context";
 import { buildSlackLocationUrl } from "@/chat/slack-format/location-url";
-import type { StoredSlackActor } from "@/chat/actor";
-import type { Thread as StoredThread, ThreadSource } from "@/threads/store";
+import type { StoredSlackActor } from "@/records/slack-actor";
+import type { Thread as StoredThread } from "@/threads/store";
+import type { ThreadSource } from "@/records/thread-values";
 import { fallbackShortTitle } from "@/threads/short-title";
 import {
   slackStatsLocationLabel,

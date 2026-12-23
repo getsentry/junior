@@ -1,4 +1,4 @@
-import type { AgentType } from "@/threads/agent-type";
+import type { AgentType } from "@/records/agent-type";
 import type { ChildAgentKind } from "@/threads/sql/child-agents";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
 

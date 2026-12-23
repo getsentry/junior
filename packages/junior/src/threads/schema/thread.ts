@@ -18,7 +18,7 @@ import {
   threadTurnFailureCodeSchema,
   threadTurnFailureReasonSchema,
 } from "@/threads/history";
-import { agentTypeSchema } from "@/threads/agent-type";
+import { agentTypeSchema } from "@/records/agent-type";
 import { isAgentMessageEventType } from "@/chat/events/agent-event-type";
 import { usageCostSchema, usageSchema } from "@/usage-schema";
 import { threadChildAgentTotalsSchema } from "./child-agent-totals";

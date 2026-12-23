@@ -37,7 +37,7 @@ import type { SlackActionToken } from "@/chat/slack-format/action-token";
 import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { Workspace } from "@/chat/sandbox/workspaces/types";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import type { WatchCreator } from "@/chat/events/watch-creator";
 

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { sql } from "drizzle-orm";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorDestinations } from "@/db/schema";
 import type { JuniorDestinationKind } from "@/db/schema/destination-kind";
