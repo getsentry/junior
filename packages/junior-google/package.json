@@ -30,18 +30,18 @@
   },
   "dependencies": {
     "@sentry/junior-plugin-api": "workspace:*",
-    "commander": "^14.0.3",
+    "commander": "catalog:",
     "drizzle-orm": "catalog:",
     "p-limit": "catalog:",
-    "parse5": "^8.1.1",
+    "parse5": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@sentry/junior-testing": "workspace:*",
     "@types/node": "catalog:",
-    "@types/pg": "^8.15.6",
+    "@types/pg": "catalog:",
     "drizzle-kit": "catalog:",
-    "pg": "^8.16.3",
+    "pg": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
