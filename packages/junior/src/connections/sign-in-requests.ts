@@ -1,3 +1,7 @@
+import {
+  auth,
+  type OAuthClientProvider,
+} from "@modelcontextprotocol/sdk/client/auth.js";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
@@ -6,10 +10,15 @@ import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { credentialUserSubjectId } from "@/chat/credentials/context";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
 import { credentialUserIds } from "@/chat/credentials/owner";
+import { serviceAccountOnly } from "@/chat/credentials/service-account";
 import { hasNewSignInTokens } from "@/chat/credentials/sign-in-tokens";
+import { getMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
+import { keepingStoredTokens } from "@/chat/mcp/oauth";
+import { fetchWithBoundedOAuthErrorBodies } from "@/chat/oauth-response";
 import { captureAuthorization } from "@/chat/oauth-authorization";
 import { formatProviderLabel } from "@/chat/oauth-flow";
 import type { PluginDefinition } from "@/chat/plugins/types";
+import { createMcpAuthOrchestration } from "@/chat/services/mcp-auth-orchestration";
 import { extendWait, waitsOnAny } from "@/core/turn/wait-state";
 import { mapBounded } from "@/fan-out";
 import { throwApiError } from "@/operations/http";
@@ -24,7 +33,12 @@ import {
   signInWaitReason,
 } from "@/turn-steps/auth-gate";
 import { resumeSignInTurn } from "@/turn-steps/auth-callback";
-import { findTurnRequester } from "@/turn-steps/requester";
+import { findTurnRequester, type TurnRequester } from "@/turn-steps/requester";
+import {
+  readTurnDestination,
+  requestText,
+  resolveTurnConfiguration,
+} from "@/turn-steps/turn-context";
 
 export type SignInRequestKey = {
   threadId: string;
@@ -53,7 +67,12 @@ type WaitingSignIn = SignInRequestKey & {
 };
 
 function signInKinds({ manifest }: PluginDefinition): AuthorizationKind[] {
-  return manifest.oauth ? ["plugin"] : [];
+  return [
+    ...(manifest.oauth ? (["plugin"] as const) : []),
+    ...(manifest.mcp && !manifest.mcp.auth && !serviceAccountOnly(manifest)
+      ? (["mcp"] as const)
+      : []),
+  ];
 }
 
 function viewerSignIns(
@@ -175,6 +194,17 @@ async function isConnected(
   app: AppContext,
   wait: WaitingSignIn,
 ): Promise<boolean> {
+  if (wait.kind === "mcp") {
+    const tokens = (
+      await getMcpStoredOAuthCredentials(app, wait.userId, wait.provider)
+    )?.tokens;
+    return (
+      tokens !== undefined &&
+      (tokens.scope === undefined ||
+        hasRequiredOAuthScope(tokens.scope, wait.scope)) &&
+      (await hasNewSignInTokens(app, wait, tokens.access_token))
+    );
+  }
   const tokens = await createUserTokenStore(app).get(
     wait.userId,
     wait.provider,
@@ -187,6 +217,62 @@ async function isConnected(
     ) &&
     (await hasNewSignInTokens(app, wait, tokens.accessToken))
   );
+}
+
+function withoutStoredTokens(
+  provider: OAuthClientProvider,
+): OAuthClientProvider {
+  return new Proxy(provider, {
+    get: (target, key: keyof OAuthClientProvider) =>
+      key === "tokens" ? async () => undefined : target[key],
+  });
+}
+
+async function startMcpSignIn(
+  app: AppContext,
+  wait: WaitingSignIn,
+  { requester }: Pick<TurnRequester, "requester">,
+  authorization: ReturnType<typeof captureAuthorization>,
+): Promise<string> {
+  const turn = { threadId: wait.threadId, turnId: wait.turnId };
+  const { destination } = await readTurnDestination(
+    { executor: app.sql },
+    turn,
+  );
+  const { source } = requester;
+  const configuration = await resolveTurnConfiguration(
+    app,
+    wait.threadId,
+    destination,
+  );
+  const mcp = createMcpAuthOrchestration(app, {
+    threadId: wait.threadId,
+    sessionId: wait.turnId,
+    actorId: wait.userId,
+    destination,
+    source,
+    channelId:
+      destination.platform === "slack" ? destination.channelId : undefined,
+    threadTs: source.kind === "slack" ? source.threadTs : undefined,
+    userMessage: requestText([requester]),
+    getConfiguration: () => configuration,
+    authorization,
+    coreTurn: { ...turn, reusableLink: async () => undefined },
+  });
+  const provider = await mcp.authProviderFactory(wait.plugin);
+  const serverUrl = wait.plugin.manifest.mcp!.url;
+  if (
+    !provider ||
+    (await auth(keepingStoredTokens(withoutStoredTokens(provider)), {
+      serverUrl,
+      scope: wait.scope,
+      fetchFn: fetchWithBoundedOAuthErrorBodies(),
+    })) !== "REDIRECT"
+  ) {
+    throw new Error(`${wait.provider} did not start an OAuth sign-in`);
+  }
+  await mcp.onAuthorizationRequired(wait.provider);
+  return authorization.url();
 }
 
 async function startSignIn(
@@ -205,6 +291,9 @@ async function startSignIn(
     throw new Error(`Turn ${wait.turnId} has no person to sign in`);
   }
   const authorization = captureAuthorization();
+  if (wait.kind === "mcp") {
+    return await startMcpSignIn(app, wait, { requester }, authorization);
+  }
   const sent = await sendPluginLink(
     deps,
     turn,

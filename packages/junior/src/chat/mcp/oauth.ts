@@ -89,7 +89,7 @@ export async function createMcpOAuthClientProvider(
   );
 }
 
-function keepingStoredTokens(
+export function keepingStoredTokens(
   provider: OAuthClientProvider,
 ): OAuthClientProvider {
   const invalidateCredentials: OAuthClientProvider["invalidateCredentials"] =
