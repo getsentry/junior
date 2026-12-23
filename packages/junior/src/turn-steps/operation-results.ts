@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import { createToolState } from "@/chat/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-support/tool-state";
 import type { ToolState } from "@/chat/tool-support/types";
 import { juniorTurnOperationResults } from "@/db/schema";
 

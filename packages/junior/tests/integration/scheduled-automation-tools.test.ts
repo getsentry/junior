@@ -26,7 +26,8 @@ import {
 import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { listThreadAnnotations } from "@/chat/plugins/annotations";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-support/tool-state";
 import type { ToolExecuteOptions } from "@/chat/tool-support/definition";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorDatabase } from "@/db/db";

@@ -5,6 +5,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { localDestinationSchema } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
+import { createTools } from "@/app/tool-support/create-tools";
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
 import { startLocalOAuthCallbackServer } from "@/chat/local/oauth-callback-server";
@@ -172,10 +174,12 @@ export async function startCoreChatSession(
       client: (wrapSend) => createGatewayModelClient(app, wrapSend),
       bot: config.bot,
       delivery,
+      listToolDefinitions: staticToolDefinitions,
       tools: createTurnTools(
         {
           executor: engineCtx.executor,
           app,
+          createTools,
           sandboxEgressSignals: args.sandboxEgressSignals,
           deliverSlackSignIn,
           localSignIn: {

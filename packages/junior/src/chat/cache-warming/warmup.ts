@@ -5,7 +5,6 @@ import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/blocked-report";
 import { logInfo, logWarn, withSpan } from "@/chat/logging";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import type { ToolDefinitionsKey } from "@/chat/tool-support/registry";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { metrics } from "@/chat/sentry";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
@@ -34,6 +33,7 @@ import {
 import {
   definitionsChanged,
   publishDefinitions,
+  type ToolDefinitionsSource,
   type IdleDefinitions,
 } from "./definitions";
 import { sendCacheWarmingHorizon } from "./horizon";
@@ -216,7 +216,7 @@ async function startIdlePeriod(
   request: ModelRequest,
   message: AssistantMessage,
   turn: CacheWarmingTurn & Pick<GapSegmentInput, "endedTurns">,
-  definitionsKey: ToolDefinitionsKey,
+  definitionsSource: ToolDefinitionsSource,
   turnEnding: TurnEnding,
 ): Promise<IdlePeriod | undefined> {
   const { watches, waitingOn } = await readPendingWork(
@@ -231,7 +231,7 @@ async function startIdlePeriod(
     generation: randomUUID(),
     sinceMs: request.startedAtMs,
   };
-  const definitions = await publishDefinitions(app, state, definitionsKey);
+  const definitions = await publishDefinitions(app, state, definitionsSource);
   const prefixTokens = cachedPrefixTokens(message);
   const ttlMs = cacheTtlMs(request);
   if (ttlMs === undefined || prefixTokens < MIN_WARMUP_PREFIX_TOKENS) {
@@ -364,7 +364,7 @@ export async function recordModelCall(
   >,
   threadId: string,
   turn: CacheWarmingTurn,
-  definitionsKey: ToolDefinitionsKey,
+  definitionsSource: ToolDefinitionsSource,
   request: ModelRequest,
   message: AssistantMessage,
   turnEnding: TurnEnding | undefined,
@@ -403,7 +403,7 @@ export async function recordModelCall(
         request,
         message,
         { ...turn, endedTurns },
-        definitionsKey,
+        definitionsSource,
         turnEnding,
       )
     : undefined;

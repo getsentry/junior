@@ -48,7 +48,8 @@ import {
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt-hook";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-support/tool-state";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-support/types";

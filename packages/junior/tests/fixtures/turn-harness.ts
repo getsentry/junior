@@ -1,3 +1,5 @@
+import { createTools } from "@/app/tool-support/create-tools";
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { engineQueue } from "@/core/engine-context";
 import { recordThreadInputsTaken } from "@/threads/sql/input-messages";
 import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
@@ -77,6 +79,7 @@ export function hostTurnTools(appContext: AppContext): TestToolsBuilder {
   const app = appContext;
   return createTurnTools(
     {
+      createTools,
       executor: appContext.sql,
       app,
       deliverSlackSignIn,
@@ -275,6 +278,7 @@ export async function createTurnHarness(
   queue.mount(
     TURN_WAKE_TOPIC,
     await turnWakeConsumer(engineCtx, {
+      listToolDefinitions: staticToolDefinitions,
       app: app,
       client: (wrapSend) => emulatedModelClient(app, wrapSend),
       bot: app.config.bot,

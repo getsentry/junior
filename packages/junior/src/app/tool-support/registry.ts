@@ -51,6 +51,7 @@ import {
 } from "@/chat/tool-support/zod-tool";
 import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
+import type { ToolDefinitionsKey } from "@/chat/tool-support/types";
 import { listWatchesToolDefinition } from "@/chat/tools/list-watches";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { readThreadEventToolDefinition } from "@/chat/tools/read-thread-event";
@@ -87,10 +88,6 @@ import { deleteWorkspaceToolDefinition } from "@/workspaces/tools/delete";
 import { listWorkspacesToolDefinition } from "@/workspaces/tools/list";
 import { switchWorkspaceToolDefinition } from "@/workspaces/tools/switch";
 import { updateWorkspaceToolDefinition } from "@/workspaces/tools/update";
-
-export interface ToolDefinitionsKey {
-  platform: Platform;
-}
 
 export interface ToolRegistryScope {
   app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "stores">;

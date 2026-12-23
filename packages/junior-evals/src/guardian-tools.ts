@@ -20,7 +20,8 @@ import {
   mcpToolSkipsReview,
   type ManagedMcpTool,
 } from "@/chat/mcp/tool-manager";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-support/tool-state";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { createAgentOperationTool } from "@/chat/tools/operation";

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createSearchMcpToolsTool } from "@/chat/tools/skill/search-mcp-tools";
-import { createToolState } from "@/chat/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-support/tool-state";
 
 describe("searchMcpTools", () => {
   function buildManager() {

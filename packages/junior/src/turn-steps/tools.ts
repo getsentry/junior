@@ -26,7 +26,6 @@ import {
   persistThreadRuntimeState,
 } from "@/chat/runtime/thread-state";
 import { buildSandboxInput } from "@/chat/tool-support/build-sandbox-input";
-import { createTools } from "@/chat/tool-support/create-tools";
 import { loadTurnToolState } from "@/turn-steps/operation-results";
 import {
   EXECUTE_TOOL_NAME,
@@ -411,7 +410,7 @@ async function turnTools(
   });
   const writeGeneratedFiles = (files: FileUpload[]) =>
     sandbox.writeGeneratedFiles(files);
-  const tools = createTools(
+  const tools = deps.createTools(
     skills.loadable,
     {
       onSkillLoaded: (loaded) =>

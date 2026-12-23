@@ -98,7 +98,7 @@ import {
   coreToolSlots,
   type RunBuiltToolSlot,
   type StaticToolName,
-} from "@/chat/tool-support/registry";
+} from "@/app/tool-support/registry";
 import {
   automationToolContext,
   automationToolsDisabledReason,
@@ -128,11 +128,11 @@ import { createLoadAttachmentTool } from "@/chat/tools/load-attachment";
 import { createReadThreadEventTool } from "@/chat/tools/read-thread-event";
 import { createSearchThreadEventsTool } from "@/chat/tools/search-thread-events";
 import type {
+  CreateToolsOptions,
   ToolHooks,
   ToolRuntimeContext,
   ToolState,
 } from "@/chat/tool-support/types";
-import type { PluginSandbox } from "@sentry/junior-plugin-api";
 import { getPluginTools } from "@/chat/plugins/hooks/tools";
 import { createWebFetchTool } from "@/chat/tools/web/fetch-tool";
 import { systemHostnameLookup } from "@/chat/tool-support/web/network";
@@ -144,25 +144,6 @@ import { createDeleteWorkspaceTool } from "@/workspaces/tools/delete";
 import { createListWorkspacesTool } from "@/workspaces/tools/list";
 import { createSwitchWorkspaceTool } from "@/workspaces/tools/switch";
 import { createUpdateWorkspaceTool } from "@/workspaces/tools/update";
-
-export function createToolState(): ToolState {
-  const operationResultCache = new Map<string, unknown>();
-  return {
-    getOperationResult: <T>(operationKey: string): T | undefined =>
-      operationResultCache.get(operationKey) as T | undefined,
-    setOperationResult: async (operationKey: string, result: unknown) => {
-      operationResultCache.set(operationKey, result);
-    },
-  };
-}
-
-export type { ToolHooks, ToolRuntimeContext };
-
-export interface CreateToolsOptions {
-  automationSkills?: readonly SkillMetadata[];
-  pluginSandbox?: PluginSandbox;
-  toolState: ToolState;
-}
 
 type ModelCost = { threadId: string; turnId?: string };
 

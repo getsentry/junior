@@ -9,6 +9,8 @@ import type {
   Destination,
   Identity,
   Location,
+  Platform,
+  PluginSandbox,
   LocalDestination,
   LocalSource,
   PluginDispatchSource,
@@ -23,7 +25,8 @@ import type {
 import type { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { AgentTurnSurface } from "@/chat/agent/types";
-import type { Skill } from "@/chat/skills";
+import type { Skill, SkillMetadata } from "@/chat/skills";
+import type { ToolRegistry } from "@/chat/tool-support/definition";
 import type { JuniorToolOutput } from "@/chat/tool-support/structured-result";
 import type { WebActor, LocalActor, Actor, SlackActor } from "@/chat/actor";
 import type { SlackActionToken } from "@/chat/slack/action-token";
@@ -158,3 +161,25 @@ export interface ToolState {
   getOperationResult: <T>(operationKey: string) => T | undefined;
   setOperationResult: (operationKey: string, result: unknown) => Promise<void>;
 }
+
+export interface CreateToolsOptions {
+  automationSkills?: readonly SkillMetadata[];
+  pluginSandbox?: PluginSandbox;
+  toolState: ToolState;
+}
+
+export type CreateTools = (
+  availableSkills: SkillMetadata[],
+  hooks: ToolHooks,
+  context: ToolRuntimeContext,
+  options: CreateToolsOptions,
+) => ToolRegistry;
+
+export interface ToolDefinitionsKey {
+  platform: Platform;
+}
+
+export type ListToolDefinitions = (
+  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "stores">,
+  key: ToolDefinitionsKey,
+) => ToolRegistry;

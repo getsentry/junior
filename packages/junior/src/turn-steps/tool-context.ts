@@ -25,7 +25,10 @@ import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type {
+  CreateTools,
+  ToolRuntimeContext,
+} from "@/chat/tool-support/types";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { SignInDeps } from "./auth-gate";
 import { throwAuthRequired } from "./auth-signal";
@@ -41,6 +44,7 @@ import { openSlackActionToken } from "@/chat/slack/action-token";
 import { readTurnThread } from "./turn-behavior";
 
 export type TurnToolDeps = SignInDeps & {
+  createTools: CreateTools;
   sandboxTracePropagation?: SandboxEgressTracePropagationConfig | undefined;
   sandboxEgressSignals?: SandboxEgressSignalTransport | undefined;
 };

@@ -1,3 +1,4 @@
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
@@ -141,6 +142,7 @@ describe("conversation stop API on the core Turn engine", () => {
     const requests: string[] = [];
     const model = fakeModelClient([{ type: "text", text: "Looking at it." }]);
     const wake = await turnWakeConsumer(createEngineContext(configured), {
+      listToolDefinitions: staticToolDefinitions,
       app: configured,
       client: () => ({
         complete: (request, signal) => {
@@ -448,6 +450,7 @@ describe("conversation stop API on the core Turn engine", () => {
     let stopped: unknown;
     const model = fakeModelClient([{ type: "text", text: "Too late." }]);
     const wake = await turnWakeConsumer(createEngineContext(configured), {
+      listToolDefinitions: staticToolDefinitions,
       app: configured,
       client: () => ({
         complete: async (request, signal) => {
@@ -596,6 +599,7 @@ describe("conversation stop API on the core Turn engine", () => {
       },
     });
     const wake = await turnWakeConsumer(createEngineContext(configured), {
+      listToolDefinitions: staticToolDefinitions,
       app: configured,
       client: () =>
         fakeModelClient([{ type: "toolCall", name: "spawn", arguments: {} }]),
