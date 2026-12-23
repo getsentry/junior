@@ -127,6 +127,8 @@ function submittedAnswer(
 export async function actOnInboxItem(
   app: Pick<
     AppContext,
+    | "pluginServices"
+    | "coreRegistrations"
     | "apns"
     | "catalog"
     | "config"

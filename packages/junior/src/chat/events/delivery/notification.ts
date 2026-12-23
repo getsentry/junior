@@ -26,7 +26,8 @@ import { eventGuidance } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { EVENT_AUTHOR_ID, eventBotAuthorId } from "@/chat/events/actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { eventAuthorText, type AuthorTrust } from "@/chat/identities/trust";
+import type { AuthorTrust } from "@/chat/author-trust";
+import { eventAuthorText } from "@/chat/identities/trust";
 import {
   credentialSubjectSchema,
   type CredentialSubject,

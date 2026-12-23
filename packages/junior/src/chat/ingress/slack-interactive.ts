@@ -83,6 +83,8 @@ async function handleAppHomeDisconnect(
 export async function handleSlackInteractivePayload(
   app: Pick<
     AppContext,
+    | "pluginServices"
+    | "coreRegistrations"
     | "apns"
     | "catalog"
     | "config"

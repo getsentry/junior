@@ -8,6 +8,7 @@ import { createAppSql, createAppStores } from "@/chat/db";
 import { createGatewayProviderCopies } from "@/chat/gateway-providers/routing";
 import { coreRegistrations } from "@/chat/plugins/core-registrations";
 import { threadLinkTypes } from "@/threads/object-card";
+import { createPluginServices } from "@/app/plugin-services";
 import { validatePlugins } from "@/chat/plugins/registrations";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import { createAppSlackAdapter } from "@/chat/slack/adapter";
@@ -31,6 +32,18 @@ export interface AppContextInput {
   sandboxProvider: (services: SandboxProviderServices) => SandboxProvider;
 }
 
+type FeatureField = "coreRegistrations" | "pluginServices";
+
+export function withFeatures(app: Omit<AppContext, FeatureField>): AppContext {
+  const context: AppContext = {
+    ...app,
+    coreRegistrations: [],
+    pluginServices: createPluginServices(app),
+  };
+  context.coreRegistrations = coreRegistrations(context);
+  return context;
+}
+
 export function createAppContext(input: AppContextInput): AppContext {
   const plugins = input.plugins ?? [];
   validatePlugins(plugins);
@@ -51,7 +64,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     sql,
     state,
   });
-  const app: Omit<AppContext, "coreRegistrations"> = {
+  const app: Omit<AppContext, FeatureField> = {
     apns,
     builtSystemPrompts: input.builtSystemPrompts,
     config: input.config,
@@ -80,7 +93,5 @@ export function createAppContext(input: AppContextInput): AppContext {
       await Promise.all([state.close(), sql.close(), apns?.close()]);
     },
   };
-  const context: AppContext = { ...app, coreRegistrations: [] };
-  context.coreRegistrations = coreRegistrations(context);
-  return context;
+  return withFeatures(app);
 }

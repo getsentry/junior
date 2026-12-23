@@ -7,7 +7,7 @@ import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import { randomInt, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 import { expect } from "vitest";
-import { type AppContext } from "@/app/context";
+import { withFeatures, type AppContext } from "@/app/context";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
   destinationSchema,
@@ -397,7 +397,7 @@ export async function createTurnHarness(
   }
 
   function withAppQueue(app: AppContext): AppContext {
-    return { ...app, queue };
+    return withFeatures({ ...app, queue });
   }
 
   async function runWake() {

@@ -1,12 +1,11 @@
-import type { PluginRegistration } from "@sentry/junior-plugin-api";
-import type { BaseContext } from "@/base-context";
-import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreRegistration } from "@/chat/plugins/core-registration";
 import { getDashboardLinkFilter } from "@/chat/dashboard-link";
+import { automationCoreHooks, type AutomationHooksApp } from "./core-hooks";
 import { canViewAutomationLink, resolveAutomationLink } from "./object-card";
 
 export function automationsRegistration(
-  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
-): PluginRegistration {
+  app: AutomationHooksApp,
+): CoreRegistration {
   const filter = getDashboardLinkFilter(app, "/automations/*");
   return {
     manifest: {
@@ -14,6 +13,7 @@ export function automationsRegistration(
       displayName: "Automations",
       description: "Work that starts on a schedule or an event",
     },
+    coreHooks: automationCoreHooks(app),
     objectLinks: filter
       ? [
           {

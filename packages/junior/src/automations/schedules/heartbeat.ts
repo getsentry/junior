@@ -4,7 +4,7 @@ import { type Dispatch } from "@sentry/junior-plugin-api";
 import {
   dispatchScheduledAutomation,
   getScheduledAutomationDispatch,
-} from "@/chat/agent-dispatch/context";
+} from "@/automations/dispatch";
 import { isTerminalDispatchStatus } from "@/chat/agent-dispatch/store";
 import { AGENT_DISPATCH_MAX_AGE_MS } from "@/chat/agent-dispatch/work";
 import { listOpenAutomationQuestions } from "@/inbox/automation-questions";
@@ -277,6 +277,7 @@ async function finishClaimedRun(
 export async function runScheduledAutomationHeartbeat(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "apns"
     | "catalog"
     | "config"

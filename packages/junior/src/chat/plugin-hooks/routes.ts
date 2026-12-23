@@ -17,16 +17,12 @@ import {
   type IdentityDispatchResult,
 } from "@sentry/junior-plugin-api";
 import { createPluginThreadAnnotations } from "@/threads/annotations";
-import { createPluginThreadChanges } from "@/chat/plugin-hooks/thread-changes";
 import { createPluginThreadEventReader } from "@/chat/plugin-hooks/thread-event-reader";
 import { createPluginThreadEventStats } from "@/chat/plugin-hooks/thread-event-stats";
 import { basePluginContext } from "@/chat/plugins/base-plugin-context";
 import { createPluginState } from "@/chat/plugin-hooks/state";
 import { createPluginHttpCache } from "@/chat/plugin-hooks/http-cache";
 import { createPluginUsers, resolveViewerUser } from "@/chat/identities/viewer";
-import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import type { ShowInboxItem } from "@/inbox/changes";
-import { createPluginInboxItems } from "@/inbox/plugin";
 import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { createPluginTaskStarter } from "@/chat/plugin-hooks/task-start";
 import { apiRoutePrefix } from "@/chat/plugins/core-registration-names";
@@ -169,6 +165,7 @@ export function createPluginEventPublisher(
 export function getPluginRoutes(options: {
   app: Pick<
     AppContext,
+    | "pluginServices"
     | "config"
     | "plugins"
     | "queue"
@@ -178,7 +175,6 @@ export function getPluginRoutes(options: {
     | "stores"
   >;
   dispatchForIdentity: IdentityDispatcher;
-  showInboxItem?: ShowInboxItem;
   events: AppEventPublisher;
   sendPluginTask: SendPluginTask;
 }): PluginRouteRegistration[] {
@@ -202,20 +198,13 @@ export function getPluginRoutes(options: {
         db: () => options.app.sql.db(),
         plugin: pluginName,
       }),
-      codeChanges: createPluginCodeChanges(options.app, pluginName),
-      threadChanges: createPluginThreadChanges(options.app, {
-        plugin: pluginName,
-        show: options.showInboxItem ?? (async () => {}),
-      }),
+      codeChanges: options.app.pluginServices.codeChanges(pluginName),
+      threadChanges: options.app.pluginServices.threadChanges(pluginName),
       httpCache: createPluginHttpCache(options.app, pluginName),
       state: createPluginState(options.app, pluginName),
       inboxItems: {
         forThread: (threadId) =>
-          createPluginInboxItems(options.app, {
-            threadId,
-            plugin: pluginName,
-            show: options.showInboxItem ?? (async () => {}),
-          }),
+          options.app.pluginServices.inboxItems(pluginName, threadId),
       },
       tasks: createPluginTaskStarter({
         plugin: pluginName,

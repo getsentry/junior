@@ -64,7 +64,7 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 export interface ToolActionReviewContext {
   app: Pick<BaseContext, "config" | "sql" | "state"> &
-    Pick<PluginsContext, "plugins" | "catalog">;
+    Pick<PluginsContext, "pluginServices" | "plugins" | "catalog">;
   actor?: Actor | undefined;
   threadId: string;
   threadIds: () => Promise<string[]>;

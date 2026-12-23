@@ -193,7 +193,7 @@ async function selectCandidateRoots(
 
 async function selectDoneRoots(
   app: Pick<BaseContext, "config" | "sql" | "state"> &
-    Pick<PluginsContext, "plugins">,
+    Pick<PluginsContext, "pluginServices" | "plugins">,
   db: JuniorDatabase,
   rootIds: string[],
   cutoffMs: number,
@@ -253,7 +253,7 @@ async function archiveRoots(
 
 async function archiveUserDoneThreads(
   app: Pick<BaseContext, "config" | "sql" | "state"> &
-    Pick<PluginsContext, "plugins">,
+    Pick<PluginsContext, "pluginServices" | "plugins">,
   db: JuniorDatabase,
   run: ArchiveRun,
 ): Promise<{ archived: string[]; scanned: number }> {
@@ -309,7 +309,7 @@ async function selectAutoArchiveUsers(db: JuniorDatabase) {
 
 export async function runAutoArchiveSweep(
   app: Pick<BaseContext, "config" | "sql" | "state"> &
-    Pick<PluginsContext, "plugins">,
+    Pick<PluginsContext, "pluginServices" | "plugins">,
   args: { nowMs: number },
 ): Promise<{ archived: number; scanned: number }> {
   const db = app.sql.db();
@@ -336,7 +336,7 @@ export async function runAutoArchiveSweep(
 
 export async function archiveViewerDoneThreads(
   app: Pick<BaseContext, "config" | "sql" | "state"> &
-    Pick<PluginsContext, "plugins">,
+    Pick<PluginsContext, "pluginServices" | "plugins">,
   viewer: User,
 ): Promise<ArchiveThreadsResponse> {
   const settings = await readUserSettings(app, viewer.id);

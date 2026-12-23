@@ -145,6 +145,7 @@ function projectThreadDetail(
 async function readThreadDetailFromSql(
   app: Pick<
     AppContext,
+    | "pluginServices"
     | "coreRegistrations"
     | "catalog"
     | "config"
@@ -385,6 +386,7 @@ const DETAIL_LATEST_TURNS = 3;
 export async function readThreadDetail(
   app: Pick<
     AppContext,
+    | "pluginServices"
     | "coreRegistrations"
     | "catalog"
     | "config"

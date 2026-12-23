@@ -1,6 +1,5 @@
 import { isTurnReplyMessage } from "@/threads/turn-replies";
 import type {
-  PluginRegistration,
   PluginRunContext,
   PluginTaskContext,
 } from "@sentry/junior-plugin-api";
@@ -10,6 +9,11 @@ import { juniorThreads, juniorIdentities } from "@/db/schema";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { AppContext } from "@/app/context-types";
+import type { CoreRegistration } from "@/chat/plugins/core-registration";
+import {
+  pushNewAutomationAlerts,
+  runInboxItemPushTimers,
+} from "@/chat/notifications/inbox-item-push";
 import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
@@ -26,7 +30,7 @@ import {
 import { isInboxItemOpen } from "@/inbox/store";
 import { isThreadWaitingOnUser } from "@/inbox/waiting";
 import type { ThreadMessage } from "@/chat/state/thread";
-import { logInfo, setSpanAttributes } from "@/chat/logging";
+import { logException, logInfo, setSpanAttributes } from "@/chat/logging";
 import { findUserByEmailFromSql } from "@/chat/identities/viewer";
 import { readNotificationPause } from "./pause";
 import { notificationPreview } from "./preview";
@@ -186,13 +190,30 @@ async function notifyReply(
 export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
 
 export function notificationsTaskRegistration(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "state" | "stores">,
-): PluginRegistration {
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "sql" | "state" | "stores"
+  >,
+): CoreRegistration {
   return {
     manifest: {
       name: NOTIFICATIONS_REGISTRATION_NAME,
       displayName: "Notifications",
       description: "Push notifications for dashboard replies",
+    },
+    coreHooks: {
+      async heartbeat(nowMs) {
+        try {
+          await runInboxItemPushTimers(app, app.sql.db(), nowMs);
+        } catch (error) {
+          logException(error, "inbox_item_push.heartbeat.failed");
+        }
+        try {
+          await pushNewAutomationAlerts(app, nowMs);
+        } catch (error) {
+          logException(error, "automation_alert_push.heartbeat.failed");
+        }
+      },
     },
     tasks: {
       notifyReply: {

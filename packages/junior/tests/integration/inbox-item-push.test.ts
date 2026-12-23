@@ -81,7 +81,6 @@ const heartbeat = (context: AppContext) =>
     dispatchForIdentity: createIdentityDispatcher(context),
     events: createEventAppPublisher(context),
     nowMs: Date.now(),
-    showInboxItem: services(context).show,
   });
 
 async function execute(tool: any, input: unknown): Promise<any> {

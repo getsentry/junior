@@ -48,7 +48,6 @@ import { getSlackToolContext } from "@/chat/slack/tool-support/context";
 import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { createSlackDirectCredentialSubject } from "@/chat/credentials/subject";
 import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
-import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createPluginPublicImages } from "@/chat/plugin-hooks/public-images";
 import { pluginMcpContext } from "@/chat/plugin-hooks/context";
 import { getRegistrations } from "@/chat/plugins/registrations";
@@ -167,7 +166,7 @@ export function getPluginTools(
     const common = {
       ...basePluginContext(context.app, plugin),
       annotations,
-      codeChanges: createPluginCodeChanges(context.app, pluginName),
+      codeChanges: context.app.pluginServices.codeChanges(pluginName),
       resolveWorkOwner: async () =>
         await resolveWorkOwner(context.app, {
           actor: context.actor,

@@ -89,7 +89,6 @@ import {
   type BackgroundCompactionQueue,
 } from "@/chat/compaction/background-compaction-queue";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import {
   createArtifactOpenRoute,
   handleArtifactSignIn,
@@ -412,7 +411,6 @@ async function mountApp({
     dispatchForIdentity,
     events,
     sendPluginTask: (message, options) => sendPluginTask(message, options),
-    showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
   });
   let pluginApiRoutes: PluginApiRouteRegistration[] = [];
   if (dashboard && !dashboard.disabled) {
@@ -428,7 +426,6 @@ async function mountApp({
       deliveryCount: delivery?.deliveryCount,
       events,
       sendPluginTask: (task, sendOptions) => sendPluginTask(task, sendOptions),
-      showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
     }),
   );
   const sendPluginTask: SendPluginTask = pluginTaskQueue
@@ -688,9 +685,6 @@ async function mountApp({
           deliveryCount,
           events,
           sendPluginTask,
-          showInboxItem: createInboxItemShow(context, () =>
-            context.slackAdapter(),
-          ),
         }),
     });
     return pluginTaskPOST(c.req.raw);
@@ -744,7 +738,6 @@ async function mountApp({
       dispatchForIdentity,
       events,
       sendPluginTask,
-      showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
       sweepTurns: async () => {
         if (context.config.threadWorkEnabled) {
           await sweepTurns(engineCtx);

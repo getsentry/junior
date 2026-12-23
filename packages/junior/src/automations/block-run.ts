@@ -5,10 +5,14 @@ import { getDispatchIdForThread } from "@/chat/agent-dispatch/store";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
 import { readThreadAutomationRun } from "@/automations/thread-run";
 import { blockEventAutomation } from "@/automations/events/store";
+import { readTurnAnswer } from "@/chat/turn-answer";
+import type { EngineContext } from "@/core/engine-context";
+import { loadTurnAgentHistory } from "@/core/history/read";
+import { findRunAnswerTurn } from "@/turn-steps/run-answer";
 import { logWarn } from "@/chat/logging";
 import { blockScheduledAutomation } from "@/automations/schedules/tasks";
 
-export async function blockRunAutomation(
+async function blockRunAutomation(
   app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   threadId: string,
   blocked: BlockedReport,
@@ -43,5 +47,25 @@ export async function blockRunAutomation(
       kind,
       reason: blocked.missing,
     });
+  }
+}
+
+export async function recordRunBlock(
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
+  engineCtx: Pick<EngineContext, "executor">,
+  message: { threadId: string; turnId: string },
+): Promise<void> {
+  const run = await findRunAnswerTurn(engineCtx, message.turnId);
+  if (
+    run?.source.kind !== "event" ||
+    run.behavior.tools.reportBlocked !== "automation"
+  ) {
+    return;
+  }
+  const answer = readTurnAnswer(
+    await loadTurnAgentHistory(engineCtx, run.turn.turnId),
+  );
+  if (answer && "blocked" in answer) {
+    await blockRunAutomation(app, run.turn.threadId, answer.blocked);
   }
 }

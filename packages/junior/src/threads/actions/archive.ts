@@ -176,6 +176,7 @@ export async function stopArchivedWork(
 
 type ArchiveApp = Pick<
   AppContext,
+  | "pluginServices"
   | "attachmentStorage"
   | "catalog"
   | "config"

@@ -8,7 +8,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
-import { createPluginThreadChanges } from "@/chat/plugin-hooks/thread-changes";
+import { createPluginThreadChanges } from "@/inbox/plugin-thread-changes";
 import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
 import { getOpenInboxItemBySubject, getInboxItem } from "@/inbox/store";
 import {

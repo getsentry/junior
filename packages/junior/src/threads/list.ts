@@ -426,6 +426,7 @@ function threadFeedFilter(options: {
 export async function readThreadFeedFromSql(
   app: Pick<
     AppContext,
+    | "pluginServices"
     | "catalog"
     | "config"
     | "threadLinkTypes"
@@ -760,6 +761,7 @@ export async function readThreadFeedFromSql(
 export async function readThreadFeed(
   app: Pick<
     AppContext,
+    | "pluginServices"
     | "catalog"
     | "config"
     | "threadLinkTypes"

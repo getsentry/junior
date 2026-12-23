@@ -12,7 +12,7 @@ import {
 import {
   dispatchEventAutomation,
   eventAutomationDispatchId,
-} from "@/chat/agent-dispatch/context";
+} from "@/automations/dispatch";
 import { automationReplyAttribution } from "@/automations/reply-attribution";
 import { listOpenAutomationQuestions } from "@/inbox/automation-questions";
 import { renderTaskInput } from "@/chat/task-input";
@@ -35,14 +35,11 @@ import {
   slackChannelMessageReplyThreadTs,
   slackChannelMessageRunsAutomation,
 } from "@/chat/slack/channel-message-events";
+import type { AuthorTrust } from "@/chat/author-trust";
 import { logWarn } from "@/chat/logging";
 import { captureMessage } from "@/chat/sentry";
 import type { EventAutomation } from "@/automations/events/types";
-import {
-  eventAuthorText,
-  resolveEventAuthor,
-  type AuthorTrust,
-} from "@/chat/identities/trust";
+import { eventAuthorText, resolveEventAuthor } from "@/chat/identities/trust";
 import { eventGuidance, type EventCatalog } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 
@@ -90,6 +87,7 @@ function eventInput(
 export async function ingestEventAutomations(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "catalog"
     | "config"
     | "paths"

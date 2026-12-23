@@ -3,13 +3,9 @@ import type {
   PluginRegistration,
   PluginStartedTaskContext,
 } from "@sentry/junior-plugin-api";
-import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import type { ShowInboxItem } from "@/inbox/changes";
-import { createPluginInboxItems } from "@/inbox/plugin";
 import { logException, withSpan } from "@/chat/logging";
 import { createPluginThreadAnnotations } from "@/threads/annotations";
 import { createPluginCache } from "@/chat/plugins/cache";
-import { createPluginThreadChanges } from "@/chat/plugin-hooks/thread-changes";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { createPluginState } from "@/chat/plugin-hooks/state";
 import { createPluginUsers } from "@/chat/identities/viewer";
@@ -32,12 +28,12 @@ interface StartedTaskOptions {
   deliveryCount?: number | undefined;
   events: AppEventPublisher;
   sendPluginTask: SendPluginTask;
-  showInboxItem?: ShowInboxItem | undefined;
 }
 
 function startedTaskContext(
   app: Pick<
     AppContext,
+    | "pluginServices"
     | "config"
     | "plugins"
     | "queue"
@@ -58,20 +54,13 @@ function startedTaskContext(
       plugin: pluginName,
     }),
     cache: createPluginCache(app, pluginName),
-    codeChanges: createPluginCodeChanges(app, pluginName),
-    threadChanges: createPluginThreadChanges(app, {
-      plugin: pluginName,
-      show: options.showInboxItem ?? (async () => {}),
-    }),
+    codeChanges: app.pluginServices.codeChanges(pluginName),
+    threadChanges: app.pluginServices.threadChanges(pluginName),
     db: app.sql.db(),
     events: createPluginEventPublisher(plugin, options.events),
     inboxItems: {
       forThread: (threadId) =>
-        createPluginInboxItems(app, {
-          threadId,
-          plugin: pluginName,
-          show: options.showInboxItem ?? (async () => {}),
-        }),
+        app.pluginServices.inboxItems(pluginName, threadId),
     },
     lastDelivery: (options.deliveryCount ?? 0) >= PLUGIN_TASK_MAX_DELIVERIES,
     log: createPluginLogger(pluginName),
@@ -91,6 +80,7 @@ function startedTaskContext(
 export async function processStartedPluginTask(
   app: Pick<
     AppContext,
+    | "pluginServices"
     | "coreRegistrations"
     | "config"
     | "plugins"

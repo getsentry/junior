@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
 import { eventSchema } from "@sentry/junior-plugin-api";
 import { logException } from "@/chat/logging";
-import type { AuthorTrust } from "@/chat/identities/trust";
+import type { AuthorTrust } from "@/chat/author-trust";
 import {
   addQuietEventNote,
   enqueueEventNotification,

@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { linkAutomationRunThread } from "@/automations/execution-stats";
+import { mapBounded } from "@/fan-out";
 import type { ThreadStore } from "@/threads/store";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
@@ -82,7 +82,13 @@ export function buildAgentDispatchInboundMessage(
 export async function enqueueAgentDispatch(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "config"
+    | "coreRegistrations"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   dispatch: DispatchRecord,
   options: EnqueueAgentDispatchOptions,
@@ -105,17 +111,12 @@ export async function enqueueAgentDispatch(
     sessionSource: claimedDispatch.source,
     ...(claimedDispatch.title ? { title: claimedDispatch.title } : undefined),
   });
-  const source = claimedDispatch.source;
-  if (
-    (source.kind === "scheduled_automation" ||
-      source.kind === "event_automation") &&
-    source.automationRunId
-  ) {
-    await linkAutomationRunThread(app, {
+  await mapBounded(app.coreRegistrations, async ({ coreHooks }) => {
+    await coreHooks?.dispatchThreadReady?.({
+      source: claimedDispatch.source,
       threadId,
-      runId: source.automationRunId,
     });
-  }
+  });
   if (destination.platform === "slack" && destination.threadTs) {
     await threadStore.claimProviderThreadOwner({
       atMs: nowMs,

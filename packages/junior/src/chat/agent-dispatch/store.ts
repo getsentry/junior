@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 import type { BaseContext } from "@/base-context";
 import { createHash } from "node:crypto";
 import type { StateAdapter } from "chat";
@@ -15,9 +14,6 @@ import { automationSkillNameSchema } from "@/db/automation-task";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
 import { withLock } from "@/chat/state/locks";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
-import { recordAutomationExecution } from "@/automations/execution-stats";
-import { blockEventAutomation } from "@/automations/events/store";
-import { notifyAutomationBlocked } from "@/automations/blocked-notice";
 import type {
   BoundDispatchOptions,
   DispatchCreateResult,
@@ -380,104 +376,29 @@ async function transitionDispatch(
   });
 }
 
-async function recordEventAutomationExecution(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql">,
-  previous: DispatchRecord | undefined,
-  next: DispatchRecord | undefined,
-  status: "blocked" | "completed" | "failed",
-): Promise<void> {
-  if (!next || next.status !== status || previous?.status === status) return;
-  if (next.plugin !== "junior") return;
-  const eventAutomationId = next.metadata?.["eventAutomationId"];
-  if (!eventAutomationId) return;
-  await recordAutomationExecution(app, eventAutomationId, {
-    threadId: getDispatchThreadId(next),
-    errorMessage: next.errorMessage,
-    executionId: next.id,
-    nowMs: next.updatedAtMs,
-    status,
+export async function markDispatchSettled(
+  app: Pick<BaseContext, "state">,
+  id: string,
+  outcome: {
+    errorMessage?: string;
+    resultMessageTs?: string | undefined;
+    status: "blocked" | "completed" | "failed";
+  },
+): Promise<DispatchRecord | undefined> {
+  let settled = false;
+  const next = await transitionDispatch(app, id, (record) => {
+    if (isTerminalDispatchStatus(record.status)) return record;
+    settled = true;
+    return {
+      ...record,
+      errorMessage: outcome.errorMessage,
+      ...(outcome.resultMessageTs
+        ? { resultMessageTs: outcome.resultMessageTs }
+        : undefined),
+      status: outcome.status,
+    };
   });
-}
-
-export async function markDispatchBlocked(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
-  id: string,
-  errorMessage: string,
-  resultMessageTs?: string,
-): Promise<DispatchRecord | undefined> {
-  const previous = await getDispatchRecord(app, id);
-  const eventAutomationId = previous?.metadata?.["eventAutomationId"];
-  if (
-    previous?.plugin === "junior" &&
-    eventAutomationId &&
-    !isTerminalDispatchStatus(previous.status) &&
-    (await blockEventAutomation(
-      app,
-      app.sql.db(),
-      eventAutomationId,
-      errorMessage,
-    ))
-  ) {
-    await notifyAutomationBlocked(app, {
-      automationId: eventAutomationId,
-      dispatchId: id,
-      kind: "event",
-      reason: errorMessage,
-    });
-  }
-  const next = await transitionDispatch(app, id, (record) =>
-    isTerminalDispatchStatus(record.status)
-      ? record
-      : {
-          ...record,
-          errorMessage,
-          ...(resultMessageTs ? { resultMessageTs } : undefined),
-          status: "blocked",
-        },
-  );
-  await recordEventAutomationExecution(app, previous, next, "blocked");
-  return next;
-}
-
-export async function markDispatchCompleted(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
-  id: string,
-  resultMessageTs?: string,
-): Promise<DispatchRecord | undefined> {
-  const previous = await getDispatchRecord(app, id);
-  const next = await transitionDispatch(app, id, (record) =>
-    isTerminalDispatchStatus(record.status)
-      ? record
-      : {
-          ...record,
-          errorMessage: undefined,
-          ...(resultMessageTs ? { resultMessageTs } : undefined),
-          status: "completed",
-        },
-  );
-  await recordEventAutomationExecution(app, previous, next, "completed");
-  return next;
-}
-
-export async function markDispatchFailed(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
-  id: string,
-  errorMessage: string,
-  resultMessageTs?: string,
-): Promise<DispatchRecord | undefined> {
-  const previous = await getDispatchRecord(app, id);
-  const next = await transitionDispatch(app, id, (record) =>
-    isTerminalDispatchStatus(record.status)
-      ? record
-      : {
-          ...record,
-          errorMessage,
-          ...(resultMessageTs ? { resultMessageTs } : undefined),
-          status: "failed",
-        },
-  );
-  await recordEventAutomationExecution(app, previous, next, "failed");
-  return next;
+  return settled ? next : undefined;
 }
 
 export async function confirmDispatchMailboxAppend(

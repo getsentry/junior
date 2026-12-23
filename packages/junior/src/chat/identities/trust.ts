@@ -1,3 +1,8 @@
+import type {
+  AuthorTrust,
+  EventAuthorFacts,
+  UntrustedReason,
+} from "@/chat/author-trust";
 import type { AppContext } from "@/app/context-types";
 import type { BaseContext } from "@/base-context";
 import type { StateAdapter } from "chat";
@@ -58,16 +63,6 @@ export function isAllowedDomain(
   const normalized = domain?.trim().toLowerCase();
   return normalized ? options.allowedDomains.includes(normalized) : false;
 }
-
-type UntrustedReason =
-  | "core_provider"
-  | "domain_not_allowed"
-  | "email_changed"
-  | "inactive_member"
-  | "invalid_email"
-  | "no_single_link"
-  | "no_workspace"
-  | "unknown_author";
 
 type TrustContext = Pick<
   AppContext,
@@ -389,22 +384,6 @@ export async function findTrustedUser(
     ? { status: "trusted", user: decision.user }
     : { status: "untrusted", reason: "no_single_link" };
 }
-
-interface EventAuthorFacts {
-  bot?: true;
-  handle: string;
-  provider: string;
-  text?: string;
-}
-
-export type AuthorTrust =
-  | { status: "system" }
-  | (EventAuthorFacts & {
-      status: "trusted";
-      actor?: SlackActor;
-      identityId?: string;
-    })
-  | (EventAuthorFacts & { status: "untrusted"; reason: UntrustedReason });
 
 export const SYSTEM_AUTHOR: AuthorTrust = { status: "system" };
 

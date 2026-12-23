@@ -16,7 +16,7 @@ export interface GuardianPlugins {
 
 export async function mcpCallGuardian(args: {
   app: Pick<BaseContext, "config" | "sql" | "state"> &
-    Pick<PluginsContext, "plugins" | "catalog">;
+    Pick<PluginsContext, "pluginServices" | "plugins" | "catalog">;
   plugins: GuardianPlugins;
   provider: string;
   toolName: string;

@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createEventAppPublisher } from "@/chat/events/delivery/app-publisher";
 import { createPluginEventPublisher } from "@/chat/plugin-hooks/routes";
 import { basePluginContext } from "@/chat/plugins/base-plugin-context";
@@ -13,13 +12,11 @@ import { ownerThreadId, type InboxItem } from "./store";
 export async function runPluginInboxItemAction(
   app: Pick<
     AppContext,
-    | "apns"
-    | "catalog"
     | "config"
-    | "paths"
+    | "coreRegistrations"
     | "plugins"
+    | "pluginServices"
     | "queue"
-    | "skillDiscovery"
     | "slackBotTeamIds"
     | "sql"
     | "state"
@@ -43,7 +40,7 @@ export async function runPluginInboxItemAction(
   await hook({
     ...basePluginContext(app, plugin),
     action: args.action,
-    codeChanges: createPluginCodeChanges(app, pluginName),
+    codeChanges: app.pluginServices.codeChanges(pluginName),
     threadId,
     subject: {
       id: item.subject.id,

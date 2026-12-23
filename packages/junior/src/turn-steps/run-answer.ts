@@ -1,11 +1,8 @@
-import type { BaseContext } from "@/base-context";
-import type { PluginsContext } from "@/chat/plugins/context";
 import {
   exactDestinationKey,
   type Destination,
 } from "@sentry/junior-plugin-api";
 import { and, asc, eq } from "drizzle-orm";
-import { blockRunAutomation } from "@/automations/block-run";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
@@ -117,26 +114,6 @@ export async function recordRunAnswerRows(
       destinationKey: key,
     })),
   );
-}
-
-export async function recordRunBlock(
-  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
-  engineCtx: Pick<EngineContext, "executor">,
-  message: { threadId: string; turnId: string },
-): Promise<void> {
-  const run = await findRunAnswerTurn(engineCtx, message.turnId);
-  if (
-    run?.source.kind !== "event" ||
-    run.behavior.tools.reportBlocked !== "automation"
-  ) {
-    return;
-  }
-  const answer = readTurnAnswer(
-    await loadTurnAgentHistory(engineCtx, run.turn.turnId),
-  );
-  if (answer && "blocked" in answer) {
-    await blockRunAutomation(app, run.turn.threadId, answer.blocked);
-  }
 }
 
 export async function answerDestinations(

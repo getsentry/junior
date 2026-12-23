@@ -4,7 +4,6 @@ import {
   type ThreadTreeNode,
   readThreadTrees,
 } from "@/threads/sql/thread-tree";
-import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { logWarn } from "@/chat/logging";
@@ -53,7 +52,7 @@ function workOwners(
 
 export async function listThreadWork(
   app: Pick<BaseContext, "config" | "sql" | "state"> &
-    Pick<PluginsContext, "plugins">,
+    Pick<PluginsContext, "plugins" | "pluginServices">,
   threadIds: string[],
   tree?: ReadonlyMap<string, ThreadTreeNode>,
 ): Promise<ThreadWork> {
@@ -79,7 +78,7 @@ export async function listThreadWork(
     if (!hook) return;
     try {
       const result = await hook({
-        codeChanges: createPluginCodeChanges(app, plugin.manifest.name),
+        codeChanges: app.pluginServices.codeChanges(plugin.manifest.name),
         threadIds: queriedIds,
         db: app.sql.db(),
         log: createPluginLogger(plugin.manifest.name),
@@ -132,7 +131,7 @@ export async function listThreadWork(
 
 export async function listUnfinishedWork(
   app: Pick<BaseContext, "config" | "sql" | "state"> &
-    Pick<PluginsContext, "plugins">,
+    Pick<PluginsContext, "plugins" | "pluginServices">,
   threadIds: string[],
 ): Promise<string[]> {
   return (await listThreadWork(app, threadIds)).unfinishedIds;

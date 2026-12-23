@@ -1,0 +1,102 @@
+import type { AppContext } from "@/app/context-types";
+import { syncAutomationAlerts } from "@/automations/alert-items";
+import { recordDispatchOutcome } from "@/automations/dispatch-outcome";
+import { ingestEventAutomations } from "@/automations/events/ingest";
+import {
+  collectEventAutomationMatchKeys,
+  findMatchingEventAutomations,
+} from "@/automations/events/store";
+import { linkAutomationRunThread } from "@/automations/execution-stats";
+import { runScheduledAutomationHeartbeat } from "@/automations/schedules/heartbeat";
+import { buildEventCatalog } from "@/chat/events/runtime-catalog";
+import { resolveBotSlackTeamId } from "@/chat/identities/slack-workspace";
+import { logException, logInfo } from "@/chat/logging";
+import type { CoreRegistration } from "@/chat/plugins/core-registration";
+
+export type AutomationHooksApp = Pick<
+  AppContext,
+  | "apns"
+  | "catalog"
+  | "config"
+  | "coreRegistrations"
+  | "paths"
+  | "plugins"
+  | "queue"
+  | "skillDiscovery"
+  | "slackBotTeamIds"
+  | "sql"
+  | "state"
+  | "stores"
+>;
+
+export function automationCoreHooks(
+  app: AutomationHooksApp,
+): NonNullable<CoreRegistration["coreHooks"]> {
+  return {
+    async dispatchExpired(dispatch) {
+      await recordDispatchOutcome(app, dispatch, "failed");
+    },
+    async dispatchThreadReady({ source, threadId }) {
+      if (
+        (source.kind === "scheduled_automation" ||
+          source.kind === "event_automation") &&
+        source.automationRunId
+      ) {
+        await linkAutomationRunThread(app, {
+          threadId,
+          runId: source.automationRunId,
+        });
+      }
+    },
+    events: {
+      async hasMatch(events) {
+        const teamId = await resolveBotSlackTeamId(app);
+        if (!teamId) return false;
+        const matches = await findMatchingEventAutomations(
+          app.sql.db(),
+          events,
+          teamId,
+          buildEventCatalog(app),
+        );
+        return matches.some((matched) => matched.length > 0);
+      },
+      async matchKeys(input) {
+        const teamId = await resolveBotSlackTeamId(app);
+        if (!teamId) return [];
+        return await collectEventAutomationMatchKeys(app.sql.db(), {
+          ...input,
+          catalog: buildEventCatalog(app),
+          teamId,
+        });
+      },
+      async receive(event, author) {
+        const teamId = await resolveBotSlackTeamId(app);
+        if (!teamId) return { startedWork: false };
+        const { dispatched } = await ingestEventAutomations(app, event, {
+          author,
+          teamId,
+        });
+        return { startedWork: dispatched > 0 };
+      },
+    },
+    async heartbeat(nowMs) {
+      try {
+        const dispatchCount = await runScheduledAutomationHeartbeat(app, {
+          nowMs,
+        });
+        if (dispatchCount > 0) {
+          logInfo("scheduled_automations.heartbeat.dispatched", {
+            "app.dispatch.count": dispatchCount,
+          });
+        }
+      } catch (error) {
+        logException(error, "scheduled_automations.heartbeat.failed");
+      }
+      try {
+        await syncAutomationAlerts(app, app.sql.db(), nowMs);
+      } catch (error) {
+        logException(error, "automation_alerts.heartbeat.failed");
+      }
+    },
+  };
+}

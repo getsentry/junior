@@ -80,7 +80,6 @@
   "packages/junior/src/threads/sql/history.ts": 1,
   "packages/junior/src/chat/egress/graphql.ts": 1,
   "packages/junior/src/automations/events/store.ts": 3,
-  "packages/junior/src/chat/events/delivery/app-publisher.ts": 1,
   "packages/junior/src/chat/events/catalog.ts": 2,
   "packages/junior/src/chat/events/mailbox-metadata.ts": 2,
   "packages/junior/src/chat/events/store.ts": 1,

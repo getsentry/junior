@@ -29,6 +29,7 @@ const JOB_STOP_BUFFER_MS = 40_000;
 function createSnapshotBuildHelpers(
   app: Pick<
     AppContext,
+    | "pluginServices"
     | "coreRegistrations"
     | "catalog"
     | "config"
@@ -73,6 +74,7 @@ function shouldStopJob(): boolean {
 export async function processWorkspaceSnapshotJob(
   app: Pick<
     AppContext,
+    | "pluginServices"
     | "coreRegistrations"
     | "catalog"
     | "config"

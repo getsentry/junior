@@ -30,6 +30,7 @@ const eventSchema = z.object({
 export async function presentSlackAnnotationDetails(
   app: Pick<
     AppContext,
+    | "pluginServices"
     | "catalog"
     | "config"
     | "threadLinkTypes"

@@ -2,7 +2,6 @@ import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { GuardianContext } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { createPluginCache } from "@/chat/plugins/cache";
@@ -12,13 +11,13 @@ const GUARDIAN_FACTS_ACTOR = { platform: "system", name: "guardian" } as const;
 
 export function guardianContext(
   app: Pick<BaseContext, "config" | "sql" | "state"> &
-    Pick<PluginsContext, "plugins" | "catalog">,
+    Pick<PluginsContext, "plugins" | "catalog" | "pluginServices">,
   args: {
     plugin: string;
     threadIds(): Promise<string[]>;
   },
 ): GuardianContext {
-  const codeChanges = createPluginCodeChanges(app, args.plugin);
+  const codeChanges = app.pluginServices.codeChanges(args.plugin);
   return {
     cache: createPluginCache(app, args.plugin),
     egress: createPluginEgress(app, {

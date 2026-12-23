@@ -9,7 +9,7 @@ import type { WorkState } from "./model";
 export async function readSegmentState(
   app: Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<ThreadsContext, "stores"> &
-    Pick<PluginsContext, "plugins">,
+    Pick<PluginsContext, "pluginServices" | "plugins">,
   threadId: string,
   nowMs: number,
 ): Promise<{ workState: WorkState; archived: boolean }> {

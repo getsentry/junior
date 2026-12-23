@@ -1,5 +1,6 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+import type { CoreRegistration } from "@/chat/plugins/core-registration";
 import { automationsRegistration } from "@/automations/registration";
 import { bashWaitsRegistration } from "@/chat/bash-waits/registration";
 import { eventSearchRegistration } from "@/threads/event-embedding";
@@ -8,6 +9,7 @@ import {
   createMemoryRegistration,
   memoryRegistration,
 } from "@/chat/memory/registration";
+import { inboxRegistration } from "@/inbox/registration";
 import { mentionedPeopleRegistration } from "@/chat/mentioned-people/registration";
 import { notificationsTaskRegistration } from "@/chat/notifications/task";
 import { readPushConfig } from "@/chat/notifications/push";
@@ -24,25 +26,31 @@ export function coreCliRegistrations(): PluginRegistration[] {
 export function coreRegistrations(
   app: Pick<
     AppContext,
-    | "coreRegistrations"
     | "apns"
+    | "catalog"
     | "config"
-    | "threadLinkTypes"
+    | "coreRegistrations"
+    | "paths"
     | "plugins"
+    | "queue"
+    | "skillDiscovery"
     | "slackAdapter"
+    | "slackBotTeamIds"
     | "slackTeamDomains"
     | "slackUsers"
     | "sql"
     | "state"
     | "stores"
+    | "threadLinkTypes"
   >,
-): PluginRegistration[] {
+): CoreRegistration[] {
   return [
     automationsRegistration(app),
     bashWaitsRegistration(),
     eventSearchRegistration(app, {
       embeddingModelId: eventEmbeddingModelId(app),
     }),
+    inboxRegistration(app),
     memoryRegistration(app),
     mentionedPeopleRegistration(app),
     relatedThreadsRegistration(app),

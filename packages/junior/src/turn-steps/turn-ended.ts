@@ -18,7 +18,6 @@ import {
 import { writeTurnEnded } from "@/delivery/turn-end";
 import { noticeAutomatedTurnLimit } from "@/turn-steps/automated-turn-limit-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
-import { recordRunBlock } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
 import type { HostEngineContext } from "./engine-context";
 import { turnInputPayloadSchema } from "./input-payload";
@@ -120,7 +119,6 @@ export function turnEndedConsumer(
           bot.name,
           finalAttempt ? "fail" : "retry",
         );
-        await recordRunBlock(app, engineCtx, message);
         await endOpenSignIns(engineCtx, message);
         await runDeferredThreadMove(app, message.threadId);
         if (failed) {

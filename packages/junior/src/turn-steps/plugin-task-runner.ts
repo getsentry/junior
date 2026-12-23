@@ -68,7 +68,6 @@ import {
 } from "@/chat/plugins/task-queue";
 import { processStartedPluginTask } from "@/chat/plugin-hooks/started-task-runner";
 import { createPluginTaskStarter } from "@/chat/plugin-hooks/task-start";
-import type { ShowInboxItem } from "@/inbox/changes";
 import type { Lock } from "chat";
 import { mapBounded } from "@/fan-out";
 
@@ -81,7 +80,6 @@ interface ProcessPluginTaskOptions {
   deliveryCount?: number | undefined;
   events?: AppEventPublisher | undefined;
   sendPluginTask?: SendPluginTask | undefined;
-  showInboxItem?: ShowInboxItem | undefined;
   signal?: AbortSignal;
 }
 
