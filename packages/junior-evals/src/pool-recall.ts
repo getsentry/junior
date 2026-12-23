@@ -439,7 +439,7 @@ function mean(values: number[]): number {
 
 function derivedCases(entries: PoolEntry[]): PoolCase[] {
   const skills = entries.filter(({ kind }) => kind === "skill");
-  const skillNames = new Set(skills.map(({ key }) => key));
+  const skillNames = new Set(skills.map(({ name }) => name));
   const cases: PoolCase[] = [];
   for (const entry of skills) {
     const description = entry.definition.description;
