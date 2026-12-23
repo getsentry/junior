@@ -60,8 +60,9 @@ returns a result that shows the model its next step.
 - Each pool entry has one ID with its kind as a prefix: `skill:<name>`,
   `tool:<name>`, or `mcp:<provider>`. A skill and an MCP provider can have
   the same name, so the prefix is part of the ID.
-- A search result names the tool that runs each entry: `loadSkill` for a
-  skill, `executeTool` for a tool, and `callMcpTool` for an MCP tool.
+- `executeTool` runs each tool in the pool, also an MCP tool. `loadSkill`
+  loads a skill, because its result is instructions that the model follows,
+  and the result of a tool is data.
 - A search result does not repeat an entry that the current history already
   shows. It gives the ID of that entry and says that it is in context.
 - The direct set is the same in each Turn of a deployment, so the tool list
