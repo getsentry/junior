@@ -49,8 +49,6 @@ and facts about their world. Plugins add guidance.
 - When a person's input or an Automation names a skill, the runtime loads
   it before the first step and gives it in an `<invoked-skill>` block, so
   the model does not spend a step calling `loadSkill`.
-- Recalled context, such as memories, goes in the input of a Turn, never in
-  the system prompt or the tool list.
 - Recalled context does not show two times. When the current history shows
   an entry, a later Turn refers to it by its ID only. The runtime reads
   what the history shows after compaction, not a stored list, so an entry
