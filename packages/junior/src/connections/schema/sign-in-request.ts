@@ -9,7 +9,7 @@ export const signInRequestKeySchema = z
   })
   .strict();
 
-const signInRequestSchema = signInRequestKeySchema
+export const signInRequestSchema = signInRequestKeySchema
   .extend({
     label: z.string(),
     threadTitle: z.string().optional(),

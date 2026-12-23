@@ -350,6 +350,7 @@ export {
 export {
   connectSignInRequestResponseSchema,
   signInRequestListSchema,
+  signInRequestSchema,
 } from "../connections/schema/sign-in-request";
 export {
   DEFAULT_NOTIFICATION_SCHEDULE,
