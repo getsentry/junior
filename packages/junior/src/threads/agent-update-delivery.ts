@@ -39,7 +39,7 @@ const SUMMARIES: Record<AgentUpdateStatus, string> = {
 export async function deliverAgentUpdate(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   args: {
     threadId: string;
@@ -153,7 +153,7 @@ function starterMessageKey(
 export async function deliverToStarter(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   args: {
     actor?: Actor | undefined;

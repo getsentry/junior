@@ -98,7 +98,7 @@ interface WebInputServices {
 export async function createThreadForViewer(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   viewer: User,
   body: CreateThreadBody,
@@ -160,7 +160,6 @@ export async function appendThreadMessageForViewer(
     | "plugins"
     | "queue"
     | "slackAdapter"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

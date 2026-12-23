@@ -82,7 +82,7 @@ export function buildAgentDispatchInboundMessage(
 export async function enqueueAgentDispatch(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   dispatch: DispatchRecord,
   options: EnqueueAgentDispatchOptions,

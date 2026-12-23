@@ -18,7 +18,6 @@ export async function stopThreadTurnForViewer(
     | "plugins"
     | "queue"
     | "slackAdapter"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

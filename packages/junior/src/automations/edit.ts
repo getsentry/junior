@@ -136,7 +136,6 @@ export async function createViewerAutomation(
     | "plugins"
     | "skillDiscovery"
     | "slackBotTeamIds"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

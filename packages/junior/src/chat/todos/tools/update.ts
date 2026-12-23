@@ -210,10 +210,7 @@ async function splitParentUpdates(
 }
 
 async function updateTodos(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
-  >,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
   context: Pick<ToolRuntimeContext, "threadId">,
   findMentionedUserId: FindMentionedUserId,
   input: z.output<typeof updateTodosInputSchema>,
@@ -297,10 +294,7 @@ async function updateTodos(
 }
 
 export function createUpdateTodosTool(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
-  >,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
   context: Pick<ToolRuntimeContext, "threadId"> | undefined,
   findMentionedUserId: FindMentionedUserId,
 ) {

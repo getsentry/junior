@@ -55,7 +55,6 @@ export function createArchiveAgentTool(
     | "plugins"
     | "queue"
     | "slackAdapter"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

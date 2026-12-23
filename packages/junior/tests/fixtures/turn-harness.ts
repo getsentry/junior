@@ -1,3 +1,4 @@
+import { saveSlackTimezone, upsertIdentity } from "@/chat/identities/sql";
 import { createTools } from "@/app/tool-support/create-tools";
 import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { engineQueue } from "@/core/engine-context";
@@ -173,6 +174,16 @@ export type TurnHarness = {
   holdNextSend: () => { started: Promise<void>; release: () => void };
   close: () => Promise<void>;
 };
+
+export async function storeActorTimezone(app: AppContext): Promise<void> {
+  await upsertIdentity(app, app.sql, {
+    kind: "user",
+    provider: "slack",
+    providerSubjectId: ACTOR.userId,
+    providerTenantId: ACTOR.teamId,
+  });
+  await saveSlackTimezone(app.sql.db(), ACTOR, "America/Los_Angeles");
+}
 
 export async function createTurnHarness(
   app: AppContext,

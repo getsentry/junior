@@ -62,7 +62,6 @@ export function createAutomationTool(
     | "plugins"
     | "skillDiscovery"
     | "slackBotTeamIds"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

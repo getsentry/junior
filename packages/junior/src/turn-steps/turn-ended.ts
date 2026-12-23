@@ -75,14 +75,7 @@ export function turnEndedConsumer(
   delivery: Delivery,
   app: Pick<
     AppContext,
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackAdapter"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "config" | "plugins" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
   >,
 ): QueueConsumer {
   const bot = app.config.bot;

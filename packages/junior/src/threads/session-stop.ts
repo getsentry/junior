@@ -44,7 +44,7 @@ export type StopThreadWorkResult =
 export async function enqueueAutomatedInput(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   args: Parameters<typeof appendAndEnqueueInboundMessage>[1],
 ): Promise<AppendInboundMessageResult | { status: "held" }> {
@@ -69,7 +69,6 @@ export async function stopThreadTree(
     | "plugins"
     | "queue"
     | "slackAdapter"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

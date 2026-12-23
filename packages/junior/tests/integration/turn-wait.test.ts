@@ -22,6 +22,7 @@ import {
   personText,
   turnContext,
   type TurnHarness,
+  storeActorTimezone,
 } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -197,6 +198,7 @@ describe("a waiting Turn", () => {
   });
 
   it("wakes when an input of its group joins it, and the model reads it", async () => {
+    await storeActorTimezone(testApp());
     await startHarness([waitTool(REASON)]);
     const call = signInCallReply();
     const done = createAssistantMessage({ type: "text", text: "Two PRs." });

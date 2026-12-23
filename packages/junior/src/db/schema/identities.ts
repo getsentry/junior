@@ -37,6 +37,7 @@ export const juniorIdentities = pgTable(
     providerSubjectId: text("provider_subject_id").notNull(),
     displayName: text("display_name"),
     handle: text("handle"),
+    timezone: text("timezone"),
     email: text("email"),
     avatarUrl: text("avatar_url"),
     metadata: jsonb("metadata_json"),

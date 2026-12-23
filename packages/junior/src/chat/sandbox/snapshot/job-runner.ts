@@ -31,14 +31,7 @@ const JOB_STOP_BUFFER_MS = 40_000;
 async function publishFinishedEvent(
   app: Pick<
     AppContext,
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackBotTeamIds"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
 ): Promise<void> {
@@ -55,7 +48,6 @@ function createSnapshotBuildHelpers(
     | "plugins"
     | "queue"
     | "sandboxProvider"
-    | "slackBotTeamIds"
     | "sql"
     | "state"
     | "stores"
@@ -99,8 +91,6 @@ export async function processWorkspaceSnapshotJob(
     | "plugins"
     | "queue"
     | "sandboxProvider"
-    | "slackBotTeamIds"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

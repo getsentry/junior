@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import { isWithinNotificationSchedule } from "./schedule";
 import { isPausedBySlack } from "./slack";
@@ -8,7 +8,7 @@ import { resolveNotificationTimezone } from "./timezone";
 export type NotificationPause = "outside_hours" | "slack_paused";
 
 export async function readNotificationPause(
-  app: Pick<AppContext, "config" | "slackUsers" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   db: JuniorDatabase,
   userId: string,
   nowMs: number,

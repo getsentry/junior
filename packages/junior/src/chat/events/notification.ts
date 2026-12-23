@@ -340,7 +340,7 @@ export async function addQuietEventNote(
 export async function enqueueEventNotification(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   args: {
     author?: AuthorTrust;

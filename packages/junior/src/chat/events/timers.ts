@@ -6,14 +6,7 @@ import { SYSTEM_AUTHOR } from "@/chat/identities/trust";
 export async function runTimerWatchHeartbeat(
   app: Pick<
     AppContext,
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackBotTeamIds"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   args: {
     nowMs: number;

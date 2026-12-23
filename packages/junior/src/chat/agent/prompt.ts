@@ -256,11 +256,11 @@ export async function loadUserCustomization(
 }
 
 export async function loadAskerTimezone(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql">,
+  app: Pick<AppContext, "config" | "sql">,
   actor: Actor | undefined,
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {
-  return await findActorTimezone(app, {
+  return await findActorTimezone({
     actor,
     db: app.sql.db(),
     nowMs: Date.now(),

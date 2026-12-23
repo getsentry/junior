@@ -13,7 +13,7 @@ import type {
 
 type IngressApp = Pick<
   AppContext,
-  "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+  "config" | "plugins" | "queue" | "sql" | "state" | "stores"
 >;
 
 export async function isInboundMessageSaved(
@@ -34,14 +34,10 @@ export async function appendAndEnqueueInboundMessage(
   args: {
     message: InboundMessage;
     threadStore?: ThreadStore | undefined;
-    slackBotUserId?: string | undefined;
-    slackReceipt?: true;
   },
 ): Promise<AppendInboundMessageResult> {
   return await appendCoreInboundMessage(app, args.message, {
     threadStore: args.threadStore ?? app.stores.threads,
-    slackBotUserId: args.slackBotUserId,
-    ...(args.slackReceipt ? { slackReceipt: true } : undefined),
   });
 }
 

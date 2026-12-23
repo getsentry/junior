@@ -32,7 +32,7 @@ import type { ToolExecuteOptions } from "@/chat/tool-support/definition";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import { readUserTimezone } from "@/chat/identities/sql";
+import { readUserTimezone, saveSlackTimezone } from "@/chat/identities/sql";
 import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
@@ -1684,8 +1684,13 @@ describe("Scheduled automation tools", () => {
   });
 
   it("uses the creator's Slack timezone and saves it on the user", async () => {
-    queueSlackTimezone("UNEWYORK", "America/New_York");
     await insertUser("UNEWYORK", "Europe/Vienna");
+    await storeSlackIdentity(testApp(), TEST_TEAM_ID, "UNEWYORK");
+    await saveSlackTimezone(
+      schedulerDb(),
+      { teamId: TEST_TEAM_ID, userId: "UNEWYORK" },
+      "America/New_York",
+    );
 
     const created = await createTask(
       testApp(),

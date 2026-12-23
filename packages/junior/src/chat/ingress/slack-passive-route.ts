@@ -57,7 +57,7 @@ import {
   createEngineContext,
   type HostEngineContext,
 } from "@/turn-steps/engine-context";
-import { appendCoreInboundMessages } from "@/turn-steps/ingress";
+import { appendSlackMessages } from "./slack-append";
 
 const SLACK_THREAD_OPTOUT_ACK =
   "Understood. I'll stay out of this thread unless someone @mentions me again.";
@@ -429,11 +429,10 @@ async function acceptBatch(
     started.push({ entry, reaction });
   }
   try {
-    await appendCoreInboundMessages(
+    await appendSlackMessages(
       app,
       batch.map((entry) => entry.inbound),
       {
-        threadStore: app.stores.threads,
         slackBotUserId: adapter.botUserId,
         slackReceipt: true,
       },

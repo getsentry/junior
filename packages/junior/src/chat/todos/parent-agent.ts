@@ -23,10 +23,7 @@ function parentTodo(todo: Todo, threadId: string) {
 }
 
 export function parentTodosField(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
-  >,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
 ): ParentAgentField {
   return {
     description: "the parent's open To-dos",

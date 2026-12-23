@@ -202,7 +202,7 @@ type StarterUpdate = {
 };
 
 async function buildStarterUpdate(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: StarterUpdate,
   openSiblings: readonly ChildAgent[] = [],
 ) {
@@ -257,7 +257,7 @@ async function buildStarterUpdate(
 export async function enqueueStarterUpdate(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   args: StarterUpdate,
 ): Promise<void> {
@@ -266,7 +266,7 @@ export async function enqueueStarterUpdate(
 }
 
 export async function starterUpdateInput(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state" | "stores">,
+  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   args: StarterUpdate,
 ): Promise<InboundMessage | undefined> {
   const senderId = args.sender.childThreadId;

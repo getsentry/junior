@@ -37,7 +37,7 @@ export async function findSlackMentionedUserId(
 export function createSlackInboxItemToolServices(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "sql" | "state" | "stores"
   >,
 ): InboxItemToolServices {
   return {

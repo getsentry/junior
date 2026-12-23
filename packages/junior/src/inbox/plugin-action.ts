@@ -21,7 +21,6 @@ export async function runPluginInboxItemAction(
     | "queue"
     | "skillDiscovery"
     | "slackBotTeamIds"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

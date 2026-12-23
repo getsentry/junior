@@ -13,7 +13,7 @@ export type ThreadWake = {
 export async function deliverToThread(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   row: {
     threadId: string;

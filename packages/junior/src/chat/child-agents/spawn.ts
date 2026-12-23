@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import type { ThreadStore } from "@/threads/store";
 import type { AgentRun, SpawnAgent, SpawnAgentInput } from "@/chat/agent/types";
@@ -26,10 +27,9 @@ async function assertCanStartChildAgent(
 }
 
 export function bindSpawnAgent(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   run: Pick<
     AgentRun,
     "actor" | "threadId" | "credentialContext" | "dispatch" | "turnId"

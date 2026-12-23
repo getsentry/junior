@@ -21,7 +21,6 @@ export function createIdentityDispatcher(
     | "plugins"
     | "queue"
     | "slackBotTeamIds"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

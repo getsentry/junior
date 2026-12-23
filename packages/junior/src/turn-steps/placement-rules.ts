@@ -132,13 +132,7 @@ export function decidePlacement({
 export function createTurnPlacementRules(
   app: Pick<
     AppContext,
-    | "config"
-    | "queue"
-    | "slackAdapter"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "config" | "queue" | "slackAdapter" | "sql" | "state" | "stores"
   >,
 ): PlacementRules {
   return {

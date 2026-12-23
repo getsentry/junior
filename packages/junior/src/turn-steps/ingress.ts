@@ -2,15 +2,11 @@ import { setThreadStatus } from "@/threads/sql/stored-status";
 import type { AppContext } from "@/app/context-types";
 import {
   createEventSource,
-  createSlackSource,
   createWebSource,
-  exactDestinationKey,
   type Actor,
   type Source,
 } from "@sentry/junior-plugin-api";
 import { createHash } from "node:crypto";
-import { Message } from "chat";
-import { createSlackActor, type SlackActor } from "@/chat/actor";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import {
   getDispatchIdForThread,
@@ -21,9 +17,6 @@ import {
   type ParentMessage,
 } from "@/chat/child-agents/parent-message-input";
 import { readAgentConfig } from "@/threads/sql/agent-config";
-import { resolveDestinationVisibility } from "@/threads/destination-visibility";
-import { assertThreadTakesDestination } from "@/threads/destination-rule";
-import { ownsWholeChannel } from "@/threads/sql/bindings";
 import {
   isTopLevel,
   showsWorkingWhenAccepted,
@@ -46,25 +39,12 @@ import {
   resolveActorIdentityId,
   SYSTEM_IDENTITY_ID,
 } from "@/chat/identities/actor";
-import { resolveSlackChannelFacts } from "@/chat/slack/channel-facts";
-import { stripLeadingBotMention } from "@/chat/runtime/slack-message";
-import { saveSlackActorAvatar } from "@/chat/slack/avatar";
-import { readSlackRawMessageContext } from "@/chat/slack/context";
-import { threadVisibilityFromSlackChannelType } from "@/chat/slack/channel-context";
-import {
-  parseContent,
-  replaceTopLevelText,
-} from "@/chat/slack/message/content";
-import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
-import { lookupSlackUser, saveSlackUserNames } from "@/chat/slack/user";
-import { slackMentionedUserIds } from "@/chat/identities/slack-mention";
 import type {
   AppendInboundMessageResult,
   InboundMessage,
 } from "@/turn-steps/inbound-message";
 import { readInboundMessageSender } from "@/turn-steps/message-sender";
 import type { ChildTurnInbox } from "@/chat/child-agents/create";
-import { parseSlackMetadata } from "@/chat/slack/message/metadata";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
 import type { EngineContext } from "@/core/engine-context";
 import { TURN_SCOPED_PAYLOAD_FIELD } from "@/core/turn/inbox";
@@ -75,12 +55,7 @@ import {
   writeExclusiveInput,
   writeInput,
 } from "@/core/turn/schedule";
-import {
-  dispatchVisibleMessage,
-  isExplicitSlackMention,
-  slackVisibleMessage,
-  webVisibleMessage,
-} from "./visible-message";
+import { dispatchVisibleMessage, webVisibleMessage } from "./visible-message";
 import {
   inputMessageOf,
   parentVisibleMessage,
@@ -99,11 +74,10 @@ import { keepFilesOfDuplicateInput } from "./input-redelivery";
 import { inputRequesterIdentityId } from "./input-requester";
 import {
   turnInputPayloadWriteSchema,
-  type SlackFile,
   type TurnInputPayload,
 } from "./input-payload";
 
-type InputFacts = {
+export type InputFacts = {
   actor: Actor;
   actorIdentityId: string | undefined;
   requesterIdentityId?: string | undefined;
@@ -131,184 +105,9 @@ type InputFacts = {
   text: string;
 };
 
-export type CoreIngressDeps = {
+type IngressDeps = {
   threadStore: ThreadStore;
-  slackBotUserId?: string | undefined;
-  slackReceipt?: true;
 };
-
-type IngressContext = CoreIngressDeps & {
-  botUserName: string;
-  engine: EngineContext;
-};
-
-async function slackFacts(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  message: InboundMessage,
-  context: IngressContext,
-): Promise<InputFacts> {
-  const { destination } = message;
-  const { authorId, metadata } = message.input;
-  if (destination?.platform !== "slack" || !authorId) {
-    throw new Error("Slack input requires a Slack Destination and an author");
-  }
-  assertThreadTakesDestination(
-    await app.stores.threads.get({
-      threadId: message.threadId,
-    }),
-    destination,
-  );
-  const saved = parseSlackMetadata(metadata);
-  if (!saved) throw new Error("Slack input has invalid metadata");
-  const slackMessage = Message.fromJSON(saved.message);
-  const text = slackInputText(slackMessage, context);
-  const raw = readSlackRawMessageContext(saved.message);
-  const inCodeChannel = await ownsWholeChannel(app.sql, {
-    provider: "slack",
-    providerDestinationId: destination.channelId,
-    providerTenantId: destination.teamId,
-    threadId: message.threadId,
-  });
-  const repliedTs =
-    raw?.threadTs !== raw?.messageTs ? raw?.threadTs : undefined;
-  const threadTs = inCodeChannel
-    ? repliedTs
-    : (raw?.threadTs ?? raw?.messageTs);
-  const channelFacts = await resolveSlackChannelFacts(
-    app,
-    slackMessage,
-    destination.channelId,
-  );
-  const visibility = threadVisibilityFromSlackChannelType(
-    channelFacts.channelType,
-  );
-  const source = createSlackSource({
-    channelId: destination.channelId,
-    messageTs: raw?.messageTs,
-    teamId: destination.teamId,
-    threadTs,
-    visibility:
-      (await resolveDestinationVisibility(app, {
-        destination,
-        visibility,
-      })) ?? "private",
-  });
-  const slackThreadDestination = {
-    ...destination,
-    ...(threadTs ? { threadTs } : undefined),
-  };
-  const actor = await slackActor(app, context, destination.teamId, authorId);
-  await saveSlackUserNames(
-    app,
-    destination.teamId,
-    slackMentionedUserIds(text),
-  );
-
-  return {
-    actor,
-    actorIdentityId: message.input.authorIdentityId,
-    ...(slackMessage.author.isBot === true ? { authorIsBot: true } : undefined),
-    destination: slackThreadDestination,
-    destinationKey: exactDestinationKey(slackThreadDestination),
-    slackChannel: {
-      ...(channelFacts.name ? { name: channelFacts.name } : undefined),
-      ...(visibility ? { visibility } : undefined),
-      ...(channelFacts.channelType
-        ? { channelType: channelFacts.channelType }
-        : undefined),
-      ...(channelFacts.topic ? { topic: channelFacts.topic } : undefined),
-      ...(channelFacts.description
-        ? { description: channelFacts.description }
-        : undefined),
-      ...(context.slackBotUserId
-        ? { botUserId: context.slackBotUserId }
-        : undefined),
-    },
-    ...((saved.route === "mention" || context.slackReceipt) &&
-    !slackMessage.author.isMe &&
-    raw?.messageTs
-      ? { slackReceipt: true }
-      : undefined),
-    ...(slackMessage.attachments.length
-      ? { slackFiles: slackMessage.attachments.map(slackFile) }
-      : undefined),
-    ...(saved.sealedActionToken
-      ? { slackActionToken: saved.sealedActionToken }
-      : undefined),
-    visibleMessage: slackVisibleMessage(slackMessage, {
-      actor,
-      authorIdentityId: message.input.authorIdentityId,
-      explicitMention: isExplicitSlackMention(saved.route, slackMessage),
-      reviewItemChange: message.input.reviewItemChange,
-      text,
-      trusted: saved.authorTrusted === true,
-    }),
-    source,
-    text,
-  };
-}
-
-function slackFile({
-  type,
-  url,
-  name,
-  mimeType,
-  size,
-  width,
-  height,
-  fetchMetadata,
-}: Message["attachments"][number]): SlackFile {
-  return {
-    type,
-    ...(url ? { url } : undefined),
-    ...(name ? { name } : undefined),
-    ...(mimeType ? { mimeType } : undefined),
-    ...(size !== undefined ? { size } : undefined),
-    ...(width !== undefined ? { width } : undefined),
-    ...(height !== undefined ? { height } : undefined),
-    ...(fetchMetadata ? { fetchMetadata } : undefined),
-  };
-}
-
-function slackInputText(
-  message: Message,
-  { botUserName, slackBotUserId }: IngressContext,
-): string {
-  const content = parseContent(message);
-  return replaceTopLevelText(
-    content,
-    stripLeadingBotMention(stripLeadingSteeringOverride(content.topLevelText), {
-      botUserId: slackBotUserId,
-      botUserName,
-      stripLeadingSlackMentionToken: Boolean(message.isMention),
-    }),
-  );
-}
-
-async function slackActor(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
-  { engine }: IngressContext,
-  teamId: string,
-  userId: string,
-): Promise<SlackActor> {
-  const profile = await lookupSlackUser(app, teamId, userId);
-  const actor = createSlackActor(teamId, userId, profile);
-  if (profile) {
-    await resolveActorIdentityId(
-      app,
-      engine.executor,
-      createSlackActor(teamId, userId, {
-        fullName: profile.fullName,
-        userName: profile.userName,
-      }),
-    );
-    await saveSlackActorAvatar(app, actor);
-  }
-  return actor;
-}
 
 async function webVisibility(
   threadStore: ThreadStore,
@@ -324,7 +123,7 @@ async function webVisibility(
 
 async function webFacts(
   message: InboundMessage,
-  { threadStore }: IngressContext,
+  { threadStore }: IngressDeps,
 ): Promise<InputFacts> {
   const { actor } = message.input;
   if (!actor) throw new Error("Web input requires an actor");
@@ -359,7 +158,7 @@ function eventPartition(
 async function eventFacts(
   app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
   message: InboundMessage,
-  { threadStore }: Pick<IngressContext, "threadStore">,
+  { threadStore }: IngressDeps,
 ): Promise<InputFacts> {
   const { metadata } = message.input;
   if (!isEventMailboxMetadata(metadata)) {
@@ -413,7 +212,7 @@ async function eventFacts(
 async function dispatchFacts(
   app: Pick<AppContext, "state">,
   message: InboundMessage,
-  { threadStore }: IngressContext,
+  { threadStore }: IngressDeps,
 ): Promise<InputFacts> {
   const dispatchId = getDispatchIdForThread(message.threadId);
   const [dispatch, conversation] = await Promise.all([
@@ -509,22 +308,17 @@ function parentMessagePartition({
 }
 
 async function inputFacts(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
   message: InboundMessage,
-  context: IngressContext,
+  deps: IngressDeps,
 ): Promise<InputFacts> {
   switch (message.source) {
-    case "slack":
-      return await slackFacts(app, message, context);
     case "web":
-      return await webFacts(message, context);
+      return await webFacts(message, deps);
     case "event":
-      return await eventFacts(app, message, context);
+      return await eventFacts(app, message, deps);
     case "plugin":
-      return await dispatchFacts(app, message, context);
+      return await dispatchFacts(app, message, deps);
     case "internal":
       return await parentMessageFacts(app, message);
     default:
@@ -642,27 +436,30 @@ async function coreInput(
   };
 }
 
-export async function appendCoreInboundMessage(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+type AppendApp = Pick<
+  AppContext,
+  "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+>;
+
+export async function appendInput(
+  app: AppendApp,
   message: InboundMessage,
-  deps: CoreIngressDeps,
+  facts: InputFacts,
 ): Promise<AppendInboundMessageResult> {
-  const { config } = app;
-  const engine = createEngineContext(app);
-  const facts = await inputFacts(app, message, {
-    ...deps,
-    botUserName: config.bot.slackUserName,
-    engine,
-  });
   const duplicate = await appendAcceptedInput(
-    engine,
+    createEngineContext(app),
     await coreInput(app, message, facts),
     showsWorkingWhenAccepted(message.source),
   );
   return { status: duplicate ? "duplicate" : "appended" };
+}
+
+export async function appendCoreInboundMessage(
+  app: AppendApp,
+  message: InboundMessage,
+  deps: IngressDeps,
+): Promise<AppendInboundMessageResult> {
+  return await appendInput(app, message, await inputFacts(app, message, deps));
 }
 
 async function writeShowingWork<I extends { threadId: string }, R>(
@@ -715,17 +512,13 @@ async function appendAcceptedInput(
 export async function appendExclusiveCoreInboundMessage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   message: InboundMessage,
-  deps: CoreIngressDeps,
+  deps: IngressDeps,
 ): Promise<AppendInboundMessageResult | { status: "active" }> {
   const engine = createEngineContext(app);
-  const facts = await inputFacts(app, message, {
-    ...deps,
-    botUserName: app.config.bot.slackUserName,
-    engine,
-  });
+  const facts = await inputFacts(app, message, deps);
   const input = await coreInput(app, message, facts);
   const written = await writeShowingWork(
     engine,
@@ -744,37 +537,27 @@ export async function appendExclusiveCoreInboundMessage(
   return { status: written === "written" ? "appended" : "duplicate" };
 }
 
-export async function appendCoreInboundMessages(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  messages: readonly InboundMessage[],
-  deps: CoreIngressDeps,
+export async function appendInputs(
+  app: AppendApp,
+  inputs: readonly { message: InboundMessage; facts: InputFacts }[],
 ): Promise<void> {
-  const last = messages.at(-1);
+  const last = inputs.at(-1);
   if (!last) return;
   const engine = createEngineContext(app);
-  const inputs: Awaited<ReturnType<typeof coreInput>>[] = [];
-  for (const message of messages) {
-    // oxlint-disable-next-line no-await-in-loop -- Read facts in arrival order.
-    const facts = await inputFacts(app, message, {
-      ...deps,
-      botUserName: app.config.bot.slackUserName,
-      engine,
-    });
+  const records: Awaited<ReturnType<typeof coreInput>>[] = [];
+  for (const { message, facts } of inputs) {
     // oxlint-disable-next-line no-await-in-loop -- Build inputs in arrival order.
-    inputs.push(await coreInput(app, message, facts));
+    records.push(await coreInput(app, message, facts));
   }
   await engine.executor.transaction(async () => {
-    for (const input of inputs) {
+    for (const record of records) {
       // oxlint-disable-next-line no-await-in-loop -- Write inputs in arrival order.
-      await writeSavedInput(engine, input);
+      await writeSavedInput(engine, record);
     }
   });
   await wakeForInput(engine, {
-    threadId: last.threadId,
-    idempotencyKey: last.inboundMessageId,
+    threadId: last.message.threadId,
+    idempotencyKey: last.message.inboundMessageId,
   });
 }
 

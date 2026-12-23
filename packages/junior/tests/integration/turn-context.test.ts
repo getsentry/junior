@@ -20,6 +20,7 @@ import {
   ONE_STEP_LEASE_MS,
   turnContextText,
   type TurnHarness,
+  storeActorTimezone,
 } from "../fixtures/turn-harness";
 import { sendCallReply, sendTool } from "../fixtures/turn-engine";
 import { useAppContext } from "../fixtures/app-context";
@@ -89,6 +90,7 @@ describe("the Turn context of a core Turn", () => {
 
   it("shows a note saved between two Turns to the second Turn only", async () => {
     harness = await createTurnHarness(testApp());
+    await storeActorTimezone(testApp());
     await setModelReplies([reply("One."), reply("Two."), reply("Three.")]);
     await harness.send({ text: "How many Turns?" });
     await harness.runUntilIdle();
@@ -138,6 +140,7 @@ describe("the Turn context of a core Turn", () => {
 
   it("shows an open To-do review once, so plugins see their earlier contributions", async () => {
     harness = await createTurnHarness(testApp());
+    await storeActorTimezone(testApp());
     await setModelReplies(
       Array.from({ length: 5 }, (_, index) => reply(`Reply ${index + 1}.`)),
     );

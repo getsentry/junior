@@ -135,7 +135,6 @@ export async function actOnInboxItem(
     | "queue"
     | "skillDiscovery"
     | "slackBotTeamIds"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -338,10 +337,7 @@ async function leavePluginItemOnDismiss(
 }
 
 async function closeTodoItem(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
-  >,
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
   item: InboxItem,
   user: User,
   nowMs: number,
@@ -400,7 +396,7 @@ function messageAnswer(
 export async function closeInboxItemsAnsweredByReply(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   args: {
     canAnswer?: () => Promise<boolean>;

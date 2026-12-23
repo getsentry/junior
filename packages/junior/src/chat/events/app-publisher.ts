@@ -48,7 +48,6 @@ export function createEventAppPublisher(
     | "queue"
     | "skillDiscovery"
     | "slackBotTeamIds"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

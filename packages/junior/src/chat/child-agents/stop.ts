@@ -25,7 +25,6 @@ export async function stopChildAgent(
     | "plugins"
     | "queue"
     | "slackAdapter"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -67,7 +66,6 @@ export async function stopChildAgentsOf(
     | "plugins"
     | "queue"
     | "slackAdapter"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -104,7 +102,6 @@ export async function stopChildAgentsBelow(
     | "plugins"
     | "queue"
     | "slackAdapter"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -167,7 +164,6 @@ async function finishStoppedTree(
     | "plugins"
     | "queue"
     | "slackAdapter"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"
@@ -195,7 +191,7 @@ export async function cancelWaitingParentMessages(
 export async function reportPersonStopToParent(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   threadId: string,
   options: { stoppedAtMs: number },

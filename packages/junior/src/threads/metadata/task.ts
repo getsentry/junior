@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreadEvents } from "@/db/schema";
@@ -54,10 +56,9 @@ function logSkip(threadId: string, reason: string): void {
 }
 
 async function turnSkipReason(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   threadId: string,
   record: CompletedTurn,
 ): Promise<string | undefined> {
@@ -85,10 +86,9 @@ async function turnSkipReason(
 }
 
 async function readNewerTurnNeedingMetadata(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   threadId: string,
   afterSeq: number,
@@ -149,16 +149,9 @@ async function readTurnCompletedSeq(
 type MetadataModels = Pick<BotConfig, "embeddingModelId" | "fastModelId">;
 
 async function storeMetadataThroughTurn(
-  app: Pick<
-    AppContext,
-    | "coreRegistrations"
-    | "config"
-    | "plugins"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   args: {
     threadId: string;
     models: MetadataModels;
@@ -219,17 +212,9 @@ async function storeMetadataThroughTurn(
 }
 
 export async function updateThreadMetadata(
-  app: Pick<
-    AppContext,
-    | "coreRegistrations"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   args: {
     threadId: string;
     models: MetadataModels;

@@ -51,7 +51,6 @@ export function createStopAgentTool(
     | "plugins"
     | "queue"
     | "slackAdapter"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

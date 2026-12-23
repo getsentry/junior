@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import type { StateAdapter } from "chat";
@@ -164,10 +164,9 @@ function spawnAgentConfig(input: SpawnInput): AgentConfig {
 }
 
 async function isStoppedInTurn(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   threadId: string,
   turnId: string,
 ): Promise<boolean> {
@@ -209,10 +208,9 @@ async function assertSameSpawn(
 }
 
 export async function spawnChildAgent(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   rawInput: SpawnChildAgentInput & { parentTurnId: string },
   options: ChildAgentWorkOptions,
   nowMs = Date.now(),
@@ -266,10 +264,9 @@ export async function spawnChildAgent(
 }
 
 export async function messageChildAgent(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   input: {
     actor: Actor;
     actorIdentityId?: string | undefined;

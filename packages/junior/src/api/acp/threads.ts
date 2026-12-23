@@ -126,7 +126,6 @@ export function createAcpThreads(
     | "plugins"
     | "queue"
     | "slackAdapter"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

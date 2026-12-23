@@ -1,19 +1,10 @@
-import type { Message } from "chat";
-import type { SlackActor, WebActor } from "@/chat/actor";
+import type { WebActor } from "@/chat/actor";
 import { toStoredThreadMessage } from "@/threads/messages";
-import type { InboxItemChangeRecord } from "@/inbox/change-record";
-import { bindMessageInboxItemChange } from "@/inbox/message-change";
 import { toThreadMessage } from "@/chat/runtime/thread-message";
-import {
-  bindMessageActorIdentity,
-  bindMessageAuthorIdentityId,
-  markMessageAuthorTrusted,
-} from "@/chat/services/message-actor-identity";
 import type { DispatchRecord } from "@/chat/agent-dispatch/types";
 import { dispatchInputMessage } from "@/chat/slack/dispatch-turn";
 import { webThreadMessage } from "@/turn-steps/mailbox-input";
 import { webMessageAuthor } from "@/turn-steps/mailbox-turn";
-import type { SlackMessageRoute } from "@/chat/slack/message/metadata";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
 import type { ThreadMessage } from "@/chat/state/thread";
 import type { VisibleMessage } from "./input-message";
@@ -24,39 +15,6 @@ export function toVisibleMessage(message: ThreadMessage): VisibleMessage {
     ...(authorIdentityId ? { authorIdentityId } : undefined),
     ...(meta ? { meta } : undefined),
   };
-}
-
-export function isExplicitSlackMention(
-  route: SlackMessageRoute,
-  message: Message,
-): boolean {
-  return route === "mention" || Boolean(message.isMention);
-}
-
-export function slackVisibleMessage(
-  message: Message,
-  args: {
-    actor: SlackActor;
-    authorIdentityId: string | undefined;
-    explicitMention: boolean;
-    reviewItemChange: InboxItemChangeRecord | undefined;
-    text: string;
-    trusted: boolean;
-  },
-): VisibleMessage {
-  bindMessageActorIdentity(message, args.actor);
-  bindMessageAuthorIdentityId(message, args.authorIdentityId);
-  if (args.trusted) {
-    markMessageAuthorTrusted(message);
-  }
-  bindMessageInboxItemChange(message, args.reviewItemChange);
-  return toVisibleMessage(
-    toThreadMessage({
-      entry: message,
-      explicitMention: args.explicitMention,
-      text: args.text,
-    }),
-  );
 }
 
 export function webVisibleMessage(

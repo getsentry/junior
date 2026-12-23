@@ -10,7 +10,7 @@ import { reloadWidgets } from "./widget-push";
 export function createInboxItemShow(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "apns" | "config" | "plugins" | "sql" | "state" | "stores"
   >,
   getSlackAdapter?: () => SlackAdapter,
 ): ShowInboxItem {

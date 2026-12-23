@@ -241,7 +241,7 @@ export async function recordWebThreadActivity(
 export async function createAndEnqueueThread(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   input: CreateThreadInput,
   options: EnqueueOptions,
@@ -275,7 +275,7 @@ export async function createAndEnqueueThread(
 export function appendAndEnqueueWebMessage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   input: AppendWebMessageInput,
   options: EnqueueOptions & { exclusive: true },
@@ -283,7 +283,7 @@ export function appendAndEnqueueWebMessage(
 export function appendAndEnqueueWebMessage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   input: AppendWebMessageInput,
   options: EnqueueOptions,
@@ -291,7 +291,7 @@ export function appendAndEnqueueWebMessage(
 export async function appendAndEnqueueWebMessage(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   input: AppendWebMessageInput,
   options: EnqueueOptions & { exclusive?: boolean },

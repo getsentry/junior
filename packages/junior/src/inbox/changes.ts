@@ -12,7 +12,7 @@ export interface InboxItemDelivery {
 export async function deliverInboxItemChange(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   args: {
     change?: InboxItemChange;

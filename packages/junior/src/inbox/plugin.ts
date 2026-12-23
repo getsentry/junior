@@ -173,7 +173,7 @@ export async function closePluginInboxItem(
 export function createPluginInboxItems(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   args: {
     threadId: string;

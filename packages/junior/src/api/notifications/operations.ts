@@ -37,7 +37,7 @@ import {
 } from "../schema/notification";
 
 async function readSettings(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  app: Pick<AppContext, "config" | "sql" | "state">,
   userId: string,
 ): Promise<NotificationSettings> {
   const db = app.sql.db();

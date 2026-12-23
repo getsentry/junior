@@ -13,7 +13,6 @@ import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { AVATAR_PATH_PREFIX } from "@/chat/identities/avatar";
 import { logException } from "@/chat/logging";
 import { objectTypeSchema, type User } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
 import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import { readThreadAuthors } from "@/threads/participants";
@@ -555,7 +554,7 @@ type McpPendingWork = {
 };
 
 export async function readMcpPendingWork(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   user: User,
   threadId: string,
 ): Promise<McpPendingWork> {
@@ -590,7 +589,7 @@ export async function readMcpPendingWork(
 }
 
 async function readMcpPendingWorkAfterSend(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   user: User,
   threadId: string,
 ): Promise<Partial<McpPendingWork>> {
@@ -605,7 +604,7 @@ async function readMcpPendingWorkAfterSend(
 }
 
 export async function readSentMessageFollowUp(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   user: User,
   accepted: AcceptedThreadMessage,
   lastSeq: number,

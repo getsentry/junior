@@ -311,10 +311,9 @@ async function withPluginTaskLock<T>(
 }
 
 async function loadPluginRun(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   params: PluginTaskParams,
 ): Promise<PluginRunContext> {
   const record = await readCompletedTurn(app, params.sessionId);

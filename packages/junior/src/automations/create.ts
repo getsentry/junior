@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import type { BaseContext } from "@/base-context";
 import type { Identity, TaskOutcome } from "@sentry/junior-plugin-api";
 import type { TaskOutcomeInput } from "@/chat/task-outcomes-schema";
@@ -114,7 +116,7 @@ async function readReplayedAutomation(
 }
 
 async function compileSchedule(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   next: NewAutomation,
   schedule: ScheduleIntent,
 ) {
@@ -144,16 +146,10 @@ async function compileSchedule(
 }
 
 export async function createAutomation(
-  app: Pick<
-    AppContext,
-    | "config"
-    | "gatewayProviderCopies"
-    | "plugins"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    GatewayProvidersContext,
   next: NewAutomation,
 ): Promise<TaskCandidate> {
   const kind = next.trigger.type === "schedule" ? "scheduled" : "event";

@@ -284,7 +284,6 @@ export async function runScheduledAutomationHeartbeat(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackUsers"
     | "sql"
     | "state"
     | "stores"

@@ -152,7 +152,7 @@ function shouldIgnoreMessage(message: Message): boolean {
 async function bindSlackAuthorIdentity(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   message: Message,
   installation: SlackInstallationContext,

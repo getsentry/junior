@@ -11,7 +11,7 @@ import { publishTurnEnded } from "@/core/turn/ended";
 import { clearWait } from "@/core/turn/wait";
 import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema";
-import { appendCoreInboundMessage } from "@/turn-steps/ingress";
+import { appendSlackMessage } from "@/chat/ingress/slack-append";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
@@ -86,9 +86,7 @@ async function sendFromSlackBot() {
       authorIdentityId: await harness.addActor(),
     },
   };
-  await appendCoreInboundMessage(harness.withAppQueue(testApp()), inbound, {
-    threadStore: testApp().stores.threads,
-  });
+  await appendSlackMessage(harness.withAppQueue(testApp()), inbound, {});
   await harness.runUntilIdle();
   const turnId = await harness.inputTurn({
     inputId: "",

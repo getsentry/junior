@@ -3,7 +3,7 @@ import { linkedSlackUser } from "@/chat/identities/sql";
 import { defaultTimezone, findUserTimezone } from "@/chat/identities/timezone";
 import { isValidTimeZone } from "@/automations/schedules/cadence";
 import type { NotificationSchedule } from "./schedule";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 export type NotificationTimezoneSource =
   | "manual"
@@ -12,7 +12,7 @@ export type NotificationTimezoneSource =
   | "default";
 
 export async function resolveNotificationTimezone(
-  app: Pick<AppContext, "config" | "slackUsers">,
+  app: Pick<BaseContext, "config">,
   args: {
     db: JuniorDatabase;
     nowMs: number;
@@ -23,7 +23,7 @@ export async function resolveNotificationTimezone(
   if (args.schedule.timezone && isValidTimeZone(args.schedule.timezone)) {
     return { source: "manual", timezone: args.schedule.timezone };
   }
-  const found = await findUserTimezone(app, {
+  const found = await findUserTimezone({
     db: args.db,
     nowMs: args.nowMs,
     slack: await linkedSlackUser(args.db, args.userId),

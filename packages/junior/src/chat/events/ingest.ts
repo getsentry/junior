@@ -21,14 +21,7 @@ import { slackMention } from "@/chat/identities/slack-mention";
 export async function ingestEvent(
   app: Pick<
     AppContext,
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackBotTeamIds"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   input: unknown,
   options: {
