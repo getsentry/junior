@@ -18,11 +18,14 @@ import { pluginRunContextSchema } from "@sentry/junior-plugin-api";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { withSpan } from "@/chat/logging";
 import { createPluginLogger } from "@/chat/plugins/logging";
-import { createPluginThreadEvents } from "@/chat/plugins/thread-events";
-import { createPluginTurnEventReader } from "@/chat/plugins/thread-event-reader";
-import { createPluginEmbedder, createPluginModel } from "@/chat/plugins/model";
-import { createPluginModelCostRecorder } from "@/chat/plugins/model-cost";
-import { createPluginState } from "@/chat/plugins/state";
+import { createPluginThreadEvents } from "@/threads/plugin-events";
+import { createPluginTurnEventReader } from "@/chat/plugin-hooks/thread-event-reader";
+import {
+  createPluginEmbedder,
+  createPluginModel,
+} from "@/chat/plugin-hooks/model";
+import { createPluginModelCostRecorder } from "@/chat/plugin-hooks/model-cost";
+import { createPluginState } from "@/chat/plugin-hooks/state";
 import type { PiMessage } from "@/core/model/pi-messages";
 
 import {
@@ -34,8 +37,8 @@ import {
   stripRuntimeTurnContext,
 } from "@/chat/pi/transcript";
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
-import { resolveThreadRouting } from "@/chat/services/turn-session-routing";
-import { readActorIdentity } from "@/chat/plugins/viewer";
+import { resolveThreadRouting } from "@/turn-steps/turn-routing";
+import { readActorIdentity } from "@/chat/identities/viewer";
 import { coerceThreadState } from "@/chat/state/thread";
 import { hydrateThreadMessages } from "@/threads/messages";
 import type { ThreadMessage } from "@/chat/state/thread";
@@ -43,7 +46,7 @@ import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import {
   sameActorIdentity,
   type ThreadMessageProvenance,
-} from "@/threads/provenance";
+} from "@/chat/provenance";
 import {
   readCompletedTurn,
   type CompletedTurn,
@@ -52,8 +55,8 @@ import {
   THREAD_METADATA_TASK,
   updateThreadMetadata,
 } from "@/turn-steps/thread-metadata-task";
-import { getRegistrations } from "@/chat/plugins/hooks/registry";
-import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
+import { getRegistrations } from "@/chat/plugins/registrations";
+import type { AppEventPublisher } from "@/chat/plugin-hooks/routes";
 import {
   createVercelPluginTaskSender,
   pluginTaskId,
@@ -63,8 +66,8 @@ import {
   type SendPluginTask,
   type SessionPluginTaskMessage,
 } from "@/chat/plugins/task-queue";
-import { processStartedPluginTask } from "@/chat/plugins/started-task-runner";
-import { createPluginTaskStarter } from "@/chat/plugins/task-start";
+import { processStartedPluginTask } from "@/chat/plugin-hooks/started-task-runner";
+import { createPluginTaskStarter } from "@/chat/plugin-hooks/task-start";
 import type { ShowInboxItem } from "@/inbox/changes";
 import type { Lock } from "chat";
 import { mapBounded } from "@/fan-out";

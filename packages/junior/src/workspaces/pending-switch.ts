@@ -16,7 +16,7 @@ import {
   WORKSPACE_SNAPSHOT_FAILED_EVENT,
   WORKSPACE_SNAPSHOT_READY_EVENT,
   workspaceSnapshotWatch,
-} from "@/chat/sandbox/snapshot/events";
+} from "@/chat/events/workspace-snapshot";
 import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/ensure-build";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { mapBounded } from "@/fan-out";

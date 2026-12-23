@@ -7,7 +7,7 @@ import {
   findVisibleAgentsInstructions,
   renderAgentsInstructions,
   showsAgentsInstructions,
-} from "@/chat/repository-instructions";
+} from "@/chat/sandbox/repository-instructions";
 import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
 import { fragment, loader, skip } from "@/core/prompt/layout";

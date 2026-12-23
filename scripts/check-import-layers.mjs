@@ -8,6 +8,7 @@ const ADVICE =
 
 const BASE = "base";
 const FEATURES = "features";
+const SHARED_SERVICES = "shared services";
 const LAYERS = {
   [BASE]: [
     "base-context.ts",
@@ -23,7 +24,7 @@ const LAYERS = {
     "search",
     "thread-events",
   ],
-  "shared services": [
+  [SHARED_SERVICES]: [
     "chat/attachments",
     "chat/capabilities",
     "chat/configuration",
@@ -32,7 +33,6 @@ const LAYERS = {
     "chat/events",
     "chat/files",
     "chat/gateway-providers",
-    "chat/guardian",
     "chat/identities",
     "chat/images",
     "chat/mcp",
@@ -42,7 +42,6 @@ const LAYERS = {
     "chat/queue",
     "chat/runtime",
     "chat/sandbox",
-    "chat/services",
     "chat/tool-support",
     "operations",
     "reporting",
@@ -53,11 +52,16 @@ const LAYERS = {
     "chat/agent-dispatch",
     "chat/cache-warming",
     "chat/codemode",
+    "chat/compaction",
     "chat/events/delivery",
+    "chat/guardian",
+    "chat/plugin-hooks",
     "chat/prompt.ts",
     "chat/system-prompt-table.ts",
     "chat/system-prompt.ts",
+    "chat/tool-runtime",
     "chat/tools",
+    "operations/operation.ts",
     "threads/actions",
     "threads/operations",
     "threads/operations.ts",
@@ -129,7 +133,7 @@ export function findLayer(file) {
   );
   if (found) return found;
   return LOOSE_FILE.test(file)
-    ? { entry: file, layer: "shared services" }
+    ? { entry: file, layer: SHARED_SERVICES }
     : undefined;
 }
 
@@ -156,6 +160,42 @@ export function findLayerCrossings(imports) {
     }
   }
   return [...crossings].sort();
+}
+
+export function findSharedServiceLoop(imports) {
+  const targetsOf = new Map();
+  for (const [file, targets] of imports) {
+    const from = findLayer(file);
+    if (from?.layer !== SHARED_SERVICES) continue;
+    for (const target of targets) {
+      const to = findLayer(target);
+      if (to?.layer !== SHARED_SERVICES || to.entry === from.entry) continue;
+      const links = targetsOf.get(from.entry) ?? new Map();
+      if (!links.has(to.entry)) links.set(to.entry, { file, target });
+      targetsOf.set(from.entry, links);
+    }
+  }
+  const done = new Set();
+  const visit = (entry, trail) => {
+    const start = trail.findIndex((step) => step.entry === entry);
+    if (start !== -1) return trail.slice(start);
+    if (done.has(entry)) return undefined;
+    for (const [next, link] of targetsOf.get(entry) ?? []) {
+      const loop = visit(next, [...trail, { entry, link }]);
+      if (loop) return loop;
+    }
+    done.add(entry);
+    return undefined;
+  };
+  for (const entry of targetsOf.keys()) {
+    const loop = visit(entry, []);
+    if (loop) {
+      return loop.map(
+        ({ link }) => `${SRC}/${link.file} -> ${SRC}/${link.target}`,
+      );
+    }
+  }
+  return [];
 }
 
 export function findUnplacedFolders(files) {
@@ -185,8 +225,17 @@ export async function run({ root, files }) {
   const baseline = JSON.parse(
     fs.readFileSync(path.join(root, BASELINE_PATH), "utf8"),
   );
-  return checkCrossings(findLayerCrossings(await readImports(root)), baseline, {
-    advice: ADVICE,
-    baselinePath: BASELINE_PATH,
-  });
+  const imports = await readImports(root);
+  const loop = findSharedServiceLoop(imports);
+  return [
+    ...checkCrossings(findLayerCrossings(imports), baseline, {
+      advice: ADVICE,
+      baselinePath: BASELINE_PATH,
+    }),
+    ...(loop.length > 0
+      ? [
+          `${SHARED_SERVICES} import each other in a loop. Remove one of these imports: move the shared code to the lower folder, or pass a function in.\n  ${loop.join("\n  ")}`,
+        ]
+      : []),
+  ];
 }

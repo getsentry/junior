@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, lt, or } from "drizzle-orm";
 import * as z from "zod";
@@ -49,7 +50,7 @@ export interface ArtifactDraftBuilds {
 }
 
 export function createArtifactDraftBuilds(
-  app: DraftBuildApp,
+  app: ObjectCardsContext & DraftBuildApp,
   args: {
     sandbox: DraftBuildSandbox;
     storage: Pick<AttachmentStorage, "put">;

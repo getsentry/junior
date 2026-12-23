@@ -9,11 +9,8 @@ import {
   sandboxSkillFile,
   sandboxSkillPathResolution,
 } from "@/chat/sandbox/paths";
-import {
-  loadSkillsByName,
-  type Skill,
-  type SkillMetadata,
-} from "@/chat/skills";
+import { loadSkillsByName } from "@/chat/skills";
+import type { Skill, SkillMetadata } from "@/chat/skill-types";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 const INVOKED_SKILL_TAG = "invoked-skill";

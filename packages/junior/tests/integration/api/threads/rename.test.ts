@@ -1,12 +1,14 @@
-import { THREAD_DETAIL_VERSION_HEADER } from "@/api/schema";
+import {
+  THREAD_DETAIL_VERSION_HEADER,
+  updateThreadResponseSchema,
+} from "@/api/schema";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import { readThreadDetail } from "@/threads/detail";
 import { readThreadFeed } from "@/threads/list";
 import type { JuniorApiEnv } from "@/operations/route-env";
-import { updateThreadResponseSchema } from "@/api/schema";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { juniorThreadParticipants } from "@/db/schema";
 import { useAppContext } from "../../../fixtures/app-context";
 

@@ -1,7 +1,7 @@
 import { FileSystem, Sandbox } from "@vercel/sandbox";
 import { runSessionCommand } from "@/chat/sandbox/vercel/command";
 import { getVercelSandboxCredentials } from "@/chat/sandbox/vercel/credentials";
-import { toVercelNetworkPolicy } from "@/chat/sandbox/egress/vercel";
+import { toVercelNetworkPolicy } from "@/chat/egress/vercel";
 import { vercelSandboxErrors } from "@/chat/sandbox/vercel/errors";
 import { writeVercelFileStream } from "@/chat/sandbox/vercel/stream-write";
 import type {

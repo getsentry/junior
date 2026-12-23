@@ -6,7 +6,7 @@ import {
   agentInstructionProvenance,
   instructionProvenanceFor,
   type ThreadMessageProvenance,
-} from "@/threads/provenance";
+} from "@/chat/provenance";
 import {
   credentialContextForActor,
   type CredentialContext,

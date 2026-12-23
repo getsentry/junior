@@ -3,12 +3,12 @@ import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import type { Actor } from "@/chat/actor";
 import type { ThreadEvent } from "@/threads/history";
-import { sameActorIdentity } from "@/threads/provenance";
+import { sameActorIdentity } from "@/chat/provenance";
 import type { Thread } from "@/threads/store";
 import { LINE_BREAK } from "@sentry/junior-plugin-api";
 import type { RootThread, RootThreadMessage } from "@/chat/guardian/proposal";
 import { readParentAgentTask } from "@/chat/input-tags";
-import { readActorIdentity } from "@/chat/plugins/viewer";
+import { readActorIdentity } from "@/chat/identities/viewer";
 import { isParentMessageAuthor } from "./parent-message";
 
 const MAX_ROOT_MESSAGES = 16;

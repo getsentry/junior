@@ -24,8 +24,8 @@ import {
 } from "@/chat/providers/slack/turn-status";
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { readThreadCodeChannel } from "@/chat/slack/code-channel/thread";
-import { codeModeAttemptId } from "@/chat/tool-support/codemode-result";
-import { toolInvocation } from "@/chat/tool-support/catalog-tool-call";
+import { codeModeAttemptId } from "@/chat/tool-runtime/codemode-result";
+import { toolInvocation } from "@/chat/tool-runtime/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
 import type { StepTools, ToolResult } from "@/core/tool";
 import { loadTurnAgentHistoryEntries } from "@/core/history/read";

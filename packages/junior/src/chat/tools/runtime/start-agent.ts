@@ -15,17 +15,17 @@ import {
 import { AGENT_TYPES, formatAgentTypes } from "@/chat/child-agents/agent-types";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { completeText, type ThreadModelCost } from "@/chat/core-model";
-import { CORE_ANNOTATION_PLUGIN } from "@/chat/plugins/annotations";
+import { CORE_ANNOTATION_PLUGIN } from "@/chat/object-cards/annotation-subject";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import {
   fallbackShortTitle,
   resolveTaskTitle,
   SHORT_TITLE_MAX_LENGTH,
-} from "@/chat/services/short-title";
+} from "@/threads/short-title";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { saveObjectAnnotations } from "@/threads/annotation-results";
 import { postsStartCard } from "@/threads/kind-behavior";
 
@@ -125,6 +125,7 @@ export function createStartAgentTool(
     AppContext,
     | "coreRegistrations"
     | "config"
+    | "threadLinkTypes"
     | "gatewayProviderCopies"
     | "plugins"
     | "sql"

@@ -3,7 +3,7 @@ import { useAppContext } from "../../fixtures/app-context";
 import { patchConfig } from "../../fixtures/config";
 import { createTestApp } from "../../fixtures/test-app";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
-import { codeModeAttemptId } from "@/chat/tool-support/codemode-result";
+import { codeModeAttemptId } from "@/chat/tool-runtime/codemode-result";
 import {
   createToolActionReview,
   MAX_TOOL_ACTION_BATCH,

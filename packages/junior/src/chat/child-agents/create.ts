@@ -20,7 +20,7 @@ import { listOpenChildAgents } from "./list";
 import { recordSubagentStartedMarker, type SubagentStart } from "./markers";
 import { agentConfigSchema, type AgentConfig } from "@/threads/agent-config";
 import { readAgentConfig } from "@/threads/sql/agent-config";
-import { nextDetailVersion } from "@/threads/sql/detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 import {
   ChildAgentLimitError,
   AgentNameInUseError,

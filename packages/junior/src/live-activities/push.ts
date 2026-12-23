@@ -7,7 +7,7 @@ import { juniorThreads } from "@/db/schema";
 import { mapBounded } from "@/fan-out";
 import type { ApnsClient } from "@/chat/notifications/apns";
 import { deletePushTokensById } from "@/chat/notifications/store";
-import { fallbackShortTitle } from "@/chat/services/short-title";
+import { fallbackShortTitle } from "@/threads/short-title";
 import { notificationPreview } from "@/chat/notifications/preview";
 import type { PushOutcome } from "@/chat/notifications/push";
 import { logInfo, runBestEffort } from "@/chat/logging";

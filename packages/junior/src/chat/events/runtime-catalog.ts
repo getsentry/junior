@@ -5,8 +5,8 @@ import {
   eventCatalogEntry,
   type EventCatalog,
 } from "@/chat/events/catalog";
-import { agentEvents } from "@/threads/watch-events";
-import { workspaceSnapshotEvents } from "@/chat/sandbox/snapshot/events";
+import { agentEvents } from "@/chat/events/agent-events";
+import { workspaceSnapshotEvents } from "@/chat/events/workspace-snapshot";
 import {
   SLACK_EVENT_NAMESPACE,
   slackChannelMessageEvents,

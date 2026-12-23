@@ -2,7 +2,7 @@ import type { Destination } from "@sentry/junior-plugin-api";
 import type {
   CoreMcpTurn,
   McpAuthOrchestrationInput,
-} from "@/chat/services/mcp-auth-orchestration";
+} from "@/turn-steps/mcp-auth";
 import type { ClaimedTurn } from "@/core/turn/state";
 import {
   signInWaiter,

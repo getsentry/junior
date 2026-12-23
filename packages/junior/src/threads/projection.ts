@@ -6,17 +6,15 @@ import { piMessageSchema, type PiMessage } from "@/core/model/pi-messages";
 import {
   contextProvenance,
   type ThreadMessageProvenance,
-} from "@/threads/provenance";
+} from "@/chat/provenance";
 import type {
   AuthorizationKind,
   ThreadEvent,
   ThreadEventData,
   ThreadEventStore,
 } from "@/threads/history";
-import {
-  authenticationLinkedEvent,
-  JUNIOR_NATIVE_EVENT_NAMESPACE,
-} from "@/threads/structured-events";
+import { authenticationLinkedEvent } from "@/threads/structured-events";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { withThreadEventLock } from "@/thread-events/lock";
@@ -25,7 +23,7 @@ import {
   projectThreadEvents,
   type PiThreadEventProjection,
   type PiThreadProjection,
-} from "@/chat/pi/thread-events";
+} from "@/threads/pi-messages";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
 
 function connectedMcpProvidersFromEvents(

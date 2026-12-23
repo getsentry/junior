@@ -9,8 +9,8 @@ import { commitMessages, loadThreadProjection } from "@/threads/projection";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
-import { textCharsForTokens } from "@/chat/services/token-estimate";
+import { getAgentBackgroundCompactionMarkTokens } from "@/chat/pi/context-budget";
+import { textCharsForTokens } from "@/chat/pi/token-estimate";
 import { mockTitleModel } from "../../fixtures/title-model";
 import { useAppContext } from "../../fixtures/app-context";
 import {

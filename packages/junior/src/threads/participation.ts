@@ -2,7 +2,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { BaseContext } from "@/base-context";
 import { setArchivedAt } from "@/threads/sql/thread-tree";
-import { touchThreadDetail } from "@/threads/sql/detail-version";
+import { touchThreadDetail } from "@/db/thread-detail-version";
 import { isSpaceRoot } from "@/spaces/tree-space";
 import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import {

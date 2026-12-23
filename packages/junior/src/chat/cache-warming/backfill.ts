@@ -6,7 +6,7 @@ import { storedMessageJson } from "@/threads/sql/message-json";
 import { isTopLevel, turnBehavior } from "@/threads/kind-behavior";
 import { threadKindOf } from "@/threads/sql/thread-row";
 import type { ThreadKind } from "@/threads/store";
-import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/threads/structured-events";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
 import { logInfo, withSpan } from "@/chat/logging";
 import { isPostgresErrorCode } from "@/db/postgres-error";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";

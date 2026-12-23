@@ -11,7 +11,7 @@ import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { defineJuniorPlugins } from "@/app";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { listWatches } from "@/chat/events/store";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
+import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
 import { getInboxItem } from "@/inbox/store";
 import {
   juniorThreadParticipants,

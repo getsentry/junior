@@ -5,7 +5,7 @@ import { topLevelThread } from "./listed";
 import { assertThreadTakesDestination } from "../destination-rule";
 import { rootSpaceIdSql } from "@/spaces/tree-space";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
-import { recordThreadParticipant } from "./participants";
+import { recordThreadParticipant } from "@/db/thread-participants";
 import { readThreadRunMetrics } from "../metrics";
 import type { StoredSlackActor } from "@/chat/actor";
 import {
@@ -47,7 +47,7 @@ import {
 } from "./actor-identity";
 import { locationForWrite, locationFromRow } from "./location";
 import { threadKindOf, ensureThreadRow } from "./thread-row";
-import { nextDetailVersion } from "./detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 import {
   destinationFromRow,
   msFromDate,

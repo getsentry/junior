@@ -1,4 +1,9 @@
-import { THREAD_DETAIL_VERSION_HEADER } from "@/api/schema";
+import {
+  THREAD_DETAIL_VERSION_HEADER,
+  threadDetailReportSchema,
+  pinThreadResponseSchema,
+  reorderPinnedThreadsResponseSchema,
+} from "@/api/schema";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
@@ -6,12 +11,7 @@ import { createJuniorApi } from "@/api";
 import { readThreadDetail } from "@/threads/detail";
 import { readThreadFeed, readThreadFeedFromSql } from "@/threads/list";
 import type { JuniorApiEnv } from "@/operations/route-env";
-import {
-  threadDetailReportSchema,
-  pinThreadResponseSchema,
-  reorderPinnedThreadsResponseSchema,
-} from "@/api/schema";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
 import { useAppContext } from "../../../fixtures/app-context";
 

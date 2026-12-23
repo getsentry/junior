@@ -36,7 +36,7 @@ import {
   bindMessageActorIdentity,
   bindMessageAuthorIdentityId,
   markMessageAuthorTrusted,
-} from "@/chat/services/message-actor-identity";
+} from "@/chat/identities/message-actor";
 import {
   appendInput,
   appendInputs,

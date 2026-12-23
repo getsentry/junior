@@ -1,12 +1,12 @@
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
 import { effectiveToolExposure } from "@/chat/tool-exposure";
-import { catalogToolEntry } from "@/chat/tool-support/catalog-search";
+import { catalogToolEntry } from "@/chat/tool-runtime/catalog-search";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { loadSkillResult } from "@/chat/skill-load";
-import type { Skill, SkillMetadata } from "@/chat/skills";
+import type { Skill, SkillMetadata } from "@/chat/skill-types";
 import type { PluginsContext } from "@/chat/plugins/context";
 
 function skillToolEntries(

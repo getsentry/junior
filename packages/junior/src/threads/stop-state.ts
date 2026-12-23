@@ -1,6 +1,6 @@
 import type { BaseContext } from "@/base-context";
 import { and, asc, eq, inArray, lte, sql, type SQL } from "drizzle-orm";
-import { nextDetailVersion } from "@/threads/sql/detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { threadSubtree, threadSubtreeColumns } from "@/threads/sql/subtree";
 import { withThreadEventLock } from "@/thread-events/lock";

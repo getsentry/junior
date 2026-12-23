@@ -32,11 +32,11 @@ import { syncSkillsToSandbox } from "@/chat/sandbox/skill-sync";
 import {
   stopSession,
   type CreateSandboxSessionInput,
-  type SandboxNetworkPolicy,
   type SandboxSession,
 } from "@/chat/sandbox/workspace";
+import type { SandboxNetworkPolicy } from "@/chat/egress/network-policy";
 import { sleep } from "@/chat/sleep";
-import type { SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import type { Workspace } from "@/workspaces/types";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";

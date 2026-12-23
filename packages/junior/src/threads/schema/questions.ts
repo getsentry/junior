@@ -3,7 +3,7 @@ import {
   inboxItemNoticeRequestSchema,
   inboxItemRequestSchema,
 } from "@/questions/request";
-import { actorIdentitySchema } from "./thread";
+import { actorIdentitySchema } from "@/chat/identities/schema/actor-identity";
 import { inboxItemAnswerSchema, personSchema } from "@/inbox/schema";
 
 export const THREAD_QUESTIONS_MAX_IDS = 50;

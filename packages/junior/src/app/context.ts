@@ -7,7 +7,8 @@ import type { ChatConfig } from "@/chat/config";
 import { createAppSql, createAppStores } from "@/chat/db";
 import { createGatewayProviderCopies } from "@/chat/gateway-providers/routing";
 import { coreRegistrations } from "@/chat/plugins/core-registrations";
-import { validatePlugins } from "@/chat/plugins/hooks/registry";
+import { threadLinkTypes } from "@/threads/object-card";
+import { validatePlugins } from "@/chat/plugins/registrations";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import { createAppSlackAdapter } from "@/chat/slack/adapter";
 import { createApnsClient } from "@/chat/notifications/apns";
@@ -54,6 +55,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     apns,
     builtSystemPrompts: input.builtSystemPrompts,
     config: input.config,
+    threadLinkTypes,
     paths: input.paths,
     sql,
     stores: createAppStores(sql, state, sortedPlugins),

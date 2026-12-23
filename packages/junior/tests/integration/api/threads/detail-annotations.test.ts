@@ -16,7 +16,7 @@ import {
 import { defineJuniorPlugins } from "@/app";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { decodeImageId } from "@/chat/images/ids";
-import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import { createPluginAnnotations } from "@/threads/annotations";
 import {
   createTestAppContext,
   useAppContext,

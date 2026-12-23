@@ -2,7 +2,7 @@ import { Kind, type Static, type TSchema } from "@sinclair/typebox";
 import type { ToolExecutionMode } from "@earendil-works/pi-agent-core";
 import type { ToolAnnotations, ToolExposure } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import type { Action } from "@/chat/guardian/guardian";
+import type { ActionDescription } from "@/chat/tool-support/action-description";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 
 export interface JsonSchemaObject {
@@ -30,11 +30,6 @@ export interface ToolApprovalMetadata {
   approvalMode?: ToolApprovalMode | undefined;
   annotations?: ToolAnnotations;
 }
-
-export type ActionDescription = Pick<
-  Action,
-  "target" | "toolDecision" | "summary"
->;
 
 export interface ToolExecuteOptions {
   experimental_context?: unknown;

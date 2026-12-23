@@ -2,7 +2,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
-import { listOwnedWatches } from "@/chat/events/owned-watches";
+import { listOwnedWatches } from "@/threads/owned-watches";
 import { cancelWatch } from "@/chat/events/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { throwApiError } from "@/operations/http";

@@ -10,14 +10,14 @@ import {
 import { withSpan } from "@/chat/logging";
 import { saveArtifactDrafts } from "@/artifacts/drafts";
 import { createArtifactDraftBuilds } from "@/artifacts/draft-builds";
-import { instructionActors } from "@/threads/provenance";
-import { withToolResultNudges } from "@/chat/plugins/after-tool-hooks";
+import { instructionActors } from "@/chat/provenance";
+import { withToolResultNudges } from "@/chat/plugin-hooks/after-tool-hooks";
 import {
   createPluginHookRunner,
   toolExecutionInput,
   type PluginHookRunner,
   type ToolHookResult,
-} from "@/chat/plugins/hooks/runner";
+} from "@/chat/plugin-hooks/runner";
 import { recordLoadedSkill } from "@/chat/agent/skills";
 import { DEFAULT_BASH_COMMAND_TIMEOUT_MS } from "@/chat/sandbox/tool-executors";
 import {
@@ -31,15 +31,15 @@ import {
   EXECUTE_TOOL_NAME,
   prepareCatalogToolCall,
   resolveCatalogToolCall,
-} from "@/chat/tool-support/catalog-tool-call";
-import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
+} from "@/chat/tool-runtime/catalog-tool-call";
+import { SEARCH_TOOLS_NAME } from "@/chat/tool-runtime/catalog-search";
 import {
   disabledToolMessage,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { CODEMODE_TOOL_NAME } from "@/chat/tool-support/codemode-result";
+import { CODEMODE_TOOL_NAME } from "@/chat/tool-runtime/codemode-result";
 import { createCodeModeTool } from "@/chat/tools/codemode";
 import { createExecuteToolTool } from "@/chat/tools/execute-tool";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
@@ -49,12 +49,12 @@ import type {
   StepTools,
   ToolDefinition,
   ToolExecutionContext,
+  ToolsWake,
 } from "@/core/tool";
 import { TurnFailedError } from "@/core/turn/failure";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import type { ModelClient } from "@/core/model/client";
-import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
-import type { ToolsWake } from "@/core/tool";
+import { readIdentityByIdFromSql } from "@/chat/identities/viewer";
 import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
 import type { TurnToolsBuilder } from "./consumer";
 import type { WakeSandboxes } from "./wake-sandboxes";

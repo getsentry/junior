@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { BaseContext } from "@/base-context";
 import * as z from "zod";
-import { resolveBotSlackTeamId } from "@/chat/events/workspace";
+import { resolveBotSlackTeamId } from "@/chat/identities/slack-workspace";
 import {
   parseSlackTeamId,
   type SlackChannelId,

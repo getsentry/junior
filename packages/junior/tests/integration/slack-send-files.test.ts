@@ -15,7 +15,7 @@ import type {
 import { parseSlackMessageTs } from "@/chat/slack/timestamp";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readSandboxFileUpload } from "@/chat/sandbox/file-uploads";
-import type { ToolState } from "@/chat/tool-support/types";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import { juniorAttachments } from "@/db/schema";
 import { createJuniorSqlFixture } from "../fixtures/sql";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";

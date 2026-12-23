@@ -1,6 +1,6 @@
 import type { BaseContext } from "@/base-context";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
-import { nextDetailVersion } from "@/threads/sql/detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 import type { Thread } from "@/threads/store";
 import { juniorThreads } from "@/db/schema";
 import { isTopLevel } from "@/threads/kind-behavior";

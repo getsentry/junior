@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context";
 import {
   createPluginAnnotations,
   listThreadAnnotations,
-} from "@/chat/plugins/annotations";
+} from "@/threads/annotations";
 import { readThreadDetail } from "@/threads/detail";
 import { saveAutomationCardResult } from "@/automations/result";
 import { http, HttpResponse } from "msw";

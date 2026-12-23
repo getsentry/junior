@@ -19,13 +19,10 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import { logInfo } from "@/chat/logging";
-import {
-  isThreadWorkDone,
-  listThreadWork,
-} from "@/chat/plugins/unfinished-work";
+import { isThreadWorkDone, listThreadWork } from "@/threads/unfinished-work";
 import { setArchivedAt } from "@/threads/sql/thread-tree";
 import type { ArchiveThreadsResponse } from "./schema/archive";
-import { resolveRootThreadId } from "@/threads/sql/participants";
+import { resolveRootThreadId } from "@/db/thread-participants";
 import { isSpaceRoot } from "@/spaces/tree-space";
 import { OPEN_TODO_STATUSES } from "@/chat/todos/types";
 import {

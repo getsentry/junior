@@ -10,7 +10,7 @@ import {
   threadEventPageSchema,
   threadReadPositionSchema,
 } from "@/api/schema";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import {
   juniorThreadEvents,
   juniorThreadReadPositions,

@@ -39,7 +39,7 @@ import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { createTurnTools } from "@/turn-steps/tools";
 import type { TurnInputPayload } from "@/turn-steps/input-payload";
 import type { HostEngineContext } from "@/turn-steps/engine-context";
-import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
+import type { SandboxEgressSignalTransport } from "@/chat/egress/signals";
 
 const LOCAL_ACTOR: TurnInputPayload["actor"] = {
   fullName: "Local CLI",

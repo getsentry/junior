@@ -8,7 +8,7 @@ import {
   searchWatermarkSet,
   type WrittenEvents,
 } from "@/thread-events/search-watermark";
-import { nextDetailVersion } from "./detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 
 export async function ensureThreadRow(
   executor: JuniorSqlDatabase,

@@ -1,7 +1,7 @@
 import type { StateAdapter } from "chat";
 import * as z from "zod";
 import { NON_TEXT_MESSAGE_TEXT } from "@/chat/runtime/thread-message";
-import { normalizeThreadText } from "@/chat/services/thread-memory";
+import { normalizeThreadText } from "@/threads/thread-memory";
 import {
   parentMessageAuthor,
   parentTaskText,

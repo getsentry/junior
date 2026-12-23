@@ -5,7 +5,7 @@ import {
   extractAssistantText,
   getTerminalAssistantMessages,
 } from "@/chat/pi/transcript";
-import { sanitizeAssistantText } from "@/chat/services/assistant-reply";
+import { sanitizeAssistantText } from "@/chat/assistant-reply";
 
 export function runMessageAttributes(
   messages: readonly PiMessage[],

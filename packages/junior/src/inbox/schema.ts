@@ -8,7 +8,7 @@ import {
   inboxItemNoticeRequestSchema,
   inboxItemRequestSchema,
 } from "@/questions/request";
-import { actorIdentitySchema } from "../threads/schema/thread";
+import { actorIdentitySchema } from "@/chat/identities/schema/actor-identity";
 import {
   inboxSnoozeResourceSchema,
   inboxSnoozeWakeSchema,

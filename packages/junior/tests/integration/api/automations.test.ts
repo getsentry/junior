@@ -20,7 +20,7 @@ import {
 import {
   resolveViewerUser,
   resolveViewerUserFromSql,
-} from "@/chat/plugins/viewer";
+} from "@/chat/identities/viewer";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import type { ScheduledAutomation } from "@/automations/schedules/types";
 import { recordAutomationExecution } from "@/automations/execution-stats";

@@ -227,3 +227,12 @@ export async function canReadThread(
     })
   );
 }
+
+export async function isThreadParticipant(
+  db: JuniorDatabase,
+  user: User,
+  threadId: string,
+): Promise<boolean> {
+  const access = await readThreadAccessFromSql(db, [threadId], user);
+  return access.get(threadId)?.isParticipant ?? false;
+}

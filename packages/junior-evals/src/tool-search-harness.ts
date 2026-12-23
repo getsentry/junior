@@ -10,7 +10,7 @@ import * as z from "zod";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { createTools } from "@/app/tool-support/create-tools";
-import { createToolState } from "@/chat/tool-support/tool-state";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 import { planToolExposure } from "@/chat/tool-exposure";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
 import {

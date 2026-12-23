@@ -5,14 +5,14 @@ import { http, HttpResponse } from "msw";
 import type { AppContext } from "@/app/context";
 import { getWebAuthorization } from "@/threads/web-authorization";
 import type { CredentialContext } from "@/chat/credentials/context";
-import { authorizationCompletedText } from "@/chat/pi/thread-events";
+import { authorizationCompletedText } from "@/threads/pi-messages";
 import { HOST_MANAGED_CREDENTIAL_PLACEHOLDER } from "@/chat/plugins/auth/auth-token-placeholder";
 import { formatSandboxCommandResult } from "@/chat/sandbox/command-result";
-import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
+import { executeSandboxEgressRequest } from "@/chat/egress/proxy";
 import {
   createSandboxEgressCredentialToken,
   readSandboxEgressSignals,
-} from "@/chat/sandbox/egress/session";
+} from "@/chat/egress/session";
 import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import type { ToolDefinition } from "@/core/tool";
 import { juniorThreads } from "@/db/schema";

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import type { BaseContext } from "@/base-context";
 import { threadKindSql } from "@/threads/sql/thread-row";
-import { nextDetailVersion } from "@/threads/sql/detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 import { withThreadMutationLock } from "@/threads/sql/store";
 import { juniorThreads, juniorSpaces } from "@/db/schema";
 import type { SpaceKind } from "./schema/space";

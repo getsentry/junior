@@ -16,19 +16,19 @@ import {
   SandboxEgressCredentialError,
   selectSandboxEgressGrant,
   type SandboxEgressGrantSelection,
-} from "@/chat/sandbox/egress/credentials";
-import { redactSandboxEgressProxyPath } from "@/chat/sandbox/egress/proxy-path";
+} from "@/chat/egress/credentials";
+import { redactSandboxEgressProxyPath } from "@/chat/egress/proxy-path";
 import { responseTextWithinLimit } from "@/chat/egress/response-text";
 import { fetchWithDeadline } from "@/chat/egress/upstream-deadline";
-import type { SandboxCredentialRequest } from "@/chat/sandbox/egress/credential-request";
-import { SANDBOX_EGRESS_AUTH_REQUIRED_MARKER } from "@/chat/sandbox/egress/signals";
+import type { SandboxCredentialRequest } from "@/chat/egress/credential-request";
+import { SANDBOX_EGRESS_AUTH_REQUIRED_MARKER } from "@/chat/egress/signals";
 import {
   clearSandboxEgressCredentialLease,
   setSandboxEgressPermissionDeniedSignal,
   type SandboxEgressCredentialContext,
   type SandboxEgressCredentialLease,
-} from "@/chat/sandbox/egress/session";
-import { type SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
+} from "@/chat/egress/session";
+import { type SandboxEgressTracePropagationConfig } from "@/chat/egress/tracing";
 import {
   EgressAuthRequired,
   EgressPolicyDenied,

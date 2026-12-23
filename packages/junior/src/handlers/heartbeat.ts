@@ -1,7 +1,9 @@
 import type { AppContext } from "@/app/context-types";
-import type { IdentityDispatcher } from "@/chat/plugins/hooks/routes";
+import type {
+  IdentityDispatcher,
+  AppEventPublisher,
+} from "@/chat/plugin-hooks/routes";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
-import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
 import { logException } from "@/chat/logging";
 import type { ShowInboxItem } from "@/inbox/changes";
 import type { SendPluginTask } from "@/chat/plugins/task-queue";

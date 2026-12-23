@@ -5,7 +5,7 @@ import {
   type CacheWarmingRecorder,
 } from "@/chat/cache-warming/recorder";
 import { ANSWER_TOOL_ENDINGS } from "@/chat/cache-warming/warmup";
-import type { ListToolDefinitions } from "@/chat/tool-support/types";
+import type { ListToolDefinitions } from "@/chat/tool-runtime/types";
 import { mapBounded } from "@/fan-out";
 import { isPersonSource } from "@/threads/kind-behavior";
 import type { EngineContext } from "@/core/engine-context";

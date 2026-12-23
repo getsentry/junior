@@ -15,7 +15,7 @@ import {
 import { setThreadArchive } from "@/threads/actions/archive";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { setThreadTitle } from "@/threads/sql/title";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { juniorThreadEvents, juniorThreads, juniorTurns } from "@/db/schema";
 import { insertInboxItem, takeInboxItem } from "@/inbox/store";
 import { closeInboxItem } from "@/inbox/close";

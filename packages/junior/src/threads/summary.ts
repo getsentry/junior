@@ -7,18 +7,18 @@ import { parseSlackThreadId } from "@/chat/slack/context";
 import { buildSlackLocationUrl } from "@/chat/slack/location-url";
 import type { StoredSlackActor } from "@/chat/actor";
 import type { Thread as StoredThread, ThreadSource } from "@/threads/store";
-import { fallbackShortTitle } from "@/chat/services/short-title";
+import { fallbackShortTitle } from "@/threads/short-title";
 import {
   slackStatsLocationLabel,
   surfaceFallbackLabel,
 } from "./location-labels";
 import type {
-  ActorIdentity,
   ThreadEventHistory,
   ThreadSummaryReport,
   ThreadSurface,
   ThreadUsage,
 } from "./schema/thread";
+import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 import type { ThreadReportStatus } from "./schema/status";
 import type { SpaceRef } from "@/spaces/threads";
 import { canContinueInSlack } from "@/chat/slack/continue-in-slack";

@@ -5,7 +5,7 @@ import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { createSqlThreadMessageSearchStore } from "@/threads/sql/message-search";
 import { createSqlStore } from "@/threads/sql/store";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
-import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import { createPluginAnnotations } from "@/threads/annotations";
 import { createJuniorSqlFixture, useDatabase } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
 

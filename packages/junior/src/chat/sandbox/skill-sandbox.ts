@@ -1,10 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import {
-  loadSkillsByName,
-  type Skill,
-  type SkillMetadata,
-} from "@/chat/skills";
+import { loadSkillsByName } from "@/chat/skills";
+import type { Skill, SkillMetadata } from "@/chat/skill-types";
 import type { PluginsContext } from "@/chat/plugins/context";
 
 const MAX_SKILL_FILE_BYTES = 256 * 1024;

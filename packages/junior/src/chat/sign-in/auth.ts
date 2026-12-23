@@ -6,10 +6,8 @@ import type { GoogleProfile } from "better-auth/social-providers";
 import { decodeJwt } from "jose";
 import * as z from "zod";
 import { parseAvatarUrl } from "@/chat/identities/avatar";
-import {
-  GOOGLE_IDENTITY_PROVIDER,
-  normalizeIdentityEmail,
-} from "@/chat/identities/identity";
+import { GOOGLE_IDENTITY_PROVIDER } from "@/chat/identities/identity";
+import { normalizeIdentityEmail } from "@/chat/identity-email";
 import { recordGoogleSignIn } from "@/chat/identities/sql";
 import { getActiveSpan, getRootSpan } from "@/chat/sentry";
 import { isAllowedDomain } from "@/chat/identities/trust";

@@ -16,13 +16,13 @@ import {
   McpServiceAccountRequiredError,
 } from "@/chat/mcp/errors";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
-import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
+import type { PluginHookRunner } from "@/chat/plugin-hooks/runner";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import {
   createMcpAuthOrchestration,
   type McpSignInPause,
-} from "@/chat/services/mcp-auth-orchestration";
-import { toActiveMcpCatalogSummaries } from "@/chat/tool-support/skill/mcp-tool-summary";
+} from "@/turn-steps/mcp-auth";
+import { toActiveMcpCatalogSummaries } from "@/chat/tool-runtime/mcp-tool-summary";
 import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { SignInWaiter } from "./auth-gate";

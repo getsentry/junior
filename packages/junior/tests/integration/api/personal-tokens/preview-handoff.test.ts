@@ -4,10 +4,10 @@ import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { apiErrorSchema, createdPersonalTokenSchema } from "@/api/schema";
 import { turnBehavior } from "@/threads/kind-behavior";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { createTools } from "@/app/tool-support/create-tools";
-import { createToolState } from "@/chat/tool-support/tool-state";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
 import { useAppContext } from "../../../fixtures/app-context";
 

@@ -13,7 +13,7 @@ import { threadIdInput } from "@/threads/operations/inputs";
 import { apnsTokenSchema } from "@/chat/apns-token";
 import { savePushToken } from "@/chat/notifications/store";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
-import { createPluginTaskStarter } from "@/chat/plugins/task-start";
+import { createPluginTaskStarter } from "@/chat/plugin-hooks/task-start";
 import { automationIdInput } from "@/automations/operations/agent-tool";
 import { resolveViewerTaskCandidate } from "@/automations/read";
 import { pushLiveActivityState, startLiveActivities } from "./push";

@@ -18,7 +18,7 @@ import {
   WORKSPACE_SNAPSHOT_READY_EVENT,
   WORKSPACE_SNAPSHOT_RESOURCE_TYPE,
   workspaceSnapshotEvents,
-} from "@/chat/sandbox/snapshot/events";
+} from "@/chat/events/workspace-snapshot";
 
 const catalog: EventCatalog = {
   github: eventCatalogEntry({

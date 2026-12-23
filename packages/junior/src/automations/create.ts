@@ -29,7 +29,7 @@ import {
   SCHEDULED_AUTOMATION_SYSTEM_ACTOR,
   type ScheduledAutomationPrincipal,
 } from "@/automations/schedules/types";
-import { resolveTaskTitle } from "@/chat/services/short-title";
+import { resolveTaskTitle } from "@/threads/short-title";
 import { requireSlackChannelMessageScope } from "@/chat/slack/channel-message-events";
 import { resolveTaskOutcomes } from "@/chat/task-outcomes";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

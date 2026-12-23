@@ -8,8 +8,8 @@ import {
   sendFilesInputSchema,
   sendFilesResultSchema,
   type MaterializeFile,
-} from "@/chat/tool-support/send-files";
-import type { ToolState } from "@/chat/tool-support/types";
+} from "@/chat/tool-runtime/send-files";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
 /** @runBuilt sendFiles */

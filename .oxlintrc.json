@@ -224,7 +224,7 @@
       "files": [
         "packages/junior/src/chat/cache-warming/recorder.ts",
         "packages/junior/src/chat/pi/chat-span.ts",
-        "packages/junior/src/chat/sandbox/egress/vercel.ts"
+        "packages/junior/src/chat/egress/vercel.ts"
       ],
       "rules": {
         "junior/no-service-fallback": "off"
@@ -396,7 +396,7 @@
       "files": [
         "packages/junior/src/chat/pi/**",
         "packages/junior/src/chat/core-model.ts",
-        "packages/junior/src/chat/plugins/model.ts"
+        "packages/junior/src/chat/plugin-hooks/model.ts"
       ],
       "rules": {
         "no-restricted-imports": "off"

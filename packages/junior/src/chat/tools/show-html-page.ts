@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import * as z from "zod";
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
@@ -13,20 +14,19 @@ import {
   sendFilesResultSchema,
   type FileAttachments,
   type FileDelivery,
-} from "@/chat/tool-support/send-files";
+} from "@/chat/tool-runtime/send-files";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolState } from "@/chat/tool-support/types";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
-import {
-  ANNOTATION_SUBJECT_KINDS,
-  CORE_ANNOTATION_PLUGIN,
-} from "@/chat/plugins/annotations";
+import { ANNOTATION_SUBJECT_KINDS } from "@/threads/annotations";
+import { CORE_ANNOTATION_PLUGIN } from "@/chat/object-cards/annotation-subject";
 import { saveObjectAnnotations } from "@/threads/annotation-results";
 
 /** @runBuilt showHtmlPage */
 export function createShowHtmlPageTool(
-  app: Pick<BaseContext, "config" | "sql" | "state"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<ThreadsContext, "stores"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   state: ToolState,

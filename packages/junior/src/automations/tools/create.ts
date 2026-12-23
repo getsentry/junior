@@ -11,7 +11,7 @@ import {
 } from "@/automations/edit-schema";
 import { requireAutomationSkill } from "@/automations/edit-rules";
 import { createAutomation } from "@/automations/create";
-import type { SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import {
   requireToolCaller,
   requireToolCreator,
@@ -34,7 +34,7 @@ import { requireEventAutomationTrigger } from "@/automations/events/tool-support
 import type { EventCatalog } from "@/chat/events/catalog";
 import { scheduleIntentFromTool } from "@/automations/schedules/schedule-intent";
 import { slackChannelMessageTrigger } from "@/chat/slack/channel-message-events";
-import { SHORT_TITLE_MAX_LENGTH } from "@/chat/services/short-title";
+import { SHORT_TITLE_MAX_LENGTH } from "@/threads/short-title";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/automations/tool-source";
 
@@ -58,6 +58,7 @@ export function createAutomationTool(
     | "coreRegistrations"
     | "catalog"
     | "config"
+    | "threadLinkTypes"
     | "paths"
     | "plugins"
     | "skillDiscovery"

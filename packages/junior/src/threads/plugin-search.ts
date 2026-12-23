@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
@@ -9,7 +10,7 @@ import type {
 } from "@sentry/junior-plugin-api";
 import { findRelatedWork } from "@/chat/related-threads/work";
 import { logWarn } from "@/chat/logging";
-import { ProviderError } from "@/chat/services/provider-error";
+import { ProviderError } from "@/chat/pi/provider-error";
 import {
   searchThreads,
   type ThreadSearch,
@@ -34,7 +35,8 @@ function toMatch(match: ThreadSearchResult): PluginThreadMatch {
 }
 
 export function createPluginThreads(
-  app: Pick<BaseContext, "config" | "sql" | "state"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<ThreadsContext, "stores"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,

@@ -7,7 +7,7 @@ import type {
 } from "@sentry/junior-plugin-api";
 import { readRootAutomationRun } from "@/automations/thread-run";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
-import { readActorIdentity, readIdentityById } from "@/chat/plugins/viewer";
+import { readActorIdentity, readIdentityById } from "@/chat/identities/viewer";
 
 type ResolvedPerson = { identity: Identity; user?: User };
 

@@ -6,8 +6,7 @@ import {
   canStartChildAgents,
   resolveToolRuntimeRoute,
 } from "@/chat/agent/tools";
-import type { MessageAgent } from "@/chat/tool-support/agent-tools";
-import type { SpawnAgent } from "@/chat/tool-support/agent-tools";
+import type { MessageAgent, SpawnAgent } from "@/chat/tool-runtime/agent-tools";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { resolveThreadPrivacy } from "@/chat/thread-privacy";
@@ -20,16 +19,16 @@ import {
 import { credentialAuditSource } from "@/chat/credentials/audit";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { watchCreatorFor } from "@/chat/events/watch-creator";
-import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
+import { readIdentityByIdFromSql } from "@/chat/identities/viewer";
 import { readThreadSpace } from "@/spaces/configuration";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
-import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
-import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
+import type { SandboxEgressSignalTransport } from "@/chat/egress/signals";
+import type { SandboxEgressTracePropagationConfig } from "@/chat/egress/tracing";
 import type {
   CreateTools,
   ToolRuntimeContext,
-} from "@/chat/tool-support/types";
+} from "@/chat/tool-runtime/types";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { SignInDeps } from "./auth-gate";
 import { throwAuthRequired } from "./auth-signal";

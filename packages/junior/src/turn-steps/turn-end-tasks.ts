@@ -1,11 +1,13 @@
 import type { AppContext } from "@/app/context-types";
-import type { PluginTaskQueueMessage } from "@/chat/plugins/task-queue";
+import type {
+  PluginTaskQueueMessage,
+  SendPluginTask,
+} from "@/chat/plugins/task-queue";
 import {
   processPluginTask,
   scheduleSessionCompletedPluginTasks,
   scheduleTurnEndedPluginTasks,
 } from "@/turn-steps/plugin-task-runner";
-import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { THREAD_METADATA_TASK } from "@/turn-steps/thread-metadata-task";
 import type { TurnBehavior } from "@/threads/kind-behavior";
 import type { QueueConsumer } from "@/queue/contract";
@@ -15,7 +17,7 @@ import { loadThreadSlackTenantIds } from "@/threads/sql/event-actor";
 import {
   scheduleThreadTitle,
   settleThreadTitleWork,
-} from "@/chat/services/thread-title";
+} from "@/turn-steps/thread-title";
 import { coerceThreadState } from "@/chat/state/thread";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurn, type TurnRecord } from "@/core/turn/state";

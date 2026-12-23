@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { PluginEmbedder, PluginReranker } from "@sentry/junior-plugin-api";
@@ -21,7 +22,8 @@ function rerankDocument(result: ThreadSearchResult): string | undefined {
 }
 
 export async function rankRelatedWork(
-  app: Pick<BaseContext, "config" | "sql" | "state"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   input: {
     embedder: PluginEmbedder;

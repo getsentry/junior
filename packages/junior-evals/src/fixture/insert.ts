@@ -14,8 +14,8 @@ import {
 import type { AutomationTask } from "@/db/automation-task";
 import type { EventAutomation } from "@/automations/events/types";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
-import { createPluginEmbedder } from "@/chat/plugins/model";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
+import { createPluginEmbedder } from "@/chat/plugin-hooks/model";
+import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
 import {
   insertInboxItem as insertStoredInboxItem,
   type InboxItemContent,

@@ -24,7 +24,7 @@ import {
   type AutomationActivityPosition,
 } from "./collection";
 import { sumUtcHoursIntoSixHours } from "@/reporting/window";
-import { fallbackShortTitle } from "@/chat/services/short-title";
+import { fallbackShortTitle } from "@/threads/short-title";
 import {
   automationTaskDescription,
   automationTaskSchema,

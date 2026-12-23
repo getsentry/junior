@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import {
@@ -22,7 +23,7 @@ import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import { threadSimilarity, embedThreadQuery } from "@/threads/embedding";
 import { threadSearchVector } from "@/threads/metadata/store";
 import { createAnnotationLabeler } from "@/threads/annotation-labels";
-import { listThreadAnnotationsById } from "@/chat/plugins/annotations";
+import { listThreadAnnotationsById } from "@/threads/annotations";
 import {
   annotationMatches,
   hasMatchingAnnotation,
@@ -100,7 +101,8 @@ export interface ThreadSearch {
 }
 
 export async function searchThreads(
-  app: Pick<BaseContext, "config" | "state"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "state"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   db: JuniorDatabase,
   args: {

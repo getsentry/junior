@@ -1,12 +1,12 @@
 import type { AppContext } from "@/app/context-types";
 import type { Actor } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
-import { AGENT_UPDATE_EVENT_TYPE } from "@/threads/agent-event-type";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/events/agent-event-type";
 import type { AgentUpdate } from "@/chat/child-agents/agent-update";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { findMatchingWatches, type Watch } from "@/chat/events/store";
 import { logException } from "@/chat/logging";
-import { updateEventKey, type UpdateKey } from "@/threads/watch-events";
+import { updateEventKey, type UpdateKey } from "@/chat/events/agent-events";
 
 export type MatchedWatch = { eventType: string; watch: Watch };
 

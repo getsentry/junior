@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import type { BaseContext } from "@/base-context";
 import { isPersonInput } from "@/threads/kind-behavior";
 import { setAutomatedTurnLimit } from "@/threads/stop-state";
-import { recordFinishedTurnForAutomatedLimit } from "@/chat/services/automated-turn-limit";
+import { recordFinishedTurnForAutomatedLimit } from "@/turn-steps/automated-turn-count";
 import type { EngineContext } from "@/core/engine-context";
 import { findWaitingInputs } from "@/core/turn/inbox";
 import type { WaitingInput } from "@/core/turn/place";

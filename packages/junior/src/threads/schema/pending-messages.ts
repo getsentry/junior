@@ -2,7 +2,8 @@ import { artifactCommentsSchema } from "@/artifacts/comments";
 import * as z from "zod";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
 import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
-import { actorIdentitySchema, threadDetailReportSchema } from "./thread";
+import { threadDetailReportSchema } from "./thread";
+import { actorIdentitySchema } from "@/chat/identities/schema/actor-identity";
 
 export const threadPendingMessageDeliverySchema = z.enum([
   "defer",

@@ -12,8 +12,8 @@ import {
   findToolAttachment,
   storeToolAttachment,
   type ToolAttachments,
-} from "@/chat/tool-support/attachments";
-import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-cap";
+} from "@/chat/tool-runtime/attachments";
+import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-limit";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { logWarn } from "@/chat/logging";

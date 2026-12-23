@@ -1,6 +1,6 @@
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { BaseContext } from "@/base-context";
-import { serviceAccountOnly } from "@/chat/credentials/service-account";
+import { serviceAccountOnly } from "@/chat/plugins/service-account-rules";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { getMcpStoredOAuthCredentials } from "./auth-store";
 import {

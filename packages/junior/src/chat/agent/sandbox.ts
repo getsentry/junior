@@ -13,8 +13,8 @@ import type { LogContext } from "@/chat/logging";
 import { formatSandboxCommandResult } from "@/chat/sandbox/command-result";
 import { buildCommandScript } from "@/chat/sandbox/noninteractive-command";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
-import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
-import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
+import type { SandboxEgressTracePropagationConfig } from "@/chat/egress/tracing";
+import type { SandboxEgressSignalTransport } from "@/chat/egress/signals";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 import {
@@ -23,7 +23,7 @@ import {
   type SandboxTools,
 } from "@/chat/sandbox/sandbox";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import type { SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import type { Workspace } from "@/workspaces/types";
 import { writeSandboxGeneratedFiles } from "@/chat/sandbox/generated-files";
 import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";

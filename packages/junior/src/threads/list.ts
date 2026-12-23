@@ -49,10 +49,10 @@ import {
 } from "./schema/feed";
 import { childAgentTotalsReport, readThreadTreeMetricsFromSql } from "./usage";
 import { readThreadAuxiliaryCostsFromSql } from "./auxiliary-costs";
-import { listThreadAnnotationsById } from "@/chat/plugins/annotations";
+import { listThreadAnnotationsById } from "@/threads/annotations";
 import { readLiveAnnotationsById } from "@/chat/object-cards/live-annotations";
-import { listThreadSidebarAnnotations } from "@/chat/plugins/thread-sidebar";
-import { listThreadWork } from "@/chat/plugins/unfinished-work";
+import { listThreadSidebarAnnotations } from "@/threads/plugin-sidebar";
+import { listThreadWork } from "@/threads/unfinished-work";
 import { readThreadTrees } from "@/threads/sql/thread-tree";
 import { lastMessageAtSql } from "@/threads/sql/last-message";
 import { isThreadPriority } from "./priority";
@@ -428,6 +428,7 @@ export async function readThreadFeedFromSql(
     AppContext,
     | "catalog"
     | "config"
+    | "threadLinkTypes"
     | "coreRegistrations"
     | "plugins"
     | "slackTeamDomains"
@@ -761,6 +762,7 @@ export async function readThreadFeed(
     AppContext,
     | "catalog"
     | "config"
+    | "threadLinkTypes"
     | "coreRegistrations"
     | "plugins"
     | "slackTeamDomains"

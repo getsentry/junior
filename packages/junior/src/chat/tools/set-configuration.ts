@@ -15,7 +15,7 @@ import { getConfigDefaults } from "@/chat/configuration/defaults";
 import { readSpace } from "@/spaces/store";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import type { AppContext } from "@/app/context-types";
 

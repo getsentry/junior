@@ -17,7 +17,7 @@ import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { renderEventTaskBatch } from "@/chat/events/delivery/notification";
 import { renderTaskInput } from "@/chat/task-input";
-import { authorizationCompletedText } from "@/chat/pi/thread-events";
+import { authorizationCompletedText } from "@/threads/pi-messages";
 import { readSystemPromptFiles, type SystemPromptFiles } from "@/chat/prompt";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";

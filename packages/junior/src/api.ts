@@ -55,7 +55,7 @@ export {
   readViewerAvatarUrl,
   resolveViewerUser,
   updateViewerDisplayName,
-} from "./chat/plugins/viewer";
+} from "@/chat/identities/viewer";
 export type { AppContext, JuniorApiVariables };
 export { jsonResponse, REVALIDATED_READ_PATHS, revalidateContent };
 

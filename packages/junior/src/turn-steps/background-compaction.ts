@@ -9,8 +9,8 @@ import {
   requestBackgroundCompaction,
   SNAPSHOT_TTL_MS,
   type BackgroundRequestPrefix,
-} from "@/chat/services/background-compaction";
-import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
+} from "@/chat/compaction/background-compaction";
+import type { BackgroundCompactionQueue } from "@/chat/compaction/background-compaction-queue";
 import type { EngineContext } from "@/core/engine-context";
 import { loadAgentHistory } from "@/core/history/read";
 import { findRefusedReplySeqs } from "@/delivery/reply-failed";

@@ -3,7 +3,7 @@ import type { ThreadKind } from "@/threads/store";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
 import { threadKindOf } from "./thread-row";
-import { nextDetailVersion } from "./detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 import { threadSubtree, threadSubtreeColumns } from "./subtree";
 
 export type ThreadTreeNode = {

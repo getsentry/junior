@@ -23,12 +23,12 @@ import { logException } from "@/chat/logging";
 import {
   findProviderError,
   getProviderErrorAttributes,
-} from "@/chat/services/provider-error";
+} from "@/chat/pi/provider-error";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ToolsWake } from "@/core/tool";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
 import { getWorkspace } from "@/workspaces/store";
-import { codeModeAttemptId } from "@/chat/tool-support/codemode-result";
+import { codeModeAttemptId } from "@/chat/tool-runtime/codemode-result";
 import { juniorThreadEvents } from "@/db/schema";
 import {
   inputProvenance,

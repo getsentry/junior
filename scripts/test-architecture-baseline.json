@@ -9,7 +9,7 @@
     "packages/junior/tests/fixtures/model-stream.ts": 6,
     "packages/junior/tests/fixtures/title-model.ts": 1,
     "packages/junior/tests/unit/routing/subscribed-decision.test.ts": 2,
-    "packages/junior/tests/unit/services/short-title.test.ts": 5
+    "packages/junior/tests/unit/threads/short-title.test.ts": 5
   },
   "runtime-config-mutation": {},
   "junior-module-mocks": {},
@@ -35,8 +35,8 @@
     "packages/junior/src/threads/sql/purge.ts": 2,
     "packages/junior/src/threads/sql/store.ts": 7,
     "packages/junior/src/chat/ingress/slack-thread-unfurl.ts": 1,
-    "packages/junior/src/chat/plugins/hooks/context.ts": 1,
-    "packages/junior/src/chat/plugins/hooks/tools.ts": 1,
+    "packages/junior/src/chat/plugin-hooks/context.ts": 1,
+    "packages/junior/src/chat/plugin-hooks/tools.ts": 1,
     "packages/junior/src/chat/prompt.ts": 2,
     "packages/junior/src/chat/slack/automated-turn-limit-notice.ts": 1,
     "packages/junior/src/chat/slack/continue-in-slack.ts": 1,

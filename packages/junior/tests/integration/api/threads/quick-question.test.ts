@@ -8,18 +8,18 @@ import {
   threadDetailReportSchema,
   versionsSchema,
 } from "@/api/schema";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { openThreadProjection } from "@/threads/projection";
 import { historyItemFromPiMessage } from "@/core/history/items";
-import { contextProvenance } from "@/threads/provenance";
+import { contextProvenance } from "@/chat/provenance";
 import { turnStartedKey } from "@/core/turn/started";
 import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { purgeThreadTree } from "@/threads/sql/purge";
 import { createReadThreadEventTool } from "@/chat/tools/read-thread-event";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { HistoryBaseMissingError, loadModelSession } from "@/core/history/base";
 import { loadAgentHistory } from "@/core/history/read";
-import { loadPluginPromptHistory } from "@/chat/plugins/prompt-history";
+import { loadPluginPromptHistory } from "@/chat/plugin-hooks/prompt-history";
 import { memoryRecallContextSchema } from "@/chat/memory/recall";
 import { MEMORY_REGISTRATION_NAME } from "@/chat/memory/registration";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";

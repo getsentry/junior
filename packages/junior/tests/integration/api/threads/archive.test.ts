@@ -12,7 +12,7 @@ import {
 } from "@/api/schema";
 import { webActorFromUser } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { useAppContext } from "../../../fixtures/app-context";

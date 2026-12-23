@@ -44,7 +44,7 @@ import type { EventAutomation } from "@/automations/events/types";
 import { changedEventMatch } from "@/automations/events/tool-support";
 import { saveEventAutomation } from "@/automations/events/store";
 import type { EventCatalog } from "@/chat/events/catalog";
-import type { SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import { logInfo } from "@/chat/logging";
 import { editScheduledAutomation } from "@/automations/schedules/edit";
 import { scheduleIntentFromTool } from "@/automations/schedules/schedule-intent";
@@ -263,6 +263,7 @@ export function createUpdateAutomationTool(
     | "coreRegistrations"
     | "catalog"
     | "config"
+    | "threadLinkTypes"
     | "paths"
     | "plugins"
     | "skillDiscovery"

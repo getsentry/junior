@@ -6,7 +6,7 @@ import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { createPluginEgress } from "@/chat/egress/plugin";
 import { createPluginCache } from "@/chat/plugins/cache";
-import type { ActionDescription } from "@/chat/tool-support/definition";
+import type { ActionDescription } from "@/chat/tool-support/action-description";
 
 const GUARDIAN_FACTS_ACTOR = { platform: "system", name: "guardian" } as const;
 

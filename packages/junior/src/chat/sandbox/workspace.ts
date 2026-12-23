@@ -1,10 +1,4 @@
-export type SandboxNetworkPolicy =
-  | "allow-all"
-  | {
-      credentialEgress?: { credentialToken: string; domains: string[] };
-      traceHeaders?: { domains: string[]; headers: Record<string, string> };
-    };
-
+import type { SandboxNetworkPolicy } from "@/chat/egress/network-policy";
 export interface SandboxCommandResult {
   exitCode: number;
   stderr: string;

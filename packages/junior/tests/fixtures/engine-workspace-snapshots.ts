@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AppContext } from "@/app/context-types";
 import { ingestEvent } from "@/chat/events/delivery/ingest";
 import { SYSTEM_AUTHOR } from "@/chat/identities/trust";
-import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner";
+import { processWorkspaceSnapshotJob } from "@/workspaces/snapshot-job-runner";
 import * as snapshotProfile from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import {

@@ -1,3 +1,4 @@
+import { actorIdentitySchema } from "@/chat/identities/schema/actor-identity";
 import { artifactCommentsSchema } from "@/artifacts/comments";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
 import { messageCardRefSchema } from "@/threads/cards";
@@ -7,20 +8,20 @@ import { threadReadPositionSchema } from "./read-position";
 import { threadKindSchema } from "./kind";
 import { threadReportStatusSchema } from "./status";
 import { spaceRefSchema } from "@/spaces/schema/space";
-import { objectTypeSchema } from "@sentry/junior-plugin-api";
+import {
+  objectTypeSchema,
+  threadSidebarAnnotationSchema,
+  liveAnnotationSchema,
+  threadEventPresentationSchema,
+} from "@sentry/junior-plugin-api";
 import {
   threadTurnFailureCodeSchema,
   threadTurnFailureReasonSchema,
 } from "@/threads/history";
 import { agentTypeSchema } from "@/chat/child-agents/agent-types";
-import { isAgentMessageEventType } from "@/threads/agent-event-type";
+import { isAgentMessageEventType } from "@/chat/events/agent-event-type";
 import { usageCostSchema, usageSchema } from "@/usage-schema";
 import { threadChildAgentTotalsSchema } from "./child-agent-totals";
-import {
-  threadSidebarAnnotationSchema,
-  liveAnnotationSchema,
-  threadEventPresentationSchema,
-} from "@sentry/junior-plugin-api";
 import { objectPreviewImageSchema } from "@/chat/images/schema/preview-image";
 import { ACTIVITY_PREVIEW_MAX_LENGTH } from "@/threads/activity-preview-text";
 
@@ -100,16 +101,6 @@ export const threadEventsQuerySchema = z.union([
     })
     .strict(),
 ]);
-
-export const actorIdentitySchema = z
-  .object({
-    avatarUrl: z.string().optional(),
-    email: z.string().optional(),
-    fullName: z.string().optional(),
-    slackUserId: z.string().optional(),
-    slackUserName: z.string().optional(),
-  })
-  .strict();
 
 export const threadAuxiliaryCostsSchema = z
   .object({
@@ -764,7 +755,6 @@ export type ThreadSurface = z.infer<typeof threadSurfaceSchema>;
 export type ThreadCost = z.infer<typeof threadCostSchema>;
 export type ThreadUsage = z.infer<typeof threadUsageSchema>;
 export type ThreadAuxiliaryCosts = z.infer<typeof threadAuxiliaryCostsSchema>;
-export type ActorIdentity = z.infer<typeof actorIdentitySchema>;
 export type AgentMessagePeer = z.infer<typeof agentMessagePeerSchema>;
 export type ThreadActivityPreview = z.infer<typeof threadActivityPreviewSchema>;
 export type ThreadSummaryReport = z.infer<typeof threadSummaryReportSchema>;

@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
@@ -5,8 +6,8 @@ import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, inArray, or, sql } from "drizzle-orm";
 import { readLiveAnnotations } from "@/chat/object-cards/live-annotations";
-import { listThreadAnnotations } from "@/chat/plugins/annotations";
-import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
+import { listThreadAnnotations } from "@/threads/annotations";
+import { readIdentityByIdFromSql } from "@/chat/identities/viewer";
 import { juniorThreads } from "@/db/schema";
 import { topLevelThread } from "@/threads/sql/listed";
 import { isSpaceRoot } from "@/spaces/tree-space";
@@ -149,7 +150,8 @@ export async function selectMessageCardRefs(
 }
 
 export async function loadPendingMessageCards(
-  app: Pick<BaseContext, "config" | "sql" | "state"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<ThreadsContext, "stores"> &
     PluginsContext,
   threadId: string,

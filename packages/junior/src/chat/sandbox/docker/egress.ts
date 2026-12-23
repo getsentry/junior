@@ -22,9 +22,9 @@ import {
 } from "@/chat/sandbox/docker/relay";
 import { dockerSandboxDir } from "@/chat/sandbox/docker/settings";
 import { logWarn } from "@/chat/logging";
-import { matchesSandboxEgressDomain } from "@/chat/sandbox/egress/policy";
-import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
-import type { SandboxNetworkPolicy } from "@/chat/sandbox/workspace";
+import { matchesSandboxEgressDomain } from "@/chat/egress/policy";
+import { executeSandboxEgressRequest } from "@/chat/egress/proxy";
+import type { SandboxNetworkPolicy } from "@/chat/egress/network-policy";
 
 const CHAIN = "JUNIOR_EGRESS";
 const DIRECT_RANGES = [

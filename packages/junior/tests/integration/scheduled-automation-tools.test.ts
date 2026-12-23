@@ -12,7 +12,7 @@ import {
   automationToolContext,
   type AutomationToolContext,
 } from "@/automations/tool-access";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import {
   claimDueScheduledRun,
   markScheduledRunFailed,
@@ -24,10 +24,10 @@ import {
   saveScheduledAutomation,
 } from "@/automations/schedules/tasks";
 import type { ScheduledAutomation } from "@/automations/schedules/types";
-import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { listThreadAnnotations } from "@/chat/plugins/annotations";
+import { getPluginTools } from "@/chat/plugin-hooks/tools";
+import { listThreadAnnotations } from "@/threads/annotations";
 import { createTools } from "@/app/tool-support/create-tools";
-import { createToolState } from "@/chat/tool-support/tool-state";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 import type { ToolExecuteOptions } from "@/chat/tool-support/definition";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorDatabase } from "@/db/db";

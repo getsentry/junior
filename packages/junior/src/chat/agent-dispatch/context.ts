@@ -11,23 +11,23 @@ import {
   bindSlackDirectCredentialSubject,
 } from "@/chat/credentials/subject";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import { createPluginThreadAnnotations } from "@/chat/plugins/annotations";
-import { createPluginThreadChanges } from "@/chat/plugins/thread-changes";
+import { createPluginThreadAnnotations } from "@/threads/annotations";
+import { createPluginThreadChanges } from "@/chat/plugin-hooks/thread-changes";
 import { createPluginLogger } from "@/chat/plugins/logging";
-import { createPluginEmbedder } from "@/chat/plugins/model";
-import { createPluginState } from "@/chat/plugins/state";
-import { createPluginUsers } from "@/chat/plugins/viewer";
+import { createPluginEmbedder } from "@/chat/plugin-hooks/model";
+import { createPluginState } from "@/chat/plugin-hooks/state";
+import { createPluginUsers } from "@/chat/identities/viewer";
 import type { ShowInboxItem } from "@/inbox/changes";
 import { createPluginInboxItems } from "@/inbox/plugin";
 import type { SendPluginTask } from "@/chat/plugins/task-queue";
-import { createPluginTaskStarter } from "@/chat/plugins/task-start";
+import { createPluginTaskStarter } from "@/chat/plugin-hooks/task-start";
 import {
   buildDispatchId,
   createOrGetDispatch,
   getPluginDispatchProjection,
   isTerminalDispatchStatus,
 } from "./store";
-import type { IdentityDispatcher } from "@/chat/plugins/hooks/routes";
+import type { IdentityDispatcher } from "@/chat/plugin-hooks/routes";
 import { enqueueAgentDispatch } from "./work";
 import type { BoundDispatchOptions, SlackDispatchOptions } from "./types";
 import {

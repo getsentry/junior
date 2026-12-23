@@ -1,12 +1,12 @@
 import type { ThreadsContext } from "@/threads/context";
-import type { ToolState } from "@/chat/tool-support/types";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import {
   sendFiles,
   sendFilesInputSchema,
   sendFilesResultSchema,
   type FileAttachments,
   type MaterializeFile,
-} from "@/chat/tool-support/send-files";
+} from "@/chat/tool-runtime/send-files";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
 /** @runBuilt sendFiles */

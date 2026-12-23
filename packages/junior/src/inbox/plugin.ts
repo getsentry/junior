@@ -11,7 +11,7 @@ import {
   type PluginReviewNotice,
 } from "@sentry/junior-plugin-api";
 import { readThreadAccessFromSql } from "@/threads/access";
-import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
+import { readIdentityByIdFromSql } from "@/chat/identities/viewer";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorInboxItems } from "@/db/schema";
 import type { ShowInboxItem } from "./changes";

@@ -7,7 +7,7 @@ import {
 } from "@/chat/encryption/secret";
 import { logWarn } from "@/chat/logging";
 import type { BaseContext } from "@/base-context";
-import { readLegacyThreadKeys } from "@/threads/legacy-keys";
+import { readLegacyThreadKeys } from "@/chat/state/legacy-thread-keys";
 
 export interface EncryptedState {
   get(key: string): Promise<unknown>;

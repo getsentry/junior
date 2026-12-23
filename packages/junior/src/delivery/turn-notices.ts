@@ -6,7 +6,7 @@ import {
 } from "@/threads/history";
 import { toStoredThreadMessage } from "@/threads/messages";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { normalizeThreadText } from "@/chat/services/thread-memory";
+import { normalizeThreadText } from "@/threads/thread-memory";
 import type { EngineContext } from "@/core/engine-context";
 import { juniorThreadEvents } from "@/db/schema";
 import type { HostEngineContext } from "@/turn-steps/engine-context";

@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { CodeChangeState } from "@sentry/junior-plugin-api";
@@ -7,7 +8,7 @@ import { readThreadEventPage } from "@/threads/event-page";
 import { annotationLabel } from "@/chat/object-cards/live-annotations";
 import { codeChangeUrl } from "@/chat/plugins/code-links";
 import { createSqlStore } from "@/threads/sql/store";
-import { listThreadAnnotations } from "@/chat/plugins/annotations";
+import { listThreadAnnotations } from "@/threads/annotations";
 import { juniorCodeChanges, juniorCodeRepositories } from "@/db/schema";
 import {
   transcriptEntriesFromReportEvents,
@@ -60,7 +61,8 @@ async function readReportEventsThrough(
 }
 
 export async function threadMetadataInputFromSql(
-  app: Pick<BaseContext, "config" | "sql" | "state"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   throughSeq: number,

@@ -1,11 +1,8 @@
 import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import type { ThreadsContext } from "@/threads/context";
 import type { ThreadTurnFailureCode } from "./history";
-import {
-  threadNoteEvent,
-  JUNIOR_NATIVE_EVENT_NAMESPACE,
-  MAX_THREAD_NOTE_CHARS,
-} from "./structured-events";
+import { threadNoteEvent, MAX_THREAD_NOTE_CHARS } from "./structured-events";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
 
 function failedTurnNote(
   failureCode: ThreadTurnFailureCode,

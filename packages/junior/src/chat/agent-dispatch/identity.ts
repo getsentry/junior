@@ -1,4 +1,4 @@
-import type { IdentityDispatcher } from "@/chat/plugins/hooks/routes";
+import type { IdentityDispatcher } from "@/chat/plugin-hooks/routes";
 import type { AppContext } from "@/app/context-types";
 import { identityDispatchOptionsSchema } from "@sentry/junior-plugin-api";
 import { webActorFromUser } from "@/chat/actor";

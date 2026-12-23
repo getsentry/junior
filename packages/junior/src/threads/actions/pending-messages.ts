@@ -12,7 +12,7 @@ import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { isPersonInput } from "@/threads/kind-behavior";
 import { storedMessageMetaReadSchema } from "@/threads/message-meta";
 import { resolveMentions } from "@/chat/identities/mentions";
-import { type ActorIdentity } from "@/threads/schema/thread";
+import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 import {
   type ThreadPendingMessage,
   type ThreadPendingMessagesReport,
@@ -21,7 +21,7 @@ import {
   createThreadAccessReader,
   type ThreadAccessReader,
 } from "@/threads/access";
-import { webActorUserIds } from "@/threads/legacy-web-actor-id";
+import { webActorUserIds } from "@/chat/credentials/legacy-web-actor-id";
 import { listWebAuthorizations } from "@/threads/web-authorization";
 
 function pendingActorIdentity(actor: SlackActor | WebActor): ActorIdentity {

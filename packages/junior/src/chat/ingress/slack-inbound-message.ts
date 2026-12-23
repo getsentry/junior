@@ -13,7 +13,7 @@ import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import {
   getMessageAuthorIdentityId,
   isMessageAuthorTrusted,
-} from "@/chat/services/message-actor-identity";
+} from "@/chat/identities/message-actor";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
 import { createSlackDestination } from "@/chat/destination";
 import {

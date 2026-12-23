@@ -1,5 +1,5 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { webActorUserIds } from "@/threads/legacy-web-actor-id";
+import { webActorUserIds } from "@/chat/credentials/legacy-web-actor-id";
 import type { AppContext } from "@/app/context-types";
 import { throwApiError } from "@/operations/http";
 import type {

@@ -18,7 +18,7 @@ import type { GuardianBatch } from "@/chat/guardian/gate";
 import type { Action, Guardian, Review, Rule } from "@/chat/guardian/guardian";
 import type { GuardianDestinationFact } from "@/chat/guardian/policy";
 import { logWarn } from "@/chat/logging";
-import { ProviderError } from "@/chat/services/provider-error";
+import { ProviderError } from "@/chat/pi/provider-error";
 
 const assessmentSchema = z
   .object({

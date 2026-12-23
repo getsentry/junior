@@ -1,20 +1,20 @@
 import type { BotConfig } from "@/chat/config";
-import { threadMessageProvenanceSchema } from "@/threads/provenance";
+import { threadMessageProvenanceSchema } from "@/chat/provenance";
 import {
   CONTEXT_COMPACTION_PROMPT_NAME,
   summarizeContext,
-} from "@/chat/services/context-summary";
+} from "@/chat/compaction/context-summary";
 import { logException } from "@/chat/logging";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
   ContextInputLimitExceededError,
   type ActiveContextCompactionArgs,
-} from "@/chat/services/context-compaction";
-import { compactionReplacementSchema } from "@/chat/services/compaction-event";
-import type { CompactionPlan } from "@/chat/services/context-compaction-plan";
-import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
-import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
-import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
+} from "@/chat/compaction/context-compaction";
+import { compactionReplacementSchema } from "@/threads/compaction-event";
+import type { CompactionPlan } from "@/chat/compaction/context-compaction-plan";
+import { compactWithPreparedSummary } from "@/chat/compaction/context-compaction-swap";
+import type { BackgroundCompactionQueue } from "@/chat/compaction/background-compaction-queue";
+import { estimateRequestOverheadTokens } from "@/chat/pi/token-estimate";
 import type { ModelClient } from "@/core/model/client";
 import { foldCurrentSystemMessage } from "@/core/prompt/system-messages";
 import type { AdvanceTurnOptions, ModelCallRequest } from "@/core/turn/advance";

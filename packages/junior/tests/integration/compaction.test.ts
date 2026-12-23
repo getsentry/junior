@@ -12,8 +12,8 @@ import {
   calculateContextCompactionTriggerTokens,
   calculateContextInputLimitTokens,
   getAgentBackgroundCompactionMarkTokens,
-} from "@/chat/services/context-budget";
-import { estimateMessagesTokens } from "@/chat/services/token-estimate";
+} from "@/chat/pi/context-budget";
+import { estimateMessagesTokens } from "@/chat/pi/token-estimate";
 import {
   AGENT_MODEL,
   heldReply,

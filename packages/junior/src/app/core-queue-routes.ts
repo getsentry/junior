@@ -29,7 +29,7 @@ import { createTurnTools } from "@/turn-steps/tools";
 import { saveSlackUserNames } from "@/chat/slack/user";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
-import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
+import type { SandboxEgressTracePropagationConfig } from "@/chat/egress/tracing";
 
 export function mountCoreQueueRoutes(
   app: Hono,

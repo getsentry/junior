@@ -10,11 +10,8 @@ import {
 import { loadThreadSkillNames } from "@/threads/projection";
 import { missingAutomationSkillReason } from "@/automations/skill";
 import { loadSkillResult, renderInvokedSkill } from "@/chat/skill-load";
-import {
-  findSkillByName,
-  parseSkillInvocations,
-  type SkillMetadata,
-} from "@/chat/skills";
+import { findSkillByName, parseSkillInvocations } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import type { UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { turnInputPayloadSchema } from "./input-payload";

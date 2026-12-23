@@ -10,8 +10,8 @@ import { createPluginThreads } from "@/threads/plugin-search";
 import {
   createPluginEmbedder,
   createPluginReranker,
-} from "@/chat/plugins/model";
-import { createPluginAnnotations } from "@/chat/plugins/annotations";
+} from "@/chat/plugin-hooks/model";
+import { createPluginAnnotations } from "@/threads/annotations";
 import { parseSlackTeamId } from "@/chat/slack/ids";
 import { createSlackThreadSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";

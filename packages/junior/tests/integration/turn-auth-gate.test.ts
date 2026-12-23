@@ -6,7 +6,7 @@ import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { ThreadImpl as SlackThreadImpl } from "chat";
 import { createSlackAdapterFixture } from "../fixtures/thread-work";
 import { getWebAuthorization } from "@/threads/web-authorization";
-import { authorizationCompletedText } from "@/chat/pi/thread-events";
+import { authorizationCompletedText } from "@/threads/pi-messages";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { clearWait } from "@/core/turn/wait";
 import { publishWake } from "@/core/turn/wake";

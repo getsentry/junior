@@ -10,7 +10,7 @@ import {
   juniorTodoVersionSeq,
   juniorUsers,
 } from "@/db/schema";
-import { touchThreadDetail } from "@/threads/sql/detail-version";
+import { touchThreadDetail } from "@/db/thread-detail-version";
 import { mapBounded } from "@/fan-out";
 import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

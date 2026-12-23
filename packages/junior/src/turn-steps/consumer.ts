@@ -11,7 +11,7 @@ import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { createContextImageFitter } from "@/chat/images/model-fit";
 import { omitShownHtmlPages } from "@/chat/html-pages/model-context";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
-import type { ListToolDefinitions } from "@/chat/tool-support/types";
+import type { ListToolDefinitions } from "@/chat/tool-runtime/types";
 import { showStepReceipts } from "@/chat/providers/slack/turn-receipts";
 import {
   showStepStatus,

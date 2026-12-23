@@ -1,4 +1,4 @@
-import { listThreadSidebarAnnotations } from "@/chat/plugins/thread-sidebar";
+import { listThreadSidebarAnnotations } from "@/threads/plugin-sidebar";
 import type { User } from "@sentry/junior-plugin-api";
 import type { Thread } from "@/threads/store";
 import type { SpaceRef } from "@/spaces/threads";
@@ -6,7 +6,7 @@ import type { AppContext } from "@/app/context-types";
 import { startSpan } from "@/chat/sentry";
 import { buildSentryThreadUrl } from "@/chat/sentry-links";
 import { resolveSlackTeamDomains } from "@/chat/slack/team-domain";
-import { readThreadModelUsageFromSql } from "@/chat/pi/sql-model-usage";
+import { readThreadModelUsageFromSql } from "@/threads/sql/model-usage";
 import { decodeThreadCursor, encodeThreadCursor } from "./cursor";
 import { readThreadAgentTree } from "./agent-tree";
 import { readFirstHumanMessageTexts } from "./first-message";
@@ -30,7 +30,7 @@ import { readThreadAuxiliaryCostsFromSql } from "./auxiliary-costs";
 import { THREAD_EVENT_PAGE_LIMIT } from "./schema/thread";
 import type { ThreadDetailReport } from "./schema/thread";
 import { objectPreviewImages } from "@/chat/images/objects";
-import { listThreadAnnotationsById } from "@/chat/plugins/annotations";
+import { listThreadAnnotationsById } from "@/threads/annotations";
 import { readLiveAnnotations } from "@/chat/object-cards/live-annotations";
 import { readThreadSourceTask } from "@/automations/read";
 import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
@@ -148,6 +148,7 @@ async function readThreadDetailFromSql(
     | "coreRegistrations"
     | "catalog"
     | "config"
+    | "threadLinkTypes"
     | "plugins"
     | "slackTeamDomains"
     | "sql"
@@ -387,6 +388,7 @@ export async function readThreadDetail(
     | "coreRegistrations"
     | "catalog"
     | "config"
+    | "threadLinkTypes"
     | "plugins"
     | "slackTeamDomains"
     | "sql"

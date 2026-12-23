@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import {
@@ -9,10 +10,10 @@ import {
 import { createAnnotationLabeler } from "@/threads/annotation-labels";
 import {
   ANNOTATION_SUBJECT_KINDS,
-  CORE_ANNOTATION_PLUGIN,
   createPluginAnnotations,
   upsertPluginAnnotation,
-} from "@/chat/plugins/annotations";
+} from "@/threads/annotations";
+import { CORE_ANNOTATION_PLUGIN } from "@/chat/object-cards/annotation-subject";
 
 function assertSubjectKind(
   plugin: string,
@@ -39,7 +40,8 @@ function assertSubjectKind(
 }
 
 export async function saveObjectAnnotations(
-  app: Pick<BaseContext, "config" | "sql" | "state"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   plugin: string,
@@ -88,7 +90,8 @@ export function assertToolChangesObjects(
 }
 
 export async function annotateToolResult(
-  app: Pick<BaseContext, "config" | "sql" | "state"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   plugin: string,

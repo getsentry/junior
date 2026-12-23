@@ -6,7 +6,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import { defineJuniorPlugins } from "@/app";
-import { getPluginTools } from "@/chat/plugins/hooks/tools";
+import { getPluginTools } from "@/chat/plugin-hooks/tools";
 import { THREAD_ID, SLACK_DESTINATION } from "../../fixtures/thread-work";
 import { useDatabase } from "../../fixtures/sql";
 import { createTestApp } from "../../fixtures/test-app";

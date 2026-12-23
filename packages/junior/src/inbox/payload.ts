@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { User } from "@sentry/junior-plugin-api";
@@ -29,7 +30,7 @@ import {
 } from "@/inbox/snoozes/store";
 import { snoozeSubjectResource } from "@/inbox/snoozes/subject";
 import { readLinkObjectType } from "@/chat/object-cards/resolve";
-import type { ActorIdentity } from "@/threads/schema/thread";
+import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 import type {
   InboxSnoozeWake,
   InboxViewerSnooze,
@@ -45,7 +46,8 @@ import {
 import { inboxItemQuestion } from "@/questions/request";
 
 function subjectPayload(
-  app: Pick<BaseContext, "config"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   item: Pick<InboxItem, "ask" | "request" | "subject">,
   views: ReadonlyMap<string, InboxSubjectView>,
@@ -149,7 +151,8 @@ function viewerSnoozePayload(
 }
 
 function inboxItemPayload(
-  app: Pick<BaseContext, "config"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   item: InboxItem,
   viewer: User,
@@ -220,7 +223,9 @@ function inboxItemPayload(
 }
 
 export async function inboxItemPayloads(
-  app: Pick<BaseContext, "config" | "sql" | "state"> & PluginsContext,
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    PluginsContext,
   items: readonly InboxItem[],
   viewer: User,
   reader: InboxItemReader,

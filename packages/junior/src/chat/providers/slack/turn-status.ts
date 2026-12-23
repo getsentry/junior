@@ -11,13 +11,13 @@ import {
 import {
   EXECUTE_TOOL_NAME,
   toolInvocation,
-} from "@/chat/tool-support/catalog-tool-call";
+} from "@/chat/tool-runtime/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
 import type { JsonObject, JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import {
   CODEMODE_TOOL_NAME,
   codeModeAttemptId,
-} from "@/chat/tool-support/codemode-result";
+} from "@/chat/tool-runtime/codemode-result";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { ToolResult } from "@/core/tool";

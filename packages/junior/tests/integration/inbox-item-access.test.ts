@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
+import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
 import { canReadInboxItem, type InboxItemReader } from "@/inbox/access";
 import {
   getInboxItem,

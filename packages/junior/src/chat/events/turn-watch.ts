@@ -1,4 +1,4 @@
-import { sameActorIdentity } from "@/threads/provenance";
+import { sameActorIdentity } from "@/chat/provenance";
 import {
   type EventTaskFacts,
   type TurnWatch,

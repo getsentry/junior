@@ -1,6 +1,6 @@
 import { eq, inArray, sql } from "drizzle-orm";
 import type { BaseContext } from "@/base-context";
-import { fallbackShortTitle } from "@/chat/services/short-title";
+import { fallbackShortTitle } from "@/threads/short-title";
 import {
   automationTaskDescription,
   automationTaskSchema,

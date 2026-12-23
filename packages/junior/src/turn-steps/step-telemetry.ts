@@ -17,13 +17,13 @@ import {
 } from "@/chat/logging";
 import { logContextToAttributes } from "@/chat/log-context";
 import { GEN_AI_PROVIDER_NAME } from "@/chat/pi/client";
-import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
+import { PluginCredentialFailureError } from "@/chat/credentials/plugin-credential-failure";
 import {
   getToolErrorAttributes,
   isExpectedToolFailure,
   toolErrorSpanAttributes,
-} from "@/chat/tool-support/tool-error-handler";
-import { toolResultModelChars } from "@/chat/tool-support/result-cap";
+} from "@/chat/tool-runtime/tool-error-handler";
+import { toolResultModelChars } from "@/chat/tool-runtime/result-cap";
 import type { EngineContext } from "@/core/engine-context";
 import type { SpanAttributes } from "@/core/telemetry";
 import type { ToolExecutionHooks } from "@/core/tool";

@@ -28,7 +28,7 @@ import { recordPreviewOrigin } from "@/personal-tokens/preview-origins";
 import { runBestEffort } from "@/chat/logging";
 import { createEditFileTool } from "@/chat/tools/sandbox/edit-file";
 import { readSandboxFileUpload } from "@/chat/sandbox/file-uploads";
-import type { SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import { createImageGenerateTool } from "@/chat/tools/web/image-generate";
 import { createTranscribeAudioTool } from "@/chat/tools/transcribe-audio";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
@@ -65,7 +65,7 @@ import {
   type SlackPostTarget,
   type SlackToolContext,
 } from "@/chat/slack/tool-support/context";
-import type { ToolAttachments } from "@/chat/tool-support/attachments";
+import type { ToolAttachments } from "@/chat/tool-runtime/attachments";
 import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { slackReactionRenderer } from "@/chat/slack/reactions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
@@ -132,8 +132,8 @@ import type {
   ToolHooks,
   ToolRuntimeContext,
   ToolState,
-} from "@/chat/tool-support/types";
-import { getPluginTools } from "@/chat/plugins/hooks/tools";
+} from "@/chat/tool-runtime/types";
+import { getPluginTools } from "@/chat/plugin-hooks/tools";
 import { createWebFetchTool } from "@/chat/tools/web/fetch-tool";
 import { systemHostnameLookup } from "@/chat/tool-support/web/network";
 import { createWebSearchTool } from "@/chat/tools/web/search";

@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import { recordStartedThreadParticipants } from "@/threads/sql/participants";
+import { recordStartedThreadParticipants } from "@/db/thread-participants";
 import {
   clearCachedIdentityUser,
   clearCachedLinkedHandles,
@@ -12,10 +12,10 @@ import {
 } from "./user-cache";
 import {
   GOOGLE_IDENTITY_PROVIDER,
-  normalizeIdentityEmail,
   type IdentityUpsert,
   type StoredIdentity,
 } from "./identity";
+import { normalizeIdentityEmail } from "@/chat/identity-email";
 
 type IdentityRow = typeof juniorIdentities.$inferSelect;
 

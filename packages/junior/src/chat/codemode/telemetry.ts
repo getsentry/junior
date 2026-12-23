@@ -1,4 +1,4 @@
-import type { CodeModeErrorKind } from "@/chat/tool-support/codemode-result";
+import type { CodeModeErrorKind } from "@/chat/tool-runtime/codemode-result";
 export interface CodeModeTelemetry {
   scriptBytes: number;
   callCount: number;

@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildAgentModelRequest,
   requestContextSummary,
-} from "@/chat/services/context-summary";
+} from "@/chat/compaction/context-summary";
 import {
   withAgentRequest,
   type AgentRequestStreamFn,

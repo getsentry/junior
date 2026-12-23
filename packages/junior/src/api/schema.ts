@@ -6,13 +6,14 @@ export {
   MAX_INPUT_ATTACHMENTS,
   MAX_ATTACHMENT_BYTES,
 } from "../chat/attachments/input";
+export type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 export type { InputFile, MessageAttachment } from "../chat/attachments/input";
 export {
   AGENT_UPDATE_EVENT_TYPE,
   isAgentMessageEventType,
   isLegacyResultEventType,
   isAgentUpdateEventType,
-} from "@/threads/agent-event-type";
+} from "@/chat/events/agent-event-type";
 export { webMessageId } from "../threads/web-message-id";
 export {
   buttonUserInputField,
@@ -51,12 +52,11 @@ export {
 } from "../threads/cards";
 export type { MessageCard } from "../threads/cards";
 export {
-  threadCardStatus,
-  threadObjectCard,
   messageObjectCard,
   personObjectCard,
   webPageObjectCard,
 } from "@/chat/object-cards/cards";
+export { threadCardStatus, threadObjectCard } from "@/threads/thread-card";
 export {
   MAX_OBJECT_LINKS,
   objectLinksQuerySchema,
@@ -229,7 +229,6 @@ export type {
   UpdateThreadResponse,
 } from "../threads/schema/update";
 export type {
-  ActorIdentity,
   AgentMessagePeer,
   ThreadActivityPreview,
   ThreadAgentTreeNode,

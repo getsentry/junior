@@ -5,7 +5,7 @@ import { readThreadDetail } from "@/threads/detail";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import { updateThreadResponseSchema } from "@/api/schema";
 import { isThreadDeliveryPaused } from "@/threads/delivery-pause";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { slackApiOutbox } from "../../../fixtures/slack-api-outbox";

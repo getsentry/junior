@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import { inArray } from "drizzle-orm";
@@ -93,7 +94,8 @@ export const listAutomationRunsToolDefinition = zodToolDefinition({
 });
 
 export function createListAutomationRunsTool(context: {
-  app: Pick<BaseContext, "config" | "sql" | "state"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">;
   threadId: string;
   db: JuniorDatabase;

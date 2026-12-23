@@ -18,7 +18,7 @@ import {
 import { readPersonMergedChanges } from "@/api/code/overview";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { summaryFromRow } from "@/threads/reporting";
-import { resolvePersonLink } from "@/chat/identities/person-card";
+import { resolvePersonLink } from "@/chat/object-cards/person-card";
 import {
   PERSON_CARD_RECENT_LIMIT,
   type PersonCardReport,

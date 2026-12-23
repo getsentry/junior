@@ -15,11 +15,12 @@ layer or a lower one, for types too. From the top:
 - Features: things that Junior does, such as `inbox` and `chat/memory`. A
   feature does not import another feature.
 - Engine: starts, runs, and stops the work of an agent, such as `turn-steps`,
-  `chat/agent`, and `threads/actions`. It does not import a feature. The
+  `chat/agent`, and `chat/plugin-hooks`. It does not import a feature. The
   feature registers a plugin hook.
 - Shared services: what the engine and features build on, such as `threads`,
   `chat/plugins`, and `chat/sandbox`. A shared service does not start or stop
-  a Turn. Its caller passes in a function for that.
+  a Turn. Its caller passes in a function for that. Shared services do not
+  import each other in a loop.
 - Base: runs Turns and stores records, such as `core` and `db`.
 
 `scripts/check-import-layers.mjs` holds the layer of each folder. A new folder

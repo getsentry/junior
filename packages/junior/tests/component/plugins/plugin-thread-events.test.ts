@@ -89,7 +89,7 @@ describe("plugin conversation events", () => {
       },
     });
     const { getPluginUserPromptContributions } =
-      await import("@/chat/plugins/hooks/prompt");
+      await import("@/chat/plugin-hooks/prompt");
     const builtApp = createTestAppContext({ plugins: [plugin] });
     await recordCompletedSession(builtApp, {
       threadId,
@@ -235,7 +235,7 @@ describe("plugin conversation events", () => {
       },
     });
     const { getPluginOperationalReports } =
-      await import("@/chat/plugins/hooks/reports");
+      await import("@/chat/plugin-hooks/reports");
     const { processPluginTask } =
       await import("@/turn-steps/plugin-task-runner");
     const builtApp = createTestAppContext({ plugins: [plugin] });

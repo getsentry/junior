@@ -1,6 +1,6 @@
 import type { PluginsContext } from "@/chat/plugins/context";
 import { getOAuthAccountProviders } from "@/chat/plugins/credential-hooks";
-import { getUserSearchProviders } from "@/chat/plugins/user-search-hooks";
+import { getUserSearchProviders } from "@/chat/identities/plugin-user-search";
 
 export function userLookupIdentityProviders(
   app: Pick<PluginsContext, "plugins">,

@@ -9,9 +9,9 @@ import type { CredentialAuditSource } from "@/chat/credentials/audit";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { executeCredentialedEgressRequest } from "@/chat/egress/credentialed";
 import { readThroughHttpCache } from "@/chat/egress/http-cache";
-import { resolveSandboxEgressProviderForHost } from "@/chat/sandbox/egress/policy";
-import type { SandboxEgressCredentialContext } from "@/chat/sandbox/egress/session";
-import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
+import { resolveSandboxEgressProviderForHost } from "@/chat/egress/policy";
+import type { SandboxEgressCredentialContext } from "@/chat/egress/session";
+import { PluginCredentialFailureError } from "@/chat/credentials/plugin-credential-failure";
 
 export interface PluginEgressAuthRequired {
   authorization?: PluginAuthorization;

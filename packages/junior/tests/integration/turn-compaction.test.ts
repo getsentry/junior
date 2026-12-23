@@ -2,25 +2,22 @@ import { randomUUID } from "node:crypto";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import type { AssistantMessage, Context, Tool } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  contextProvenance,
-  instructionProvenanceFor,
-} from "@/threads/provenance";
+import { contextProvenance, instructionProvenanceFor } from "@/chat/provenance";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { processBackgroundCompaction } from "@/chat/services/background-compaction";
+import { processBackgroundCompaction } from "@/chat/compaction/background-compaction";
 import {
   backgroundCompactionId,
   type BackgroundCompactionMessage,
-} from "@/chat/services/background-compaction-queue";
+} from "@/chat/compaction/background-compaction-queue";
 import {
   getAgentBackgroundCompactionMarkTokens,
   getAgentContextCompactionTriggerTokens,
   getAgentContextInputLimitTokens,
-} from "@/chat/services/context-budget";
+} from "@/chat/pi/context-budget";
 import {
   estimateMessagesTokens,
   estimateRequestOverheadTokens,
-} from "@/chat/services/token-estimate";
+} from "@/chat/pi/token-estimate";
 import { appendHistoryBase } from "@/core/history/base";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { loadAgentHistory } from "@/core/history/read";

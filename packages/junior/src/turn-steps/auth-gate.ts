@@ -27,15 +27,15 @@ import {
   AUTH_WAIT_REASON_PREFIX,
   AuthorizationFlowDisabledError,
   mcpAuthRequiredProvider,
-} from "@/chat/services/auth-pause";
-import { buildAuthPauseResponse } from "@/chat/services/auth-pause-response";
+} from "@/chat/credentials/auth-pause";
+import { buildAuthPauseResponse } from "@/turn-steps/auth-pause-response";
 import {
   pluginAuthRequiredSignal,
   pluginAuthTarget,
-  PluginCredentialFailureError,
   privateLinkFailedMessage,
   unconfiguredOAuthFailure,
-} from "@/chat/services/plugin-auth-orchestration";
+} from "@/turn-steps/plugin-auth";
+import { PluginCredentialFailureError } from "@/chat/credentials/plugin-credential-failure";
 import type { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import { isToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolDefinition, ToolResult } from "@/core/tool";

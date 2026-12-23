@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { getSpaceRoot } from "@/spaces/root";
 import { createSpace } from "@/spaces/store";
 import {

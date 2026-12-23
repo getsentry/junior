@@ -11,7 +11,7 @@ import {
 } from "@/chat/identities/slack-mention";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import type { ActorIdentity } from "@/threads/schema/thread";
+import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 
 export type MentionSource = {
   tenantId?: string | undefined;

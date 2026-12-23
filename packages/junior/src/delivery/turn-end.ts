@@ -10,7 +10,7 @@ import { hasTurnStarted, turnTerminalKey } from "@/threads/turn-lifecycle";
 import { listWatches } from "@/chat/events/store";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { loadTurnAgentHistory } from "@/core/history/read";
-import { asksPerson } from "@/chat/services/turn-result";
+import { asksPerson } from "@/turn-steps/turn-result";
 import type { TurnEndedMessage } from "@/core/turn/ended";
 import { findTurnReplies } from "@/core/turn/replies";
 import { findTurn, type TurnRecord } from "@/core/turn/state";

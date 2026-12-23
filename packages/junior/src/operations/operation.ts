@@ -4,7 +4,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import type { WaitUntilFn } from "@/wait-until";
 import type { McpScope } from "./mcp-scopes";
 import type { Viewer } from "./viewer";

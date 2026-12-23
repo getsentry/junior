@@ -5,7 +5,7 @@ import type { SandboxContext } from "@/chat/sandbox/context";
 import type { BaseContext } from "@/base-context";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { logException, withSpan } from "@/chat/logging";
-import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
+import { createPluginHookRunner } from "@/chat/plugin-hooks/runner";
 import { queueCallback } from "@/chat/queue/callback";
 import { ARTIFACT_PUBLISH_QUEUE_TOPIC } from "@/chat/queue/topics";
 import { createSandbox } from "@/chat/sandbox/sandbox";

@@ -11,7 +11,7 @@ import { resolveObjectLinks } from "@/chat/object-cards/resolve";
 import { recordCodeChange } from "@/chat/code/store";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";
-import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import { createPluginAnnotations } from "@/threads/annotations";
 import {
   GITHUB_API,
   GITHUB_REPO,

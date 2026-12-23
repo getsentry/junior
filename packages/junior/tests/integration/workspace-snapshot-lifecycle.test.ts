@@ -4,7 +4,7 @@ import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { createSandboxRuntime } from "@/chat/sandbox/session";
 import { ingestEvent } from "@/chat/events/delivery/ingest";
 import { SYSTEM_AUTHOR } from "@/chat/identities/trust";
-import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner";
+import { processWorkspaceSnapshotJob } from "@/workspaces/snapshot-job-runner";
 import { hash as workspaceProfileHash } from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { loadSnapshotsForProfile } from "@/chat/sandbox/snapshot/store";

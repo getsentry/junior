@@ -27,7 +27,7 @@ import { isInboxItemOpen } from "@/inbox/store";
 import { isThreadWaitingOnUser } from "@/inbox/waiting";
 import type { ThreadMessage } from "@/chat/state/thread";
 import { logInfo, setSpanAttributes } from "@/chat/logging";
-import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
+import { findUserByEmailFromSql } from "@/chat/identities/viewer";
 import { readNotificationPause } from "./pause";
 import { notificationPreview } from "./preview";
 import { readThreadTitle } from "./thread-title";

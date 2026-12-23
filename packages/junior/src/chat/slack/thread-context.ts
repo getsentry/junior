@@ -13,7 +13,7 @@ import { setSpanAttributes } from "@/chat/logging";
 import {
   threadAuthorDisplayName,
   renderThreadMessageLine,
-} from "@/chat/services/thread-memory";
+} from "@/threads/thread-memory";
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 import { indentTagLines, renderTag } from "@sentry/junior-plugin-api";
 

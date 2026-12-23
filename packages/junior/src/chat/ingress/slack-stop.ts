@@ -12,7 +12,7 @@ import {
 } from "@/threads/actions/stop";
 import type { ThreadStore } from "@/threads/store";
 import { createSlackDestination } from "@/chat/destination";
-import { SubscribedReplyReason } from "@/chat/services/subscribed-decision";
+import { SubscribedReplyReason } from "@/chat/ingress/subscribed-decision";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import { createSlackWebApiStatusSender } from "@/chat/slack/assistant-thread/status-send";
 import { slackInboundMessageId } from "@/chat/ingress/slack-inbound-message";

@@ -26,18 +26,13 @@ import { imagePath } from "@/chat/images/ids";
 import { logException } from "@/chat/logging";
 import { createViewerMcp } from "@/chat/mcp/viewer";
 import {
-  CORE_ANNOTATION_PLUGIN,
   replaceAnnotationSubjectId,
-} from "@/chat/plugins/annotations";
+  CORE_ANNOTATION_PLUGIN,
+} from "@/chat/object-cards/annotation-subject";
 import { createPluginCache } from "@/chat/plugins/cache";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { createBatchedReads } from "@/chat/state/batched-reads";
 import { createCache } from "@/chat/state/cache";
-import {
-  canViewThreadLink,
-  prefetchThreadLinks,
-  resolveThreadLink,
-} from "@/threads/object-card";
 import {
   assertNoObjectLinkConflicts,
   findObjectLinkType,
@@ -51,7 +46,7 @@ import {
 import {
   resolvePersonByAccount,
   resolvePersonLink,
-} from "@/chat/identities/person-card";
+} from "@/chat/object-cards/person-card";
 import { webPageLinkType } from "@/chat/object-cards/web-page/resolve";
 
 export const OBJECT_LINK_TTL_MS = 60_000;
@@ -106,25 +101,11 @@ const NO_PROVIDER_EGRESS: PluginEgress = { fetch: noProviderCall };
 const NO_PROVIDER_MCP: PluginViewerMcp = { callTool: noProviderCall };
 
 function sharedLinkTypes(app: Pick<BaseContext, "config">): ObjectLinkType[] {
-  const threads = getDashboardLinkFilter(app, "/conversations/*");
   const people = getDashboardLinkFilter(app, "/people/*");
   const webPages = webPageLinkType();
-  if (!threads || !people) return [webPages];
+  if (!people) return [webPages];
   return [
     webPages,
-    {
-      cacheCards: true,
-      cacheOnlyReads: true,
-      canView: (app, viewer, url) =>
-        canViewThreadLink(app, app.sql.db(), viewer, url),
-      filters: [threads],
-      objectTypes: ["conversation"],
-      owner: CORE_ANNOTATION_PLUGIN,
-      prefetch: (app, viewer, urls) =>
-        prefetchThreadLinks(app, app.sql.db(), viewer, urls),
-      resolve: (app, viewer, url) =>
-        resolveThreadLink(app, app.sql.db(), viewer, url),
-    },
     {
       cacheOnlyReads: true,
       canView: async () => true,
@@ -272,6 +253,7 @@ function registeredLinkTypes(
 export function readObjectLinkTypes(app: LinkTypesApp): ObjectLinkType[] {
   const linkTypes = [
     ...sharedLinkTypes(app),
+    ...app.threadLinkTypes(app),
     ...app.coreRegistrations.flatMap((registration) =>
       registeredLinkTypes(registration, CORE_ANNOTATION_PLUGIN),
     ),

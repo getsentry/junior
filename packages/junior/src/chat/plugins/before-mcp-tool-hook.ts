@@ -4,10 +4,8 @@ import type {
   PluginWorkOwner,
 } from "@sentry/junior-plugin-api";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
-import {
-  basePluginContext,
-  withPluginHookSpan,
-} from "@/chat/plugins/hook-context";
+import { withPluginHookSpan } from "@/chat/plugins/hook-span";
+import { basePluginContext } from "@/chat/plugins/base-plugin-context";
 
 export interface BeforeMcpToolHookInput {
   arguments: Record<string, unknown>;

@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { Target } from "@/chat/guardian/guardian";
+import type { Target } from "@/chat/tool-support/action-description";
 import { getThreadInfo } from "@/chat/slack/channel";
 import { getSlackClient, withSlackRetries } from "@/chat/slack/client";
 import { parseSlackChannelId } from "@/chat/slack/ids";

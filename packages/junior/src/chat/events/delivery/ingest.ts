@@ -7,7 +7,7 @@ import {
   addQuietEventNote,
   enqueueEventNotification,
 } from "@/chat/events/delivery/notification";
-import { receivesQuietEvents } from "@/chat/events/quiet-events";
+import { receivesQuietEvents } from "@/chat/events/delivery/quiet-events";
 import { resolveEventMentions } from "@/chat/events/people";
 import {
   completeResourceWatches,

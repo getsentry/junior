@@ -5,7 +5,7 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { searchWeb, type ThreadModelCost } from "@/chat/core-model";
 import { withTimeout } from "@/chat/tool-support/web/network";
-import type { WebSearchToolDeps } from "@/chat/tool-support/types";
+import type { WebSearchToolDeps } from "@/chat/tool-runtime/types";
 
 const SEARCH_TIMEOUT_MS = 60_000;
 const MAX_RESULTS = 5;

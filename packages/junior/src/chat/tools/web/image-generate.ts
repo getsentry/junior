@@ -9,7 +9,7 @@ import { zodTool } from "@/chat/tool-support/zod-tool";
 import type {
   ImageGenerateToolDeps,
   ToolHooks,
-} from "@/chat/tool-support/types";
+} from "@/chat/tool-runtime/types";
 import {
   completeText,
   generateImages,

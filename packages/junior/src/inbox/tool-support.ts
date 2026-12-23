@@ -16,7 +16,7 @@ import { getDashboardInboxItemLink } from "@/chat/dashboard-link";
 import { parseToolInput } from "@/chat/tool-support/zod-tool";
 import { getInboxItem, ownerThreadId, type InboxItem } from "@/inbox/store";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { inboxItemHeadline } from "./subject-heads";
 
 export const INBOX_TOOL_SOURCE = {

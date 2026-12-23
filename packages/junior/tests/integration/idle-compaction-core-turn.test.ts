@@ -8,7 +8,7 @@ import { commitMessages, loadThreadProjection } from "@/threads/projection";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
+import { getAgentBackgroundCompactionMarkTokens } from "@/chat/pi/context-budget";
 import type { ToolDefinition } from "@/core/tool";
 import { findOpenTurns } from "@/core/turn/state";
 import { setModelReplies } from "../fixtures/ai-emulator";

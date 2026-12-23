@@ -11,7 +11,7 @@ import {
   appendAndEnqueueWebMessage,
   createAndEnqueueThread,
 } from "@/threads/actions/web-input";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import type { ThreadStore } from "@/threads/store";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";

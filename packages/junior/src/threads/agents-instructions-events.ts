@@ -2,8 +2,8 @@ import type { ThreadsContext } from "@/threads/context";
 import {
   agentsInstructionsUpdatedContentSchema,
   agentsInstructionsUpdatedEvent,
-  JUNIOR_NATIVE_EVENT_NAMESPACE,
 } from "@/threads/structured-events";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
 import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 
 type AgentsInstructionsTransitionArgs = {

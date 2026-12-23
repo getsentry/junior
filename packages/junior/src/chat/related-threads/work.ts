@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
@@ -123,7 +124,7 @@ async function toRelatedWorkThread(
 }
 
 export async function findRelatedWork(
-  app: RelatedWorkApp,
+  app: ObjectCardsContext & RelatedWorkApp,
   input: {
     embedder: PluginEmbedder;
     query: string;

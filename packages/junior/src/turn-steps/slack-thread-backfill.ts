@@ -9,9 +9,9 @@ import {
 } from "@/threads/messages";
 import { loadThreadContextTrimFloor } from "@/threads/actions/thread-context";
 import { fetchSlackThreadBackfill } from "@/chat/runtime/turn-preparation";
-import { trimThreadMessages } from "@/chat/services/thread-memory";
+import { trimThreadMessages } from "@/threads/thread-memory";
 import { listSlackFiles } from "@/chat/slack/attachments";
-import { ensureSlackThreadMessageActors } from "@/chat/services/message-actor-identity";
+import { ensureSlackThreadMessageActors } from "@/chat/identities/message-actor";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { lookupSlackUser } from "@/chat/slack/user";
 import { coerceThreadState } from "@/chat/state/thread";

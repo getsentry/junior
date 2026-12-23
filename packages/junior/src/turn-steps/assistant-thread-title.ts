@@ -6,7 +6,7 @@ import type { QueueConsumer } from "@/queue/contract";
 import {
   resolveThreadTitle,
   scheduleThreadTitle,
-} from "@/chat/services/thread-title";
+} from "@/turn-steps/thread-title";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { maybeSyncAssistantTitle } from "@/chat/slack/assistant-thread/title";
 import { isDmChannel } from "@/chat/slack/client";

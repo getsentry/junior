@@ -6,7 +6,7 @@ import {
   threadMessageProvenanceSchema,
   instructionActors,
   type ThreadMessageProvenance,
-} from "@/threads/provenance";
+} from "@/chat/provenance";
 import { loadTurnAgentHistoryEntries } from "@/core/history/read";
 import { findTurn } from "@/core/turn/state";
 import { findTurnRequester, inputProvenance } from "./requester";

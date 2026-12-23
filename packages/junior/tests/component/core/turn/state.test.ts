@@ -7,9 +7,9 @@ import type {
   UserMessage,
 } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { instructionProvenanceFor } from "@/threads/provenance";
+import { instructionProvenanceFor } from "@/chat/provenance";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { projectThreadEvents } from "@/chat/pi/thread-events";
+import { projectThreadEvents } from "@/threads/pi-messages";
 import { engineQueue, type EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import { findDiscardedUsage } from "@/core/turn/discarded-usage";

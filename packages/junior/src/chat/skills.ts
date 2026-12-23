@@ -6,6 +6,7 @@ import { logInfo, logWarn } from "@/chat/logging";
 import { skillBodyReferences, skillReferences } from "@/chat/skill-references";
 import type { PluginDefinition, PluginManifest } from "@/chat/plugins/types";
 import { mapBounded } from "@/fan-out";
+import type { SkillMetadata, Skill } from "@/chat/skill-types";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { SkillsContext } from "@/chat/skills-context";
@@ -243,28 +244,8 @@ export function parseSkillFile(
 
 const SKILL_CACHE_TTL_MS = 5000;
 
-export interface SkillMetadata {
-  name: string;
-  description: string;
-  skillPath: string;
-  pluginProvider?: string | undefined;
-  allowedTools?: string[] | undefined;
-  tools?: string[] | undefined;
-  mcpGateway?: boolean | undefined;
-  disableModelInvocation?: boolean;
-  references?: string[] | undefined;
-}
-
-export interface Skill extends SkillMetadata {
-  body: string;
-}
-
 export interface DiscoverSkillsOptions {
   additionalRoots?: string[] | undefined;
-}
-
-export interface SkillDiscoveryCache {
-  entry?: { expiresAt: number; key: string; skills: SkillMetadata[] };
 }
 
 function resolveSkillRoots(

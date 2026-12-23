@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Message } from "chat";
-import { bindMessageActorIdentity } from "@/chat/services/message-actor-identity";
+import { bindMessageActorIdentity } from "@/chat/identities/message-actor";
 import { bindMessageInboxItemChange } from "@/inbox/message-change";
 import { toThreadMessage } from "@/chat/runtime/thread-message";
 

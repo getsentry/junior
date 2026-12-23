@@ -8,7 +8,7 @@ import {
   workspaceListSchema,
   workspaceSchema,
 } from "@/api/schema";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import {
   create as createSnapshotProfile,
   hash as workspaceProfileHash,

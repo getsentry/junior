@@ -3,8 +3,10 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import type { ThreadStore } from "@/threads/store";
 import type { AgentRun } from "@/chat/agent/types";
-import type { SpawnAgentInput } from "@/chat/tool-support/agent-tools";
-import type { SpawnAgent } from "@/chat/tool-support/agent-tools";
+import type {
+  SpawnAgentInput,
+  SpawnAgent,
+} from "@/chat/tool-runtime/agent-tools";
 import { actorFromRun } from "@/chat/agent/types";
 import { readThreadLineage } from "@/threads/lineage";
 import { spawnChildAgent, type ChildTurnInbox } from "./create";

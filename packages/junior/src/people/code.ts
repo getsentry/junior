@@ -2,7 +2,7 @@ import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { User } from "@sentry/junior-plugin-api";
 import type { JuniorDatabase } from "@/db/db";
-import { findUserByEmail } from "@/chat/plugins/viewer";
+import { findUserByEmail } from "@/chat/identities/viewer";
 import { readPersonCodeOverview } from "@/api/code/overview";
 import type { CodePersonReport } from "@/api/schema/code";
 

@@ -10,9 +10,9 @@ import {
 } from "@/chat/credentials/broker";
 import { credentialUserSubjectId } from "@/chat/credentials/context";
 import {
-  serviceAccountAllows,
   serviceAccountOnly,
-} from "@/chat/credentials/service-account";
+  serviceAccountAllows,
+} from "@/chat/plugins/service-account-rules";
 import { logWarn } from "@/chat/logging";
 import { mergeHeaderTransforms } from "@/chat/credentials/header-transforms";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksPerson } from "@/chat/services/turn-result";
+import { asksPerson } from "@/turn-steps/turn-result";
 
 describe("buildTurnResult", () => {
   it("finds a question that a tool asked a person", () => {

@@ -1,10 +1,9 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { AnnotatedObject } from "@sentry/junior-plugin-api";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
-import {
-  ANNOTATION_SUBJECT_KINDS,
-  CORE_ANNOTATION_PLUGIN,
-} from "@/chat/plugins/annotations";
+import { ANNOTATION_SUBJECT_KINDS } from "@/threads/annotations";
+import { CORE_ANNOTATION_PLUGIN } from "@/chat/object-cards/annotation-subject";
 import { saveObjectAnnotations } from "@/threads/annotation-results";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
@@ -23,7 +22,8 @@ export const ARTIFACTS_TOOL_SOURCE = {
 } as const;
 
 export interface ArtifactToolArgs {
-  app: Pick<BaseContext, "config" | "sql" | "state"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">;
   threadId: string;
   domain: string;

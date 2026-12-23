@@ -9,8 +9,8 @@ import {
   type PluginProviderAccount,
   type SlackActor,
 } from "@sentry/junior-plugin-api";
-import type { EventAuthorText } from "@/chat/events/author-text";
-import { resolveBotSlackTeamId } from "@/chat/events/workspace";
+import type { EventAuthorText } from "@/chat/identities/author-text";
+import { resolveBotSlackTeamId } from "@/chat/identities/slack-workspace";
 import { createSlackActor } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { isNativeIdentityProvider } from "@/chat/identities/identity";
@@ -22,7 +22,7 @@ import {
   upsertLinkedIdentity,
   type LinkedSlackUser,
 } from "@/chat/identities/sql";
-import { findPluginAccount } from "@/chat/plugins/account-hooks";
+import { findPluginAccount } from "@/chat/identities/plugin-account";
 import { logException, logInfo, logWarn } from "@/chat/logging";
 import { parseSlackUserId, type SlackUserId } from "@/chat/slack/ids";
 import {

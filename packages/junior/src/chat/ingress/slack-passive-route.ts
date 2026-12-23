@@ -1,7 +1,7 @@
 import { Message } from "chat";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
-import { ensureSlackMessageActorIdentity } from "@/chat/services/message-actor-identity";
+import { ensureSlackMessageActorIdentity } from "@/chat/identities/message-actor";
 import { lookupSlackUser } from "@/chat/slack/user";
 import { mapBounded } from "@/fan-out";
 import { hydrateThreadMessages } from "@/threads/messages";
@@ -27,7 +27,7 @@ import {
 import {
   createSubscribedReplyPolicy,
   type SubscribedReplyDecision,
-} from "@/chat/services/subscribed-reply-policy";
+} from "@/chat/ingress/subscribed-reply-policy";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   parseContent,

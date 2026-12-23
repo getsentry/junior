@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { discoverSkills } from "@/chat/skills";
 import { sandboxSkillDir, sandboxSkillFile } from "@/chat/sandbox/paths";
 import { createLoadSkillTool } from "@/chat/tools/skill/load-skill";
-import type { Skill, SkillMetadata } from "@/chat/skills";
+import type { Skill, SkillMetadata } from "@/chat/skill-types";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();

@@ -10,14 +10,14 @@ import type { Platform, SlackLocation } from "@sentry/junior-plugin-api";
 import type { PromptMode, TurnInputSender } from "@/chat/system-prompt-rules";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { buildCapabilitySections, buildTurnContextPrompt } from "@/chat/prompt";
-import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
+import { getPluginUserPromptContributions } from "@/chat/plugin-hooks/prompt";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import { loadTurnThreadNotes } from "@/threads/notes";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { readUserCustomization } from "@/chat/identities/customization";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { systemSectionsUpdate } from "@/chat/pi/agent-history";
-import { renderAgentsInstructionsForPrompt } from "@/chat/repository-instructions";
+import { renderAgentsInstructionsForPrompt } from "@/chat/sandbox/repository-instructions";
 import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 import {
   hasRuntimeTurnContext,
@@ -29,7 +29,7 @@ import {
   toCanonicalInputMessage,
   type ThreadPrivacy,
 } from "@/chat/thread-privacy";
-import type { SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { isUserActor, type Actor } from "@/chat/actor";

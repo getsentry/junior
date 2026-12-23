@@ -4,7 +4,7 @@ import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import { getEventAutomation } from "@/automations/events/store";
 import { runBestEffort } from "@/chat/logging";
 import { readScheduledAutomation } from "@/automations/schedules/tasks";
-import { fallbackShortTitle } from "@/chat/services/short-title";
+import { fallbackShortTitle } from "@/threads/short-title";
 import { escapeSlackMrkdwnText, formatSlackLink } from "@/chat/slack/mrkdwn";
 import {
   openSlackDirectMessage,

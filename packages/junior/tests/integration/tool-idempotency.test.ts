@@ -3,7 +3,7 @@ import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
 import { createSlackListAddItemsTool } from "@/chat/slack/tools/list/add-items";
 import { SlackActionError } from "@/chat/slack/client";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolState } from "@/chat/tool-support/types";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import type { SlackToolContext } from "@/chat/slack/tool-support/context";
 import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
 import {

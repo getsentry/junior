@@ -1,6 +1,6 @@
 import type { BaseContext } from "@/base-context";
 import { and, eq, ne } from "drizzle-orm";
-import { touchThreadDetail } from "@/threads/sql/detail-version";
+import { touchThreadDetail } from "@/db/thread-detail-version";
 import { juniorInboxItemAssignees, juniorInboxItems } from "@/db/schema";
 import { leaveInboxItem } from "./deliveries";
 import { ownerThreadId, type InboxItem } from "./store";

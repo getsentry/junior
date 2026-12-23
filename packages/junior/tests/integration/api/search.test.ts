@@ -14,15 +14,15 @@ import { insertInboxItem } from "@/inbox/store";
 import { closeInboxItem } from "@/inbox/close";
 import { reembedMemories } from "@/chat/memory/reembed";
 import { memoryDb } from "@/chat/memory/store";
-import { createPluginEmbedder } from "@/chat/plugins/model";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { createPluginEmbedder } from "@/chat/plugin-hooks/model";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { changeTodos } from "@/chat/todos/store";
 import type { TodoStatus } from "@/chat/todos/types";
 import {
   fallbackShortTitle,
   SHORT_TITLE_MAX_LENGTH,
-} from "@/chat/services/short-title";
+} from "@/threads/short-title";
 import { juniorThreadParticipants } from "@/db/schema";
 import { juniorMemoryMemories } from "@/db/schema/memory";
 import { readStats } from "@/stats";

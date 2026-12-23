@@ -6,7 +6,7 @@ import { toStoredThreadMessage } from "@/threads/messages";
 import { selectMessageCardRefs } from "@/threads/actions/pending-cards";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { mapBounded } from "@/fan-out";
-import { normalizeThreadText } from "@/chat/services/thread-memory";
+import { normalizeThreadText } from "@/threads/thread-memory";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurnDestination } from "@/core/turn/inbox";
 import {

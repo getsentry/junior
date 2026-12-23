@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { recordThreadParticipant } from "@/threads/sql/participants";
+import { recordThreadParticipant } from "@/db/thread-participants";
 import {
   juniorThreads,
   juniorDestinations,

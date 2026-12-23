@@ -1,6 +1,6 @@
 import type { Attachment, Message } from "chat";
 import type { ThreadMessage } from "@/chat/state/thread";
-import { normalizeThreadText } from "@/chat/services/thread-memory";
+import { normalizeThreadText } from "@/threads/thread-memory";
 import { parseContent } from "@/chat/slack/message/content";
 import { toThreadMessage } from "@/chat/runtime/thread-message";
 

@@ -16,7 +16,7 @@ import type { BaseContext } from "@/base-context";
 import { withGatewayOnly } from "@/chat/gateway-providers/routing";
 import { logWarn } from "@/chat/logging";
 import * as Sentry from "@/chat/sentry";
-import { createAssistantProviderError } from "@/chat/services/provider-error";
+import { createAssistantProviderError } from "@/chat/pi/provider-error";
 import { gatewayFinalProvider } from "./gateway-routing-attributes";
 import { providerCacheTtlMs } from "./prompt-cache-ttl";
 import type { ModelStream } from "./model-streams";

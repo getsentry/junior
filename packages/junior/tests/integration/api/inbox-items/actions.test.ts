@@ -4,7 +4,7 @@ import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import webPush from "web-push";
 import { createAndEnqueueThread } from "@/threads/actions/web-input";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { useConfig } from "../../../fixtures/config";
 import { describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";

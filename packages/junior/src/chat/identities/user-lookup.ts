@@ -6,8 +6,8 @@ import type {
   PluginEgress,
   PluginLinkedHandleLookup,
 } from "@sentry/junior-plugin-api";
-import { searchPluginUsers } from "@/chat/plugins/user-search-hooks";
-import { normalizeIdentityEmail } from "@/chat/identities/identity";
+import { searchPluginUsers } from "@/chat/identities/plugin-user-search";
+import { normalizeIdentityEmail } from "@/chat/identity-email";
 import { readCachedLinkedHandle } from "@/chat/identities/user-cache";
 import { SlackActionError } from "@/chat/slack/client";
 import { slackMention } from "@/chat/identities/slack-mention";

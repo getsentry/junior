@@ -18,10 +18,10 @@ import {
 import type { ThreadEvent } from "@/threads/history";
 import { renderJuniorNativeThreadEvent } from "@/threads/structured-events";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { renderPluginThreadEvent } from "@/chat/plugins/thread-events";
+import { renderPluginThreadEvent } from "@/threads/plugin-events";
 import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
 import { buildSentryEventUrl } from "@/chat/sentry-links";
-import { compactionDetailsSchema } from "@/chat/services/context-compaction-plan";
+import { compactionDetailsSchema } from "@/threads/compaction-event";
 import * as z from "zod";
 import { threadEventModel, threadEventModelCall } from "./event-model";
 import {

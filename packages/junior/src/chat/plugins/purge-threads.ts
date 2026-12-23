@@ -1,5 +1,5 @@
 import type { PluginsContext } from "@/chat/plugins/context";
-import { getRegistrations } from "@/chat/plugins/hooks/registry";
+import { getRegistrations } from "@/chat/plugins/registrations";
 import { createPluginLogger } from "@/chat/plugins/logging";
 
 export async function purgePluginThreadContent(

@@ -45,7 +45,7 @@ import {
   juniorTurnInbox,
   juniorTurns,
 } from "@/db/schema";
-import { touchThreadDetail } from "./detail-version";
+import { touchThreadDetail } from "@/db/thread-detail-version";
 import { withThreadEventLock } from "@/thread-events/lock";
 import { PURGED_SEARCH_WATERMARK } from "@/thread-events/search-watermark";
 import { deleteMessageLinks } from "./message-links";

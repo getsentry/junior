@@ -15,8 +15,11 @@ import {
 } from "@/chat/events/catalog";
 import { canReadThread } from "@/threads/access";
 import { watcherStartedThread } from "@/threads/kind-behavior";
-import { AGENT_RESOURCE_TYPE, starterWatchId } from "@/threads/watch-events";
-import { AGENT_UPDATE_EVENT_TYPE } from "@/threads/agent-event-type";
+import {
+  AGENT_RESOURCE_TYPE,
+  starterWatchId,
+} from "@/chat/events/agent-events";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/events/agent-event-type";
 import { createWatch } from "@/chat/events/store";
 import {
   RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS,
@@ -26,7 +29,7 @@ import {
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 
 function inputSchema(catalog: EventCatalog) {
   return z

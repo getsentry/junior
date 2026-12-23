@@ -1,7 +1,7 @@
 import type { BaseContext } from "@/base-context";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { ProviderTenant } from "@/threads/access";
-import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
+import { findUserByEmailFromSql } from "@/chat/identities/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorDatabase } from "@/db/db";
 import {

@@ -7,7 +7,7 @@ import { vi } from "vitest";
 import type { InboxSnoozeSubjectBody } from "@/inbox/snoozes/schema";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { upsertLinkedIdentity } from "@/chat/identities/sql";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
+import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
 import { insertInboxItem } from "@/inbox/store";
 import { mswServer } from "../msw/server";
 

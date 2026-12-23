@@ -1,9 +1,7 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
-import {
-  automatedTurnLimitNoticeEvent,
-  JUNIOR_NATIVE_EVENT_NAMESPACE,
-} from "@/threads/structured-events";
+import { automatedTurnLimitNoticeEvent } from "@/threads/structured-events";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
 
 export interface AutomatedTurnLimitNotice {
   childAgent: boolean;

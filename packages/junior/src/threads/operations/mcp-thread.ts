@@ -3,11 +3,11 @@ import { threadReportStatusSchema } from "@/threads/schema/status";
 import {
   threadSurfaceSchema,
   isEventMessage,
-  type ActorIdentity,
   type ThreadDetailReport,
   type ThreadReportEvent,
   type ThreadSummaryReport,
 } from "@/threads/schema/thread";
+import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { AVATAR_PATH_PREFIX } from "@/chat/identities/avatar";
@@ -23,7 +23,7 @@ import { readThreadPendingMessages } from "@/threads/actions/pending-messages";
 import type { AcceptedThreadMessage } from "@/threads/schema/create";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
 import { readAgentMessageText } from "@/chat/input-tags";
-import { isAgentMessageEventType } from "@/threads/agent-event-type";
+import { isAgentMessageEventType } from "@/chat/events/agent-event-type";
 import {
   askItemIds,
   mcpQuestionSchema,

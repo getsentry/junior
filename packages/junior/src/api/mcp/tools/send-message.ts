@@ -14,11 +14,11 @@ import {
 } from "@/threads/operations/mcp-thread";
 import {
   apiToolError,
-  isThreadParticipant,
   mcpToolError,
   mcpToolResult,
   type McpToolContext,
 } from "@/operations/mcp-tool-context";
+import { isThreadParticipant } from "@/threads/access";
 
 export function registerSendMessageTool(
   server: McpServer,

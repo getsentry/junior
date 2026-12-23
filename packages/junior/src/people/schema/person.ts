@@ -1,9 +1,7 @@
 import * as z from "zod";
 import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
-import {
-  actorIdentitySchema,
-  threadSummaryReportSchema,
-} from "@/threads/schema/thread";
+import { threadSummaryReportSchema } from "@/threads/schema/thread";
+import { actorIdentitySchema } from "@/chat/identities/schema/actor-identity";
 import { codeChangeSummaryReportSchema } from "@/api/schema/code";
 import { threadStatsItemSchema } from "@/threads/schema/stats";
 

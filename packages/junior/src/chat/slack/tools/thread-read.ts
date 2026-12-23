@@ -23,7 +23,7 @@ import {
   type SlackChannelId,
   type SlackTeamId,
 } from "@/chat/slack/ids";
-import { resolveBotSlackTeamId } from "@/chat/events/workspace";
+import { resolveBotSlackTeamId } from "@/chat/identities/slack-workspace";
 import type { SlackMessageTs } from "@/chat/slack/timestamp";
 import type { SlackThreadReply } from "@/chat/slack/channel";
 import {

@@ -5,16 +5,18 @@ import type { TurnStepsContext } from "@/turn-steps/context";
 import type { BaseContext } from "@/base-context";
 import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
 import { randomUUID } from "node:crypto";
-import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
+import type {
+  AssistantMessage,
+  ThinkingLevel,
+} from "@earendil-works/pi-ai/compat";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/blocked-report";
 import { logInfo, logWarn, withSpan } from "@/chat/logging";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { metrics } from "@/chat/sentry";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
-import type { ThinkingLevel } from "@earendil-works/pi-ai/compat";
 import { mapBounded } from "@/fan-out";
-import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
+import { estimateRequestOverheadTokens } from "@/chat/pi/token-estimate";
 import { usdToMicroUsd } from "@/db/micro-usd";
 import {
   chooseIdleCompaction,

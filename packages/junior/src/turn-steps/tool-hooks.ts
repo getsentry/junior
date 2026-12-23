@@ -4,7 +4,7 @@ import { logException } from "@/chat/logging";
 import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
-import { capToolResult } from "@/chat/tool-support/result-cap";
+import { capToolResult } from "@/chat/tool-runtime/result-cap";
 import { projectTimedOutToolResult } from "@/chat/tool-support/timed-out-tool-result";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
@@ -13,7 +13,7 @@ import {
   isPiMissingToolResult,
   missingToolText,
   type ToolCallRoutes,
-} from "@/chat/tool-support/missing-tool-result";
+} from "@/chat/tool-runtime/missing-tool-result";
 import type { EngineContext } from "@/core/engine-context";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ToolCall } from "@earendil-works/pi-ai";

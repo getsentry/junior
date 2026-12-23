@@ -1,5 +1,9 @@
 import type { BaseContext } from "@/base-context";
-import type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
+import type {
+  OwnedObjectAnnotation,
+  PluginMcpConfig,
+  PluginRegistration,
+} from "@sentry/junior-plugin-api";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import {
@@ -19,13 +23,9 @@ import {
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
 import { toGenAiPayloadMetadata } from "@/chat/thread-privacy";
 import {
-  serviceAccountAllows,
   serviceAccountOnly,
-} from "@/chat/credentials/service-account";
-import type {
-  PluginMcpConfig,
-  PluginRegistration,
-} from "@sentry/junior-plugin-api";
+  serviceAccountAllows,
+} from "@/chat/plugins/service-account-rules";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { unlistedGuardianTools } from "@/chat/plugins/guardian-tools";
 import { toolErrorReason } from "@/chat/tool-support/tool-input-error";

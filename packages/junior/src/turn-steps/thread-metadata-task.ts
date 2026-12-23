@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
@@ -20,7 +21,7 @@ import {
   getUserMessageInstructionText,
   stripRuntimeTurnContext,
 } from "@/chat/pi/transcript";
-import { resolveThreadRouting } from "@/chat/services/turn-session-routing";
+import { resolveThreadRouting } from "@/turn-steps/turn-routing";
 import { withLock } from "@/chat/state/locks";
 import { generateThreadMetadata } from "@/threads/metadata/generate";
 import { threadMetadataInputFromSql } from "@/threads/metadata/input";
@@ -150,7 +151,8 @@ async function readTurnCompletedSeq(
 type MetadataModels = Pick<BotConfig, "embeddingModelId" | "fastModelId">;
 
 async function storeMetadataThroughTurn(
-  app: Pick<BaseContext, "config" | "sql" | "state"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<ThreadsContext, "stores"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   args: {
@@ -213,7 +215,8 @@ async function storeMetadataThroughTurn(
 }
 
 export async function updateThreadMetadata(
-  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
     Pick<ThreadsContext, "stores"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   args: {

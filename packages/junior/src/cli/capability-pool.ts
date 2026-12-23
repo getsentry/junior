@@ -1,11 +1,12 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import { discoverSkills, type SkillMetadata } from "@/chat/skills";
+import { discoverSkills } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import { effectiveToolExposure, planToolExposure } from "@/chat/tool-exposure";
-import { searchCatalogTools } from "@/chat/tool-support/catalog-search";
+import { searchCatalogTools } from "@/chat/tool-runtime/catalog-search";
 import { createTools } from "@/app/tool-support/create-tools";
-import { createToolState } from "@/chat/tool-support/tool-state";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { turnBehavior } from "@/threads/kind-behavior";
 

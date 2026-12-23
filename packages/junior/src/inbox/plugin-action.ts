@@ -1,10 +1,10 @@
 import type { AppContext } from "@/app/context-types";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
 import { createEventAppPublisher } from "@/chat/events/delivery/app-publisher";
-import { createPluginEventPublisher } from "@/chat/plugins/hooks/routes";
-import { basePluginContext } from "@/chat/plugins/hook-context";
-import { createPluginState } from "@/chat/plugins/state";
-import { createPluginThreadWatches } from "@/chat/plugins/watches";
+import { createPluginEventPublisher } from "@/chat/plugin-hooks/routes";
+import { basePluginContext } from "@/chat/plugins/base-plugin-context";
+import { createPluginState } from "@/chat/plugin-hooks/state";
+import { createPluginThreadWatches } from "@/chat/plugin-hooks/watches";
 import { inboxItemPlugin } from "./access";
 import type { InboxItemDelivery } from "./changes";
 import { createPluginInboxItems } from "./plugin";

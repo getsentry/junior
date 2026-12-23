@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import { and, eq } from "drizzle-orm";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
@@ -9,7 +10,8 @@ import { recordArtifactDraft } from "./publish-store";
 import { artifactToolConfig } from "./tool-support";
 
 export async function saveArtifactDrafts(
-  app: Pick<BaseContext, "config" | "sql"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql"> &
     Pick<PluginsContext, "coreRegistrations">,
   threadId: string,
   sandbox: Pick<AgentSandbox, "runActorCommand" | "sandboxRef" | "workspace">,

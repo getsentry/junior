@@ -7,7 +7,7 @@ import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/ensure-bui
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import {
   cancelOtherPendingSwitches,

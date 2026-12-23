@@ -13,7 +13,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { readThreadAccessFromSql, type ProviderTenant } from "@/threads/access";
 import { threadVisibleTo } from "@/threads/membership";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import {
   juniorAutomationRuns,
   juniorThreads,

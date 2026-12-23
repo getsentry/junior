@@ -3,7 +3,7 @@ import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import type { InboxItemToolServices } from "@/inbox/tool-support";
 import type { ProviderTenant } from "@/threads/access";
 import { createSlackActor } from "@/chat/actor";
-import { readActorIdentityFromSql } from "@/chat/plugins/viewer";
+import { readActorIdentityFromSql } from "@/chat/identities/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { parseSlackUserId } from "./ids";
 

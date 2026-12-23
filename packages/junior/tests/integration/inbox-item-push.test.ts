@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
-import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import {
+  defineJuniorPlugin,
   createWebSource,
   type Identity,
   type User,
@@ -35,7 +35,7 @@ import {
 import { setThreadTitle } from "@/threads/sql/title";
 import { recordCodeChange } from "@/chat/code/store";
 import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
+import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createUpdateTodosTool } from "@/chat/todos/tools/update";
 import {

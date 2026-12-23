@@ -10,7 +10,7 @@ import {
 import { readChildThreadSender } from "@/chat/child-agents/child-input";
 import { getPersonStopTurnId } from "@/chat/child-agents/ids";
 import { enqueueStarterUpdate } from "@/chat/child-agents/result";
-import { AGENT_UPDATE_EVENT_TYPE } from "@/threads/agent-event-type";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/events/agent-event-type";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
 import { enqueueAutomatedInput } from "@/threads/actions/session-stop";
 import { CORE_EVENT_NAMESPACE, eventGuidance } from "@/chat/events/catalog";
@@ -22,7 +22,10 @@ import {
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { deliverWatch, isQuietEvent } from "@/chat/events/store";
 import { renderTaskInput } from "@/chat/task-input";
-import { isAgentResourceType, type UpdateKey } from "@/threads/watch-events";
+import {
+  isAgentResourceType,
+  type UpdateKey,
+} from "@/chat/events/agent-events";
 import type { MatchedWatch } from "@/threads/actions/publish-agent-update";
 
 const SUMMARIES: Record<AgentUpdateStatus, string> = {

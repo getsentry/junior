@@ -9,11 +9,11 @@ import {
   PARAMS_PREVIEW_HINT,
   searchCatalogTools,
   summarizeModelVisibleDescription,
-} from "@/chat/tool-support/catalog-search";
+} from "@/chat/tool-runtime/catalog-search";
 import {
   rerankSearchCandidates,
   type SearchToolsRerank,
-} from "@/chat/tool-support/catalog-search-rerank";
+} from "@/chat/tool-runtime/catalog-search-rerank";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 

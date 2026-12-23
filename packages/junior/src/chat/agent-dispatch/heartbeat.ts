@@ -10,18 +10,18 @@ import {
   pushNewAutomationAlerts,
   runInboxItemPushTimers,
 } from "@/chat/notifications/inbox-item-push";
-import { getRegistrations } from "@/chat/plugins/hooks/registry";
+import { getRegistrations } from "@/chat/plugins/registrations";
 import {
   createPluginEventPublisher,
   type AppEventPublisher,
-} from "@/chat/plugins/hooks/routes";
+} from "@/chat/plugin-hooks/routes";
 import type { ShowInboxItem } from "@/inbox/changes";
 import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { logException, logInfo, logWarn } from "@/chat/logging";
 import { settleStaleWorkingThreads } from "@/threads/sql/stored-status";
 import { runScheduledAutomationHeartbeat } from "@/automations/schedules/heartbeat";
 import { createHeartbeatContext } from "./context";
-import type { IdentityDispatcher } from "@/chat/plugins/hooks/routes";
+import type { IdentityDispatcher } from "@/chat/plugin-hooks/routes";
 import {
   confirmDispatchMailboxAppend,
   getDispatchRecord,

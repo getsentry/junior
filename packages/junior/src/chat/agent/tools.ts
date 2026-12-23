@@ -9,7 +9,7 @@ import type {
   ScheduledAutomationSource,
 } from "@sentry/junior-plugin-api";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { planToolExposure, type ToolPlan } from "@/chat/tool-exposure";
 import type { Actor } from "@/chat/actor";
 import { toolInvocationDestination, type AgentRun } from "@/chat/agent/types";

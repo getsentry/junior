@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
 import type { WebActor } from "@/chat/actor";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
-import { unlinkProvider } from "@/chat/credentials/unlink-provider";
+import { unlinkProvider } from "@/connections/unlink-provider";
 import { deleteProviderIdentityForUser } from "@/chat/identities/sql";
 import type {
   StoredTokens,

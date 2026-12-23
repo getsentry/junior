@@ -17,7 +17,7 @@ import {
 import { withThreadEventLock } from "@/thread-events/lock";
 import { juniorThreads } from "@/db/schema";
 import { publishAgentUpdate } from "@/threads/actions/publish-agent-update";
-import { nextDetailVersion } from "@/threads/sql/detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import {
   isHoldingAutomatedInput,

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { BaseContext } from "@/base-context";
-import { createToolState } from "@/chat/tool-support/tool-state";
-import type { ToolState } from "@/chat/tool-support/types";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import { juniorTurnOperationResults } from "@/db/schema";
 
 function storedOperationKey(operationKey: string): string {

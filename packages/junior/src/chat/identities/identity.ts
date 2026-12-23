@@ -25,10 +25,3 @@ export interface StoredIdentity {
   id: string;
   userId?: string;
 }
-
-export function normalizeIdentityEmail(
-  email: string | undefined,
-): string | undefined {
-  const normalized = email?.trim().toLowerCase();
-  return normalized || undefined;
-}

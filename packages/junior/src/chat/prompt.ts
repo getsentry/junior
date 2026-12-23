@@ -1,7 +1,7 @@
 import {
   renderPluginContextSection,
   renderPluginContribution,
-} from "@/chat/plugins/prompt-contributions";
+} from "@/chat/plugin-hooks/prompt-contributions";
 import type { BotNames } from "@/chat/bot-name";
 import fs from "node:fs";
 import path from "node:path";
@@ -18,7 +18,7 @@ import {
   SANDBOX_WORKSPACE_ROOT,
 } from "@/chat/sandbox/paths";
 import type { SlackChannelContext } from "@/chat/slack/channel-context";
-import type { SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { PluginPromptContributionContext } from "@/chat/plugins/prompt";
 import {

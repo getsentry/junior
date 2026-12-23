@@ -27,10 +27,8 @@ import {
   POLL_ONLY,
   reportedEventCheck,
 } from "@/operations/mcp-event-check";
-import {
-  isThreadParticipant,
-  type McpToolContext,
-} from "@/operations/mcp-tool-context";
+import type { McpToolContext } from "@/operations/mcp-tool-context";
+import { isThreadParticipant } from "@/threads/access";
 
 const EVENT_SCAN_LIMIT = 200;
 

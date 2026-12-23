@@ -9,7 +9,7 @@ import {
   REDIS_STATE_KEY_PREFIX,
   REDIS_STATE_VALUE_KEY_PREFIX,
 } from "@/chat/state/redis-keys";
-import { readLegacyThreadKeys } from "@/threads/legacy-keys";
+import { readLegacyThreadKeys } from "@/chat/state/legacy-thread-keys";
 
 const ACTIVE_LOCK_HEARTBEAT_MS = 30_000;
 

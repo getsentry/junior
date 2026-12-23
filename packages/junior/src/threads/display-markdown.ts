@@ -1,6 +1,6 @@
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
-import { applyPluginFormatMarkdown } from "@/chat/plugins/hooks/prompt";
+import { applyPluginFormatMarkdown } from "@/chat/plugins/format-markdown";
 import { wrapBareSlackUserIds } from "@/chat/slack/mrkdwn";
 import type { ThreadReportEvent } from "./schema/thread";
 

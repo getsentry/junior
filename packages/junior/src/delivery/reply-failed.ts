@@ -2,11 +2,11 @@ import { and, eq, sql } from "drizzle-orm";
 import type * as z from "zod";
 import type { AppContext } from "@/app/context-types";
 import {
-  JUNIOR_NATIVE_EVENT_NAMESPACE,
   replyFailedContentSchema,
   replyFailedEvent,
 } from "@/threads/structured-events";
-import { buildTurnFailureResponse } from "@/chat/services/turn-failure-response";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
+import { buildTurnFailureResponse } from "@/turn-steps/turn-failure-response";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { findTurnPlace } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";

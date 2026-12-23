@@ -52,7 +52,7 @@ import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import {
   getSlackThreadStopDecision,
   SubscribedReplyReason,
-} from "@/chat/services/subscribed-decision";
+} from "@/chat/ingress/subscribed-decision";
 import { parseContent } from "@/chat/slack/message/content";
 import { stripLeadingBotMention } from "@/chat/runtime/slack-message";
 import {
@@ -63,7 +63,7 @@ import { isTrustedSlackAuthor } from "@/chat/identities/trust";
 import { slackMessageAttributes } from "./slack-message-telemetry";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { parseSlackThreadId } from "@/chat/slack/context";
-import { readActorIdentity } from "@/chat/plugins/viewer";
+import { readActorIdentity } from "@/chat/identities/viewer";
 import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
 import { SlackEventPersistenceError } from "./slack-event-persistence-error";
 import { createSlackActor, parseActorUserId } from "@/chat/actor";
@@ -71,7 +71,7 @@ import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
   bindMessageAuthorIdentityId,
   markMessageAuthorTrusted,
-} from "@/chat/services/message-actor-identity";
+} from "@/chat/identities/message-actor";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import { publishAppHomeView } from "@/chat/slack/app-home";

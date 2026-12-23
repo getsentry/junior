@@ -6,12 +6,12 @@ import {
   createProviderError,
   isProviderErrorKind,
   type ProviderErrorKind,
-} from "@/chat/services/provider-error";
+} from "@/chat/pi/provider-error";
 import {
   buildProviderFailureResponse,
   buildTurnFailureResponse,
-} from "@/chat/services/turn-failure-response";
-import { buildTurnLimitResponse } from "@/chat/services/turn-limit";
+} from "@/turn-steps/turn-failure-response";
+import { buildTurnLimitResponse } from "@/turn-steps/turn-limit";
 import { TIME_LIMIT_FAILURE_REASON } from "@/core/turn/failure";
 import { findTurnPlace, findTurnSource } from "@/core/turn/inbox";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";

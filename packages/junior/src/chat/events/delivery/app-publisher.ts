@@ -21,7 +21,7 @@ import {
   fireInboxSnoozeTriggers,
   hasInboxSnoozeMatch,
 } from "@/inbox/snoozes/triggers";
-import { resolveBotSlackTeamId } from "@/chat/events/workspace";
+import { resolveBotSlackTeamId } from "@/chat/identities/slack-workspace";
 import { mapBounded } from "@/fan-out";
 
 const WATCH_MATCH_CONCURRENCY = 4;

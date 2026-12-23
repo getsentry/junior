@@ -17,7 +17,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import type { Location } from "@/threads/location";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { projectThreadEvents } from "@/chat/pi/thread-events";
+import { projectThreadEvents } from "@/threads/pi-messages";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { findInputTurn } from "@/core/turn/inbox";

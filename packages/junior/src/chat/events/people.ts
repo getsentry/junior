@@ -2,7 +2,7 @@ import type { BaseContext } from "@/base-context";
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { EventPerson } from "@sentry/junior-plugin-api";
-import { normalizeIdentityEmail } from "@/chat/identities/identity";
+import { normalizeIdentityEmail } from "@/chat/identity-email";
 import { slackMention } from "@/chat/identities/slack-mention";
 import { juniorIdentities } from "@/db/schema";
 

@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
-import { nextDetailVersion } from "./detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 import { withThreadMutationLock } from "./store";
 
 export async function setThreadTitle(

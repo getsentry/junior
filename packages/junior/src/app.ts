@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { type BotModelConfig, type RuntimeLimits } from "@/chat/config";
 import { loadConfig, type ConfigInput } from "@/config";
 import { assertLoggingConfigured, logException, logWarn } from "@/chat/logging";
-import { normalizeSandboxEgressTracePropagationDomains } from "@/chat/sandbox/egress/tracing";
+import { normalizeSandboxEgressTracePropagationDomains } from "@/chat/egress/tracing";
 import { createSandboxProvider } from "@/chat/sandbox/provider";
 import type { ExperimentalFeaturesConfig } from "@/chat/experimental";
 import { readBuild, type JuniorBuild } from "@/app/build";
@@ -13,7 +13,7 @@ import {
   type PluginApiRouteRegistration,
   getPluginApiRoutes,
   getPluginRoutes,
-} from "@/chat/plugins/hooks/routes";
+} from "@/chat/plugin-hooks/routes";
 import type { MemoryOptions } from "@/chat/memory/registration";
 import { readObjectLinkTypes } from "@/chat/object-cards/resolve";
 import {
@@ -51,7 +51,7 @@ import {
   parseEmail,
   SYSTEM_AUTHOR,
 } from "@/chat/identities/trust";
-import { findUserByEmail } from "@/chat/plugins/viewer";
+import { findUserByEmail } from "@/chat/identities/viewer";
 import { handleSandboxEgressRoute } from "@/handlers/sandbox-egress-route";
 import { GET as sandboxEgressSignalsGET } from "@/handlers/sandbox-egress-signals";
 import { POST as slackWebhookPOST } from "@/handlers/slack-webhook";
@@ -74,9 +74,9 @@ import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { createVercelCacheWarmupCallback } from "@/chat/cache-warming/queue";
 import { createVercelWorkspaceSnapshotJobCallback } from "@/chat/sandbox/snapshot/job-callback";
 import { createVercelArtifactPublishJobCallback } from "@/artifacts/publish-job";
-import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner";
-import { createVercelBackgroundCompactionCallback } from "@/chat/services/background-compaction-callback";
-import { processBackgroundCompaction } from "@/chat/services/background-compaction";
+import { processWorkspaceSnapshotJob } from "@/workspaces/snapshot-job-runner";
+import { createVercelBackgroundCompactionCallback } from "@/chat/compaction/background-compaction-callback";
+import { processBackgroundCompaction } from "@/chat/compaction/background-compaction";
 import { sweepTurns } from "@/core/turn/sweep";
 import { sweepDeliveries } from "@/delivery/sweep";
 import { mountCoreQueueRoutes } from "@/app/core-queue-routes";
@@ -87,7 +87,7 @@ import {
   createVercelBackgroundCompactionQueue,
   type BackgroundCompactionMessage,
   type BackgroundCompactionQueue,
-} from "@/chat/services/background-compaction-queue";
+} from "@/chat/compaction/background-compaction-queue";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import {

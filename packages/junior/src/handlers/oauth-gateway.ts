@@ -14,7 +14,7 @@ import {
 import { parseSlackUserId } from "@/chat/slack/ids";
 import { juniorIdentities } from "@/db/schema";
 import { htmlCallbackResponse } from "@/handlers/oauth-html";
-import { webActorUserIds } from "@/threads/legacy-web-actor-id";
+import { webActorUserIds } from "@/chat/credentials/legacy-web-actor-id";
 
 function page(
   botName: string,

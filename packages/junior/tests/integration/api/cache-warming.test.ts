@@ -13,7 +13,10 @@ import {
   recordIdlePeriodSavings,
   recordWarmupCost,
 } from "@/chat/cache-warming/savings";
-import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
+import {
+  resolveViewerUser,
+  setUserAdminFromSql,
+} from "@/chat/identities/viewer";
 import {
   getCacheHealthOperation,
   getCacheWarmingSavingsOperation,

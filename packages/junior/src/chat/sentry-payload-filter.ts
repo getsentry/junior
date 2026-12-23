@@ -1,7 +1,7 @@
 import { getCurrentThreadPrivacy } from "@/chat/thread-privacy";
 import { isPushServiceHost } from "@/chat/notifications/push-endpoint";
 import { redactOAuthGatewayPath } from "@/chat/oauth-gateway-path";
-import { redactSandboxEgressProxyPath } from "@/chat/sandbox/egress/proxy-path";
+import { redactSandboxEgressProxyPath } from "@/chat/egress/proxy-path";
 import { redactPayloadSecrets } from "@/chat/secret-redaction";
 import { promoteHttpRouteName } from "@/chat/sentry-route-name";
 import { consumePrivateTraceResultMarker } from "@/chat/tool-support/private-trace-result";

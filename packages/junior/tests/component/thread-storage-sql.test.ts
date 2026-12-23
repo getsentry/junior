@@ -34,7 +34,7 @@ import {
   recordSkillLoaded,
   recordToolExecutionStarted,
 } from "@/threads/projection";
-import { trimThreadMessages } from "@/chat/services/thread-memory";
+import { trimThreadMessages } from "@/threads/thread-memory";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { recordToolStart } from "@/turn-steps/tool-hooks";
 import { useAppContext } from "../fixtures/app-context";

@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import {
@@ -27,7 +28,7 @@ import {
   automationSkillNameSchema,
   type AutomationTask,
 } from "@/db/automation-task";
-import type { SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { automationTaskTextProblems } from "./instruction-references";
 
@@ -180,7 +181,8 @@ export function compactAutomation(
 }
 
 export function automationToolResult(
-  app: Pick<BaseContext, "config" | "sql" | "state"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   candidate: TaskCandidate,

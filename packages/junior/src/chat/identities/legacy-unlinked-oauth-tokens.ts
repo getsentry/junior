@@ -6,7 +6,7 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import { legacyWebActorUserId } from "@/threads/legacy-web-actor-id";
+import { legacyWebActorUserId } from "@/chat/credentials/legacy-web-actor-id";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
 import { mapBounded } from "@/fan-out";
 import { withSpan } from "@/chat/logging";

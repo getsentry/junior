@@ -14,7 +14,7 @@ import {
   WHOLE_CHANNEL_THREAD_ID,
   type ProviderThreadBinding,
 } from "./bindings";
-import { nextDetailVersion } from "./detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 
 type LocationRow = typeof juniorDestinations.$inferSelect;
 

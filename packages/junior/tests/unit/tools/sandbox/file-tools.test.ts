@@ -6,7 +6,7 @@ import { prepareTextReplacementArguments } from "@/chat/tool-support/text-edits"
 import { editFile } from "@/chat/sandbox/edit-file";
 import type { SandboxFileSystem } from "@/chat/sandbox/file-utils";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-cap";
+import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-limit";
 
 function workspacePath(filePath: string): string {
   return path.posix.join(SANDBOX_WORKSPACE_ROOT, filePath);

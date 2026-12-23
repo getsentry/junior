@@ -15,11 +15,13 @@ import type {
   ThreadMessageEvent,
   ThreadMessageMeta,
 } from "@/threads/message-meta";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
-import type { AppendInboundMessageResult } from "@/turn-steps/inbound-message";
+import type {
+  InboundMessage,
+  AppendInboundMessageResult,
+} from "@/turn-steps/inbound-message";
 import type { StateAdapter } from "chat";
 import type { Watch } from "@/chat/events/store";
-import { isVerifiedPerson } from "@/chat/events/author-text";
+import { isVerifiedPerson } from "@/chat/identities/author-text";
 import { eventGuidance } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { EVENT_AUTHOR_ID, eventBotAuthorId } from "@/chat/events/actor";

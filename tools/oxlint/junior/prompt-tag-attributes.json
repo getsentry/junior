@@ -18,14 +18,14 @@
   "packages/junior/src/chat/input-tags.ts": {
     "thread-context": ["authority"]
   },
-  "packages/junior/src/chat/plugins/after-tool-hooks.ts": {
+  "packages/junior/src/chat/plugin-hooks/after-tool-hooks.ts": {
     "plugin-note": ["plugin"]
   },
   "packages/junior/src/chat/prompt.ts": {
     "channel-details": ["source"],
     "tool": ["name"]
   },
-  "packages/junior/src/chat/plugins/prompt-contributions.ts": {
+  "packages/junior/src/chat/plugin-hooks/prompt-contributions.ts": {
     "plugin-contribution": ["id", "plugin"]
   },
   "packages/junior/src/chat/skill-load.ts": {
@@ -48,7 +48,7 @@
       "slack_ts"
     ]
   },
-  "packages/junior/src/chat/services/subscribed-decision.ts": {
+  "packages/junior/src/chat/ingress/subscribed-decision.ts": {
     "truncated": ["omitted_approx_tokens"]
   },
   "packages/junior/src/chat/system-prompt-rules.ts": {

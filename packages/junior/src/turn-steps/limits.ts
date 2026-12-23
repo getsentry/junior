@@ -1,7 +1,7 @@
 import type { JsonObject, JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import type { PiMessage } from "@/core/model/pi-messages";
 import * as z from "zod";
-import { CODEMODE_TOOL_NAME } from "@/chat/tool-support/codemode-result";
+import { CODEMODE_TOOL_NAME } from "@/chat/tool-runtime/codemode-result";
 import type { BotConfig } from "@/chat/config";
 import { logException, logWarn } from "@/chat/logging";
 import {
@@ -10,7 +10,7 @@ import {
   TURN_LIMIT_WRAP_UP_MESSAGE,
   TurnBudgetExceededError,
   TurnToolCallLimitExceededError,
-} from "@/chat/services/turn-limit";
+} from "@/turn-steps/turn-limit";
 import { isAnswerToolName } from "@/chat/turn-answer";
 import { agentTurnCostUsd } from "@/usage";
 import type { EngineContext } from "@/core/engine-context";

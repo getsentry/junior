@@ -1,4 +1,4 @@
-import type { CompactionReplacement } from "@/chat/services/compaction-event";
+import type { CompactionReplacement } from "@/threads/compaction-event";
 import {
   createAssistantMessageEventStream,
   type AssistantMessage,
@@ -11,11 +11,11 @@ import { readChatConfig } from "@/chat/config";
 import {
   processBackgroundCompaction,
   requestBackgroundCompaction,
-} from "@/chat/services/background-compaction";
-import type { BackgroundCompactionMessage } from "@/chat/services/background-compaction-queue";
-import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
+} from "@/chat/compaction/background-compaction";
+import type { BackgroundCompactionMessage } from "@/chat/compaction/background-compaction-queue";
+import { getAgentBackgroundCompactionMarkTokens } from "@/chat/pi/context-budget";
 import { openThreadProjection } from "@/threads/projection";
-import { contextProvenance } from "@/threads/provenance";
+import { contextProvenance } from "@/chat/provenance";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";

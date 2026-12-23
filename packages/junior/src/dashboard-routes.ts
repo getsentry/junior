@@ -6,7 +6,7 @@ import type { SignInAuth } from "@/chat/sign-in/auth";
 import type {
   PluginApiRouteRegistration,
   PluginRouteRegistration,
-} from "@/chat/plugins/hooks/routes";
+} from "@/chat/plugin-hooks/routes";
 import type { JuniorDashboardOptions } from "@/dashboard-options";
 
 export interface JuniorDashboardRuntimeOptions extends JuniorDashboardOptions {

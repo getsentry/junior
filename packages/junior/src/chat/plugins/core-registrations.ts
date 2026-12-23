@@ -27,6 +27,7 @@ export function coreRegistrations(
     | "coreRegistrations"
     | "apns"
     | "config"
+    | "threadLinkTypes"
     | "plugins"
     | "slackAdapter"
     | "slackTeamDomains"

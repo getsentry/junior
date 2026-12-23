@@ -9,7 +9,7 @@ import { parentResultActor } from "@/threads/kind-behavior";
 import { findUpdateWatches } from "@/threads/actions/publish-agent-update";
 import { isEventInboundMessageId } from "@/chat/events/inbound-message-id";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/threads/structured-events";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
 import { workerLostTurnUpdate } from "@/threads/turn-update";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { loadTurnAgentHistory } from "@/core/history/read";

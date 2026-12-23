@@ -33,7 +33,7 @@ import {
 import { resolveAssignee, type FindMentionedUserId } from "@/inbox/assignees";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 
 const MAX_TODOS_PER_CALL = 50;
 

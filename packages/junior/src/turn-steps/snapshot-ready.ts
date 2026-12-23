@@ -2,7 +2,7 @@ import type { EventTaskFacts } from "@/chat/events/watch-creator";
 import {
   WORKSPACE_SNAPSHOT_NAMESPACE,
   WORKSPACE_SNAPSHOT_READY_EVENT,
-} from "@/chat/sandbox/snapshot/events";
+} from "@/chat/events/workspace-snapshot";
 import type { EngineContext } from "@/core/engine-context";
 import { findUnreadInputs, type TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";

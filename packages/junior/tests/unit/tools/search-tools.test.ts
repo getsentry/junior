@@ -5,7 +5,7 @@ import { useAppContext } from "../../fixtures/app-context";
 import {
   searchCatalogTools,
   summarizeModelVisibleDescription,
-} from "@/chat/tool-support/catalog-search";
+} from "@/chat/tool-runtime/catalog-search";
 import { tool } from "@/chat/tool-support/definition";
 
 const NO_COST = { owner: "none" } as const;

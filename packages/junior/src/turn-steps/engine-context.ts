@@ -8,7 +8,7 @@ import {
   type EngineLogger,
   type RecordTurnEnd,
 } from "@/core/engine-context";
-import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
+import type { BackgroundCompactionQueue } from "@/chat/compaction/background-compaction-queue";
 import { SERVICE_INSTANCE_ID } from "@/deployment";
 import { recordThreadInputsTaken } from "@/threads/sql/input-messages";
 import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";

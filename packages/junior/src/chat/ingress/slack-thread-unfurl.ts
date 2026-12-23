@@ -11,7 +11,7 @@ import type { Thread } from "@/threads/store";
 import { parseDashboardThreadLink } from "@/chat/dashboard-link";
 import { isSlackWorkspaceMember } from "@/chat/ingress/workspace-membership";
 import { withSpan } from "@/chat/logging";
-import { readActorIdentity } from "@/chat/plugins/viewer";
+import { readActorIdentity } from "@/chat/identities/viewer";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   alreadyContinuesInSlackMessage,
@@ -43,7 +43,7 @@ import type {
   SlackChannelScope,
   SlackInteractivePayload,
 } from "./slack-payload";
-import { readLegacyThreadKeys } from "@/threads/legacy-keys";
+import { readLegacyThreadKeys } from "@/chat/state/legacy-thread-keys";
 
 export const SLACK_CONTINUE_HERE_ACTION_ID = "junior_continue_here";
 

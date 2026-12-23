@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { runBestEffort } from "@/chat/logging";
-import { createPluginEmbedder } from "@/chat/plugins/model";
+import { createPluginEmbedder } from "@/chat/plugin-hooks/model";
 import { usdToMicroUsdUnbiased } from "@/db/micro-usd";
 import { addStats } from "@/stats";
 import { memoryDb, searchTypedMemories } from "./store";

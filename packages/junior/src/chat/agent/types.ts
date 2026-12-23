@@ -3,7 +3,7 @@ import type {
   AgentTurnSurface,
   MessageAgent,
   SpawnAgent,
-} from "@/chat/tool-support/agent-tools";
+} from "@/chat/tool-runtime/agent-tools";
 import type { AgentInstructionInput } from "@/chat/agent/instruction-input";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import type { TurnWatch } from "@/chat/events/watch-creator";
@@ -22,11 +22,11 @@ import type { CredentialContext } from "@/chat/credentials/context";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { Actor } from "@/chat/actor";
 import type { SandboxRef } from "@/chat/sandbox/ref";
-import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
-import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
+import type { SandboxEgressTracePropagationConfig } from "@/chat/egress/tracing";
+import type { SandboxEgressSignalTransport } from "@/chat/egress/signals";
 import type { OAuthAuthorization } from "@/chat/oauth-authorization";
 import type { SlackChannelContext } from "@/chat/slack/channel-context";
-import type { ThreadMessageProvenance } from "@/threads/provenance";
+import type { ThreadMessageProvenance } from "@/chat/provenance";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
 import type { SlackActionToken } from "@/chat/slack/action-token";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
@@ -35,10 +35,10 @@ import type {
   ViewImageToolDeps,
   WebFetchToolDeps,
   WebSearchToolDeps,
-} from "@/chat/tool-support/types";
+} from "@/chat/tool-runtime/types";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
+import type { BackgroundCompactionQueue } from "@/chat/compaction/background-compaction-queue";
 
 export type AgentInstructionActor = {
   authorId?: string;

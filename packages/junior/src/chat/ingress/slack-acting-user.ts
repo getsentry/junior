@@ -3,7 +3,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import { createSlackActor, parseActorUserId } from "@/chat/actor";
 import { isSlackWorkspaceMember } from "@/chat/ingress/workspace-membership";
-import { readActorIdentity } from "@/chat/plugins/viewer";
+import { readActorIdentity } from "@/chat/identities/viewer";
 import { parseSlackTeamId, type SlackTeamId } from "@/chat/slack/ids";
 import type { SlackInteractivePayload } from "./slack-payload";
 

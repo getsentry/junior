@@ -1,5 +1,5 @@
 import { and, desc, eq } from "drizzle-orm";
-import { listObjectsCreatedInTurn } from "@/chat/plugins/annotations";
+import { listObjectsCreatedInTurn } from "@/threads/annotations";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { findTurnPlace } from "@/core/turn/inbox";

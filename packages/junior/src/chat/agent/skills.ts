@@ -1,10 +1,7 @@
 import { recordSkillLoaded } from "@/threads/projection";
 import { logWarn } from "@/chat/logging";
-import {
-  discoverSkills,
-  logSkillDiscovery,
-  type SkillMetadata,
-} from "@/chat/skills";
+import { discoverSkills, logSkillDiscovery } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { loadSkillResult, renderInvokedSkill } from "@/chat/skill-load";
 import { incrementStat } from "@/stats";

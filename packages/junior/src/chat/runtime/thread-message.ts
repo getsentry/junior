@@ -6,12 +6,12 @@ import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 import {
   normalizeThreadText,
   upsertThreadMessage,
-} from "@/chat/services/thread-memory";
+} from "@/threads/thread-memory";
 import {
   getMessageActorIdentity,
   getMessageAuthorIdentityId,
   isMessageAuthorTrusted,
-} from "@/chat/services/message-actor-identity";
+} from "@/chat/identities/message-actor";
 
 export const NON_TEXT_MESSAGE_TEXT = "[non-text message]";
 

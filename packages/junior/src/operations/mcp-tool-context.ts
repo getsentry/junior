@@ -1,10 +1,8 @@
-import type { JuniorDatabase } from "@/db/db";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { HTTPException } from "hono/http-exception";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { readThreadAccessFromSql } from "@/threads/access";
 
 export interface McpToolContext {
   app: AppContext;
@@ -30,13 +28,4 @@ export function apiToolError(error: unknown): CallToolResult {
     return mcpToolError(error.message);
   }
   throw error;
-}
-
-export async function isThreadParticipant(
-  db: JuniorDatabase,
-  user: User,
-  threadId: string,
-): Promise<boolean> {
-  const access = await readThreadAccessFromSql(db, [threadId], user);
-  return access.get(threadId)?.isParticipant ?? false;
 }

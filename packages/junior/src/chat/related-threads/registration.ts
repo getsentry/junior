@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
@@ -7,7 +8,8 @@ import { findRelatedThreads } from "./find";
 const RELATED_THREADS_REGISTRATION_NAME = "related-conversations";
 
 export function relatedThreadsRegistration(
-  app: Pick<BaseContext, "config" | "sql" | "state"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<ThreadsContext, "stores"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
 ): PluginRegistration {

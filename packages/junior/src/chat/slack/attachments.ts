@@ -16,7 +16,7 @@ import {
 import { and, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorAttachments } from "@/db/schema";
-import { threadDetailTouch } from "@/threads/sql/detail-version";
+import { threadDetailTouch } from "@/db/thread-detail-version";
 import {
   fileFields,
   storeAttachment,

@@ -15,7 +15,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { defineJuniorPlugins } from "@/app";
 import type { AppContext } from "@/app/context-types";
-import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
+import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/turn-steps/turn-limit";
 import { turnToolCallCount } from "@/turn-steps/limits";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { useConfig } from "../fixtures/config";

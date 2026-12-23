@@ -252,7 +252,7 @@ describe("dashboard canonical event reporting", () => {
       teamId: "TREPORTING",
       email: "Owner@Example.com",
     });
-    const { resolveViewerUser } = await import("@/chat/plugins/viewer");
+    const { resolveViewerUser } = await import("@/chat/identities/viewer");
     const rootViewer = await resolveViewerUser(testApp(), "owner@example.com");
     expect(rootViewer).toBeDefined();
     await appendVisibleHistory(testApp(), rootThreadId, "Private owner answer");
@@ -342,7 +342,7 @@ describe("dashboard canonical event reporting", () => {
     expect((await requireDetail(testApp(), publicChild)).eventHistory).toEqual({
       status: "available",
     });
-    const { resolveViewerUser } = await import("@/chat/plugins/viewer");
+    const { resolveViewerUser } = await import("@/chat/identities/viewer");
 
     const privateRoot = "slack:C-reporting:private-root";
     const privateChild = "child:reporting-private";

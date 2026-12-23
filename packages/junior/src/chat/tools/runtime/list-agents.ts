@@ -1,3 +1,4 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
@@ -15,14 +16,14 @@ import {
 } from "@/threads/search";
 import { resolveAnnotationFilter } from "@/threads/sql/annotation-filter";
 import { threadReportStatusSchema } from "@/threads/schema/status";
-import { agentWatch } from "@/threads/watch-events";
+import { agentWatch } from "@/chat/events/agent-events";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { JuniorDatabase } from "@/db/db";
 import { mapBounded } from "@/fan-out";
 import {
   loadParentAgentFields,
   parentAgentFields,
-} from "@/chat/plugins/parent-agent-fields";
+} from "@/chat/plugin-hooks/parent-agent-fields";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -342,7 +343,8 @@ export function listAgentsToolDefinition(
 type ListAgentsInput = z.output<ReturnType<typeof listAgentsInputSchema>>;
 
 export function createListAgentsTool(
-  app: Pick<BaseContext, "config" | "sql" | "state"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<ThreadsContext, "stores"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   context: TeamContext & {
@@ -436,7 +438,8 @@ type TeamContext = {
 };
 
 async function listTeamWithRuns(
-  app: Pick<BaseContext, "config" | "sql" | "state"> &
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<ThreadsContext, "stores"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   context: TeamContext,

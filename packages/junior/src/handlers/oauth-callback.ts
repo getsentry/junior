@@ -39,7 +39,7 @@ import {
   upsertLinkedIdentity,
 } from "@/chat/identities/sql";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { readIdentityById } from "@/chat/plugins/viewer";
+import { readIdentityById } from "@/chat/identities/viewer";
 import { isNativeIdentityProvider } from "@/chat/identities/identity";
 import type { SlackActor, WebActor } from "@/chat/actor";
 import type { PluginProviderAccount } from "@sentry/junior-plugin-api";

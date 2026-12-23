@@ -6,7 +6,7 @@ import { automationListQuerySchema } from "@/automations/schema";
 import { isUserActor, type UserActor } from "@/chat/actor";
 import { getSlackToolContext } from "@/chat/slack/tool-support/context";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { destinationFilterValue, type AutomationDestination } from "./creator";
 import type { Viewer } from "@/operations/viewer";
 import { requireAutomationCreator, type AutomationCreator } from "./create";

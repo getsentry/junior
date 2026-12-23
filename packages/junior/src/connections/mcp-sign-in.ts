@@ -1,7 +1,7 @@
 import { escapeHtml } from "@/html-page";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
-import { serviceAccountOnly } from "@/chat/credentials/service-account";
+import { serviceAccountOnly } from "@/chat/plugins/service-account-rules";
 import { getDashboardSettingsLink } from "@/chat/dashboard-link";
 import { logAudit, logException } from "@/chat/logging";
 import {

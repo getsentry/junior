@@ -7,8 +7,8 @@ import { readThreadFeedFromSql } from "@/threads/list";
 import { createApp, defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { patchConfig } from "../fixtures/config";
-import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { readActorIdentity } from "@/chat/plugins/viewer";
+import { getPluginTools } from "@/chat/plugin-hooks/tools";
+import { readActorIdentity } from "@/chat/identities/viewer";
 import { juniorThreadAnnotations } from "@/db/schema";
 import {
   prepareSlackParentThread,

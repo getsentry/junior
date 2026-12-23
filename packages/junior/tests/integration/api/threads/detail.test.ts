@@ -1,5 +1,8 @@
 import { upsertIdentity } from "@/chat/identities/sql";
-import { THREAD_DETAIL_VERSION_HEADER } from "@/api/schema";
+import {
+  THREAD_DETAIL_VERSION_HEADER,
+  threadDetailReportSchema,
+} from "@/api/schema";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { describe, expect, it } from "vitest";
@@ -7,10 +10,9 @@ import { useAppContext } from "../../../fixtures/app-context";
 import { avatarPath } from "../../../fixtures/avatar";
 import { signedInViewer } from "../../../fixtures/user";
 import { createJuniorApi } from "@/api";
-import { threadDetailReportSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { storeAttachment } from "@/chat/attachments/store";
-import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import { createPluginAnnotations } from "@/threads/annotations";
 import { readThreadDetail } from "@/threads/detail";
 import { storeThreadMetadataFixture } from "../../../fixtures/thread-metadata";
 import { juniorIdentities } from "@/db/schema";
@@ -563,7 +565,8 @@ describe("conversation detail API", () => {
       await import("../../../fixtures/sql");
     const { migrateSchema } = await import("@/threads/sql/migrations");
     const { createSqlStore } = await import("@/threads/sql/store");
-    const { resolveViewerUserFromSql } = await import("@/chat/plugins/viewer");
+    const { resolveViewerUserFromSql } =
+      await import("@/chat/identities/viewer");
     const { saveScheduledAutomation } =
       await import("@/automations/schedules/tasks");
     const { recordAutomationExecution } =

@@ -1,7 +1,7 @@
 import type { InboxItem } from "@/inbox/store";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { resolveMentions } from "@/chat/identities/mentions";
-import type { ActorIdentity } from "../threads/schema/thread";
+import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 import { inboxItemQuestion } from "@/questions/request";
 import { inboxItemHeadline } from "@/inbox/subject-heads";
 import { userInputQuestionText } from "@/questions/user-input-request";

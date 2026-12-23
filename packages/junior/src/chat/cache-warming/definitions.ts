@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import type {
   ListToolDefinitions,
   ToolDefinitionsKey,
-} from "@/chat/tool-support/types";
+} from "@/chat/tool-runtime/types";
 import { MINUTE_MS } from "./model";
 import { KEY_PREFIX, type ConnectedState } from "./request";
 

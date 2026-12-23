@@ -12,10 +12,13 @@ import type { Source } from "@sentry/junior-plugin-api";
 import type { Actor } from "@/chat/actor";
 import type { CredentialContext } from "@/chat/credentials/context";
 import type {
-  ActionDescription,
   AnyToolDefinition,
   ToolApprovalResolution,
 } from "@/chat/tool-support/definition";
+import type {
+  ActionDescription,
+  Audience,
+} from "@/chat/tool-support/action-description";
 import type {
   ToolActionPriorRejection,
   ToolActionRejectionMarker,
@@ -23,7 +26,6 @@ import type {
 import { projectToolActionRejection } from "@/chat/guardian/history";
 import type {
   Action,
-  Audience,
   Guardian,
   Review,
   ReviewRequest,
@@ -52,8 +54,8 @@ import { parseMcpProviderFromToolName } from "@/chat/mcp/tool-name";
 import {
   mcpCallGuardian,
   type GuardianPlugins,
-} from "@/chat/plugins/mcp-call-guardian";
-import { pluginGuardianContext } from "@/chat/plugins/guardian-context";
+} from "@/chat/plugin-hooks/mcp-call-guardian";
+import { pluginGuardianContext } from "@/chat/plugin-hooks/guardian-context";
 import { guardianContext } from "@/chat/guardian/call-facts";
 import * as z from "zod";
 import { mapBounded } from "@/fan-out";

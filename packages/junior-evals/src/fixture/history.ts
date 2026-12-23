@@ -18,19 +18,21 @@ import {
 import {
   contextProvenance,
   type ThreadMessageProvenance,
-} from "@/threads/provenance";
+} from "@/chat/provenance";
 import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { turnStartedKey } from "@/core/turn/started";
 import { setThreadStatus, turnEndStatus } from "@/threads/sql/stored-status";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { piMessageSchema } from "@/core/model/pi-messages";
 import { webActorFromUser, type WebActor } from "@/chat/actor";
-import { recordWebThreadActivity } from "@/threads/actions/web-input";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import {
+  recordWebThreadActivity,
+  buildWebInboundMessage,
+} from "@/threads/actions/web-input";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { instructionActorFor } from "@/chat/agent/prompt";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { buildWebInboundMessage } from "@/threads/actions/web-input";
 import { webThreadMessage } from "@/turn-steps/mailbox-input";
 import { webMessageAuthor } from "@/turn-steps/mailbox-turn";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
