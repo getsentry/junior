@@ -158,15 +158,13 @@ function adaptSession(
             callOptions,
           );
         }
-        if (params.persistent !== undefined) {
+        if (params.persistent) {
           await sandbox.update(
-            params.persistent
-              ? {
-                  persistent: true,
-                  snapshotExpiration: PERSISTED_SNAPSHOT_EXPIRATION_MS,
-                  keepLastSnapshots: { count: 1, deleteEvicted: true },
-                }
-              : { persistent: false },
+            {
+              persistent: true,
+              snapshotExpiration: PERSISTED_SNAPSHOT_EXPIRATION_MS,
+              keepLastSnapshots: { count: 1, deleteEvicted: true },
+            },
             callOptions,
           );
         }

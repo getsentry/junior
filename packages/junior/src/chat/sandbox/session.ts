@@ -899,12 +899,11 @@ export function createSandboxRuntime(
               "app.sandbox.work_state.dirty_repos": report.dirtyRepos,
               "app.sandbox.work_state.unpushed_repos": report.unpushedRepos,
             });
-            const persistent = report.state === "dirty";
             if (
-              report.state !== "unknown" &&
-              persistent !== active.session.keepsFilesAcrossSessions
+              report.state === "dirty" &&
+              !active.session.keepsFilesAcrossSessions
             ) {
-              await active.session.update({ persistent });
+              await active.session.update({ persistent: true });
             }
             setSpanAttributes({
               "app.sandbox.persistent": active.session.keepsFilesAcrossSessions,
