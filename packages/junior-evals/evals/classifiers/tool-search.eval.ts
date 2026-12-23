@@ -88,4 +88,26 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
       expected: "memory_createMemory",
     });
   });
+
+  it("when one of several actions has a tool, it picks that tool", async ({
+    run,
+  }) => {
+    await run({
+      query:
+        "GitHub create issue search issues get repository search code github",
+      source: "github",
+      expected: "github_createIssue",
+    });
+  });
+
+  it("when none of several actions has a tool, it returns none", async ({
+    run,
+  }) => {
+    await run({
+      query:
+        "GitHub read file contents at ref, search code, list commits by author",
+      source: "github",
+      expected: null,
+    });
+  });
 });
