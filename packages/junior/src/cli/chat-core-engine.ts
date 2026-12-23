@@ -31,6 +31,7 @@ import {
 // ast-grep-ignore: no-engine-context-outside-root -- the composition root
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnGroupKey } from "@/turn-steps/group-key";
+import { saveSlackUserNames } from "@/chat/slack/user";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
@@ -200,7 +201,9 @@ export async function startCoreChatSession(
     turnEndedConsumer(engineCtx, delivery, app),
   );
   const settled = new Set<string>();
-  const turnEndTasks = turnEndTasksConsumer(app, engineCtx);
+  const turnEndTasks = turnEndTasksConsumer(app, engineCtx, {
+    saveSlackUserNames,
+  });
   const markSettled = readTurnSettledMessages(engineCtx, async ({ turnId }) => {
     settled.add(turnId);
   });

@@ -1,18 +1,15 @@
-import type { AppContext } from "@/app/context-types";
 import { automationTaskText } from "@/automations/task";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { resolveMentions } from "../api/mentions";
+import { resolveMentions } from "@/chat/identities/mentions";
 import type { AutomationListItem } from "./schema";
 
 export async function attachAutomationMentions<
   Automation extends AutomationListItem,
 >(
-  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   automations: readonly Automation[],
 ): Promise<Automation[]> {
   const mentions = await resolveMentions(
-    app,
     executor,
     automations.map((automation) => ({
       tenantId: automation.destination.teamId,

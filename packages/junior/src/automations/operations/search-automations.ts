@@ -55,11 +55,7 @@ export const searchAutomationsOperation = defineOperation({
     );
     return {
       ...list,
-      automations: await attachAutomationMentions(
-        app,
-        app.sql,
-        list.automations,
-      ),
+      automations: await attachAutomationMentions(app.sql, list.automations),
       ...(next
         ? { nextCursor: encodePageCursor(automationListCursorSchema, next) }
         : undefined),

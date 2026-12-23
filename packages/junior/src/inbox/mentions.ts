@@ -1,19 +1,16 @@
-import type { AppContext } from "@/app/context-types";
 import type { InboxItem } from "@/inbox/store";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { resolveMentions } from "../api/mentions";
+import { resolveMentions } from "@/chat/identities/mentions";
 import type { ActorIdentity } from "../threads/schema/thread";
 import { inboxItemQuestion } from "@/inbox/request";
 import { inboxItemHeadline } from "@/inbox/subject-heads";
 import { userInputQuestionText } from "@/inbox/user-input-request";
 
 export async function readInboxItemMentions(
-  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlDatabase,
   items: readonly InboxItem[],
 ): Promise<ActorIdentity[][]> {
   return resolveMentions(
-    app,
     executor,
     items.map((item) => ({
       tenantId:

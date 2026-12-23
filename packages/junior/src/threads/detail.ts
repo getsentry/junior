@@ -286,7 +286,7 @@ async function readThreadDetailFromSql(
   const [{ events, summaryMentions }, unreadPage, sidebarAnnotations] =
     await Promise.all([
       startSpan({ name: "Attach conversation mentions", op: "function" }, () =>
-        attachThreadMentions(app, executor, threadId, {
+        attachThreadMentions(executor, threadId, {
           events: page.events.map((event) => formatThreadEventText(app, event)),
           ...(summary ? { summary } : undefined),
         }),

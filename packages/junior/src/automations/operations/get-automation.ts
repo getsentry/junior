@@ -19,11 +19,9 @@ export const getAutomationOperation = defineOperation({
       id,
     );
     if (!automation) throwApiError(404, "Automation was not found.");
-    const [withMentions] = await attachAutomationMentions(
-      services.app,
-      services.app.sql,
-      [automation],
-    );
+    const [withMentions] = await attachAutomationMentions(services.app.sql, [
+      automation,
+    ]);
     return withMentions!;
   },
   api: { method: "GET", path: "/api/automations/:id" },

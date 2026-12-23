@@ -236,7 +236,7 @@ export async function inboxItemPayloads(
   const [roots, hidden, mentions, related, snoozes, views] = await Promise.all([
     readItemRoots(db, items, viewer),
     readHiddenOwners(app, db, items, viewer),
-    readInboxItemMentions(app, app.sql, items),
+    readInboxItemMentions(app.sql, items),
     readRelatedReviewWork(db, reader, viewer, items),
     readViewerInboxSnoozes(db, {
       inboxItemIds: items

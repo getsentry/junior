@@ -1,9 +1,7 @@
-import { mapBounded } from "@/fan-out";
 import type { SlackActor, User, WebActor } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { loadThreadSlackTenantIds } from "@/threads/sql/event-actor";
-import { lookupSlackUser } from "@/chat/slack/user";
 import { throwApiError } from "@/operations/http";
 import {
   findUnreadInputsWhere,
@@ -13,7 +11,7 @@ import { inputMessageId } from "@/turn-steps/input-message";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
 import { isPersonInput } from "@/threads/kind-behavior";
 import { storedMessageMetaReadSchema } from "@/threads/message-meta";
-import { resolveMentions } from "@/api/mentions";
+import { resolveMentions } from "@/chat/identities/mentions";
 import { type ActorIdentity } from "./schema/thread";
 import {
   type ThreadPendingMessage,
@@ -23,32 +21,23 @@ import { createThreadAccessReader, type ThreadAccessReader } from "./access";
 import { webActorUserIds } from "@/threads/legacy-web-actor-id";
 import { listWebAuthorizations } from "@/threads/web-authorization";
 
-async function pendingActorIdentity(
-  app: Pick<AppContext, "config" | "slackUsers">,
-  actor: SlackActor | WebActor,
-): Promise<ActorIdentity> {
-  if (actor.platform === "web") {
-    return {
-      ...(actor.email ? { email: actor.email } : undefined),
-      ...(actor.fullName ? { fullName: actor.fullName } : undefined),
-    };
-  }
-  const profile = await lookupSlackUser(app, actor.teamId, actor.userId);
-  const slackUserName = profile?.userName ?? actor.userName;
-  const fullName = profile?.fullName ?? actor.fullName;
+function pendingActorIdentity(actor: SlackActor | WebActor): ActorIdentity {
   return {
-    slackUserId: actor.userId,
-    ...(slackUserName ? { slackUserName } : undefined),
-    ...(fullName ? { fullName } : undefined),
-    ...(profile?.email ? { email: profile.email.toLowerCase() } : undefined),
+    ...(actor.platform === "slack"
+      ? {
+          slackUserId: actor.userId,
+          ...(actor.userName ? { slackUserName: actor.userName } : undefined),
+        }
+      : undefined),
+    ...(actor.fullName ? { fullName: actor.fullName } : undefined),
+    ...(actor.email ? { email: actor.email.toLowerCase() } : undefined),
   };
 }
 
-async function projectPendingMessage(
-  app: Pick<AppContext, "config" | "slackUsers">,
+function projectPendingMessage(
   input: SourcedUnreadInput,
   canExposePayload: boolean,
-): Promise<ThreadPendingMessage | undefined> {
+): ThreadPendingMessage | undefined {
   if (!isPersonInput(input.source.kind)) return undefined;
   const payload = turnInputPayloadSchema.parse(input.payload);
   const { actor, artifactComments, storedAttachments: attachments } = payload;
@@ -72,7 +61,7 @@ async function projectPendingMessage(
       ?.reviewItemChanges ?? [];
   return {
     ...shown,
-    actorIdentity: await pendingActorIdentity(app, actor),
+    actorIdentity: pendingActorIdentity(actor),
     ...(input.actorIdentityId
       ? { actorIdentityId: input.actorIdentityId }
       : undefined),
@@ -84,7 +73,6 @@ async function projectPendingMessage(
 }
 
 async function attachPendingMentions(
-  app: Pick<AppContext, "config" | "slackUsers" | "state">,
   executor: JuniorSqlExecutor,
   threadId: string,
   messages: ThreadPendingMessage[],
@@ -96,7 +84,6 @@ async function attachPendingMentions(
     threadId,
   );
   const mentions = await resolveMentions(
-    app,
     executor,
     messages.map((message) => ({ tenantId, texts: [message.text] })),
   );
@@ -131,7 +118,7 @@ export async function findViewerWebAuthorizations(
 }
 
 export async function readThreadPendingMessages(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state">,
   threadId: string,
   options: {
     readAccess?: ThreadAccessReader;
@@ -152,15 +139,10 @@ export async function readThreadPendingMessages(
       : [];
 
   const inputs = await findUnreadInputsWhere({ executor: app.sql }, threadId);
-  const projected = await mapBounded(inputs, (input) =>
-    projectPendingMessage(app, input, canExposePayload),
+  const projected = inputs.flatMap(
+    (input) => projectPendingMessage(input, canExposePayload) ?? [],
   );
-  const messages = await attachPendingMentions(
-    app,
-    app.sql,
-    threadId,
-    projected.flatMap((message) => message ?? []),
-  );
+  const messages = await attachPendingMentions(app.sql, threadId, projected);
 
   return {
     ...(authorizations.length > 0 ? { authorizations } : undefined),
@@ -171,7 +153,7 @@ export async function readThreadPendingMessages(
 }
 
 export async function requireThreadPendingMessages(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  app: Pick<AppContext, "sql" | "state">,
   threadId: string,
   options: {
     readAccess?: ThreadAccessReader;

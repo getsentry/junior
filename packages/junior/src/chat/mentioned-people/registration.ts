@@ -1,13 +1,13 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import { resolveMentions } from "@/api/mentions";
+import { resolveMentions } from "@/chat/identities/mentions";
 
 const MENTIONED_PEOPLE_REGISTRATION_NAME = "mentioned-people";
 
 const LEAD = "The people that this request mentions:";
 
 export function mentionedPeopleRegistration(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  app: Pick<AppContext, "sql">,
 ): PluginRegistration {
   return {
     manifest: {
@@ -17,7 +17,7 @@ export function mentionedPeopleRegistration(
     },
     hooks: {
       async userPrompt(ctx) {
-        const [people] = await resolveMentions(app, app.sql, [
+        const [people] = await resolveMentions(app.sql, [
           { texts: [ctx.text] },
         ]);
         const lines = (people ?? []).flatMap((person) => {

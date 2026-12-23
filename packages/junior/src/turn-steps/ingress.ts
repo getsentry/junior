@@ -56,7 +56,8 @@ import {
   replaceTopLevelText,
 } from "@/chat/slack/message/content";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
-import { lookupSlackUser } from "@/chat/slack/user";
+import { lookupSlackUser, saveSlackUserNames } from "@/chat/slack/user";
+import { slackMentionedUserIds } from "@/chat/identities/slack-mention";
 import type {
   AppendInboundMessageResult,
   InboundMessage,
@@ -200,6 +201,11 @@ async function slackFacts(
     ...(threadTs ? { threadTs } : undefined),
   };
   const actor = await slackActor(app, context, destination.teamId, authorId);
+  await saveSlackUserNames(
+    app,
+    destination.teamId,
+    slackMentionedUserIds(text),
+  );
 
   return {
     actor,

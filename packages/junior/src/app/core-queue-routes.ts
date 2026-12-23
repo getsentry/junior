@@ -26,6 +26,7 @@ import {
 } from "@/turn-steps/consumer";
 import { assistantThreadTitleConsumer } from "@/turn-steps/assistant-thread-title";
 import { createTurnTools } from "@/turn-steps/tools";
+import { saveSlackUserNames } from "@/chat/slack/user";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
@@ -44,11 +45,10 @@ export function mountCoreQueueRoutes(
   const { context, engineCtx, delivery, attachmentStorage } = args;
   const chatConfig = context.config;
   const turnEnds = turnEndedConsumer(engineCtx, delivery, context);
-  const turnEndTasks = turnEndTasksConsumer(
-    context,
-    engineCtx,
-    args.sendPluginTask,
-  );
+  const turnEndTasks = turnEndTasksConsumer(context, engineCtx, {
+    saveSlackUserNames,
+    sendPluginTask: args.sendPluginTask,
+  });
   const automationTurnEnds = automationTurnEndedConsumer(context, engineCtx);
   const slackTurnEnds = slackReceiptTurnEndedConsumer(context, engineCtx);
   const slackPassiveRoutes = slackPassiveRouteConsumer(context, engineCtx);

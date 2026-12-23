@@ -33,8 +33,12 @@ import {
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { matchSlackAttachments } from "@/chat/slack/attachments";
-import { resolveMentions } from "@/api/mentions";
-import { labelSlackMentions } from "@/chat/identities/slack-mention";
+import { resolveMentions } from "@/chat/identities/mentions";
+import {
+  labelSlackMentions,
+  slackMentionedUserIds,
+} from "@/chat/identities/slack-mention";
+import { saveSlackUserNames } from "@/chat/slack/user";
 
 interface SlackThreadReadAttachmentDeps {
   threadId: string;
@@ -270,12 +274,13 @@ export function createSlackThreadReadTool(
             : [],
         ),
       );
-      const [people = []] = await resolveMentions(app, app.sql, [
-        {
-          tenantId: teamId,
-          texts: replies.map((reply) => reply.text),
-          userIds: replies.flatMap((reply) => reply.user ?? []),
-        },
+      const userIds = replies.flatMap((reply) => [
+        ...(reply.user ? [reply.user] : []),
+        ...slackMentionedUserIds(reply.text ?? ""),
+      ]);
+      await saveSlackUserNames(app, teamId, userIds);
+      const [people = []] = await resolveMentions(app.sql, [
+        { tenantId: teamId, texts: [], userIds },
       ]);
       const names = new Map(
         people.flatMap((person) => {

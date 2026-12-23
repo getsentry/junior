@@ -364,7 +364,7 @@ async function applyDecision(
 async function skipBatch(
   app: Pick<
     AppContext,
-    "attachmentStorage" | "config" | "slackUsers" | "sql" | "stores"
+    "attachmentStorage" | "config" | "slackUsers" | "sql" | "state" | "stores"
   >,
   threadId: string,
   batch: readonly HeldMessage[],
@@ -382,6 +382,8 @@ async function skipBatch(
     }
     // oxlint-disable-next-line no-await-in-loop -- Save skips in arrival order.
     await saveSkippedSlackMessage(app, {
+      teamId:
+        destination?.platform === "slack" ? destination.teamId : undefined,
       threadId,
       message: entry.message,
       skippedReason: decision.reason,
