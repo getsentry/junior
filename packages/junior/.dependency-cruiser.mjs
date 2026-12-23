@@ -109,7 +109,7 @@ export default {
       to: {
         path: "^src/",
         pathNot:
-          "^src/(config/|chat/(optional-string|reasoning-level|emoji|pi/gateway-models)\\.ts$)",
+          "^src/(config/|chat/(reasoning-level|emoji|pi/gateway-models)\\.ts$)",
         reachable: true,
       },
     },

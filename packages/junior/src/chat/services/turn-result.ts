@@ -6,7 +6,7 @@ import type { AgentTurnUsage } from "@/usage";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { isToolResultError, isToolResultMessage } from "@/chat/pi/transcript";
 import type { Reply, TurnAnswer } from "@/chat/turn-answer";
-import { type BlockedReport } from "@/chat/child-agents/blocked-report";
+import { type BlockedReport } from "@/chat/blocked-report";
 
 export interface AgentTurnDiagnostics {
   assistantMessageCount: number;

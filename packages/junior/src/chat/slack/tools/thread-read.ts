@@ -34,7 +34,7 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { matchSlackAttachments } from "@/chat/slack/attachments";
 import { resolveMentions } from "@/api/mentions";
-import { labelSlackMentions } from "@/chat/slack/mrkdwn";
+import { labelSlackMentions } from "@/chat/identities/slack-mention";
 
 interface SlackThreadReadAttachmentDeps {
   threadId: string;

@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
 import { randomUUID } from "node:crypto";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
-import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
+import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/blocked-report";
 import { logInfo, logWarn, withSpan } from "@/chat/logging";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { ToolDefinitionsKey } from "@/chat/tool-support/registry";

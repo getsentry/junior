@@ -1,4 +1,4 @@
-import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
+import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/blocked-report";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 import { formatSentryEventReference } from "@/chat/sentry-links";

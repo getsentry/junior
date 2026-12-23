@@ -9,7 +9,7 @@ import { searchPluginUsers } from "@/chat/plugins/user-search-hooks";
 import { normalizeIdentityEmail } from "@/chat/identities/identity";
 import { readCachedLinkedHandle } from "@/chat/identities/user-cache";
 import { SlackActionError } from "@/chat/slack/client";
-import { slackMention } from "@/chat/slack/mrkdwn";
+import { slackMention } from "@/chat/identities/slack-mention";
 import { parseSlackUserId, type SlackTeamId } from "@/chat/slack/ids";
 import {
   lookupSlackUserProfile,

@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/threads/agent-event-type";
 import type { EngineContext } from "@/core/engine-context";
 import { findInputsReadBefore } from "@/core/turn/inbox";
 import { turnInputPayloadSchema } from "./input-payload";

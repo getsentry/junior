@@ -1,4 +1,4 @@
-import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/threads/agent-event-type";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 import {

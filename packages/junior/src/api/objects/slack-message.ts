@@ -18,7 +18,7 @@ import {
 import { SlackActionError } from "@/chat/slack/client";
 import { parseSlackTeamId, type SlackTeamId } from "@/chat/slack/ids";
 import { renderSlackPlainText } from "@/chat/slack/message/content";
-import { slackMentionedUserIds } from "@/chat/slack/mrkdwn";
+import { slackMentionedUserIds } from "@/chat/identities/slack-mention";
 import { resolveSlackTeamDomain } from "@/chat/slack/team-domain";
 import {
   parseSlackMessageReference,

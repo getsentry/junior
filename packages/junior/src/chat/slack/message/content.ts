@@ -6,7 +6,7 @@ import {
   hasBlockBesideRichText,
   renderRichTextBlocks,
 } from "@/chat/slack/message/rich-text";
-import { labelSlackMentions } from "@/chat/slack/mrkdwn";
+import { labelSlackMentions } from "@/chat/identities/slack-mention";
 
 export interface MessageContent {
   attachmentText: string;

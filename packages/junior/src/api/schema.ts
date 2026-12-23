@@ -12,7 +12,7 @@ export {
   isAgentMessageEventType,
   isLegacyResultEventType,
   isAgentUpdateEventType,
-} from "../chat/child-agents/result-event-type";
+} from "@/threads/agent-event-type";
 export { webMessageId } from "../threads/web-message-id";
 export {
   buttonUserInputField,

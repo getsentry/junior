@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { automationTaskText } from "@/automations/task";
-import { slackMention } from "@/chat/slack/mrkdwn";
+import { slackMention } from "@/chat/identities/slack-mention";
 import { createHash } from "node:crypto";
 import {
   EVENT_SUMMARY_MAX_LENGTH,

@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { Actor, SubscribableResource } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
-import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/threads/agent-event-type";
 import type { AgentUpdate } from "@/chat/child-agents/agent-update";
 import {
   CORE_EVENT_NAMESPACE,

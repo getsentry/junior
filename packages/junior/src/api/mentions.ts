@@ -6,7 +6,10 @@ import {
   identityAvatarUrl,
   userAvatarUrlsFromJoinedPhotos,
 } from "@/chat/identities/avatar";
-import { labelSlackMentions, slackMentionedUserIds } from "@/chat/slack/mrkdwn";
+import {
+  labelSlackMentions,
+  slackMentionedUserIds,
+} from "@/chat/identities/slack-mention";
 import { lookupSlackUserNames } from "@/chat/slack/user";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";

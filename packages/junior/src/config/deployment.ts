@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { toOptionalTrimmed } from "@/chat/optional-string";
+import { toOptionalTrimmed } from "@/config/optional-string";
 import type { Env } from "@/config/fields";
 
 const DEFAULT_TIMEZONE = "America/Los_Angeles";

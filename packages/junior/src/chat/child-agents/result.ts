@@ -20,7 +20,7 @@ import { recordCoreChildAgentEnded, type SubagentOutcome } from "./markers";
 import {
   AGENT_MESSAGE_EVENT_TYPE,
   AGENT_UPDATE_EVENT_TYPE,
-} from "./result-event-type";
+} from "@/threads/agent-event-type";
 import { renderAgentResult, type AgentUpdateStatus } from "./agent-update";
 import type { ChildAgent, ChildAgentSender } from "./types";
 
