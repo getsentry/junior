@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { joinPublicChannel } from "@/chat/slack/channel";
 import { slackChannelTarget } from "@/chat/slack/channel-audience";
-import { SlackActionError } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-access";
 import {
   resolveSlackChannelRef,

@@ -1,4 +1,7 @@
-import { isThreadChannel, isThreadScopedChannel } from "@/chat/slack/client";
+import {
+  isThreadChannel,
+  isThreadScopedChannel,
+} from "@/chat/slack-format/ids";
 
 export interface ChannelCapabilities {
   canCreateCanvas: boolean;

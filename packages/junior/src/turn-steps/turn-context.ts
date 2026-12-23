@@ -32,7 +32,7 @@ import { readThreadSpace } from "@/threads/sql/spaces";
 import {
   resolveSlackChannelContext,
   type SlackChannelContext,
-} from "@/chat/slack/channel-context";
+} from "@/chat/slack-format/channel-context";
 import type { EngineContext } from "@/core/engine-context";
 import {
   fragment,

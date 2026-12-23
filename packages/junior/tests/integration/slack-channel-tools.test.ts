@@ -12,8 +12,8 @@ import type {
 import { readSandboxFileUpload } from "@/chat/sandbox/file-uploads";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { ToolState } from "@/chat/tool-runtime/types";
-import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
-import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack-format/ids";
+import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 import {
   threadsHistoryPage,
   threadsInfoOk,

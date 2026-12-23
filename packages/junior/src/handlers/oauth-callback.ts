@@ -44,7 +44,7 @@ import { isNativeIdentityProvider } from "@/chat/identities/identity";
 import type { SlackActor, WebActor } from "@/chat/actor";
 import type { PluginProviderAccount } from "@sentry/junior-plugin-api";
 import { lookupSlackUserProfile } from "@/chat/slack/users";
-import { parseSlackUserId } from "@/chat/slack/ids";
+import { parseSlackUserId } from "@/chat/slack-format/ids";
 import { deleteWebAuthorization } from "@/threads/web-authorization";
 import { resumeSignInTurn } from "@/turn-steps/auth-callback";
 import type { HostEngineContext } from "@/turn-steps/engine-context";

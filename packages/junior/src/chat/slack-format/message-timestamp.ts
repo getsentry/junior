@@ -2,7 +2,7 @@ import type { Message } from "chat";
 import {
   parseSlackMessageTs,
   type SlackMessageTs,
-} from "@/chat/slack/timestamp";
+} from "@/chat/slack-format/timestamp";
 
 export function getMessageTimestamp(
   message: Pick<Message, "id" | "raw">,

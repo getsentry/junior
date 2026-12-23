@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 
 export const slackChannelIdSchema = z
   .string()
@@ -78,4 +78,31 @@ export function parseSlackUserId(value: unknown): SlackUserId | undefined {
 
 export function isSlackTeamId(value: string): value is SlackTeamId {
   return value === value.trim() && slackTeamIdSchema.safeParse(value).success;
+}
+
+export function normalizeSlackChannelId(
+  channelId: string | undefined,
+): SlackChannelId | undefined {
+  return parseSlackChannelReferenceId(channelId);
+}
+
+export function isDmChannel(channelId: string): boolean {
+  const normalized = normalizeSlackChannelId(channelId);
+  return Boolean(normalized && normalized.startsWith("D"));
+}
+
+export function isThreadScopedChannel(channelId: string | undefined): boolean {
+  const normalized = normalizeSlackChannelId(channelId);
+  if (!normalized) return false;
+  return (
+    normalized.startsWith("C") ||
+    normalized.startsWith("G") ||
+    normalized.startsWith("D")
+  );
+}
+
+export function isThreadChannel(channelId: string | undefined): boolean {
+  const normalized = normalizeSlackChannelId(channelId);
+  if (!normalized) return false;
+  return normalized.startsWith("C") || normalized.startsWith("G");
 }

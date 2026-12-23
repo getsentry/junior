@@ -42,7 +42,7 @@ import { readActorIdentity } from "@/chat/identities/viewer";
 import { coerceThreadState } from "@/chat/state/thread";
 import { hydrateThreadMessages } from "@/threads/messages";
 import type { ThreadMessage } from "@/chat/state/thread";
-import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 import {
   sameActorIdentity,
   type ThreadMessageProvenance,

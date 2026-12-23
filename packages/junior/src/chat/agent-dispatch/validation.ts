@@ -8,7 +8,7 @@ import {
   verifyScheduledAutomationCredentialSubject,
   verifySlackDirectCredentialSubject,
 } from "@/chat/credentials/subject";
-import { isDmChannel } from "@/chat/slack/client";
+import { isDmChannel } from "@/chat/slack-format/ids";
 import type { BaseContext } from "@/base-context";
 
 function hasIssueAtPath(

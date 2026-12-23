@@ -17,7 +17,7 @@ import {
   SANDBOX_DATA_ROOT,
   SANDBOX_WORKSPACE_ROOT,
 } from "@/chat/sandbox/paths";
-import type { SlackChannelContext } from "@/chat/slack/channel-context";
+import type { SlackChannelContext } from "@/chat/slack-format/channel-context";
 import type { SkillMetadata } from "@/chat/skill-types";
 import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { PluginPromptContributionContext } from "@/chat/plugins/prompt";

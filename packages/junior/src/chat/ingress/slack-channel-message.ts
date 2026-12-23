@@ -5,7 +5,7 @@ import {
   SLACK_EVENT_NAMESPACE,
   slackChannelMessageEvent,
   type SlackChannelMessageAuthor,
-} from "@/chat/slack/channel-message-events";
+} from "@/chat/events/slack-channel-messages";
 import type { SlackInboundEvent } from "./slack-payload";
 
 export async function ingestChannelMessage(
@@ -18,7 +18,7 @@ export async function ingestChannelMessage(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

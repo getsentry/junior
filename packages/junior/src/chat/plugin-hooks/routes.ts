@@ -169,7 +169,7 @@ export function getPluginRoutes(options: {
     | "config"
     | "plugins"
     | "queue"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

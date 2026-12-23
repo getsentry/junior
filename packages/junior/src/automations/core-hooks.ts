@@ -15,7 +15,6 @@ import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 import { linkAutomationRunThread } from "@/automations/execution-stats";
 import { runScheduledAutomationHeartbeat } from "@/automations/schedules/heartbeat";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
-import { resolveBotSlackTeamId } from "@/chat/identities/slack-workspace";
 import { logException, logInfo } from "@/chat/logging";
 import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 
@@ -28,7 +27,7 @@ export type AutomationHooksApp = Pick<
   | "plugins"
   | "queue"
   | "skillDiscovery"
-  | "slackBotTeamIds"
+  | "slackWorkspace"
   | "sql"
   | "state"
   | "stores"
@@ -67,7 +66,7 @@ export function automationCoreHooks(
     },
     events: {
       async hasMatch(events) {
-        const teamId = await resolveBotSlackTeamId(app);
+        const teamId = await app.slackWorkspace.teamId();
         if (!teamId) return false;
         const matches = await findMatchingEventAutomations(
           app.sql.db(),
@@ -78,7 +77,7 @@ export function automationCoreHooks(
         return matches.some((matched) => matched.length > 0);
       },
       async matchKeys(input) {
-        const teamId = await resolveBotSlackTeamId(app);
+        const teamId = await app.slackWorkspace.teamId();
         if (!teamId) return [];
         return await collectEventAutomationMatchKeys(app.sql.db(), {
           ...input,
@@ -87,7 +86,7 @@ export function automationCoreHooks(
         });
       },
       async receive(event, author) {
-        const teamId = await resolveBotSlackTeamId(app);
+        const teamId = await app.slackWorkspace.teamId();
         if (!teamId) return { startedWork: false };
         const { dispatched } = await ingestEventAutomations(app, event, {
           author,

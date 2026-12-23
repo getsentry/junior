@@ -15,7 +15,6 @@ import {
   type SlackActor,
 } from "@sentry/junior-plugin-api";
 import type { EventAuthorText } from "@/chat/identities/author-text";
-import { resolveBotSlackTeamId } from "@/chat/identities/slack-workspace";
 import { createSlackActor } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { isNativeIdentityProvider } from "@/chat/identities/identity";
@@ -29,13 +28,11 @@ import {
 } from "@/chat/identities/sql";
 import { findPluginAccount } from "@/chat/identities/plugin-account";
 import { logException, logInfo, logWarn } from "@/chat/logging";
-import { parseSlackUserId, type SlackUserId } from "@/chat/slack/ids";
-import {
-  lookupActiveSlackWorkspaceMember,
-  lookupSlackUserByEmail,
-  lookupSlackUserProfile,
-  type SlackUserProfile,
-} from "@/chat/slack/users";
+import { parseSlackUserId, type SlackUserId } from "@/chat/slack-format/ids";
+import type {
+  SlackUserProfile,
+  SlackWorkspaceContext,
+} from "@/chat/slack-workspace";
 import { createCache } from "@/chat/state/cache";
 import { mapBounded } from "@/fan-out";
 
@@ -66,7 +63,7 @@ export function isAllowedDomain(
 
 type TrustContext = Pick<
   AppContext,
-  "config" | "plugins" | "slackBotTeamIds" | "sql" | "state"
+  "config" | "plugins" | "slackWorkspace" | "sql" | "state"
 >;
 
 type Decision =
@@ -104,15 +101,14 @@ const SLACK_UNTRUSTED_TTL_MS = 30 * 1000;
 type ActiveMember = Pick<SlackUserProfile, "email" | "name" | "real_name">;
 
 async function readActiveMember(
-  app: Pick<BaseContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state"> & SlackWorkspaceContext,
   userId: SlackUserId,
   teamId: string,
 ): Promise<ActiveMember | null> {
   return await createCache(app.state, "core").getOrLoad(
     `slack:active-member:${teamId}:${userId}`,
     async () => {
-      const member = await lookupActiveSlackWorkspaceMember(
-        app,
+      const member = await app.slackWorkspace.findActiveMember(
         userId,
         teamId,
         AbortSignal.timeout(CACHE_LOAD_TIMEOUT_MS),
@@ -133,7 +129,7 @@ async function readActiveMember(
 }
 
 async function linkedMemberDecision(
-  app: Pick<BaseContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state"> & SlackWorkspaceContext,
   args: {
     email?: string;
     linked: LinkedSlackUser | undefined;
@@ -184,7 +180,7 @@ async function accountDecision(
   if (isCoreIdentityProvider(args.provider)) {
     return { trusted: false, reason: "core_provider" };
   }
-  const teamId = await resolveBotSlackTeamId(app);
+  const teamId = await app.slackWorkspace.teamId();
   if (!teamId) return { trusted: false, reason: "no_workspace" };
   const account = {
     provider: args.provider,
@@ -209,7 +205,7 @@ async function accountDecision(
 }
 
 async function linkByVerifiedEmail(
-  app: Pick<BaseContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> & SlackWorkspaceContext,
   args: { account: PluginProviderAccount; provider: string; teamId: string },
 ): Promise<Decision> {
   for (const value of args.account.verifiedEmails ?? []) {
@@ -254,7 +250,7 @@ async function linkByVerifiedEmail(
 }
 
 async function findSlackUserByEmail(
-  app: Pick<BaseContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> & SlackWorkspaceContext,
   args: { email: string; teamId: string },
 ): Promise<LinkedSlackUser | undefined> {
   const find = async () =>
@@ -264,7 +260,7 @@ async function findSlackUserByEmail(
     });
   const known = await find();
   if (known) return known;
-  const profile = await lookupSlackUserByEmail(app, args.email);
+  const profile = await app.slackWorkspace.findUserByEmail(args.email);
   const userId = parseSlackUserId(profile?.id);
   if (
     !profile ||
@@ -289,7 +285,7 @@ async function findSlackUserByEmail(
 }
 
 async function emailDecision(
-  app: Pick<BaseContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> & SlackWorkspaceContext,
   args: { email: string; teamId: string },
 ): Promise<Decision> {
   return await linkedMemberDecision(app, {
@@ -300,7 +296,7 @@ async function emailDecision(
 }
 
 export async function isTrustedSlackAuthor(
-  app: Pick<BaseContext, "config">,
+  app: Pick<BaseContext, "config"> & SlackWorkspaceContext,
   args: {
     isBot: boolean;
     state: StateAdapter;
@@ -318,8 +314,7 @@ export async function isTrustedSlackAuthor(
   return await createCache(args.state, "core").getOrLoad(
     `slack:allowed-domain:${args.teamId}:${userId}`,
     async () => {
-      const profile = await lookupSlackUserProfile(
-        app,
+      const profile = await app.slackWorkspace.readUser(
         userId,
         AbortSignal.timeout(CACHE_LOAD_TIMEOUT_MS),
       );
@@ -339,7 +334,7 @@ async function verifiedEmailDecision(
 ): Promise<Decision> {
   const email = parseEmail(value)?.email;
   if (!email) return { trusted: false, reason: "invalid_email" };
-  const teamId = await resolveBotSlackTeamId(app);
+  const teamId = await app.slackWorkspace.teamId();
   if (!teamId) return { trusted: false, reason: "no_workspace" };
   return await emailDecision(app, { email, teamId });
 }
@@ -349,7 +344,7 @@ export async function recognizeAccounts(
   provider: string,
   handles: readonly string[],
 ): Promise<void> {
-  const teamId = await resolveBotSlackTeamId(app);
+  const teamId = await app.slackWorkspace.teamId();
   if (!teamId) return;
   await mapBounded(handles, async (handle) => {
     try {

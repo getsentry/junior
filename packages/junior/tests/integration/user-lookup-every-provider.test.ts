@@ -7,7 +7,7 @@ import { unlinkProvider } from "@/connections/unlink-provider";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { findLinkedHandle } from "@/chat/identities/user-lookup";
 import { readIdentityById } from "@/chat/identities/viewer";
-import { parseSlackTeamId } from "@/chat/slack/ids";
+import { parseSlackTeamId } from "@/chat/slack-format/ids";
 import { createTestAppContext, useAppContext } from "../fixtures/app-context";
 import { createTestApp } from "../fixtures/test-app";
 import { usersInfoOk, usersListPage } from "../fixtures/slack/factories/api";

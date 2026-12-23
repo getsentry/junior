@@ -1,3 +1,4 @@
+import type { ThreadAccess } from "@/threads/access";
 import type { Actor, Source } from "@sentry/junior-plugin-api";
 import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "@/chat/events/agent-event-type";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
@@ -389,4 +390,25 @@ export function sourceLabel(source: Source): string {
     case "parent_message":
       return source.kind;
   }
+}
+
+export function isMovableToSlack(
+  thread: Pick<Thread, "threadId" | "location" | "parentThreadId">,
+): boolean {
+  return (
+    thread.threadId.startsWith("local:web:") &&
+    !thread.location &&
+    !thread.parentThreadId
+  );
+}
+
+export function canContinueInSlack(
+  thread: Pick<Thread, "threadId" | "location" | "parentThreadId">,
+  access: Pick<ThreadAccess, "isParticipant" | "visibility"> | undefined,
+): boolean {
+  return (
+    access?.isParticipant === true &&
+    access.visibility === "public" &&
+    isMovableToSlack(thread)
+  );
 }

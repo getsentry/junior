@@ -10,7 +10,7 @@ import { workspaceSnapshotEvents } from "@/chat/events/workspace-snapshot";
 import {
   SLACK_EVENT_NAMESPACE,
   slackChannelMessageEvents,
-} from "@/chat/slack/channel-message-events";
+} from "@/chat/events/slack-channel-messages";
 
 export function buildEventCatalog(
   app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,

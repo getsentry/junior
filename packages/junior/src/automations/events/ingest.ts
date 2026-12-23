@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { automationTaskText } from "@/db/automation-task";
-import { slackMention } from "@/chat/identities/slack-mention";
+import { slackMention } from "@/chat/slack-format/mention";
 import { createHash } from "node:crypto";
 import {
   EVENT_SUMMARY_MAX_LENGTH,
@@ -32,7 +32,7 @@ import { missingAutomationSkillReason } from "@/chat/skills";
 import {
   slackChannelMessageReplyThreadTs,
   slackChannelMessageRunsAutomation,
-} from "@/chat/slack/channel-message-events";
+} from "@/chat/events/slack-channel-messages";
 import type { AuthorTrust } from "@/chat/author-trust";
 import { logWarn } from "@/chat/logging";
 import { captureMessage } from "@/chat/sentry";
@@ -92,7 +92,7 @@ export async function ingestEventAutomations(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

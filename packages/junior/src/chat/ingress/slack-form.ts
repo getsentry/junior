@@ -44,7 +44,7 @@ export async function handleSlackForm(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

@@ -92,7 +92,7 @@ export async function handleSlackInteractivePayload(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

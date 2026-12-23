@@ -19,7 +19,7 @@ import type { QueueConsumer } from "@/queue/contract";
 import {
   getMessageTs,
   stripLeadingBotMention,
-} from "@/chat/runtime/slack-message";
+} from "@/chat/slack/message/addressing";
 import {
   combineTurnText,
   type TurnMessageText,
@@ -32,7 +32,7 @@ import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   parseContent,
   replaceTopLevelText,
-} from "@/chat/slack/message/content";
+} from "@/chat/slack-format/message/content";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
 import { buildThreadContext } from "@/chat/slack/thread-context";
 import { coerceThreadState } from "@/chat/state/thread";

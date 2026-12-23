@@ -5,7 +5,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import type { EventAutomation } from "@/db/event-automation";
 import type { EventRegistrationInput } from "@/chat/events/catalog";
-import type { SlackBotId } from "@/chat/slack/ids";
+import type { SlackBotId } from "@/chat/slack-format/ids";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 export const SLACK_EVENT_NAMESPACE = "slack";

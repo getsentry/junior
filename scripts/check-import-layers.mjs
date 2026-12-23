@@ -44,6 +44,7 @@ const LAYERS = {
     "chat/queue",
     "chat/runtime",
     "chat/sandbox",
+    "chat/slack-format",
     "chat/tool-support",
     "inbox-items",
     "operations",

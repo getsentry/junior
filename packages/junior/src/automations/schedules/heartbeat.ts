@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { slackMention } from "@/chat/identities/slack-mention";
+import { slackMention } from "@/chat/slack-format/mention";
 import { type Dispatch } from "@sentry/junior-plugin-api";
 import {
   dispatchScheduledAutomation,

@@ -3,7 +3,7 @@ import type { SlackAdapter } from "@chat-adapter/slack";
 import type { SlackDestination } from "@sentry/junior-plugin-api";
 import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
-import { SlackActionError } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import { logWarn } from "@/chat/logging";
 import {
   getSlackErrorObservabilityAttributes,

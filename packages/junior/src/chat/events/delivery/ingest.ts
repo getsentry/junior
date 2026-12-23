@@ -16,7 +16,7 @@ import {
   isQuietEvent,
   type Watch,
 } from "@/chat/events/store";
-import { slackMention } from "@/chat/identities/slack-mention";
+import { slackMention } from "@/chat/slack-format/mention";
 
 export async function ingestEvent(
   app: Pick<

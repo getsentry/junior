@@ -27,7 +27,7 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import { resolveSlackTeamDomains } from "@/chat/slack/team-domain";
+import { readSlackTeamDomains } from "@/chat/identities/slack-team-domain";
 import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import { threadSummaryFromStoredThread } from "./summary";
 import { threadAccessFromRows, readThreadAccessRows } from "./access";
@@ -428,7 +428,6 @@ export async function readThreadFeedFromSql(
     | "threadLinkTypes"
     | "coreRegistrations"
     | "plugins"
-    | "slackTeamDomains"
     | "sql"
     | "state"
   >,
@@ -571,7 +570,7 @@ export async function readThreadFeedFromSql(
     readThreadAuxiliaryCostsFromSql(app, db, threadIds),
     readThreadTreeMetricsFromSql(db, threadIds),
     readThreadParticipants(db, threadIds),
-    resolveSlackTeamDomains(
+    readSlackTeamDomains(
       app,
       threads.flatMap((thread) =>
         thread.location?.provider === "slack" ? [thread.location.teamId] : [],
@@ -763,7 +762,6 @@ export async function readThreadFeed(
     | "threadLinkTypes"
     | "coreRegistrations"
     | "plugins"
-    | "slackTeamDomains"
     | "sql"
     | "state"
   >,

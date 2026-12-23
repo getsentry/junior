@@ -4,7 +4,7 @@ import {
   parseSlackChannelReferenceId,
   type SlackChannelId,
   type SlackTeamId,
-} from "@/chat/slack/ids";
+} from "@/chat/slack-format/ids";
 import * as z from "zod";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 

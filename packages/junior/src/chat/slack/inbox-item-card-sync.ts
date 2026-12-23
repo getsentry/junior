@@ -24,7 +24,7 @@ import {
   buildHiddenSlackInboxItemCard,
   buildSlackInboxItemCard,
 } from "@/chat/slack/inbox-item-card";
-import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
 import { juniorInboxItemSlackCards } from "@/db/schema";
 

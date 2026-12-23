@@ -7,6 +7,7 @@ import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import { findAutomationSkill } from "./skill";
 import type { AutomationTask } from "@/db/automation-task";
 import type { BaseContext } from "@/base-context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { SkillsContext } from "@/chat/skills-context";
 
@@ -58,7 +59,8 @@ export async function requireAutomationSkill(
 export async function editAutomationFields(
   app: Pick<BaseContext, "config" | "paths"> &
     Pick<PluginsContext, "catalog"> &
-    SkillsContext,
+    SkillsContext &
+    SlackWorkspaceContext,
   current: EventAutomation | ScheduledAutomation,
   input: AutomationEditFields,
   isCreator: boolean,

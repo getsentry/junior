@@ -1,4 +1,4 @@
-import { renderBlockText } from "@/chat/slack/message/blocks";
+import { renderBlockText } from "@/chat/slack-format/message/blocks";
 
 type Node = Record<string, unknown>;
 

@@ -1,3 +1,4 @@
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
@@ -30,7 +31,7 @@ import {
   type ScheduledAutomationPrincipal,
 } from "@/db/scheduled-automation";
 import { resolveTaskTitle } from "@/threads/short-title";
-import { requireSlackChannelMessageScope } from "@/chat/slack/channel-message-events";
+import { requireSlackChannelMessageScope } from "@/chat/events/slack-channel-messages";
 import { resolveTaskOutcomes } from "@/chat/task-outcomes";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { AutomationDestination } from "./creator";
@@ -149,7 +150,8 @@ export async function createAutomation(
   app: Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<ThreadsContext, "stores"> &
     Pick<PluginsContext, "plugins"> &
-    GatewayProvidersContext,
+    GatewayProvidersContext &
+    SlackWorkspaceContext,
   next: NewAutomation,
 ): Promise<TaskCandidate> {
   const kind = next.trigger.type === "schedule" ? "scheduled" : "event";

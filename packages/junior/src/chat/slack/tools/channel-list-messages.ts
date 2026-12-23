@@ -1,9 +1,9 @@
 import type { AppContext } from "@/app/context-types";
-import { SlackActionError } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import { listChannelMessages } from "@/chat/slack/channel";
-import { parseSlackThreadId } from "@/chat/slack/context";
-import type { SlackChannelId } from "@/chat/slack/ids";
-import type { SlackMessageTs } from "@/chat/slack/timestamp";
+import { parseSlackThreadId } from "@/chat/slack-format/message-context";
+import type { SlackChannelId } from "@/chat/slack-format/ids";
+import type { SlackMessageTs } from "@/chat/slack-format/timestamp";
 import {
   parseSlackTimestampParam,
   slackTimestampParam,

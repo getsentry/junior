@@ -1,8 +1,8 @@
-import { parseSlackChannelId } from "@/chat/slack/ids";
+import { parseSlackChannelId } from "@/chat/slack-format/ids";
 import {
   parseSlackMessageTs,
   type SlackMessageTs,
-} from "@/chat/slack/timestamp";
+} from "@/chat/slack-format/timestamp";
 
 export function parseSlackTeamDomain(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;

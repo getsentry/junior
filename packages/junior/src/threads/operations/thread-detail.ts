@@ -7,7 +7,7 @@ import type { SpaceRef } from "@/threads/sql/thread-space";
 import type { AppContext } from "@/app/context-types";
 import { startSpan } from "@/chat/sentry";
 import { buildSentryThreadUrl } from "@/chat/sentry-links";
-import { resolveSlackTeamDomains } from "@/chat/slack/team-domain";
+import { readSlackTeamDomains } from "@/chat/identities/slack-team-domain";
 import { readThreadModelUsageFromSql } from "@/threads/sql/model-usage";
 import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
 import { readThreadAgentTree } from "@/threads/agent-tree";
@@ -172,7 +172,6 @@ async function readThreadDetailFromSql(
     | "config"
     | "threadLinkTypes"
     | "plugins"
-    | "slackTeamDomains"
     | "sql"
     | "state"
     | "stores"
@@ -283,7 +282,7 @@ async function readThreadDetailFromSql(
     readThreadTreeMetricsFromSql(db, subtree),
     readThreadAuthors(db, threadId),
     readThreadSource(app, { threadId, viewer: options.viewer }),
-    resolveSlackTeamDomains(
+    readSlackTeamDomains(
       app,
       record.conversation.location?.provider === "slack"
         ? [record.conversation.location.teamId]
@@ -410,7 +409,6 @@ export async function readThreadDetail(
     | "config"
     | "threadLinkTypes"
     | "plugins"
-    | "slackTeamDomains"
     | "sql"
     | "state"
     | "stores"

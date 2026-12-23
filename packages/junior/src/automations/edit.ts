@@ -1,3 +1,4 @@
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import type { AppContext } from "@/app/context-types";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { SkillsContext } from "@/chat/skills-context";
@@ -23,7 +24,7 @@ import {
 } from "@/automations/events/store";
 import { editEventAutomation } from "@/automations/events/edit";
 import { requireEventAutomationTrigger } from "@/automations/events/tool-support";
-import { slackChannelMessageTrigger } from "@/chat/slack/channel-message-events";
+import { slackChannelMessageTrigger } from "@/chat/events/slack-channel-messages";
 import type { EventAutomation } from "@/db/event-automation";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
@@ -135,7 +136,7 @@ export async function createViewerAutomation(
     | "paths"
     | "plugins"
     | "skillDiscovery"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"
@@ -197,7 +198,8 @@ export async function readViewerAutomationEdit(
 export async function updateViewerAutomation(
   app: Pick<BaseContext, "config" | "sql" | "paths"> &
     Pick<PluginsContext, "plugins" | "catalog"> &
-    SkillsContext,
+    SkillsContext &
+    SlackWorkspaceContext,
   user: User,
   id: string,
   input: AutomationUpdate,
@@ -219,7 +221,8 @@ export async function updateViewerAutomation(
 async function saveViewerEdit(
   app: Pick<BaseContext, "config" | "sql" | "paths"> &
     Pick<PluginsContext, "plugins" | "catalog"> &
-    SkillsContext,
+    SkillsContext &
+    SlackWorkspaceContext,
   user: Viewer,
   current: TaskCandidate,
   input: AutomationUpdate,
@@ -290,7 +293,7 @@ function scheduleIntent(
 }
 
 async function restorableOutcomes(
-  app: Pick<BaseContext, "config">,
+  app: SlackWorkspaceContext,
   current: TaskCandidate,
   outcomes: TaskOutcome[],
 ): Promise<NonNullable<AutomationEditFields["outcomes"]>> {
@@ -327,7 +330,8 @@ async function restorableOutcomes(
 export async function activateViewerAutomationVersion(
   app: Pick<BaseContext, "config" | "sql" | "paths"> &
     Pick<PluginsContext, "plugins" | "catalog"> &
-    SkillsContext,
+    SkillsContext &
+    SlackWorkspaceContext,
   user: Viewer,
   id: string,
   input: { version: number; revision: string },

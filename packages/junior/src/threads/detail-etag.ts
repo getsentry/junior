@@ -9,7 +9,7 @@ import {
   type ThreadSubtreeMembers,
 } from "@/threads/sql/subtree";
 import { listedKind } from "@/threads/sql/listed";
-import { slackAttachmentsVersionQuery } from "@/chat/slack/attachments";
+import { slackAttachmentsVersionQuery } from "@/chat/attachments/slack-records";
 import {
   juniorThreadParticipants,
   juniorThreads,

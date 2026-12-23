@@ -17,8 +17,8 @@ import {
   alreadyContinuesInSlackMessage,
   BUSY,
   continueThreadInSlack,
-  isMovableToSlack,
 } from "@/chat/slack/continue-in-slack";
+import { isMovableToSlack } from "@/threads/kind-behavior";
 import {
   parseSlackChannelId,
   parseSlackTeamId,
@@ -28,13 +28,16 @@ import {
   slackUserIdSchema,
   type SlackChannelId,
   type SlackTeamId,
-} from "@/chat/slack/ids";
-import { escapeSlackMrkdwnText, formatSlackLink } from "@/chat/slack/mrkdwn";
+} from "@/chat/slack-format/ids";
+import {
+  escapeSlackMrkdwnText,
+  formatSlackLink,
+} from "@/chat/slack-format/mrkdwn";
 import {
   postSlackEphemeralMessage,
   unfurlSlackLinks,
 } from "@/chat/slack/outbound";
-import { slackMessageTsSchema } from "@/chat/slack/timestamp";
+import { slackMessageTsSchema } from "@/chat/slack-format/timestamp";
 import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-access";
 import { deferThreadMove } from "@/chat/slack/deferred-thread-move";
 import { mapBounded } from "@/fan-out";

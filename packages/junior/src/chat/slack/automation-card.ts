@@ -1,7 +1,10 @@
 import { getDashboardObjectIconLink } from "@/chat/dashboard-link";
 import type { AutomationCard } from "@/threads/cards";
 import type { SlackCard } from "./cards";
-import { escapeSlackMrkdwnText, formatSlackLink } from "./mrkdwn";
+import {
+  escapeSlackMrkdwnText,
+  formatSlackLink,
+} from "@/chat/slack-format/mrkdwn";
 import type { AppContext } from "@/app/context-types";
 
 function preview(text: string, length: number): string {

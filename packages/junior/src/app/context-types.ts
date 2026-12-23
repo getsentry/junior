@@ -8,7 +8,7 @@ import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { SandboxContext } from "@/chat/sandbox/context";
 import type { SkillsContext } from "@/chat/skills-context";
-import type { SlackTeamDomainCache } from "@/chat/slack/team-domain";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import type { SlackUserCache } from "@/chat/slack/user";
 import type { ThreadsContext } from "@/threads/context";
 import type { TurnStepsContext } from "@/turn-steps/context";
@@ -23,12 +23,11 @@ export interface AppContext
     AttachmentsContext,
     GatewayProvidersContext,
     SkillsContext,
+    SlackWorkspaceContext,
     TurnStepsContext {
   coreRegistrations: CoreRegistration[];
   apns: ApnsClient | undefined;
   slackAdapter(): SlackAdapter;
-  slackTeamDomains: SlackTeamDomainCache;
-  slackBotTeamIds: Map<string, Promise<string>>;
   slackUsers: SlackUserCache;
   close(): Promise<void>;
 }

@@ -4,8 +4,8 @@ import {
   isPublicSlackChannel,
   joinPublicChannel,
 } from "@/chat/slack/channel";
-import { SlackActionError } from "@/chat/slack/client";
-import type { SlackChannelId, SlackTeamId } from "@/chat/slack/ids";
+import { SlackActionError } from "@/chat/slack-format/action-error";
+import type { SlackChannelId, SlackTeamId } from "@/chat/slack-format/ids";
 
 export type SlackChannelReadAccess =
   | {

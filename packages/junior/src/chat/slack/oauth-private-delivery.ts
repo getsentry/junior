@@ -4,11 +4,8 @@ import type {
   OAuthAuthorizationRequest,
   PrivateDeliveryResult,
 } from "@/chat/oauth-authorization";
-import {
-  getSlackClient,
-  isDmChannel,
-  withSlackRetries,
-} from "@/chat/slack/client";
+import { getSlackClient, withSlackRetries } from "@/chat/slack/client";
+import { isDmChannel } from "@/chat/slack-format/ids";
 import { buildSlackOAuthAuthorizationMessage } from "@/chat/slack/oauth-authorization-message";
 import {
   postSlackEphemeralMessage,

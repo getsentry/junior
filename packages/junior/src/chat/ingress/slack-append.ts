@@ -11,17 +11,17 @@ import { assertThreadTakesDestination } from "@/threads/destination-rule";
 import { ownsWholeChannel } from "@/threads/sql/bindings";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { resolveSlackChannelFacts } from "@/chat/slack/channel-facts";
-import { stripLeadingBotMention } from "@/chat/runtime/slack-message";
+import { stripLeadingBotMention } from "@/chat/slack/message/addressing";
 import { saveSlackActorAvatar } from "@/chat/slack/avatar";
-import { readSlackRawMessageContext } from "@/chat/slack/context";
-import { threadVisibilityFromSlackChannelType } from "@/chat/slack/channel-context";
+import { readSlackRawMessageContext } from "@/chat/slack-format/message-context";
+import { threadVisibilityFromSlackChannelType } from "@/chat/slack-format/channel-context";
 import {
   parseContent,
   replaceTopLevelText,
-} from "@/chat/slack/message/content";
+} from "@/chat/slack-format/message/content";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
 import { lookupSlackUser, saveSlackUserNames } from "@/chat/slack/user";
-import { slackMentionedUserIds } from "@/chat/identities/slack-mention";
+import { slackMentionedUserIds } from "@/chat/slack-format/mention";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
 import {
   parseSlackMetadata,

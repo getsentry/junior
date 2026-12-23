@@ -1,13 +1,13 @@
 import type { AppContext } from "@/app/context-types";
 import { logException } from "@/chat/logging";
-import { isDmChannel } from "@/chat/slack/client";
+import { isDmChannel } from "@/chat/slack-format/ids";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { createSlackAdapterAssistantStatusSession } from "@/chat/slack/assistant-thread/status";
 import { createSlackAdapterStatusSender } from "@/chat/slack/assistant-thread/status-send";
 import {
   buildReportedProgressStatus,
   latestProgressStatus,
-} from "@/chat/runtime/report-progress";
+} from "@/chat/providers/slack/report-progress";
 import {
   EXECUTE_TOOL_NAME,
   toolInvocation,

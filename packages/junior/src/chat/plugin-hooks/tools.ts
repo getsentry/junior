@@ -17,7 +17,7 @@ import { isCoreRegistrationName } from "@/chat/plugins/core-registration-names";
 import { replaceSlackMentions } from "@/chat/identities/slack-mention-text";
 import { userLookupIdentityProviders } from "@/chat/identities/lookup-providers";
 import { findLinkedHandle } from "@/chat/identities/user-lookup";
-import { parseSlackTeamId } from "@/chat/slack/ids";
+import { parseSlackTeamId } from "@/chat/slack-format/ids";
 import { resolveUserTimezone } from "@/chat/identities/timezone";
 import { createPluginAnnotations } from "@/threads/annotations";
 import { annotateToolResult } from "@/threads/annotation-results";

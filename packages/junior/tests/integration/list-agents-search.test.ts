@@ -12,7 +12,7 @@ import {
   createPluginReranker,
 } from "@/chat/plugin-hooks/model";
 import { createPluginAnnotations } from "@/threads/annotations";
-import { parseSlackTeamId } from "@/chat/slack/ids";
+import { parseSlackTeamId } from "@/chat/slack-format/ids";
 import { createSlackThreadSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { juniorThreadEmbeddings, juniorThreads } from "@/db/schema";

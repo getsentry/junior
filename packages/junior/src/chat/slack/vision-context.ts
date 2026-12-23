@@ -17,12 +17,12 @@ import {
 } from "@/chat/attachments/model-input";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
 import { streamPrivateSlackFile } from "@/chat/slack/client";
+import { storeSlackFile } from "@/chat/slack/attachments";
+import { getSlackFileId } from "@/chat/slack-format/file-id";
 import {
-  getSlackFileId,
   readAttachmentVisionSummary,
   recordSlackAttachment,
-  storeSlackFile,
-} from "@/chat/slack/attachments";
+} from "@/chat/attachments/slack-records";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { logWarn } from "@/chat/logging";
 

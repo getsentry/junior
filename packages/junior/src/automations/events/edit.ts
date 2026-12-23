@@ -1,3 +1,4 @@
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import { eventAutomationEditSchema } from "@/automations/edit-schema";
 import { stableEventMatchKey } from "@sentry/junior-plugin-api";
 import {
@@ -10,7 +11,7 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   requireSlackChannelMessageScope,
   slackChannelMessageTrigger,
-} from "@/chat/slack/channel-message-events";
+} from "@/chat/events/slack-channel-messages";
 import { requireEventAutomationTrigger } from "./tool-support";
 import type { EventAutomation } from "@/db/event-automation";
 import type * as z from "zod";
@@ -37,7 +38,8 @@ function changesEventAutomationTrigger(
 export async function editEventAutomation(
   app: Pick<BaseContext, "config" | "paths"> &
     Pick<PluginsContext, "catalog"> &
-    SkillsContext,
+    SkillsContext &
+    SlackWorkspaceContext,
   current: EventAutomation,
   input: z.output<typeof eventAutomationEditSchema>,
   isCreator: boolean,

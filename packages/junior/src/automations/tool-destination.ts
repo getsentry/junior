@@ -1,12 +1,11 @@
 import type { AppContext } from "@/app/context-types";
 import type { BaseContext } from "@/base-context";
 import * as z from "zod";
-import { resolveBotSlackTeamId } from "@/chat/identities/slack-workspace";
 import {
   parseSlackTeamId,
   type SlackChannelId,
   type SlackTeamId,
-} from "@/chat/slack/ids";
+} from "@/chat/slack-format/ids";
 import { mapBounded } from "@/fan-out";
 import { slackChannelTarget } from "@/chat/slack/channel-audience";
 import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-access";
@@ -34,7 +33,7 @@ interface ToolDestination {
 }
 
 async function requireDestinationTeamId(
-  app: Pick<AppContext, "config" | "slackBotTeamIds">,
+  app: Pick<AppContext, "config" | "slackWorkspace">,
   context: Pick<AutomationToolContext, "destination">,
   caller: Pick<AutomationToolCaller, "viewer">,
 ): Promise<SlackTeamId> {
@@ -47,7 +46,7 @@ async function requireDestinationTeamId(
     }
     return teamId;
   }
-  const teamId = parseSlackTeamId(await resolveBotSlackTeamId(app));
+  const teamId = parseSlackTeamId(await app.slackWorkspace.teamId());
   if (!teamId) {
     throw new ToolInputError(
       "No Slack workspace can be chosen from this conversation. Ask from the Slack channel where the automation should deliver.",
@@ -66,7 +65,7 @@ async function requireDestinationTeamId(
 }
 
 export async function resolveToolDestination(
-  app: Pick<AppContext, "config" | "slackBotTeamIds" | "stores">,
+  app: Pick<AppContext, "config" | "slackWorkspace" | "stores">,
   context: Pick<AutomationToolContext, "destination" | "visibility">,
   caller: Pick<AutomationToolCaller, "viewer">,
   value: z.output<typeof automationDestinationParam>,
@@ -119,7 +118,7 @@ export async function resolveToolDestination(
 }
 
 export async function automationDeliveryTarget(
-  app: Pick<AppContext, "config" | "plugins" | "slackBotTeamIds" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "slackWorkspace" | "stores">,
   context: AutomationToolContext,
   value: z.output<typeof automationDestinationParam>,
 ): Promise<NonNullable<Action["target"]>> {
@@ -158,13 +157,13 @@ export async function storedAutomationDeliveryTarget(
 }
 
 async function namedChannelId(
-  app: Pick<AppContext, "config" | "plugins" | "slackBotTeamIds" | "stores">,
+  app: Pick<AppContext, "config" | "plugins" | "slackWorkspace" | "stores">,
   context: AutomationToolContext,
   value: string,
 ): Promise<SlackChannelId | undefined> {
   const teamId =
     parseSlackTeamId(context.destination?.teamId) ??
-    parseSlackTeamId(await resolveBotSlackTeamId(app));
+    parseSlackTeamId(await app.slackWorkspace.teamId());
   if (!teamId) return undefined;
   const { channelId } = await resolveSlackChannelRef(app, {
     field: "destination",

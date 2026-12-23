@@ -123,7 +123,7 @@ export async function actOnInboxItem(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

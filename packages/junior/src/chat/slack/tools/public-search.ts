@@ -1,10 +1,7 @@
 import * as z from "zod";
 import type { SlackActionToken } from "@/chat/slack/action-token";
-import {
-  getSlackClient,
-  SlackActionError,
-  withSlackRetries,
-} from "@/chat/slack/client";
+import { getSlackClient, withSlackRetries } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

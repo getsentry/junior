@@ -12,6 +12,8 @@ import { createPluginServices } from "@/app/plugin-services";
 import { validatePlugins } from "@/chat/plugins/registrations";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import { createAppSlackAdapter } from "@/chat/slack/adapter";
+import { slackAttachmentSource } from "@/chat/slack/attachments";
+import { createSlackWorkspace } from "@/chat/slack/workspace";
 import { createApnsClient } from "@/chat/notifications/apns";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import type { BuiltSystemPrompts } from "@/chat/system-prompt-types";
@@ -55,7 +57,9 @@ export function createAppContext(input: AppContextInput): AppContext {
   const state = createAppState(input.config);
   const apns = createApnsClient(input.config.apns);
   const threadTitles = new Map<string, Promise<string | undefined>>();
-  let slackAdapter: SlackAdapter | undefined;
+  let createdSlackAdapter: SlackAdapter | undefined;
+  const slackAdapter = () =>
+    (createdSlackAdapter ??= createAppSlackAdapter(input.config.slack));
   const sortedPlugins = [...plugins].sort((left, right) =>
     left.manifest.name.localeCompare(right.manifest.name),
   );
@@ -77,14 +81,17 @@ export function createAppContext(input: AppContextInput): AppContext {
     state,
     queue: createQueueProvider(input.config),
     attachmentStorage: createAttachmentStorage(input.config.attachmentStorage),
+    attachmentSource: (tenant) =>
+      slackAttachmentSource(
+        { config: input.config, slackAdapter, state },
+        tenant,
+      ),
     sandboxProvider,
     plugins: sortedPlugins,
     catalog,
     clock: { now: () => Date.now() },
-    slackAdapter: () =>
-      (slackAdapter ??= createAppSlackAdapter(input.config.slack)),
-    slackTeamDomains: { entries: new Map(), inflight: new Map() },
-    slackBotTeamIds: new Map(),
+    slackAdapter,
+    slackWorkspace: createSlackWorkspace({ config: input.config }),
     slackUsers: new Map(),
     skillDiscovery: {},
     gatewayProviderCopies: createGatewayProviderCopies(),

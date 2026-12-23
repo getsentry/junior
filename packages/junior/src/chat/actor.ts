@@ -1,6 +1,6 @@
 import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { parseSlackTeamId } from "@/chat/slack/ids";
+import { parseSlackTeamId } from "@/chat/slack-format/ids";
 
 const SLACK_USER_ID_DISPLAY_PATTERN = /^[UW][A-Z0-9]{5,}$/;
 const EMAIL_PATTERN = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;

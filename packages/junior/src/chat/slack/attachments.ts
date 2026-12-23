@@ -1,8 +1,5 @@
 import type { Attachment } from "chat";
-import {
-  MAX_ATTACHMENT_BYTES,
-  type MessageAttachment,
-} from "@/chat/attachments/input";
+import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
   AttachmentSourceUnavailableError,
@@ -10,130 +7,16 @@ import {
 } from "@/chat/attachments/source";
 import {
   readPrivateSlackFile,
-  SlackActionError,
   streamPrivateSlackFile,
 } from "@/chat/slack/client";
-import { and, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
-import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
-import { juniorAttachments } from "@/db/schema";
-import { threadDetailTouch } from "@/db/thread-detail-version";
-import {
-  fileFields,
-  storeAttachment,
-  type AttachmentFile,
-} from "@/chat/attachments/store";
+import { SlackActionError } from "@/chat/slack-format/action-error";
+import { storeAttachment, type AttachmentFile } from "@/chat/attachments/store";
+import { getSlackFileId } from "@/chat/slack-format/file-id";
+import { parseSlackTeamId } from "@/chat/slack-format/ids";
+import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { logWarn } from "@/chat/logging";
 import { mapBounded } from "@/fan-out";
 import type { AppContext } from "@/app/context-types";
-
-export async function recordSlackAttachment(args: {
-  attachmentId: string;
-  threadId: string;
-  db: JuniorSqlDatabase;
-  visionSummary: string;
-}): Promise<void> {
-  const db = args.db.db();
-  await db
-    .with(threadDetailTouch(db, [args.threadId]))
-    .update(juniorAttachments)
-    .set({ visionSummary: args.visionSummary })
-    .where(
-      and(
-        eq(juniorAttachments.id, args.attachmentId),
-        eq(juniorAttachments.threadId, args.threadId),
-        isNull(juniorAttachments.deleteRequestedAt),
-      ),
-    );
-}
-
-export async function readAttachmentVisionSummary(args: {
-  attachmentId: string;
-  threadId: string;
-  db: JuniorSqlDatabase;
-}): Promise<string | null | undefined> {
-  const [row] = await args.db
-    .db()
-    .select({ visionSummary: juniorAttachments.visionSummary })
-    .from(juniorAttachments)
-    .where(
-      and(
-        eq(juniorAttachments.id, args.attachmentId),
-        eq(juniorAttachments.threadId, args.threadId),
-        isNull(juniorAttachments.deleteRequestedAt),
-      ),
-    );
-  return row?.visionSummary;
-}
-
-export async function matchSlackAttachments(args: {
-  threadId: string;
-  db: JuniorSqlDatabase;
-  providerIds: string[];
-}): Promise<Array<MessageAttachment & { providerId: string | null }>> {
-  if (args.providerIds.length === 0) return [];
-  const rows = await args.db
-    .db()
-    .select({
-      id: juniorAttachments.id,
-      providerId: juniorAttachments.providerId,
-      bytes: juniorAttachments.bytes,
-      contentType: juniorAttachments.contentType,
-      storageKey: juniorAttachments.storageKey,
-      storageProvider: juniorAttachments.storageProvider,
-      title: juniorAttachments.title,
-    })
-    .from(juniorAttachments)
-    .where(
-      and(
-        eq(juniorAttachments.threadId, args.threadId),
-        eq(juniorAttachments.provider, "slack"),
-        inArray(juniorAttachments.providerId, args.providerIds),
-        isNull(juniorAttachments.deleteRequestedAt),
-      ),
-    );
-  return rows.map((row) => {
-    const { bytes, contentType, filename } = fileFields(row);
-    const attachment = {
-      bytes,
-      contentType,
-      filename,
-      id: row.id,
-      providerId: row.providerId,
-    };
-    return row.storageKey === null
-      ? { ...attachment, pending: true as const }
-      : attachment;
-  });
-}
-
-export function slackAttachmentsVersionQuery(
-  db: JuniorDatabase,
-  threadId: string | SQLWrapper,
-) {
-  return db
-    .select({
-      version: sql<string>`coalesce(md5(string_agg(concat(${juniorAttachments.id}, ':', ${juniorAttachments.storageKey} is null), ',' order by ${juniorAttachments.id})), '')`,
-    })
-    .from(juniorAttachments)
-    .where(
-      and(
-        eq(juniorAttachments.threadId, threadId),
-        eq(juniorAttachments.provider, "slack"),
-        isNull(juniorAttachments.deleteRequestedAt),
-      ),
-    );
-}
-
-export function getSlackFileId(attachment: Attachment): string | undefined {
-  const metadataId = attachment.fetchMetadata?.["fileId"];
-  if (metadataId) return metadataId;
-  const match = (
-    attachment.url ??
-    attachment.fetchMetadata?.["url"] ??
-    ""
-  ).match(/(?:^|[-/])(F[A-Z0-9]+)(?:[-/]|$)/);
-  return match?.[1];
-}
 
 export async function storeSlackFile(
   app: Pick<AppContext, "sql">,
@@ -213,5 +96,27 @@ export function slackAttachmentSourceReader(
         }
       },
     };
+  };
+}
+
+export function slackAttachmentSource(
+  app: Pick<AppContext, "config" | "slackAdapter" | "state">,
+  tenant: { provider: string; providerTenantId: string },
+): ReadAttachmentSource | undefined {
+  const teamId =
+    tenant.provider === "slack"
+      ? parseSlackTeamId(tenant.providerTenantId)
+      : undefined;
+  if (!teamId) return undefined;
+  const readSource = slackAttachmentSourceReader(app);
+  const run = <T>(task: () => Promise<T>) =>
+    runWithSlackInstallation(app, {
+      adapter: app.slackAdapter(),
+      installation: { teamId },
+      task,
+    });
+  return async (source) => {
+    const file = await run(() => readSource(source));
+    return { bytes: file.bytes, open: () => run(file.open) };
   };
 }

@@ -18,7 +18,7 @@ import {
 } from "@/inbox/changes";
 import { renderInboxItemMessage } from "@/inbox/messages";
 import type { InboxItem } from "@/inbox-items/store";
-import { parseSlackChannelId } from "@/chat/slack/ids";
+import { parseSlackChannelId } from "@/chat/slack-format/ids";
 import {
   openSlackModal,
   postSlackEphemeralMessage,
@@ -37,7 +37,7 @@ import {
   parseSlackMessageTs,
   slackMessageTsFromMs,
   type SlackMessageTs,
-} from "@/chat/slack/timestamp";
+} from "@/chat/slack-format/timestamp";
 import { parseSlackUserInputSubmission } from "@/chat/slack/user-input";
 import {
   buttonUserInputField,
@@ -126,7 +126,7 @@ async function act(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"
@@ -290,7 +290,7 @@ export async function handleSlackInboxItemClick(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"
@@ -362,7 +362,7 @@ export async function handleSlackInboxItemSubmission(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

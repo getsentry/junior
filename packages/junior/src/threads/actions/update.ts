@@ -6,18 +6,12 @@ import type {
   UpdateThreadBody,
   UpdateThreadResponse,
 } from "@/threads/schema/update";
-import { setThreadSpaceForViewer } from "@/threads/space";
+import { setThreadSpaceForViewer } from "@/threads/actions/space";
 
 export async function updateThread(
   app: Pick<
     AppContext,
-    | "config"
-    | "coreRegistrations"
-    | "plugins"
-    | "slackAdapter"
-    | "sql"
-    | "state"
-    | "stores"
+    "config" | "coreRegistrations" | "plugins" | "sql" | "state" | "stores"
   >,
   viewer: User,
   threadId: string,

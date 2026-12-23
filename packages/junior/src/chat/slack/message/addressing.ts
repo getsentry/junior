@@ -1,16 +1,16 @@
 import type { Message, Thread as SlackThread } from "chat";
 import { toOptionalString } from "@/chat/coerce";
-import { normalizeSlackChannelId } from "@/chat/slack/client";
+import { normalizeSlackChannelId } from "@/chat/slack-format/ids";
 import { getWorkspaceTeamId } from "@/chat/slack/workspace-context";
-import { isSlackTeamId } from "@/chat/slack/ids";
+import { isSlackTeamId } from "@/chat/slack-format/ids";
 import {
   readSlackRawMessageContext,
   resolveSlackChannelIdFromMessage,
-} from "@/chat/slack/context";
+} from "@/chat/slack-format/message-context";
 import {
   parseSlackMessageTs,
   type SlackMessageTs,
-} from "@/chat/slack/timestamp";
+} from "@/chat/slack-format/timestamp";
 
 function toSlackTeamId(value: unknown): string | undefined {
   const candidate = toOptionalString(value);

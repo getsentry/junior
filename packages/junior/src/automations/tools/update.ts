@@ -78,7 +78,7 @@ async function updateScheduled(
     | "paths"
     | "plugins"
     | "skillDiscovery"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "sql"
     | "stores"
   >,
@@ -164,7 +164,7 @@ async function updateEvent(
     | "paths"
     | "plugins"
     | "skillDiscovery"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "sql"
     | "stores"
   >,
@@ -267,7 +267,7 @@ export function createUpdateAutomationTool(
     | "paths"
     | "plugins"
     | "skillDiscovery"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

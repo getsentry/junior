@@ -3,7 +3,7 @@ import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { EventPerson } from "@sentry/junior-plugin-api";
 import { normalizeIdentityEmail } from "@/chat/identity-email";
-import { slackMention } from "@/chat/identities/slack-mention";
+import { slackMention } from "@/chat/slack-format/mention";
 import { juniorIdentities } from "@/db/schema";
 
 const linkedSlackIdentity = alias(juniorIdentities, "event_people_slack");

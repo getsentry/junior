@@ -33,7 +33,7 @@ import {
 import { requireEventAutomationTrigger } from "@/automations/events/tool-support";
 import type { EventCatalog } from "@/chat/events/catalog";
 import { scheduleIntentFromTool } from "@/automations/schedules/schedule-intent";
-import { slackChannelMessageTrigger } from "@/chat/slack/channel-message-events";
+import { slackChannelMessageTrigger } from "@/chat/events/slack-channel-messages";
 import { SHORT_TITLE_MAX_LENGTH } from "@/threads/short-title";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/automations/tool-source";
@@ -62,7 +62,7 @@ export function createAutomationTool(
     | "paths"
     | "plugins"
     | "skillDiscovery"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

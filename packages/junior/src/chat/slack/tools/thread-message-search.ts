@@ -3,8 +3,8 @@ import * as z from "zod";
 import type { ThreadMessageSearchFilters } from "@/threads/message-search";
 import { THREADS_TOOL_SOURCE } from "@/threads/tool-source";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
-import { parseSlackThreadId } from "@/chat/slack/context";
-import type { SlackTeamId } from "@/chat/slack/ids";
+import { parseSlackThreadId } from "@/chat/slack-format/message-context";
+import type { SlackTeamId } from "@/chat/slack-format/ids";
 import {
   resolveSlackChannelRef,
   slackChannelRefParam,

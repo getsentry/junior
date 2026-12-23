@@ -1,9 +1,9 @@
-import { normalizeSlackChannelId } from "@/chat/slack/client";
-import { parseSlackThreadId } from "@/chat/slack/context";
+import { normalizeSlackChannelId } from "@/chat/slack-format/ids";
+import { parseSlackThreadId } from "@/chat/slack-format/message-context";
 
 export type SlackEventChannelType = "channel" | "group" | "mpim" | "im";
 
-export type SlackChannelType =
+type SlackChannelType =
   | "public_channel"
   | "private_channel"
   | "group_dm"

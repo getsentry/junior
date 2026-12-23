@@ -1,12 +1,12 @@
 import { SlackFormatConverter } from "@chat-adapter/slack";
 import { stringifyMarkdown, type Message } from "chat";
-import { renderAttachmentText } from "@/chat/slack/message/attachments";
-import { renderBlockText } from "@/chat/slack/message/blocks";
+import { renderAttachmentText } from "@/chat/slack-format/message/attachments";
+import { renderBlockText } from "@/chat/slack-format/message/blocks";
 import {
   hasBlockBesideRichText,
   renderRichTextBlocks,
-} from "@/chat/slack/message/rich-text";
-import { labelSlackMentions } from "@/chat/identities/slack-mention";
+} from "@/chat/slack-format/message/rich-text";
+import { labelSlackMentions } from "@/chat/slack-format/mention";
 
 export interface MessageContent {
   attachmentText: string;

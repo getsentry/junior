@@ -5,7 +5,7 @@ import type { ProviderTenant } from "@/threads/access";
 import { createSlackActor } from "@/chat/actor";
 import { readActorIdentityFromSql } from "@/chat/identities/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { parseSlackUserId } from "./ids";
+import { parseSlackUserId } from "@/chat/slack-format/ids";
 
 const SLACK_MENTION = /^<@([A-Z0-9]+)(?:\|[^>]*)?>$/;
 

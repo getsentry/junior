@@ -1,4 +1,5 @@
 import type { BaseContext } from "@/base-context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import type { PluginsContext } from "@/chat/plugins/context";
 import * as z from "zod";
 import type { PluginEgress } from "@sentry/junior-plugin-api";
@@ -7,8 +8,8 @@ import {
   lookupUsers,
   looksLikeEmail,
 } from "@/chat/identities/user-lookup";
-import { SlackActionError } from "@/chat/slack/client";
-import type { SlackTeamId } from "@/chat/slack/ids";
+import { SlackActionError } from "@/chat/slack-format/action-error";
+import type { SlackTeamId } from "@/chat/slack-format/ids";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -64,6 +65,7 @@ export function userLookupToolDefinition(providers: [string, ...string[]]) {
 
 export function createUserLookupTool(
   app: Pick<BaseContext, "config" | "sql" | "state"> &
+    SlackWorkspaceContext &
     Pick<PluginsContext, "plugins">,
   teamId: SlackTeamId,
   providers: [string, ...string[]],

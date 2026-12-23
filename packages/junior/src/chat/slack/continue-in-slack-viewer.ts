@@ -5,18 +5,18 @@ import type { JuniorDatabase } from "@/db/db";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   BUSY,
-  canContinueInSlack,
   continueThreadInSlack,
   type ContinueInSlackChannel,
 } from "@/chat/slack/continue-in-slack";
-import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
+import { canContinueInSlack } from "@/threads/kind-behavior";
+import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack-format/ids";
 import { juniorDestinations } from "@/db/schema";
 import { throwApiError } from "@/operations/http";
 import type {
   ContinueThreadInSlackBody,
   ContinueThreadInSlackResponse,
-} from "./schema/continue-in-slack";
-import { readThreadAccessFromSql } from "./access";
+} from "@/chat/slack/schema/continue-in-slack";
+import { readThreadAccessFromSql } from "@/threads/access";
 
 async function readSlackChannelLocation(
   db: JuniorDatabase,

@@ -1,6 +1,6 @@
 import { logError } from "@/chat/logging";
 import { slackChannelTarget } from "@/chat/slack/channel-audience";
-import { isThreadScopedChannel } from "@/chat/slack/client";
+import { isThreadScopedChannel } from "@/chat/slack-format/ids";
 import { createCanvas } from "@/chat/slack/tool-support/canvas/api";
 import type { SlackPostTarget } from "@/chat/slack/tool-support/context";
 import * as z from "zod";

@@ -1,3 +1,4 @@
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import { scheduledAutomationEditSchema } from "@/automations/edit-schema";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -16,7 +17,8 @@ import type { SkillsContext } from "@/chat/skills-context";
 export async function editScheduledAutomation(
   app: Pick<BaseContext, "config" | "paths"> &
     Pick<PluginsContext, "catalog"> &
-    SkillsContext,
+    SkillsContext &
+    SlackWorkspaceContext,
   current: ScheduledAutomation,
   input: z.output<typeof scheduledAutomationEditSchema>,
   isCreator: boolean,

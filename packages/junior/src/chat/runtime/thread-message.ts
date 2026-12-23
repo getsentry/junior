@@ -1,7 +1,7 @@
 import { getMessageInboxItemChange } from "@/chat/runtime/message-inbox-item-change";
-import { getSlackFileId } from "@/chat/slack/attachments";
+import { getSlackFileId } from "@/chat/slack-format/file-id";
 import type { Message } from "chat";
-import { getMessageTimestamp } from "@/chat/slack/message/identity";
+import { getMessageTimestamp } from "@/chat/slack-format/message-timestamp";
 import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
 import {
   normalizeThreadText,

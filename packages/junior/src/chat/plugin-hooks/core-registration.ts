@@ -111,6 +111,7 @@ export interface CoreRegistration extends PluginRegistration {
       db: JuniorDatabase,
       read: { nowMs: number; threadId: string; userId: string },
     ): Promise<void>;
+    threadSpaceChanged?(change: { thread: Thread }): Promise<void>;
     threadSource?(input: {
       threadId: string;
       viewer?: User | undefined;

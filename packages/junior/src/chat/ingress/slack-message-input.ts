@@ -20,7 +20,7 @@ import {
   type ProcessingReaction,
 } from "@/chat/providers/slack/processing-reaction";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
-import { parseSlackThreadId } from "@/chat/slack/context";
+import { parseSlackThreadId } from "@/chat/slack-format/message-context";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
 import { buildSlackInboundMessage } from "@/chat/ingress/slack-inbound-message";
 import type { SlackMessageRoute } from "@/chat/slack/message/metadata";

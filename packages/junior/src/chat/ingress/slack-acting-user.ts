@@ -4,7 +4,7 @@ import type { StateAdapter } from "chat";
 import { createSlackActor, parseActorUserId } from "@/chat/actor";
 import { isSlackWorkspaceMember } from "@/chat/ingress/workspace-membership";
 import { readActorIdentity } from "@/chat/identities/viewer";
-import { parseSlackTeamId, type SlackTeamId } from "@/chat/slack/ids";
+import { parseSlackTeamId, type SlackTeamId } from "@/chat/slack-format/ids";
 import type { SlackInteractivePayload } from "./slack-payload";
 
 export async function resolveSlackActingUser(

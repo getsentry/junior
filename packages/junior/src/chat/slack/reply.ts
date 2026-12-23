@@ -8,7 +8,7 @@ import {
   buildSlackReplyFooter,
   formatReplyAttribution,
 } from "@/chat/slack/footer";
-import { escapeSlackMrkdwnText } from "@/chat/slack/mrkdwn";
+import { escapeSlackMrkdwnText } from "@/chat/slack-format/mrkdwn";
 import { resolveHandleMentions } from "@/chat/events/people";
 import { logWarn } from "@/chat/logging";
 import { postSlackMessage } from "@/chat/slack/outbound";

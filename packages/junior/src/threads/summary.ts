@@ -2,9 +2,9 @@ import {
   formatSlackChannelRedactedLabel,
   resolveSlackChannelContextFromThreadId,
   type SlackChannelVisibility,
-} from "@/chat/slack/channel-context";
-import { parseSlackThreadId } from "@/chat/slack/context";
-import { buildSlackLocationUrl } from "@/chat/slack/location-url";
+} from "@/chat/slack-format/channel-context";
+import { parseSlackThreadId } from "@/chat/slack-format/message-context";
+import { buildSlackLocationUrl } from "@/chat/slack-format/location-url";
 import type { StoredSlackActor } from "@/chat/actor";
 import type { Thread as StoredThread, ThreadSource } from "@/threads/store";
 import { fallbackShortTitle } from "@/threads/short-title";
@@ -21,7 +21,7 @@ import type {
 import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 import type { ThreadReportStatus } from "./schema/status";
 import type { SpaceRef } from "@/threads/sql/thread-space";
-import { canContinueInSlack } from "@/chat/slack/continue-in-slack";
+import { canContinueInSlack } from "@/threads/kind-behavior";
 import { leaveEndsAccess, type ThreadAccess } from "./access";
 import { canPauseThreadDelivery } from "./delivery-pause";
 const PRIVATE_THREAD_LABEL = "Private Thread";

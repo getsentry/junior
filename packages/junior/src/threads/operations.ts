@@ -2,7 +2,6 @@ import type { SignedInOperation } from "@/operations/operation";
 import { archiveThreadsOperation } from "./operations/archive-threads";
 import { cancelThreadWatchOperation } from "./operations/cancel-thread-watch";
 import { cancelQueuedMessagesOperation } from "./operations/cancel-queued-messages";
-import { continueThreadInSlackOperation } from "./operations/continue-thread-in-slack";
 import { createAttachmentUploadOperation } from "./operations/create-attachment-upload";
 import { createThreadOperation } from "./operations/create-thread";
 import { getThreadOperation } from "./operations/get-thread";
@@ -28,7 +27,6 @@ import { updateThreadOperation } from "./operations/update-thread";
 export const threadOperations: readonly SignedInOperation[] = [
   cancelThreadWatchOperation,
   cancelQueuedMessagesOperation,
-  continueThreadInSlackOperation,
   createAttachmentUploadOperation,
   createThreadOperation,
   getThreadOperation,

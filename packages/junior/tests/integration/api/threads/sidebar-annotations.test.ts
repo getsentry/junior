@@ -337,10 +337,8 @@ describe("conversation list sidebar annotations", () => {
         },
       ];
       const outbound = recordOutboundRequests();
-      const cardReads = () =>
-        outbound.urls.filter((url) => !url.endsWith("/api/team.info"));
       await expect(chips(alice)).resolves.toEqual(titleOnly);
-      expect(cardReads()).toEqual([]);
+      expect(outbound.urls).toEqual([]);
       await readLiveCards(appContext, alice, [`${GITHUB_REPO}/pull/36`]);
       outbound.urls.length = 0;
       const stored = [
@@ -365,7 +363,7 @@ describe("conversation list sidebar annotations", () => {
         status: "merged",
         title: "Retry flaky uploads",
       });
-      expect(cardReads()).toEqual([]);
+      expect(outbound.urls).toEqual([]);
       outbound.stop();
     } finally {
       vi.unstubAllEnvs();

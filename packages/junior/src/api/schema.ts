@@ -174,11 +174,11 @@ export { stopThreadTurnResponseSchema } from "../threads/schema/stop";
 export {
   continueThreadInSlackBodySchema,
   continueThreadInSlackResponseSchema,
-} from "../threads/schema/continue-in-slack";
+} from "@/chat/slack/schema/continue-in-slack";
 export type {
   ContinueThreadInSlackBody,
   ContinueThreadInSlackResponse,
-} from "../threads/schema/continue-in-slack";
+} from "@/chat/slack/schema/continue-in-slack";
 export type { StopThreadTurnResponse } from "../threads/schema/stop";
 export { threadReadPositionSchema } from "../threads/schema/read-position";
 export type { ThreadReadPosition } from "../threads/schema/read-position";

@@ -11,7 +11,7 @@ import {
 import { THREAD_METADATA_TASK } from "@/turn-steps/thread-metadata-task";
 import type { TurnBehavior } from "@/threads/kind-behavior";
 import type { QueueConsumer } from "@/queue/contract";
-import { slackMentionedUserIds } from "@/chat/identities/slack-mention";
+import { slackMentionedUserIds } from "@/chat/slack-format/mention";
 import { hydrateThreadMessages } from "@/threads/messages";
 import { loadThreadSlackTenantIds } from "@/threads/sql/event-actor";
 import {

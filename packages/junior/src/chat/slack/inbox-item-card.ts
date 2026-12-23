@@ -11,7 +11,7 @@ import {
   type InboxItem,
   type InboxItemAssignee,
 } from "@/inbox-items/store";
-import { escapeSlackMrkdwnText } from "@/chat/slack/mrkdwn";
+import { escapeSlackMrkdwnText } from "@/chat/slack-format/mrkdwn";
 import { normalizeSlackReplyMarkdown } from "@/chat/slack/reply-markdown";
 import {
   buildSlackUserInputForm,

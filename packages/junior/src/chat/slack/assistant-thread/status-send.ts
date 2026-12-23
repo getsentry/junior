@@ -1,6 +1,7 @@
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { logWarn, withSpan } from "@/chat/logging";
-import { getSlackClient, normalizeSlackChannelId } from "@/chat/slack/client";
+import { getSlackClient } from "@/chat/slack/client";
+import { normalizeSlackChannelId } from "@/chat/slack-format/ids";
 import type { AppContext } from "@/app/context-types";
 
 export const SLACK_ASSISTANT_ACTIVE_STATUS = "is working on your request...";

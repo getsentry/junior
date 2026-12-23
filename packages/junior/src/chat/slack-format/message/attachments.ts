@@ -1,5 +1,9 @@
-import { renderBlockText } from "@/chat/slack/message/blocks";
-import type { SlackFileRef } from "@/chat/slack/channel";
+import { renderBlockText } from "@/chat/slack-format/message/blocks";
+import type { ConversationsRepliesResponse } from "@slack/web-api";
+
+export type SlackFileRef = NonNullable<
+  NonNullable<ConversationsRepliesResponse["messages"]>[number]["files"]
+>[number];
 
 const MAX_ATTACHMENTS = 10;
 const MAX_FIELDS_PER_ATTACHMENT = 20;

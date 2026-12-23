@@ -1,3 +1,4 @@
+import { saveSlackTeamDomain } from "@/chat/slack/team-domain";
 import type { AppContext } from "@/app/context-types";
 import { presentSlackAnnotationDetails } from "@/chat/slack/annotation-details";
 import type { SlackAdapter } from "@chat-adapter/slack";
@@ -53,8 +54,8 @@ import {
   getSlackThreadStopDecision,
   SubscribedReplyReason,
 } from "@/chat/ingress/subscribed-decision";
-import { parseContent } from "@/chat/slack/message/content";
-import { stripLeadingBotMention } from "@/chat/runtime/slack-message";
+import { parseContent } from "@/chat/slack-format/message/content";
+import { stripLeadingBotMention } from "@/chat/slack/message/addressing";
 import {
   isSlackWorkspaceMember,
   slackWorkspaceBotId,
@@ -62,7 +63,7 @@ import {
 import { isTrustedSlackAuthor } from "@/chat/identities/trust";
 import { slackMessageAttributes } from "./slack-message-telemetry";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
-import { parseSlackThreadId } from "@/chat/slack/context";
+import { parseSlackThreadId } from "@/chat/slack-format/message-context";
 import { readActorIdentity } from "@/chat/identities/viewer";
 import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
 import { SlackEventPersistenceError } from "./slack-event-persistence-error";
@@ -194,7 +195,7 @@ async function routeParsedMessage(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "slackAdapter"
     | "slackUsers"
     | "sql"
@@ -389,6 +390,7 @@ async function routeParsedMessage(
 async function handleSlackEvent(args: {
   body: SlackEventEnvelope;
   services: SlackWebhookServices;
+  waitUntil: WaitUntilFn;
 }): Promise<void> {
   const event = args.body.event;
   if (!event) {
@@ -607,6 +609,10 @@ async function handleSlackEvent(args: {
             "app.slack.membership": member ? "verified" : "unverified",
           });
           if (!member) return;
+          enqueue(
+            args.waitUntil,
+            saveSlackTeamDomain(args.services.app, installation.teamId),
+          );
           const message = adapter.parseMessage(event);
           let afterUnlock: (() => Promise<void>) | undefined;
           const routed = await withLock(
@@ -777,6 +783,7 @@ export async function handleSlackWebhook(args: {
                 handleSlackEvent({
                   body: parsed,
                   services: args.services,
+                  waitUntil: args.waitUntil,
                 }),
               {
                 ...slackMessageAttributes(parsed),
@@ -804,6 +811,7 @@ export async function handleSlackWebhook(args: {
           handleSlackEvent({
             body: parsed,
             services: args.services,
+            waitUntil: args.waitUntil,
           }).catch((error) => {
             logException(error, "slack.event.enqueue.failed");
           }),

@@ -6,7 +6,6 @@ import {
   collectEventMatchKeys,
   findMatchingWatches,
 } from "@/chat/events/store";
-import { resolveBotSlackTeamId } from "@/chat/identities/slack-workspace";
 import type {
   EventConsumer,
   EventMatchKeysInput,
@@ -27,7 +26,7 @@ type PublisherApp = Pick<
   | "coreRegistrations"
   | "plugins"
   | "queue"
-  | "slackBotTeamIds"
+  | "slackWorkspace"
   | "sql"
   | "state"
   | "stores"
@@ -54,7 +53,7 @@ function watchConsumer(app: PublisherApp): EventConsumer {
     async receive(event, author) {
       const { enqueued } = await ingestEvent(app, event, {
         author,
-        slackTeamId: await resolveBotSlackTeamId(app),
+        slackTeamId: await app.slackWorkspace.teamId(),
       });
       return { startedWork: enqueued > 0 };
     },

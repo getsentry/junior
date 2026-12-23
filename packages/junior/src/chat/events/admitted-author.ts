@@ -9,7 +9,7 @@ import { logInfo } from "@/chat/logging";
 export async function resolveAdmittedAuthor(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackBotTeamIds" | "sql" | "state"
+    "config" | "plugins" | "slackWorkspace" | "sql" | "state"
   >,
   event: Event,
 ): Promise<AuthorTrust | undefined> {

@@ -4,7 +4,10 @@ import type { ReplyAttribution } from "@sentry/junior-plugin-api";
 import { buildSentryThreadUrl } from "@/chat/sentry-links";
 import { getPluginSlackFooterLink } from "@/chat/plugin-hooks/routes";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
-import { escapeSlackMrkdwnText, formatSlackLink } from "@/chat/slack/mrkdwn";
+import {
+  escapeSlackMrkdwnText,
+  formatSlackLink,
+} from "@/chat/slack-format/mrkdwn";
 
 interface SlackReplyFooterItem {
   label: string;

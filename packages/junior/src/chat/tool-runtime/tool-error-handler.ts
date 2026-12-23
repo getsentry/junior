@@ -17,7 +17,7 @@ import {
   McpToolError,
 } from "@/chat/mcp/errors";
 import { PluginCredentialFailureError } from "@/chat/credentials/plugin-credential-failure";
-import { SlackActionError } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import {
   isToolInputError,

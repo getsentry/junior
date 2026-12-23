@@ -12,7 +12,7 @@ export function createIdentityDispatcher(
     | "config"
     | "plugins"
     | "queue"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

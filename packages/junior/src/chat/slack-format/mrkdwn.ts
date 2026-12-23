@@ -1,5 +1,3 @@
-import { truncateStatusText } from "@/chat/slack/status-format";
-
 export function escapeSlackMrkdwnText(text: string): string {
   return text
     .replaceAll("&", "&amp;")
@@ -251,12 +249,4 @@ export function wrapBareReferences(text: string, urls = true): string {
 
 export function wrapBareSlackUserIds(text: string): string {
   return wrapBareReferences(text, false);
-}
-
-export function normalizeSlackStatusText(text: string): string {
-  const trimmed = text.trim();
-  if (!trimmed) {
-    return "";
-  }
-  return truncateStatusText(trimmed.replace(/(?:\.\s*)+$/, "").trim());
 }

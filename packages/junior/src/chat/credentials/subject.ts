@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { PluginCredentialSubject } from "@sentry/junior-plugin-api";
 import type { CredentialSubject } from "@/chat/credentials/context";
-import { isDmChannel, normalizeSlackChannelId } from "@/chat/slack/client";
+import { isDmChannel, normalizeSlackChannelId } from "@/chat/slack-format/ids";
 import { isActorUserId, parseActorUserId } from "@/chat/actor";
 import type { BaseContext } from "@/base-context";
 

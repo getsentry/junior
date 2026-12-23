@@ -22,7 +22,7 @@ import {
   settleCodeChannelTurn,
   slackStatusTarget,
 } from "@/chat/providers/slack/turn-status";
-import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 import { readThreadCodeChannel } from "@/chat/slack/code-channel/thread";
 import { codeModeAttemptId } from "@/chat/tool-runtime/codemode-result";
 import { toolInvocation } from "@/chat/tool-runtime/catalog-tool-call";
