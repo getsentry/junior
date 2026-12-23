@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/threads/agent-event-type";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { createWatch } from "@/chat/events/store";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/threads/structured-events";

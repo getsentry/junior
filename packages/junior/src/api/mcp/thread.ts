@@ -23,7 +23,7 @@ import { readThreadPendingMessages } from "@/threads/pending-messages";
 import type { AcceptedThreadMessage } from "@/threads/schema/create";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
 import { readAgentMessageText } from "@/chat/input-tags";
-import { isAgentMessageEventType } from "@/chat/child-agents/result-event-type";
+import { isAgentMessageEventType } from "@/threads/agent-event-type";
 import {
   askItemIds,
   mcpQuestionSchema,

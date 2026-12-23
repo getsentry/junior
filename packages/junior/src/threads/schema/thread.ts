@@ -13,7 +13,7 @@ import {
   threadTurnFailureReasonSchema,
 } from "@/threads/history";
 import { agentTypeSchema } from "@/chat/child-agents/agent-types";
-import { isAgentMessageEventType } from "@/chat/child-agents/result-event-type";
+import { isAgentMessageEventType } from "@/threads/agent-event-type";
 import { usageCostSchema, usageSchema } from "@/usage-schema";
 import { threadChildAgentTotalsSchema } from "./child-agent-totals";
 import {

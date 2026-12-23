@@ -15,7 +15,7 @@ import {
 import { canReadThread } from "@/threads/access";
 import { watcherStartedThread } from "@/threads/kind-behavior";
 import { AGENT_RESOURCE_TYPE, starterWatchId } from "@/threads/watch-events";
-import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/threads/agent-event-type";
 import { createWatch } from "@/chat/events/store";
 import {
   RESOURCE_SUBSCRIPTION_DEFAULT_TTL_MS,

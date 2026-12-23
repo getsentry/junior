@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { BlockedReport } from "@/chat/child-agents/blocked-report";
+import type { BlockedReport } from "@/chat/blocked-report";
 import { getDispatchIdForThread } from "@/chat/agent-dispatch/store";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
 import { readThreadAutomationRun } from "@/automations/thread-run";
