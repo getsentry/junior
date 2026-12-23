@@ -2,6 +2,7 @@ import { and, eq, inArray, lte, ne, sql, type SQL } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
 import { dropUnreadInputs } from "@/core/turn/inbox";
 import {
+  afterMs,
   endTurns,
   SUPERSEDED_END,
   TURN_PRIORITY,
@@ -113,6 +114,26 @@ export async function resumeTurns(
     .where(and(where, eq(juniorTurns.state, "waiting")))
     .returning({ id: juniorTurns.id });
   return rows.length;
+}
+
+export async function extendWait(
+  { executor }: Pick<EngineContext, "executor">,
+  turn: { threadId: string; turnId: string },
+  waitMs: number,
+): Promise<void> {
+  await executor
+    .db()
+    .update(juniorTurns)
+    .set({
+      waitUntil: sql`greatest(nullif(${juniorTurns.waitUntil}, 'infinity'), ${afterMs(waitMs)})`,
+    })
+    .where(
+      and(
+        eq(juniorTurns.threadId, turn.threadId),
+        eq(juniorTurns.id, turn.turnId),
+        eq(juniorTurns.state, "waiting"),
+      ),
+    );
 }
 
 export function waitExpired(threadId?: string): SQL {

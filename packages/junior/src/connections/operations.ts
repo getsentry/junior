@@ -1,4 +1,5 @@
 import type { SignedInOperation } from "@/operations/operation";
+import { connectSignInRequestOperation } from "./operations/connect-sign-in-request";
 import { disconnectConnectionOperation } from "./operations/disconnect-connection";
 import { listConnectionsOperation } from "./operations/list-connections";
 import { listSignInRequestsOperation } from "./operations/list-sign-in-requests";
@@ -9,4 +10,5 @@ export const connectionOperations: readonly SignedInOperation[] = [
   startConnectionOperation,
   disconnectConnectionOperation,
   listSignInRequestsOperation,
+  connectSignInRequestOperation,
 ];

@@ -180,7 +180,7 @@ function leaseExpiry(leaseMs: number) {
   return sql`now() + ${leaseMs}::integer * interval '1 millisecond'`;
 }
 
-function afterMs(ms: number) {
+export function afterMs(ms: number) {
   return sql`now() + ${Math.ceil(ms)}::bigint * interval '1 millisecond'`;
 }
 

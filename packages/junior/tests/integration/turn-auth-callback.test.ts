@@ -1,9 +1,11 @@
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { unlinkProvider } from "@/chat/credentials/unlink-provider";
 import { createEncryptedState } from "@/chat/encryption/state";
 import { getWebAuthorization } from "@/threads/web-authorization";
 import { stopTurns } from "@/core/turn/schedule";
+import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import type { GatewayRedirect } from "../fixtures/oauth-gateway";
@@ -28,6 +30,10 @@ import {
 import type { AppContext } from "@/app/context";
 import { MOVE_EVERY_INPUT } from "../fixtures/turn-engine";
 import { patchConfig } from "../fixtures/config";
+import { openSignInLink } from "../fixtures/oauth-gateway";
+import { settingsSignIns } from "../fixtures/sign-in-requests";
+import { linkSlackUser } from "../fixtures/slack-user";
+import { signedInViewer } from "../fixtures/user";
 
 let app: AppContext;
 const testApp = () => app;
@@ -532,5 +538,257 @@ describe("the token digest of a waiting sign-in", () => {
     await expect(
       testApp().state.get(signInTokensKey(turnId)),
     ).resolves.toBeNull();
+  });
+});
+
+describe("connecting a waiting sign-in from Settings", () => {
+  const EMAIL = "person@example.com";
+
+  beforeEach(async () => {
+    app = await resetSignInTest();
+    await startHarness(({ credentialContext }) =>
+      egressBash(testApp(), credentialContext),
+    );
+    await linkSlackUser(testApp(), EMAIL, ACTOR.userId);
+  });
+  afterEach(() => resetTestEnv());
+
+  async function waitForSignIn() {
+    await setModelReplies([
+      bashCallReply("call-1"),
+      bashCallReply("call-2"),
+      createAssistantMessage({ type: "text", text: "One issue: Fix login." }),
+    ]);
+    const { turnId } = await harness.send({ text: "List my issues." });
+    await harness.runUntilIdle();
+    return {
+      threadId: harness.threadId,
+      turnId,
+      kind: "plugin",
+      provider: PROVIDER,
+    } as const;
+  }
+
+  async function waitWithRevokedTokens() {
+    const providerRequests = captureIssueRequests("revoked-access-token");
+    await createUserTokenStore(testApp()).set(ACTOR.userId, PROVIDER, {
+      accessToken: "revoked-access-token",
+      expiresAt: Date.now() + 3_600_000,
+      refreshToken: "eval-oauth-refresh-token",
+      scope: "read",
+    });
+    const key = await waitForSignIn();
+    return { key, providerRequests };
+  }
+
+  const signInTokensKey = ({ turnId }: { turnId: string }) =>
+    `junior:sign-in-tokens:${turnId}:plugin:${PROVIDER}:${ACTOR.userId}`;
+
+  const settings = async () =>
+    await settingsSignIns(harness.withAppQueue(testApp()), EMAIL);
+
+  it("continues a Slack Turn when the person connects from Settings", async () => {
+    const providerRequests = captureIssueRequests();
+    const key = await waitForSignIn();
+    const signIns = await settings();
+
+    const response = await signIns.connect(key);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toEqual({
+      status: "redirect",
+      authorizationUrl: expect.stringMatching(
+        /^https:\/\/junior\.example\.com\/_junior\/connect\//,
+      ),
+    });
+    const opened = await openSignInLink(testApp(), body.authorizationUrl);
+    expect(new URL(opened.providerUrl).searchParams.get("scope")).toBe("read");
+    await completeSignIn(opened);
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(key.turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(providerRequests).toEqual(["Bearer eval-oauth-access-token"]);
+    await expect(signIns.list()).resolves.toEqual([]);
+  });
+
+  it("continues the Turn with no new link when the account is already connected", async () => {
+    captureIssueRequests();
+    const key = await waitForSignIn();
+    await createUserTokenStore(testApp()).set(ACTOR.userId, PROVIDER, {
+      accessToken: "eval-oauth-access-token",
+      expiresAt: Date.now() + 3_600_000,
+      refreshToken: "eval-oauth-refresh-token",
+      scope: "read",
+    });
+
+    const response = await (await settings()).connect(key);
+    await harness.runUntilIdle();
+
+    expect(await response.json()).toEqual({ status: "resumed" });
+    expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(1);
+    await expect(harness.turn(key.turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+  });
+
+  it("continues the Turn with no new link when the person signed in again elsewhere", async () => {
+    const { key } = await waitWithRevokedTokens();
+    await createUserTokenStore(testApp()).set(ACTOR.userId, PROVIDER, {
+      accessToken: "eval-oauth-access-token",
+      expiresAt: Date.now() + 3_600_000,
+      refreshToken: "eval-oauth-refresh-token",
+      scope: "read",
+    });
+
+    const response = await (await settings()).connect(key);
+    await harness.runUntilIdle();
+
+    expect(await response.json()).toEqual({ status: "resumed" });
+    await expect(harness.turn(key.turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    await expect(testApp().state.get(signInTokensKey(key))).resolves.toBeNull();
+  });
+
+  it("starts a new sign-in when the provider rejects the account's tokens", async () => {
+    const { key, providerRequests } = await waitWithRevokedTokens();
+
+    const response = await (await settings()).connect(key);
+    const body = await response.json();
+    expect(body).toEqual({
+      status: "redirect",
+      authorizationUrl: expect.any(String),
+    });
+    await completeSignIn(
+      await openSignInLink(testApp(), body.authorizationUrl),
+    );
+    await harness.runUntilIdle();
+
+    await expect(harness.turn(key.turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
+    expect(providerRequests).toEqual([
+      "Bearer revoked-access-token",
+      "Bearer eval-oauth-access-token",
+    ]);
+    await expect(testApp().state.get(signInTokensKey(key))).resolves.toBeNull();
+  });
+
+  it("starts a new sign-in when the account's new tokens lack the scope the wait needs", async () => {
+    const { key } = await waitWithRevokedTokens();
+    await createUserTokenStore(testApp()).set(ACTOR.userId, PROVIDER, {
+      accessToken: "eval-oauth-access-token",
+      expiresAt: Date.now() + 3_600_000,
+      refreshToken: "eval-oauth-refresh-token",
+      scope: "write",
+    });
+
+    const response = await (await settings()).connect(key);
+
+    expect(await response.json()).toEqual({
+      status: "redirect",
+      authorizationUrl: expect.any(String),
+    });
+    await expect(harness.turn(key.turnId)).resolves.toMatchObject({
+      state: "waiting",
+    });
+  });
+
+  it("starts no sign-in when the Turn's newest request is from someone other than the wait's owner", async () => {
+    captureIssueRequests();
+    const key = await waitForSignIn();
+    await testApp()
+      .sql.db()
+      .update(juniorTurnInbox)
+      .set({
+        payload: sql`jsonb_set(${juniorTurnInbox.payload}, '{actor,userId}', '"U456"')`,
+      })
+      .where(eq(juniorTurnInbox.turnId, key.turnId));
+    const links = slackApiOutbox.authorizationLinks(ACTOR.userId).length;
+
+    const response = await (await settings()).connect(key);
+
+    expect(response.status).toBe(404);
+    expect(slackApiOutbox.authorizationLinks(ACTOR.userId)).toHaveLength(links);
+    await expect(harness.turn(key.turnId)).resolves.toMatchObject({
+      state: "waiting",
+    });
+  });
+
+  it("gives a sign-in wait with no deadline one when Settings sends a new link", async () => {
+    captureIssueRequests();
+    const key = await waitForSignIn();
+    await testApp()
+      .sql.db()
+      .update(juniorTurns)
+      .set({ waitUntil: sql`'infinity'::timestamptz` })
+      .where(eq(juniorTurns.id, key.turnId));
+
+    const response = await (await settings()).connect(key);
+
+    expect(await response.json()).toMatchObject({ status: "redirect" });
+    const { waitUntil } = await harness.turn(key.turnId);
+    expect(Number.isFinite(waitUntil?.getTime())).toBe(true);
+  });
+
+  it("closes a web Turn's sign-in prompt when it continues with no new link", async () => {
+    app = patchConfig(app, {
+      dashboard: { baseURL: "https://junior.example.com" },
+    });
+    await startHarness(({ credentialContext }) =>
+      egressBash(testApp(), credentialContext),
+    );
+    captureIssueRequests();
+    await setModelReplies([
+      bashCallReply("call-1"),
+      bashCallReply("call-2"),
+      createAssistantMessage({ type: "text", text: "One issue." }),
+    ]);
+    const viewer = await signedInViewer(testApp(), EMAIL);
+    const actor = { platform: "web", userId: viewer.id } as const;
+    const { turnId } = await harness.send({
+      text: "List my issues.",
+      actor,
+      source: {
+        kind: "web",
+        visibility: "private",
+        threadId: harness.threadId,
+      },
+      destination: null,
+    });
+    await harness.runUntilIdle();
+    const prompt = {
+      actorId: actor.userId,
+      threadId: harness.threadId,
+      kind: "plugin",
+      provider: PROVIDER,
+    } as const;
+    await expect(getWebAuthorization(testApp(), prompt)).resolves.toBeDefined();
+    await createUserTokenStore(testApp()).set(actor.userId, PROVIDER, {
+      accessToken: "eval-oauth-access-token",
+      expiresAt: Date.now() + 3_600_000,
+      refreshToken: "eval-oauth-refresh-token",
+      scope: "read",
+    });
+
+    const response = await (
+      await settings()
+    ).connect({
+      threadId: harness.threadId,
+      turnId,
+      kind: "plugin",
+      provider: PROVIDER,
+    });
+    await harness.runUntilIdle();
+
+    expect(await response.json()).toEqual({ status: "resumed" });
+    await expect(
+      getWebAuthorization(testApp(), prompt),
+    ).resolves.toBeUndefined();
+    await expect(harness.turn(turnId)).resolves.toMatchObject({
+      state: "completed",
+    });
   });
 });

@@ -80,4 +80,31 @@ describe("sign-in requests API", () => {
       ).resolves.toBeUndefined();
     }
   });
+
+  it("answers 404 to a connect for any wait that is not the viewer's own", async () => {
+    const mine = await waitForSignIn();
+    const theirs = await waitForSignIn("U456");
+    const settings = await settingsSignIns(harness.withAppQueue(app), EMAIL);
+
+    for (const key of [
+      theirs,
+      { ...mine, kind: "mcp" as const },
+      { ...mine, provider: "missing" },
+    ]) {
+      expect((await settings.connect(key)).status).toBe(404);
+    }
+    await expect(harness.turn(theirs.turnId)).resolves.toMatchObject({
+      state: "waiting",
+    });
+  });
+
+  it("refuses a connect that is not sent as JSON", async () => {
+    const key = await waitForSignIn();
+    const settings = await settingsSignIns(harness.withAppQueue(app), EMAIL);
+
+    const response = await settings.connect(key, "text/plain");
+
+    expect(response.status).toBe(415);
+    await expect(settings.list()).resolves.toHaveLength(1);
+  });
 });

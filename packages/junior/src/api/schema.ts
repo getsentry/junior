@@ -347,7 +347,10 @@ export {
   liveActivitySettingsSchema,
   threadLiveActivitySchema,
 } from "../live-activities/schema";
-export { signInRequestListSchema } from "../connections/schema/sign-in-request";
+export {
+  connectSignInRequestResponseSchema,
+  signInRequestListSchema,
+} from "../connections/schema/sign-in-request";
 export {
   DEFAULT_NOTIFICATION_SCHEDULE,
   isWithinNotificationSchedule,

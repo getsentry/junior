@@ -1,15 +1,30 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
+import { isUserActor } from "@/chat/actor";
+import { createUserTokenStore } from "@/chat/capabilities/factory";
+import { credentialUserSubjectId } from "@/chat/credentials/context";
+import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
 import { credentialUserIds } from "@/chat/credentials/owner";
+import { hasNewSignInTokens } from "@/chat/credentials/sign-in-tokens";
+import { captureAuthorization } from "@/chat/oauth-authorization";
 import { formatProviderLabel } from "@/chat/oauth-flow";
 import type { PluginDefinition } from "@/chat/plugins/types";
-import { waitsOnAny } from "@/core/turn/wait-state";
+import { extendWait, waitsOnAny } from "@/core/turn/wait-state";
 import { mapBounded } from "@/fan-out";
+import { throwApiError } from "@/operations/http";
 import { juniorThreads, juniorTurns } from "@/db/schema";
 import { createThreadAccessReader } from "@/threads/access";
 import type { AuthorizationKind } from "@/threads/history";
-import { signInWaitReason } from "@/turn-steps/auth-gate";
+import { isPersonSource } from "@/threads/kind-behavior";
+import { deleteWebAuthorization } from "@/threads/web-authorization";
+import {
+  sendPluginLink,
+  SIGN_IN_WAIT_MS,
+  signInWaitReason,
+} from "@/turn-steps/auth-gate";
+import { resumeSignInTurn } from "@/turn-steps/auth-callback";
+import { findTurnRequester } from "@/turn-steps/requester";
 
 export type SignInRequestKey = {
   threadId: string;
@@ -32,6 +47,8 @@ type SignIn = {
 
 type WaitingSignIn = SignInRequestKey & {
   userId: string;
+  plugin: PluginDefinition;
+  scope?: string | undefined;
   requestedAtMs: number;
 };
 
@@ -113,7 +130,9 @@ async function findWaitingSignIns(
           threadTitle: turn.threadTitle,
           kind: signIn.kind,
           provider: signIn.plugin.manifest.name,
+          plugin: signIn.plugin,
           userId: signIn.userId,
+          scope: request.data.scope,
           requestedAtMs: request.createdAtMs,
         },
       ];
@@ -150,4 +169,81 @@ export async function findSignInRequest(
   key: SignInRequestKey,
 ): Promise<WaitingSignIn | undefined> {
   return (await findWaitingSignIns(app, viewer, key))[0];
+}
+
+async function isConnected(
+  app: AppContext,
+  wait: WaitingSignIn,
+): Promise<boolean> {
+  const tokens = await createUserTokenStore(app).get(
+    wait.userId,
+    wait.provider,
+  );
+  return (
+    tokens !== undefined &&
+    hasRequiredOAuthScope(
+      tokens.scope,
+      wait.scope ?? wait.plugin.manifest.oauth?.scope,
+    ) &&
+    (await hasNewSignInTokens(app, wait, tokens.accessToken))
+  );
+}
+
+async function startSignIn(
+  app: AppContext,
+  wait: WaitingSignIn,
+): Promise<string> {
+  const turn = { threadId: wait.threadId, turnId: wait.turnId };
+  const deps = { app, executor: app.sql };
+  const { requester, credentialContext } = await findTurnRequester(deps, turn);
+  if (credentialUserSubjectId(credentialContext) !== wait.userId) {
+    throwApiError(404, "Sign-in request not found.");
+  }
+  const { actor } = requester.payload;
+  const { source } = requester;
+  if (!isUserActor(actor) || !isPersonSource(source)) {
+    throw new Error(`Turn ${wait.turnId} has no person to sign in`);
+  }
+  const authorization = captureAuthorization();
+  const sent = await sendPluginLink(
+    deps,
+    turn,
+    {
+      userId: wait.userId,
+      actor,
+      source,
+      provider: wait.provider,
+      scope: wait.scope,
+      authorization: () => authorization,
+    },
+    { reuse: false },
+  );
+  if (typeof sent === "string") throw new Error(sent);
+  return authorization.url();
+}
+
+export async function connectSignInRequest(
+  app: AppContext,
+  wait: WaitingSignIn,
+): Promise<
+  { status: "resumed" } | { status: "redirect"; authorizationUrl: string }
+> {
+  if (await isConnected(app, wait)) {
+    const turn = { threadId: wait.threadId, turnId: wait.turnId };
+    await resumeSignInTurn(app, app.engine, turn, {
+      kind: wait.kind,
+      provider: wait.provider,
+      userId: wait.userId,
+    });
+    await deleteWebAuthorization(app, {
+      ...turn,
+      actorId: wait.userId,
+      kind: wait.kind,
+      provider: wait.provider,
+    });
+    return { status: "resumed" };
+  }
+  const authorizationUrl = await startSignIn(app, wait);
+  await extendWait(app.engine, wait, SIGN_IN_WAIT_MS);
+  return { status: "redirect", authorizationUrl };
 }

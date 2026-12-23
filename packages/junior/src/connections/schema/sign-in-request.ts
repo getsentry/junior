@@ -1,6 +1,6 @@
 import * as z from "zod";
 
-const signInRequestKeySchema = z
+export const signInRequestKeySchema = z
   .object({
     threadId: z.string().min(1).max(256),
     turnId: z.string().min(1).max(256),
@@ -20,3 +20,16 @@ const signInRequestSchema = signInRequestKeySchema
 export const signInRequestListSchema = z
   .object({ signInRequests: z.array(signInRequestSchema) })
   .strict();
+
+export const connectSignInRequestResponseSchema = z.discriminatedUnion(
+  "status",
+  [
+    z.object({ status: z.literal("resumed") }).strict(),
+    z
+      .object({
+        status: z.literal("redirect"),
+        authorizationUrl: z.string().url(),
+      })
+      .strict(),
+  ],
+);

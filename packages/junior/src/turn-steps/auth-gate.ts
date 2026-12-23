@@ -55,7 +55,10 @@ import {
   type TurnContextDeps,
 } from "./turn-context";
 
-const SIGN_IN_WAIT_MS = Math.max(OAUTH_STATE_TTL_MS, MCP_AUTH_SESSION_TTL_MS);
+export const SIGN_IN_WAIT_MS = Math.max(
+  OAUTH_STATE_TTL_MS,
+  MCP_AUTH_SESSION_TTL_MS,
+);
 
 function signInWait(reason: string): NonNullable<ToolResult["waits"]> {
   return { reason, untilMs: Date.now() + SIGN_IN_WAIT_MS };
@@ -403,7 +406,7 @@ async function waitsForSignIn(
 
 type LinkTarget = SignInWaiter & {
   provider: string;
-  scope?: string;
+  scope?: string | undefined;
   authorization: (place: {
     channelId: string | undefined;
     threadTs: string | undefined;
@@ -412,24 +415,27 @@ type LinkTarget = SignInWaiter & {
 
 type SentLink = { reused: boolean; expiresAtMs: number };
 
-async function sendPluginLink(
-  deps: SignInDeps,
-  turn: ClaimedTurn,
+export async function sendPluginLink(
+  deps: TurnContextDeps,
+  turn: Pick<ClaimedTurn, "threadId" | "turnId">,
   { userId, actor, source, provider, scope, authorization }: LinkTarget,
+  { reuse = true }: { reuse?: boolean } = {},
 ): Promise<SentLink | string> {
   const id = authorizationId({
     kind: "plugin",
     provider,
     sessionId: turn.turnId,
   });
-  let expiresAtMs = (
-    await reusableLink(deps, turn, {
-      kind: "plugin",
-      actorId: userId,
-      provider,
-      scope,
-    })
-  )?.expiresAtMs;
+  let expiresAtMs = reuse
+    ? (
+        await reusableLink(deps, turn, {
+          kind: "plugin",
+          actorId: userId,
+          provider,
+          scope,
+        })
+      )?.expiresAtMs
+    : undefined;
   const reused = expiresAtMs !== undefined;
   if (expiresAtMs === undefined) {
     expiresAtMs = Date.now() + OAUTH_STATE_TTL_MS;
