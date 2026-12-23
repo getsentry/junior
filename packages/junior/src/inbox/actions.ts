@@ -1,9 +1,13 @@
 import type { AppContext } from "@/app/context-types";
 import type { User } from "@sentry/junior-plugin-api";
-import { AutomationEditError } from "@/automations/edit-rules";
-import { ViewerTaskNotFoundError } from "@/automations/read";
 import { logWarn } from "@/chat/logging";
-import { setTodoStatusByUser } from "@/chat/todos/store";
+import type {
+  CoreHooksContext,
+  InboxSubjectHooks,
+} from "@/chat/plugin-hooks/core-registration";
+import { mapBounded } from "@/fan-out";
+import { InboxItemActionError } from "@/inbox-items/action-error";
+import { inboxSubjectHooks } from "./subject-hooks";
 import {
   isEmptyUserInputAnswer,
   normalizeUserInputAnswer,
@@ -15,47 +19,31 @@ import {
   canActOnInboxItem,
   canAnswerInboxItem,
   canUserReadInboxItem,
-  isAutomationAlertItem,
   isInboxItemForEveryone,
   isOnlyAssignee,
   isPluginInboxItem,
   hasAssigneeRoles,
-} from "./access";
-import { subjectKindActions, subjectTodo } from "./subjects";
-import { answerAutomationAlert } from "./automation-answer";
+} from "@/inbox-items/access";
+import { subjectKindActions } from "@/inbox-items/subjects";
 import { legacyChoiceAction } from "./plugin";
 import { runPluginInboxItemAction } from "./plugin-action";
 import { leavePluginInboxItem } from "./plugin-dismiss";
 import { matchReplyToInboxItems } from "./reply-match";
-import { closeHandledReplyNotices } from "./reply-notice";
 import {
   getInboxItem,
   listReplyActionItems,
   INBOX_ITEM_REPLIED_REASON,
   takeInboxItem,
   type InboxItem,
-} from "./store";
-import { closedInboxItem, closeInboxItem, type InboxItemClose } from "./close";
+} from "@/inbox-items/store";
+import {
+  closedInboxItem,
+  closeInboxItem,
+  type InboxItemClose,
+} from "@/inbox-items/close";
 import { inboxItemQuestion } from "@/questions/request";
 
 export type InboxItemAction = "take" | "submit" | "dismiss" | "done";
-
-export class InboxItemActionError extends Error {
-  readonly code: "conflict" | "forbidden" | "invalid" | "not_found";
-
-  constructor(code: InboxItemActionError["code"], message: string) {
-    super(message);
-    this.name = "InboxItemActionError";
-    this.code = code;
-  }
-}
-
-export const INBOX_ITEM_ERROR_STATUS = {
-  conflict: 409,
-  forbidden: 403,
-  invalid: 400,
-  not_found: 404,
-} as const;
 
 export async function readInboxItemForUser(
   app: Pick<AppContext, "plugins" | "sql">,
@@ -129,7 +117,6 @@ export async function actOnInboxItem(
     AppContext,
     | "pluginServices"
     | "coreRegistrations"
-    | "apns"
     | "catalog"
     | "config"
     | "paths"
@@ -157,20 +144,23 @@ export async function actOnInboxItem(
   const nowMs = args.nowMs ?? Date.now();
   const db = app.sql.db();
   const item = await readInboxItemForUser(app, user, args.id);
-  const todo = subjectTodo(item.subject);
-  if (todo) {
+  const subject = inboxSubjectHooks(app, item.subject.kind);
+  if (subject?.close) {
     if (action !== "done" && action !== "dismiss") {
       throw new InboxItemActionError(
         "invalid",
-        "A To-do item takes only Done or Dismiss.",
+        "This item takes only Done or Dismiss.",
       );
     }
-    const closed = await closeTodoItem(app, item, user, nowMs, action);
-    await closeHandledReplyNotices(db, {
-      item: closed,
+    const closed = await closeSubjectItem(
+      app,
+      item,
+      user,
       nowMs,
-      userId: user.id,
-    });
+      action,
+      subject.close,
+    );
+    await notifyItemHandled(app, closed, user, nowMs);
     return closed;
   }
   const kindAction = action === "done" ? args.kindAction : undefined;
@@ -269,11 +259,7 @@ export async function actOnInboxItem(
   ) {
     throw new InboxItemActionError("conflict", "Inbox item is closed.");
   }
-  await closeHandledReplyNotices(db, {
-    item: closed,
-    nowMs,
-    userId: user.id,
-  });
+  await notifyItemHandled(app, closed, user, nowMs);
   const pluginAction =
     kindAction ??
     (action === "submit" && isPluginInboxItem(closed)
@@ -287,18 +273,8 @@ export async function actOnInboxItem(
       nowMs,
     });
   }
-  if (action === "submit" && isAutomationAlertItem(closed)) {
-    try {
-      await answerAutomationAlert(app, { item: closed, user });
-    } catch (error) {
-      if (error instanceof ViewerTaskNotFoundError) {
-        throw new InboxItemActionError("not_found", "Automation not found.");
-      }
-      if (error instanceof AutomationEditError) {
-        throw new InboxItemActionError("invalid", error.message);
-      }
-      throw error;
-    }
+  if (action === "submit") {
+    await subject?.answered?.({ item: closed, user });
   }
   await deliverInboxItemChange(app, {
     change: reviewItemChange(action, user),
@@ -338,14 +314,27 @@ async function leavePluginItemOnDismiss(
   return left;
 }
 
-async function closeTodoItem(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+async function notifyItemHandled(
+  app: CoreHooksContext,
+  item: InboxItem,
+  user: User,
+  nowMs: number,
+): Promise<void> {
+  await mapBounded(
+    app.coreRegistrations,
+    async ({ coreHooks }) =>
+      await coreHooks?.inboxItems?.handled?.({ item, nowMs, userId: user.id }),
+  );
+}
+
+async function closeSubjectItem(
+  app: Pick<AppContext, "plugins" | "sql">,
   item: InboxItem,
   user: User,
   nowMs: number,
   action: "dismiss" | "done",
+  closeSubject: NonNullable<InboxSubjectHooks["close"]>,
 ): Promise<InboxItem> {
-  const todo = subjectTodo(item.subject)!;
   if (item.status === "open") {
     if (!canActOnInboxItem(item, user.id)) {
       throw new InboxItemActionError(
@@ -353,12 +342,10 @@ async function closeTodoItem(
         "Only an assignee can act on this item.",
       );
     }
-    await setTodoStatusByUser(app, app.sql, {
-      assignedOnly: true,
-      threadId: todo.threadId,
-      id: todo.id,
+    await closeSubject({
       nowMs,
-      status: action === "done" ? "done" : "dropped",
+      status: closedStatus(action),
+      subjectId: item.subject.id,
       userId: user.id,
     });
   }

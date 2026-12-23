@@ -1,5 +1,5 @@
 import type { InboxItemOwnerKind } from "@/db/schema/inbox-items";
-import type { InboxItemStatus } from "./store";
+import type { InboxItemStatus } from "@/inbox-items/store";
 
 export interface InboxItemPosition {
   createdAt: Date;

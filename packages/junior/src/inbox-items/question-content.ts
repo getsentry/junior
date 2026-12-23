@@ -4,7 +4,7 @@ import type {
   InboxItemNoticeRequest,
   InboxItemRequest,
 } from "@/questions/request";
-import { INBOX_SUBJECT_KINDS } from "./subjects";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 
 export const itemQuestion = and(
   eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.question),

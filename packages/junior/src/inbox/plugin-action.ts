@@ -4,10 +4,10 @@ import { createPluginEventPublisher } from "@/chat/plugin-hooks/routes";
 import { basePluginContext } from "@/chat/plugins/base-plugin-context";
 import { createPluginState } from "@/chat/plugin-hooks/state";
 import { createPluginThreadWatches } from "@/chat/plugin-hooks/watches";
-import { inboxItemPlugin } from "./access";
+import { inboxItemPlugin } from "@/inbox-items/access";
 import type { InboxItemDelivery } from "./changes";
 import { createPluginInboxItems } from "./plugin";
-import { ownerThreadId, type InboxItem } from "./store";
+import { ownerThreadId, type InboxItem } from "@/inbox-items/store";
 
 export async function runPluginInboxItemAction(
   app: Pick<

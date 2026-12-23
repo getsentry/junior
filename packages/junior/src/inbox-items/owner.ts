@@ -12,7 +12,7 @@ import { alias, type PgSelect } from "drizzle-orm/pg-core";
 import type { ProviderTenant } from "@/threads/access";
 import type { PluginsContext } from "@/chat/plugins/context";
 import { pluginSubjectKind } from "@/db/subject";
-import { INBOX_SUBJECT_KINDS } from "./subjects";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 import {
   juniorAutomations,
   juniorThreadAnnotations,

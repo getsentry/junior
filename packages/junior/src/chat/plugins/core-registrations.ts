@@ -13,9 +13,8 @@ import {
 import { inboxRegistration } from "@/inbox/registration";
 import { mentionedPeopleRegistration } from "@/chat/mentioned-people/registration";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
-import { notificationsTaskRegistration } from "@/chat/notifications/task";
-import { readPushConfig } from "@/chat/notifications/push";
-import { liveActivitiesRegistration } from "@/live-activities/registration";
+import { notificationsRegistration } from "@/chat/notifications/task";
+import { liveActivitiesRegistration } from "@/chat/notifications/live-activities/registration";
 import { relatedThreadsRegistration } from "@/chat/related-threads/registration";
 import { slackMessagesRegistration } from "@/chat/slack/registration";
 import { spaceInstructionsRegistration } from "@/spaces/registration";
@@ -63,7 +62,7 @@ export function coreRegistrations(
     slackMessagesRegistration(app),
     spaceInstructionsRegistration(app),
     todosRegistration(app),
-    ...(readPushConfig(app) ? [notificationsTaskRegistration(app)] : []),
+    notificationsRegistration(app),
     ...(app.apns ? [liveActivitiesRegistration(app)] : []),
   ];
 }

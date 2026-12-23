@@ -62,7 +62,7 @@ function reportTodo(
 export async function requireThreadTodos(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "sql" | "state" | "stores"
+    "config" | "coreRegistrations" | "plugins" | "sql" | "state" | "stores"
   >,
   threadId: string,
   options: { viewer?: User | undefined } = {},

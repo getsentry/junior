@@ -22,12 +22,12 @@ import {
   userInputQuestionText,
 } from "@/questions/user-input-request";
 import { juniorThreads } from "@/db/schema";
-import { isPluginInboxItem } from "./access";
+import { isPluginInboxItem } from "@/inbox-items/access";
 import { inboxItemInput, personName } from "./prompt-input";
-import { subjectKindActionLabel } from "./subjects";
-import type { InboxItem } from "./store";
+import { subjectKindActionLabel } from "@/inbox-items/subjects";
+import type { InboxItem } from "@/inbox-items/store";
 import { inboxItemQuestion } from "@/questions/request";
-import { inboxItemHeadline } from "./subject-heads";
+import { inboxItemHeadline } from "@/inbox-items/subject-heads";
 
 export type InboxItemChange =
   | { kind: "submitted"; user: User }

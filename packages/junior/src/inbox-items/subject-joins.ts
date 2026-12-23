@@ -1,6 +1,6 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { INBOX_SUBJECT_KINDS } from "./subjects";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 
 export function subjectCodeChange(
   item: { subjectId: AnyPgColumn; subjectKind: AnyPgColumn },

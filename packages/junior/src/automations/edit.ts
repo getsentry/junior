@@ -13,7 +13,7 @@ import type { AutomationCreate } from "./create-schema";
 import type { AutomationEditFields } from "./edit-schema";
 import type { TaskOutcome, User } from "@sentry/junior-plugin-api";
 import type { AutomationEdit, AutomationUpdate } from "@/automations/schema";
-import { dismissOpenInboxItems } from "@/inbox/store";
+import { dismissOpenInboxItems } from "@/inbox-items/store";
 import { resolveTaskOutcomes } from "@/chat/task-outcomes";
 import {
   deleteEventAutomation,

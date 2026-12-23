@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
-import { listClearedInboxItemPushes } from "@/inbox/deliveries";
+import { listClearedInboxItemPushes } from "@/inbox-items/deliveries";
 import { logInfo } from "@/chat/logging";
 import { mapBounded } from "@/fan-out";
 import type { ApnsClient } from "./apns";

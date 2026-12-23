@@ -16,21 +16,21 @@ import {
   recordInboxItemSlackCard,
   recordRepeatInboxItemPush,
   type InboxItemDeliverySkipReason,
-} from "@/inbox/deliveries";
+} from "@/inbox-items/deliveries";
 import { inboxItemQuestion } from "@/questions/request";
-import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 import { buttonUserInputField } from "@/questions/user-input-request";
-import { cutInboxItemTitle } from "@/inbox/tool-support";
+import { cutInboxItemTitle } from "@/inbox-items/subject-heads";
 import {
   getInboxItem,
   isInboxItemOpen,
   ownerThreadId,
   type InboxItem,
-} from "@/inbox/store";
+} from "@/inbox-items/store";
 import {
   inboxItemSnoozedBy,
   type SettledInboxSnooze,
-} from "@/inbox/snoozes/store";
+} from "@/inbox-items/snoozes";
 import { logInfo, runBestEffort, withSpan } from "@/chat/logging";
 import type { JuniorDatabase } from "@/db/db";
 import {
@@ -52,7 +52,7 @@ import {
   type PushNotificationKind,
   type PushNotificationQuestion,
 } from "./push";
-import { inboxItemHeadline } from "@/inbox/subject-heads";
+import { inboxItemHeadline } from "@/inbox-items/subject-heads";
 import { reloadWidgets } from "./widget-push";
 
 const SLACK_CARD_PUSH_DELAY_MS = 5 * 60_000;

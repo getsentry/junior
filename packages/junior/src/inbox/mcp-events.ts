@@ -11,13 +11,16 @@ import {
 } from "@/operations/mcp-event-check";
 import type { McpToolContext } from "@/operations/mcp-tool-context";
 import { encodePageCursor } from "@/operations/page-cursor";
-import { inboxItemReaderForUser, type InboxItemReader } from "@/inbox/access";
+import {
+  inboxItemReaderForUser,
+  type InboxItemReader,
+} from "@/inbox-items/access";
 import {
   mcpInboxItem,
   mcpInboxItemSchema,
 } from "@/inbox/operations/mcp-inbox-item";
 import { inboxItemPayloads } from "@/inbox/payload";
-import { searchInboxItems, type InboxItem } from "@/inbox/store";
+import { searchInboxItems, type InboxItem } from "@/inbox-items/store";
 
 const LATE_COMMIT_WINDOW_MS = 5 * 60_000;
 const MAX_TIME_MS = 8_640_000_000_000_000;

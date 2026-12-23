@@ -16,7 +16,7 @@ function dispatchedEventAutomationId(
 }
 
 export async function recordDispatchOutcome(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "coreRegistrations" | "plugins" | "sql">,
   dispatch: SettledDispatch,
   status: "blocked" | "completed" | "failed",
 ): Promise<void> {

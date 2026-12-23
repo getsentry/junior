@@ -5,12 +5,12 @@ import { publishAgentUpdate } from "@/threads/actions/publish-agent-update";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { deliverInboxItemChange } from "@/inbox/changes";
 import { askQuestionId } from "@/questions/request";
+import { questionSubject } from "@/inbox-items/access";
 import {
-  questionSubject,
   readInboxItemAgentScope,
   requireInboxItemLinks,
   type InboxItemAgentScope,
-} from "@/inbox/access";
+} from "@/inbox/agent-scope";
 import {
   activeParticipantUserIds,
   automationCreatorUserId,
@@ -20,7 +20,7 @@ import {
   insertInboxItem,
   type InboxItem,
   type InboxItemVisibility,
-} from "@/inbox/store";
+} from "@/inbox-items/store";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { hasAssigneeRoles } from "./access";
+import { hasAssigneeRoles } from "@/inbox-items/access";
 import { and, eq, or, sql } from "drizzle-orm";
 import { publishAgentUpdate } from "@/threads/actions/publish-agent-update";
 import { mapBounded } from "@/fan-out";
@@ -14,7 +14,7 @@ import { readThreadAccessFromSql } from "@/threads/access";
 import { readIdentityByIdFromSql } from "@/chat/identities/viewer";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorInboxItems } from "@/db/schema";
-import type { ShowInboxItem } from "./changes";
+import type { ShowInboxItem } from "@/inbox-items/deliveries";
 import {
   getOpenInboxItemBySubject,
   insertInboxItem,
@@ -23,12 +23,12 @@ import {
   updateInboxItemContent,
   type InboxItem,
   type InboxItemContent,
-} from "./store";
-import { closeInboxItem } from "./close";
-import { leaveInboxItem, resetInboxItemPushes } from "./deliveries";
-import { InboxItemOwnerMismatchError } from "./owner";
+} from "@/inbox-items/store";
+import { closeInboxItem } from "@/inbox-items/close";
+import { leaveInboxItem, resetInboxItemPushes } from "@/inbox-items/deliveries";
+import { InboxItemOwnerMismatchError } from "@/inbox-items/owner";
 import { pluginSubjectKind, type InboxItemSubject } from "@/db/subject";
-import { subjectKindActions, subjectKindLabel } from "./subjects";
+import { subjectKindActions, subjectKindLabel } from "@/inbox-items/subjects";
 
 async function assigneeUsers(
   app: Pick<AppContext, "state">,

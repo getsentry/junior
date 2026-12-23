@@ -6,7 +6,7 @@ import {
   type PluginThreadChanges,
 } from "@sentry/junior-plugin-api";
 import { mapBounded } from "@/fan-out";
-import type { ShowInboxItem } from "@/inbox/changes";
+import type { ShowInboxItem } from "@/inbox-items/deliveries";
 import { closePluginInboxItems } from "@/inbox/plugin";
 
 export function createPluginThreadChanges(

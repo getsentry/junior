@@ -14,28 +14,35 @@ import { apnsTokenSchema } from "@/chat/apns-token";
 import { savePushToken } from "@/chat/notifications/store";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { createPluginTaskStarter } from "@/chat/plugin-hooks/task-start";
-import { automationIdInput } from "@/automations/operations/agent-tool";
-import { resolveViewerTaskCandidate } from "@/automations/read";
-import { pushLiveActivityState, startLiveActivities } from "./push";
-import { startReasoningUpdates } from "./reasoning-task";
+import { mapBounded } from "@/fan-out";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import {
+  pushLiveActivityState,
+  startLiveActivities,
+} from "@/chat/notifications/live-activities/push";
+import { startReasoningUpdates } from "@/chat/notifications/live-activities/reasoning-task";
 import {
   LIVE_ACTIVITIES_REGISTRATION_NAME,
   liveActivitiesRegistration,
-} from "./registration";
+} from "@/chat/notifications/live-activities/registration";
 import {
   automationLiveActivitySchema,
   liveActivitySettingsBodySchema,
   liveActivitySettingsSchema,
   threadLiveActivitySchema,
   type ThreadLiveActivity,
-} from "./schema";
+} from "@/chat/notifications/live-activities/schema";
 import {
   readFollow,
   readLiveActivitySettings,
   readPinnedTracking,
   saveLiveActivitySettings,
   setFollow,
-} from "./store";
+} from "@/chat/notifications/live-activities/store";
+
+const automationIdInput = {
+  id: z.string().min(1).describe("Automation id, from searchAutomations."),
+};
 
 const liveActivityResponseSchema = z.object(threadIdInput).strict();
 
@@ -55,11 +62,16 @@ async function requireThread(
 }
 
 async function requireAutomation(
-  app: Pick<BaseContext, "sql">,
+  app: CoreHooksContext,
   viewer: User,
   id: string,
 ): Promise<void> {
-  if (!(await resolveViewerTaskCandidate(app, viewer, id))) {
+  const views = await mapBounded(
+    app.coreRegistrations,
+    async ({ coreHooks }) =>
+      await coreHooks?.automations?.canView?.({ automationId: id, viewer }),
+  );
+  if (!views.includes(true)) {
     throwApiError(404, "Automation was not found.");
   }
 }

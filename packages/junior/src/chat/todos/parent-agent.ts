@@ -19,7 +19,10 @@ function parentTodo(todo: Todo, threadId: string) {
 }
 
 export function parentTodosField(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
+  >,
 ): ParentAgentField {
   return {
     description: "the parent's open To-dos",

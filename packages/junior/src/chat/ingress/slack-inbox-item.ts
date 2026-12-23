@@ -4,20 +4,20 @@ import type { SlackAdapter } from "@chat-adapter/slack";
 import type { User } from "@sentry/junior-plugin-api";
 import type { Message, StateAdapter } from "chat";
 import { logException } from "@/chat/logging";
-import { canAnswerInboxItem, isPluginInboxItem } from "@/inbox/access";
+import { canAnswerInboxItem, isPluginInboxItem } from "@/inbox-items/access";
 import {
   actOnInboxItem,
   readInboxItemForUser,
-  InboxItemActionError,
   reviewItemChange,
   type InboxItemAction,
 } from "@/inbox/actions";
+import { InboxItemActionError } from "@/inbox-items/action-error";
 import {
   deliverInboxItemChange,
   type InboxItemDelivery,
 } from "@/inbox/changes";
 import { renderInboxItemMessage } from "@/inbox/messages";
-import type { InboxItem } from "@/inbox/store";
+import type { InboxItem } from "@/inbox-items/store";
 import { parseSlackChannelId } from "@/chat/slack/ids";
 import {
   openSlackModal,

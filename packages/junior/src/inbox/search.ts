@@ -35,15 +35,15 @@ import {
   inboxItemForUser,
   inboxItemReaderForUser,
   inboxItemVisibleTo,
-} from "./access";
-import { joinInboxItemOwner } from "./owner";
-import { inboxItemHead, inboxItemHeadline } from "./subject-heads";
+} from "@/inbox-items/access";
+import { joinInboxItemOwner } from "@/inbox-items/owner";
+import { inboxItemHead, inboxItemHeadline } from "@/inbox-items/subject-heads";
 import {
   subjectAutomation,
   subjectCodeChange,
   subjectQuestion,
   subjectTodo,
-} from "./subject-joins";
+} from "@/inbox-items/subject-joins";
 import { codeChangeSubjectKinds } from "@/chat/plugins/subject-links";
 
 export type InboxItemSearchMatch = Pick<

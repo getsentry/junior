@@ -9,7 +9,7 @@ import {
   getInboxItem,
   readLatestInboxItem,
   type InboxItem,
-} from "@/inbox/store";
+} from "@/inbox-items/store";
 import { readSubjectLinks, subjectKey } from "@/chat/plugins/subject-links";
 import { resolveThreadRouting } from "@/turn-steps/turn-routing";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";

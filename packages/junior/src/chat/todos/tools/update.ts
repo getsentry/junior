@@ -27,7 +27,10 @@ import { SELF_TODO_ASSIGNEE, type Todo } from "@/chat/todos/types";
 import { isOpenTodoStatus } from "@/db/schema/todo-status";
 import type { ClosedTodoStatus } from "@/db/schema/todo-status";
 import { TODO_STATUSES } from "@/db/schema/todo-status";
-import { resolveAssignee, type FindMentionedUserId } from "@/inbox/assignees";
+import {
+  resolveAssignee,
+  type FindMentionedUserId,
+} from "@/chat/tool-runtime/assignee";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
@@ -207,7 +210,10 @@ async function splitParentUpdates(
 }
 
 async function updateTodos(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
+  >,
   context: Pick<ToolRuntimeContext, "threadId">,
   findMentionedUserId: FindMentionedUserId,
   input: z.output<typeof updateTodosInputSchema>,
@@ -291,7 +297,10 @@ async function updateTodos(
 }
 
 export function createUpdateTodosTool(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
+  >,
   context: Pick<ToolRuntimeContext, "threadId"> | undefined,
   findMentionedUserId: FindMentionedUserId,
 ) {

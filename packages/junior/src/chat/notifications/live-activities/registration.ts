@@ -3,8 +3,11 @@ import {
   pushLiveActivityState,
   startLiveActivities,
   type PushApp,
-} from "./push";
-import { startReasoningUpdates, updateReasoningTask } from "./reasoning-task";
+} from "@/chat/notifications/live-activities/push";
+import {
+  startReasoningUpdates,
+  updateReasoningTask,
+} from "@/chat/notifications/live-activities/reasoning-task";
 
 export const LIVE_ACTIVITIES_REGISTRATION_NAME = "live-activities";
 

@@ -7,9 +7,9 @@ import {
   canActOnInboxItem,
   canAnswerInboxItem,
   isInboxItemForEveryone,
-} from "@/inbox/access";
+} from "@/inbox-items/access";
 import { inboxItemQuestion } from "@/questions/request";
-import { listOpenQuestionItems } from "@/inbox/store";
+import { listOpenQuestionItems } from "@/inbox-items/store";
 import { juniorQuestions, juniorUsers } from "@/db/schema";
 import { throwApiError } from "@/operations/http";
 import { resolveMentions } from "@/chat/identities/mentions";

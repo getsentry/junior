@@ -44,7 +44,10 @@ export async function recordEventAutomationRunStarted(
 const MISSING_DISPATCH_GRACE_MS = 5 * 60_000;
 
 export async function settleEventAutomationRuns(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
+  >,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {

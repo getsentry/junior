@@ -1,6 +1,6 @@
 import { and, count, eq, not, sql, type SQL } from "drizzle-orm";
-import { inboxItemOwnedByThread } from "@/inbox/owner";
-import { inboxItemSnoozedBy, inboxSnoozesVersion } from "@/inbox/snoozes/store";
+import { inboxItemOwnedByThread } from "@/inbox-items/owner";
+import { inboxItemSnoozedBy, inboxSnoozesVersion } from "@/inbox-items/snoozes";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { JuniorDatabase } from "@/db/db";
 import {
@@ -10,19 +10,19 @@ import {
   juniorInboxItems,
   juniorQuestions,
 } from "@/db/schema";
-import { inboxItemNeedsInput, inboxItemNeedsUser } from "./access";
+import { inboxItemNeedsInput, inboxItemNeedsUser } from "@/inbox-items/access";
 import {
   inboxItemRequest,
   inboxItemTitle,
   itemQuestion,
-} from "./question-content";
+} from "@/inbox-items/question-content";
 import {
   inboxItemHead,
   inboxItemHeadColumns,
   inboxItemHeadline,
-} from "./subject-heads";
+} from "@/inbox-items/subject-heads";
 import { subjectKindPlugin } from "@/db/subject";
-import { INBOX_SUBJECT_KINDS } from "./subjects";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 
 type WaitingItem = {
   plugin?: string;

@@ -8,7 +8,7 @@ import type { InboxSnoozeSubjectBody } from "@/inbox/snoozes/schema";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { upsertLinkedIdentity } from "@/chat/identities/sql";
 import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
-import { insertInboxItem } from "@/inbox/store";
+import { insertInboxItem } from "@/inbox-items/store";
 import { mswServer } from "../msw/server";
 
 export const ROOT = "slack:CSNOOZE:1.000001";

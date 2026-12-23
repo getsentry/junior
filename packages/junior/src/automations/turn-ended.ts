@@ -33,7 +33,7 @@ import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
 type TurnRef = { threadId: string; turnId: string };
 type SettleApp = Pick<
   AppContext,
-  "apns" | "config" | "plugins" | "sql" | "state"
+  "config" | "coreRegistrations" | "plugins" | "sql" | "state"
 >;
 
 export function automationTurnEndedConsumer(

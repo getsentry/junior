@@ -14,7 +14,7 @@ import {
   eventAutomationDispatchId,
 } from "@/automations/dispatch";
 import { automationReplyAttribution } from "@/automations/reply-attribution";
-import { listOpenAutomationQuestions } from "@/inbox/automation-questions";
+import { listOpenAutomationQuestions } from "@/automations/open-questions";
 import { renderTaskInput } from "@/chat/task-input";
 import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
 import {

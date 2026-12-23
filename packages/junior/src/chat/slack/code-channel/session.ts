@@ -8,7 +8,7 @@ import {
 } from "@/chat/plugins/code-links";
 import { logWarn } from "@/chat/logging";
 import { SlackActionError } from "@/chat/slack/client";
-import { hasOpenQuestion } from "@/inbox/waiting";
+import { hasOpenQuestion } from "@/inbox-items/waiting";
 import {
   setCodeChannelProperties,
   setCodeChannelPullRequestView,

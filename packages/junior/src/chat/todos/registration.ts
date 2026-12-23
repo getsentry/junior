@@ -1,8 +1,7 @@
-import type {
-  PluginRegistration,
-  PromptMessage,
-} from "@sentry/junior-plugin-api";
+import type { PromptMessage } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
+import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
+import { INBOX_SUBJECT_KINDS, subjectTodo } from "@/inbox-items/subjects";
 import { findSlackMentionedUserId } from "@/chat/slack/inbox-item-tools";
 import { parentTodosField } from "./parent-agent";
 import {
@@ -11,7 +10,7 @@ import {
   renderTodosReview,
   renderTodosSnapshot,
 } from "./prompt";
-import { deleteTodos, listTodos, todosDb } from "./store";
+import { deleteTodos, listTodos, setTodoStatusByUser, todosDb } from "./store";
 import { TODOS_REGISTRATION_NAME } from "./types";
 import { createUpdateTodosTool } from "./tools/update";
 
@@ -38,13 +37,37 @@ function promptMessages(text: string | null): PromptMessage[] | undefined {
 }
 
 export function todosRegistration(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
-): PluginRegistration {
+  app: Pick<
+    AppContext,
+    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
+  >,
+): CoreRegistration {
   return {
     manifest: {
       name: TODOS_REGISTRATION_NAME,
       displayName: "To-dos",
       description: "Durable work that outlives a Turn",
+    },
+    coreHooks: {
+      inboxItems: {
+        subject: {
+          kind: INBOX_SUBJECT_KINDS.todo,
+          async close({ nowMs, status, subjectId, userId }) {
+            const todo = subjectTodo({
+              id: subjectId,
+              kind: INBOX_SUBJECT_KINDS.todo,
+            });
+            if (!todo) return;
+            await setTodoStatusByUser(app, app.sql, {
+              ...todo,
+              assignedOnly: true,
+              nowMs,
+              status: status === "done" ? "done" : "dropped",
+              userId,
+            });
+          },
+        },
+      },
     },
     hooks: {
       tools: () => ({

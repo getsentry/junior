@@ -4,7 +4,7 @@ import type { JuniorDatabase } from "@/db/db";
 import {
   inboxItemsNeedingUserVersionQuery,
   threadWaitingItemsVersion,
-} from "@/inbox/waiting";
+} from "@/inbox-items/waiting";
 import { juniorUsers } from "@/db/schema";
 import { threadVersionsQuery } from "@/threads/detail-etag";
 import { threadFeedVersionQuery } from "@/threads/list";

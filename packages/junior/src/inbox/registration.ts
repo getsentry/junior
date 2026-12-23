@@ -3,7 +3,6 @@ import { logException, logInfo } from "@/chat/logging";
 import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 import { closeInboxItemsAnsweredByReply } from "./actions";
 import type { InboxItemDelivery } from "./changes";
-import { closeReadReplyNotice } from "./reply-notice";
 import { inboxRetention } from "./retention";
 import {
   collectInboxSnoozeMatchKeys,
@@ -15,7 +14,13 @@ import {
 export function inboxRegistration(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "queue" | "sql" | "state" | "stores"
+    | "config"
+    | "coreRegistrations"
+    | "plugins"
+    | "queue"
+    | "sql"
+    | "state"
+    | "stores"
   >,
   delivery: InboxItemDelivery,
 ): CoreRegistration {
@@ -52,7 +57,6 @@ export function inboxRegistration(
         }
       },
       retention: inboxRetention,
-      threadRead: async (db, read) => await closeReadReplyNotice(db, read),
       async personReplied({ person, text, threadId }) {
         await closeInboxItemsAnsweredByReply(app, {
           delivery,

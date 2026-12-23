@@ -3,16 +3,16 @@ import { logInfo } from "@/chat/logging";
 import type { RetentionHooks } from "@/chat/plugin-hooks/core-registration";
 import { juniorInboxItems, juniorQuestions } from "@/db/schema";
 import { touchThreadDetail } from "@/db/thread-detail-version";
-import { inboxItemAddedByAnyAutomation } from "./access";
+import { inboxItemAddedByAnyAutomation } from "@/inbox-items/access";
 import {
   inboxItemIsPrivate,
   inboxItemOwnedByThreads,
   inboxItemOwnerThreadId,
   joinInboxItemOwner,
-} from "./owner";
-import { itemQuestion } from "./question-content";
-import { deleteExpiredInboxSnoozes } from "./snoozes/store";
-import { dismissOpenInboxItems } from "./store";
+} from "@/inbox-items/owner";
+import { itemQuestion } from "@/inbox-items/question-content";
+import { deleteExpiredInboxSnoozes } from "@/inbox-items/snoozes";
+import { dismissOpenInboxItems } from "@/inbox-items/store";
 
 function isDeletedWithThread() {
   return or(

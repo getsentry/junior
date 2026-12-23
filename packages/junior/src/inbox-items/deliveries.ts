@@ -1,7 +1,11 @@
 import { and, desc, eq, gt, inArray, max } from "drizzle-orm";
-import type { NotificationPause } from "@/chat/notifications/pause";
 import type { JuniorDatabase } from "@/db/db";
+import type { InboxItem } from "./store";
 import { juniorInboxItemDeliveries, juniorInboxSnoozes } from "@/db/schema";
+
+export type ShowInboxItem = (itemId: string, item?: InboxItem) => Promise<void>;
+
+export type NotificationPause = "outside_hours" | "slack_paused";
 
 export type InboxItemDeliverySkipReason =
   | NotificationPause

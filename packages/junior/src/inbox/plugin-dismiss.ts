@@ -2,8 +2,8 @@ import type { BaseContext } from "@/base-context";
 import { and, eq, ne } from "drizzle-orm";
 import { touchThreadDetail } from "@/db/thread-detail-version";
 import { juniorInboxItemAssignees, juniorInboxItems } from "@/db/schema";
-import { leaveInboxItem } from "./deliveries";
-import { ownerThreadId, type InboxItem } from "./store";
+import { leaveInboxItem } from "@/inbox-items/deliveries";
+import { ownerThreadId, type InboxItem } from "@/inbox-items/store";
 
 export async function leavePluginInboxItem(
   app: Pick<BaseContext, "sql">,

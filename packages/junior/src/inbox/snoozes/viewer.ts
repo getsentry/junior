@@ -12,13 +12,13 @@ import {
   inboxItemReaderForUser,
   inboxItemReaderForUserInThread,
   inboxItemVisibleTo,
-} from "@/inbox/access";
-import { joinInboxItemOwner } from "@/inbox/owner";
-import { getInboxItem, ownerThreadId } from "@/inbox/store";
+} from "@/inbox-items/access";
+import { joinInboxItemOwner } from "@/inbox-items/owner";
+import { getInboxItem, ownerThreadId } from "@/inbox-items/store";
 import { readSubjectLinks, subjectKey } from "@/chat/plugins/subject-links";
-import { questionLinks } from "@/inbox/subjects";
+import { questionLinks } from "@/inbox-items/subjects";
 import { juniorThreads } from "@/db/schema/threads";
-import { inboxItemRequest, itemQuestion } from "@/inbox/question-content";
+import { inboxItemRequest, itemQuestion } from "@/inbox-items/question-content";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { juniorQuestions } from "@/db/schema/questions";
 import {
@@ -30,7 +30,7 @@ import {
   snoozeTimerTrigger,
   unsnoozeInboxRow,
   type InboxSnoozeTriggerInput,
-} from "./store";
+} from "@/inbox-items/snoozes";
 import {
   snoozeSubjectResource,
   viewerSnoozeResource,

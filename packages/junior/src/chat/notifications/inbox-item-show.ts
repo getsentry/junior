@@ -1,9 +1,9 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
-import type { ShowInboxItem } from "@/inbox/changes";
+import type { ShowInboxItem } from "@/inbox-items/deliveries";
 import { syncInboxItemSlackCards } from "@/chat/slack/inbox-item-card-sync";
-import { getInboxItem } from "@/inbox/store";
-import { endDismissedQuestionLiveActivities } from "@/live-activities/push";
+import { getInboxItem } from "@/inbox-items/store";
+import { endDismissedQuestionLiveActivities } from "@/chat/notifications/live-activities/push";
 import { syncInboxItemPush } from "./inbox-item-push";
 import { reloadWidgets } from "./widget-push";
 

@@ -10,24 +10,24 @@ import {
   isInboxItemForEveryone,
   isOnlyAssignee,
   type InboxItemReader,
-} from "@/inbox/access";
+} from "@/inbox-items/access";
 import {
   questionLinks,
   subjectKindActionLabel,
   subjectKindActions,
   subjectKindLabel,
   subjectTodo,
-} from "@/inbox/subjects";
+} from "@/inbox-items/subjects";
 import { readRelatedReviewWork, type RelatedReviewWork } from "@/inbox/related";
-import { inboxItemHeadline } from "@/inbox/subject-heads";
-import { ownerThreadId, type InboxItem } from "@/inbox/store";
+import { inboxItemHeadline } from "@/inbox-items/subject-heads";
+import { ownerThreadId, type InboxItem } from "@/inbox-items/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   readViewerInboxSnoozes,
   SNOOZE_TIMER_EVENT_TYPE,
   snoozeTimerWakeAtMs,
   type ViewerInboxSnooze,
-} from "@/inbox/snoozes/store";
+} from "@/inbox-items/snoozes";
 import { snoozeSubjectResource } from "@/inbox/snoozes/subject";
 import { readLinkObjectType } from "@/chat/object-cards/resolve";
 import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";

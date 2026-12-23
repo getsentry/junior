@@ -2,10 +2,11 @@ import * as z from "zod";
 import { throwApiError } from "@/operations/http";
 import { defineOperation, readAnnotations } from "@/operations/operation";
 import { inboxItemParamsSchema, inboxItemSchema } from "@/inbox/schema";
-import { inboxItemReaderForUser } from "@/inbox/access";
-import { InboxItemActionError, readInboxItemForUser } from "@/inbox/actions";
+import { inboxItemReaderForUser } from "@/inbox-items/access";
+import { readInboxItemForUser } from "@/inbox/actions";
+import { InboxItemActionError } from "@/inbox-items/action-error";
 import { inboxItemPayloads } from "../payload";
-import { INBOX_ITEM_ERROR_STATUS } from "@/inbox/actions";
+import { INBOX_ITEM_ERROR_STATUS } from "@/inbox-items/action-error";
 import { mcpInboxItem, mcpInboxItemSchema } from "./mcp-inbox-item";
 
 export const getInboxItemOperation = defineOperation({

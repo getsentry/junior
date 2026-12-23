@@ -10,8 +10,8 @@ import { describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { defineJuniorPlugins } from "@/app";
 import { recordCodeChange } from "@/chat/code/store";
-import { getInboxItem, insertInboxItem } from "@/inbox/store";
-import { closeInboxItem } from "@/inbox/close";
+import { getInboxItem, insertInboxItem } from "@/inbox-items/store";
+import { closeInboxItem } from "@/inbox-items/close";
 import {
   juniorIdentities,
   juniorQuestions,

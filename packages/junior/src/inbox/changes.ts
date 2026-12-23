@@ -1,9 +1,8 @@
+import type { ShowInboxItem } from "@/inbox-items/deliveries";
 import type { AppContext } from "@/app/context-types";
 import { withSpan } from "@/chat/logging";
 import { sendInboxItemMessages, type InboxItemChange } from "./messages";
-import type { InboxItem } from "./store";
-
-export type ShowInboxItem = (itemId: string, item?: InboxItem) => Promise<void>;
+import type { InboxItem } from "@/inbox-items/store";
 
 export interface InboxItemDelivery {
   show: ShowInboxItem;

@@ -22,9 +22,9 @@ import {
   juniorTodos,
 } from "@/db/schema";
 import { subqueries } from "@/db/subqueries";
-import { subjectAutomation, subjectTodo } from "./subject-joins";
+import { subjectAutomation, subjectTodo } from "@/inbox-items/subject-joins";
 import { pluginSubjectKind } from "@/db/subject";
-import { INBOX_SUBJECT_KINDS } from "./subjects";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 
 const VIEW = "junior_inbox_item_heads";
 
@@ -265,4 +265,12 @@ export function inboxItemHeadline(
   const name = item.subjectName ?? item.title;
   if (!item.ask) return name;
   return name ? `${item.ask} · ${name}` : item.ask;
+}
+
+const MAX_TITLE_CHARS = 200;
+
+export function cutInboxItemTitle(text: string): string {
+  return text.length <= MAX_TITLE_CHARS
+    ? text
+    : `${text.slice(0, MAX_TITLE_CHARS - 1)}…`;
 }

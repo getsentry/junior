@@ -12,8 +12,10 @@ import type { AppContext } from "@/app/context-types";
 import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 import {
   pushNewAutomationAlerts,
+  pushInboxSnoozeWakes,
   pushThreadInboxItemsNow,
   runInboxItemPushTimers,
+  syncInboxItemPush,
 } from "@/chat/notifications/inbox-item-push";
 import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
@@ -21,18 +23,21 @@ import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import {
   clearInboxItemDeliveries,
   recordRepeatInboxItemPush,
-} from "@/inbox/deliveries";
+} from "@/inbox-items/deliveries";
 import {
+  closeHandledReplyNotices,
   closeReadReplyNotice,
   closeWaitingReplyNotice,
   hasReadLatestReply,
   upsertReplyNotice,
-} from "@/inbox/reply-notice";
-import { isInboxItemOpen } from "@/inbox/store";
-import { isThreadWaitingOnUser } from "@/inbox/waiting";
+} from "@/chat/notifications/reply-notice";
+import { isInboxItemOpen } from "@/inbox-items/store";
+import { isThreadWaitingOnUser } from "@/inbox-items/waiting";
 import type { ThreadMessage } from "@/chat/state/thread";
 import { logException, logInfo, setSpanAttributes } from "@/chat/logging";
 import { findUserByEmailFromSql } from "@/chat/identities/viewer";
+import { mapBounded } from "@/fan-out";
+import { reloadWidgets } from "./widget-push";
 import { readNotificationPause } from "./pause";
 import { notificationPreview } from "./preview";
 import { readThreadTitle } from "./thread-title";
@@ -190,12 +195,13 @@ async function notifyReply(
 
 export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
 
-export function notificationsTaskRegistration(
+export function notificationsRegistration(
   app: Pick<
     AppContext,
     "apns" | "config" | "plugins" | "sql" | "state" | "stores"
   >,
 ): CoreRegistration {
+  const hasPush = readPushConfig(app) !== undefined;
   return {
     manifest: {
       name: NOTIFICATIONS_REGISTRATION_NAME,
@@ -205,25 +211,46 @@ export function notificationsTaskRegistration(
     coreHooks: {
       threadDeliveryChanged: async ({ thread }) =>
         await pushThreadInboxItemsNow(app, thread.threadId),
-      async heartbeat(nowMs) {
-        try {
-          await runInboxItemPushTimers(app, app.sql.db(), nowMs);
-        } catch (error) {
-          logException(error, "inbox_item_push.heartbeat.failed");
-        }
-        try {
-          await pushNewAutomationAlerts(app, nowMs);
-        } catch (error) {
-          logException(error, "automation_alert_push.heartbeat.failed");
-        }
+      automations: {
+        runEnded: async ({ creatorUserId }) =>
+          await reloadWidgets(app, [creatorUserId]),
       },
-    },
-    tasks: {
-      notifyReply: {
-        async run(context) {
-          await notifyReply(app, context);
+      inboxItems: {
+        async changed(itemIds) {
+          await mapBounded(itemIds, (itemId) => syncInboxItemPush(app, itemId));
         },
+        handled: async (handled) =>
+          await closeHandledReplyNotices(app.sql.db(), handled),
+        woken: async (wakes) => await pushInboxSnoozeWakes(app, wakes),
       },
+      threadRead: async (db, read) => await closeReadReplyNotice(db, read),
+      ...(hasPush
+        ? {
+            async heartbeat(nowMs: number) {
+              try {
+                await runInboxItemPushTimers(app, app.sql.db(), nowMs);
+              } catch (error) {
+                logException(error, "inbox_item_push.heartbeat.failed");
+              }
+              try {
+                await pushNewAutomationAlerts(app, nowMs);
+              } catch (error) {
+                logException(error, "automation_alert_push.heartbeat.failed");
+              }
+            },
+          }
+        : undefined),
     },
+    ...(hasPush
+      ? {
+          tasks: {
+            notifyReply: {
+              async run(context: PluginTaskContext) {
+                await notifyReply(app, context);
+              },
+            },
+          },
+        }
+      : undefined),
   };
 }

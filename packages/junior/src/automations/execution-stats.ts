@@ -1,4 +1,3 @@
-import type { AppContext } from "@/app/context-types";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
 import {
@@ -20,7 +19,8 @@ import {
 import { syncAutomationAlert } from "@/automations/alert-items";
 import type { JuniorDatabase } from "@/db/db";
 import { logWarn } from "@/chat/logging";
-import { reloadWidgets } from "@/chat/notifications/widget-push";
+import type { CoreHooksContext } from "@/chat/plugin-hooks/core-registration";
+import { mapBounded } from "@/fan-out";
 import { juniorIdentities } from "@/db/schema/identities";
 import { threadCostOf } from "./run-cost";
 import { microUsdToUsd } from "@/db/micro-usd";
@@ -166,7 +166,9 @@ export async function refreshAutomationLastRun(
 }
 
 export async function recordAutomationExecution(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql">,
+  app: CoreHooksContext &
+    Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins">,
   automationId: string,
   options: {
     threadId?: string;
@@ -234,7 +236,12 @@ export async function recordAutomationExecution(
     });
     return;
   }
-  if (creatorUserId) await reloadWidgets(app, [creatorUserId]);
+  if (!creatorUserId) return;
+  const ended = { creatorUserId };
+  await mapBounded(
+    app.coreRegistrations,
+    async ({ coreHooks }) => await coreHooks?.automations?.runEnded?.(ended),
+  );
 }
 
 export async function readAutomationExecutionSummaries(

@@ -9,7 +9,10 @@ import {
 } from "@/db/schema";
 import type { ApnsEnvironment } from "@/chat/notifications/store";
 import { LIVE_ACTIVITY_DEFAULT_STALE_MINUTES } from "@/db/schema/users";
-import type { LiveActivitySettings, LiveActivitySettingsBody } from "./schema";
+import type {
+  LiveActivitySettings,
+  LiveActivitySettingsBody,
+} from "@/chat/notifications/live-activities/schema";
 
 export interface StoredLiveActivity {
   bundleId: string;

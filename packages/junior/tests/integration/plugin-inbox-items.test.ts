@@ -10,11 +10,11 @@ import { defineJuniorPlugins } from "@/app";
 import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
 import { createPluginThreadChanges } from "@/inbox/plugin-thread-changes";
 import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
-import { getOpenInboxItemBySubject, getInboxItem } from "@/inbox/store";
+import { getOpenInboxItemBySubject, getInboxItem } from "@/inbox-items/store";
 import {
   countInboxItemsNeedingUserBySubject,
   listWaitingThreads,
-} from "@/inbox/waiting";
+} from "@/inbox-items/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { measureSql } from "../fixtures/sql-budget";
 import {

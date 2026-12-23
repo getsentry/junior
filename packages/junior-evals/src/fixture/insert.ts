@@ -19,7 +19,7 @@ import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
 import {
   insertInboxItem as insertStoredInboxItem,
   type InboxItemContent,
-} from "@/inbox/store";
+} from "@/inbox-items/store";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import {
   SCHEDULED_AUTOMATION_SYSTEM_ACTOR,

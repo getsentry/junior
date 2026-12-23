@@ -7,9 +7,9 @@ import {
   juniorInboxItems,
   juniorQuestions,
 } from "@/db/schema";
-import { inboxItemOwnerThreadId } from "./owner";
-import type { InboxItem, InboxItemAssignee } from "./store";
-import { INBOX_SUBJECT_KINDS } from "./subjects";
+import { inboxItemOwnerThreadId } from "@/inbox-items/owner";
+import type { InboxItem, InboxItemAssignee } from "@/inbox-items/store";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 import type { UserInputAnswer } from "@/questions/user-input-request";
 
 export interface InboxItemClose {

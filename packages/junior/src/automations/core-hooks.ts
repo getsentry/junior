@@ -6,7 +6,12 @@ import {
   collectEventAutomationMatchKeys,
   findMatchingEventAutomations,
 } from "@/automations/events/store";
-import { readThreadSourceTask } from "@/automations/read";
+import { answerAutomationAlert } from "@/automations/alert-answer";
+import {
+  readThreadSourceTask,
+  resolveViewerTaskCandidate,
+} from "@/automations/read";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 import { linkAutomationRunThread } from "@/automations/execution-stats";
 import { runScheduledAutomationHeartbeat } from "@/automations/schedules/heartbeat";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
@@ -16,7 +21,6 @@ import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 
 export type AutomationHooksApp = Pick<
   AppContext,
-  | "apns"
   | "catalog"
   | "config"
   | "coreRegistrations"
@@ -34,6 +38,17 @@ export function automationCoreHooks(
   app: AutomationHooksApp,
 ): NonNullable<CoreRegistration["coreHooks"]> {
   return {
+    automations: {
+      canView: async ({ automationId, viewer }) =>
+        (await resolveViewerTaskCandidate(app, viewer, automationId)) !==
+        undefined,
+    },
+    inboxItems: {
+      subject: {
+        kind: INBOX_SUBJECT_KINDS.automation,
+        answered: async (answer) => await answerAutomationAlert(app, answer),
+      },
+    },
     threadSource: async (input) => await readThreadSourceTask(app, input),
     async dispatchExpired(dispatch) {
       await recordDispatchOutcome(app, dispatch, "failed");

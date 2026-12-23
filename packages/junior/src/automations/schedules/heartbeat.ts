@@ -7,7 +7,7 @@ import {
 } from "@/automations/dispatch";
 import { isTerminalDispatchStatus } from "@/chat/agent-dispatch/store";
 import { AGENT_DISPATCH_MAX_AGE_MS } from "@/chat/agent-dispatch/work";
-import { listOpenAutomationQuestions } from "@/inbox/automation-questions";
+import { listOpenAutomationQuestions } from "@/automations/open-questions";
 import { renderTaskInput } from "@/chat/task-input";
 import { automationTaskText } from "@/db/automation-task";
 import { findAutomationSkill } from "@/automations/skill";
@@ -279,7 +279,6 @@ export async function runScheduledAutomationHeartbeat(
   app: Pick<
     AppContext,
     | "coreRegistrations"
-    | "apns"
     | "catalog"
     | "config"
     | "paths"

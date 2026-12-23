@@ -12,7 +12,11 @@ import { juniorIdentities, juniorThreadParticipants } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { sendInboxItemMessages } from "@/inbox/messages";
 import { loadTurnThreadNotes } from "@/threads/notes";
-import { getInboxItem, insertInboxItem, takeInboxItem } from "@/inbox/store";
+import {
+  getInboxItem,
+  insertInboxItem,
+  takeInboxItem,
+} from "@/inbox-items/store";
 import { buildSlackInboxItemCard } from "@/chat/slack/inbox-item-card";
 import { createThreadFixture } from "../../../fixtures/thread";
 import { useAppContext } from "../../../fixtures/app-context";

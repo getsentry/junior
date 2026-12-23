@@ -7,6 +7,8 @@ import type {
 } from "@sentry/junior-plugin-api";
 import type { SQLWrapper } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
+import type { SettledInboxSnooze } from "@/inbox-items/snoozes";
+import type { InboxItem } from "@/inbox-items/store";
 import type { ThreadSourceTask } from "@/threads/schema/thread";
 import type { Thread } from "@/threads/store";
 import type { AuthorTrust } from "@/chat/author-trust";
@@ -56,8 +58,36 @@ export interface RetentionHooks {
   threadIdsToPurge(db: JuniorDatabase, content: "any" | "private"): SQLWrapper;
 }
 
+export interface InboxSubjectHooks {
+  answered?(input: { item: InboxItem; user: User }): Promise<void>;
+  close?(input: {
+    nowMs: number;
+    status: "done" | "dismissed";
+    subjectId: string;
+    userId: string;
+  }): Promise<void>;
+  kind: string;
+}
+
+export interface InboxItemHooks {
+  changed?(itemIds: readonly string[]): Promise<void>;
+  handled?(input: {
+    item: InboxItem;
+    nowMs: number;
+    userId: string;
+  }): Promise<void>;
+  subject?: InboxSubjectHooks;
+  woken?(wakes: readonly SettledInboxSnooze[]): Promise<void>;
+}
+
+export interface AutomationHooks {
+  canView?(input: { automationId: string; viewer: User }): Promise<boolean>;
+  runEnded?(input: { creatorUserId: string }): Promise<void>;
+}
+
 export interface CoreRegistration extends PluginRegistration {
   coreHooks?: {
+    automations?: AutomationHooks;
     dispatchExpired?(dispatch: SettledDispatch): Promise<void>;
     dispatchThreadReady?(input: {
       source: Source;
@@ -65,6 +95,7 @@ export interface CoreRegistration extends PluginRegistration {
     }): Promise<void>;
     events?: EventConsumer;
     heartbeat?(nowMs: number): Promise<void>;
+    inboxItems?: InboxItemHooks;
     personReplied?(reply: {
       person: User;
       text: string;

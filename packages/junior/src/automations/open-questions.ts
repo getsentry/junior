@@ -1,8 +1,8 @@
 import { and, asc, eq } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorInboxItems, juniorQuestions } from "@/db/schema";
-import { inboxItemAddedByAutomation } from "./access";
-import { itemQuestion } from "./question-content";
+import { inboxItemAddedByAutomation } from "@/inbox-items/access";
+import { itemQuestion } from "@/inbox-items/question-content";
 
 const OPEN_AUTOMATION_QUESTION_LIMIT = 20;
 

@@ -12,8 +12,8 @@ import {
   juniorQuestions,
   juniorUsers,
 } from "@/db/schema";
-import { INBOX_SUBJECT_KINDS } from "./subjects";
-import type { InboxItemAssignee } from "./store";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
+import type { InboxItemAssignee } from "@/inbox-items/store";
 
 const userPhotos = alias(juniorIdentities, "inbox_item_user_photos");
 

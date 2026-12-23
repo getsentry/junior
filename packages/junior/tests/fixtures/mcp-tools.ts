@@ -3,7 +3,7 @@ import type { ThreadMessageMeta } from "@/threads/message-meta";
 import { createSqlStore } from "@/threads/sql/store";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { resolveViewerUser } from "@/chat/identities/viewer";
-import { insertInboxItem, type InboxItem } from "@/inbox/store";
+import { insertInboxItem, type InboxItem } from "@/inbox-items/store";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { juniorThreadParticipants } from "@/db/schema";
 

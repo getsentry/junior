@@ -10,7 +10,7 @@ import {
   juniorIdentities,
   juniorInboxItems,
 } from "@/db/schema";
-import { inboxItemAssignedTo } from "./access";
+import { inboxItemAssignedTo } from "@/inbox-items/access";
 import {
   getOpenInboxItemBySubject,
   insertInboxItem,
@@ -18,9 +18,9 @@ import {
   updateInboxItemContent,
   type InboxItem,
   type InboxItemContent,
-} from "./store";
-import { closeInboxItem } from "./close";
-import { INBOX_SUBJECT_KINDS } from "./subjects";
+} from "@/inbox-items/store";
+import { closeInboxItem } from "@/inbox-items/close";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 
 export async function upsertReplyNotice(
   app: Pick<PluginsContext, "plugins">,

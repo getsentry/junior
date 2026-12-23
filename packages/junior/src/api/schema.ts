@@ -339,7 +339,7 @@ export {
   liveActivitySettingsBodySchema,
   liveActivitySettingsSchema,
   threadLiveActivitySchema,
-} from "../live-activities/schema";
+} from "@/chat/notifications/live-activities/schema";
 export {
   DEFAULT_NOTIFICATION_SCHEDULE,
   isWithinNotificationSchedule,

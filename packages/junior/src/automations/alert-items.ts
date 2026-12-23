@@ -29,8 +29,8 @@ import {
   insertInboxItem,
   updateInboxItemContent,
   type InboxItemContent,
-} from "@/inbox/store";
-import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
+} from "@/inbox-items/store";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorAutomationRuns,

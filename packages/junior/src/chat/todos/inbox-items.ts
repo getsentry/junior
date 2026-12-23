@@ -1,19 +1,19 @@
 import type { PluginsContext } from "@/chat/plugins/context";
-import { inboxItemOwnedByThread } from "@/inbox/owner";
+import { inboxItemOwnedByThread } from "@/inbox-items/owner";
 import { and, eq, inArray } from "drizzle-orm";
 import { threadAccessFromRows, readThreadAccessRows } from "@/threads/access";
 import { threadIdsWithParticipantUser } from "@/threads/membership";
 import {
   clearInboxItemDeliveries,
   deleteInboxItemDeliveries,
-} from "@/inbox/deliveries";
+} from "@/inbox-items/deliveries";
 import {
   insertInboxItem,
   updateInboxItemContent,
   type InboxItemContent,
-} from "@/inbox/store";
-import { closeInboxItem } from "@/inbox/close";
-import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
+} from "@/inbox-items/store";
+import { closeInboxItem } from "@/inbox-items/close";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorInboxItemAssignees,

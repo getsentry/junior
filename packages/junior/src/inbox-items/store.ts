@@ -16,7 +16,7 @@ import {
 } from "drizzle-orm";
 import type { ProviderTenant } from "@/threads/access";
 import { touchThreadDetail } from "@/db/thread-detail-version";
-import { inboxItemSnoozedBy } from "@/inbox/snoozes/store";
+import { inboxItemSnoozedBy } from "@/inbox-items/snoozes";
 import type { JuniorDatabase } from "@/db/db";
 import type { InboxItemOwnerKind } from "@/db/schema/inbox-items";
 import {
@@ -30,7 +30,7 @@ import {
   inboxItemVisibility,
   joinInboxItemOwner,
   subjectOwnerId,
-} from "@/inbox/owner";
+} from "@/inbox-items/owner";
 import {
   juniorAutomationRuns,
   juniorAutomations,
@@ -51,18 +51,21 @@ import {
   inboxItemNeedsUser,
   inboxItemVisibleTo,
   type InboxItemReader,
-} from "./access";
-import { claimInboxItemPush, clearInboxItemDeliveries } from "./deliveries";
-import { readItemLinks, type ItemLinks } from "./item-links";
-import { readItemUsers, readUsersOfItem } from "./item-users";
+} from "@/inbox-items/access";
+import {
+  claimInboxItemPush,
+  clearInboxItemDeliveries,
+} from "@/inbox-items/deliveries";
+import { readItemLinks, type ItemLinks } from "@/inbox-items/item-links";
+import { readItemUsers, readUsersOfItem } from "@/inbox-items/item-users";
 import { automationSearchDocument } from "@/db/schema/automations";
 import { codeChangeSearchDocument } from "@/db/schema/code";
 import { todoSearchDocument } from "@/db/schema/todos";
 import { subqueries } from "@/db/subqueries";
 import { prefixMatch } from "@/search/text-match";
 import { parseTypedQuery } from "@/search/typed-query";
-import { readInboxItemHeads } from "./subject-heads";
-import { closeItemQuestions } from "./question-close";
+import { readInboxItemHeads } from "@/inbox-items/subject-heads";
+import { closeItemQuestions } from "@/inbox-items/question-close";
 import type {
   InboxItemNoticeRequest,
   InboxItemRequest,
@@ -71,10 +74,10 @@ import {
   inboxItemBody,
   inboxItemTitle,
   itemQuestion,
-} from "./question-content";
-import type { InboxItemFilters } from "./search-filters";
+} from "@/inbox-items/question-content";
+import type { InboxItemFilters } from "@/inbox-items/search-filters";
 import { type InboxItemSubject } from "@/db/subject";
-import { INBOX_SUBJECT_KINDS } from "./subjects";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 
 export type { InboxItemSubject } from "@/db/subject";
 

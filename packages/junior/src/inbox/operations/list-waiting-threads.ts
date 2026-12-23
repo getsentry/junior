@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { defineOperation, readAnnotations } from "@/operations/operation";
 import { inboxItemWaitingThreadsSchema } from "@/inbox/schema";
-import { listWaitingThreads } from "@/inbox/waiting";
+import { listWaitingThreads } from "@/inbox-items/waiting";
 
 export const listWaitingThreadsOperation = defineOperation({
   name: "listWaitingThreads",

@@ -3,7 +3,10 @@ import type {
   PluginTaskStarter,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { pushLiveActivityReasoning, type PushApp } from "./push";
+import {
+  pushLiveActivityReasoning,
+  type PushApp,
+} from "@/chat/notifications/live-activities/push";
 
 const WINDOW_SECONDS = 15;
 const CLOCK_SKEW_SECONDS = 1;

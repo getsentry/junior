@@ -12,7 +12,6 @@ import {
 } from "@/db/schema";
 import { touchThreadDetail } from "@/db/thread-detail-version";
 import { mapBounded } from "@/fan-out";
-import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { syncTodoInboxItems } from "./inbox-items";
 import { renderTodosSnapshot } from "./prompt";
@@ -97,7 +96,10 @@ function requireOpenTodosFit(before: readonly Todo[], after: readonly Todo[]) {
 }
 
 async function withTodosLock<T>(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
+  >,
   executor: JuniorSqlDatabase,
   threadId: string,
   callback: (
@@ -117,12 +119,20 @@ async function withTodosLock<T>(
       });
     });
   });
-  await mapBounded(itemIds, (itemId) => syncInboxItemPush(app, itemId));
+  if (itemIds.length > 0) {
+    await mapBounded(
+      app.coreRegistrations,
+      async ({ coreHooks }) => await coreHooks?.inboxItems?.changed?.(itemIds),
+    );
+  }
   return result;
 }
 
 export async function changeTodos(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
+  >,
   executor: JuniorSqlDatabase,
   args: { threadId: string; change: TodoChange; nowMs: number },
 ): Promise<{ todos: Todo[]; replacedPersonChanges: Todo[] }> {
@@ -219,7 +229,10 @@ export async function changeTodos(
 }
 
 export async function setTodoStatusByUser(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
+  >,
   executor: JuniorSqlDatabase,
   args: {
     assignedOnly?: boolean;
@@ -313,7 +326,10 @@ export async function listParentTodoIds(
 }
 
 export async function closeTodosForChild(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
+  >,
   executor: JuniorSqlDatabase,
   args: {
     childThreadId: string;
@@ -405,7 +421,10 @@ async function readChildArchives(
 }
 
 async function settleChildTodos(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
+  >,
   executor: JuniorSqlDatabase,
   threadId: string,
   todos: readonly Todo[],
@@ -475,7 +494,10 @@ async function settleChildTodos(
 }
 
 export async function listTodos(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "config" | "coreRegistrations" | "plugins" | "sql" | "state"
+  >,
   executor: JuniorSqlDatabase,
   threadId: string,
 ): Promise<Todo[]> {

@@ -6,7 +6,7 @@ import type {
 } from "@sentry/junior-plugin-api";
 import { githubPlugin } from "@sentry/junior-github";
 import { createPluginInboxItems } from "@/inbox/plugin";
-import { buildInboxItemHeads } from "@/inbox/subject-heads";
+import { buildInboxItemHeads } from "@/inbox-items/subject-heads";
 
 export const TEST_PLUGIN_INBOX_OWNER: PluginInboxSubjectOwner = {
   threadId: "conversation_id",

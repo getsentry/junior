@@ -1,19 +1,19 @@
 import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import { deliverInboxItemChange } from "@/inbox/changes";
+import { isPluginInboxItem } from "@/inbox-items/access";
 import {
   canAgentChangeInboxItem,
-  isPluginInboxItem,
   readInboxItemAgentScope,
   requireInboxItemLinks,
-} from "@/inbox/access";
-import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
+} from "@/inbox/agent-scope";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 import {
   ownerThreadId,
   updateInboxItemContent,
   type InboxItem,
-} from "@/inbox/store";
-import { closeInboxItem } from "@/inbox/close";
+} from "@/inbox-items/store";
+import { closeInboxItem } from "@/inbox-items/close";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
