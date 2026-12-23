@@ -711,6 +711,7 @@ export async function createEngineFixture({
       app: deployed.context,
       heartbeat,
       slackTeamId: SLACK_TEAM_ID,
+      webRequest,
     }),
     ...engineWorkspaceSnapshots({ app: deployed.context }),
     together: async (send: () => Promise<void>) => {

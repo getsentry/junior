@@ -38,7 +38,13 @@ import { formatRuntime } from "../../time";
 
 export const AUTOMATION_RESULT_PARAM = "result";
 
-const RESULT_OPTIONS = ["", "completed", "failed", "blocked"] as const;
+const RESULT_OPTIONS = [
+  "",
+  "completed",
+  "failed",
+  "blocked",
+  "stopped",
+] as const;
 
 const EXECUTION_GRID =
   "grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_5.5rem_auto_2rem]";
@@ -145,6 +151,7 @@ function AutomationRunsView(props: {
               costUsd: 0,
               date,
               failed: 0,
+              stopped: 0,
             }),
           })}
           range={range}
@@ -159,6 +166,7 @@ function AutomationRunsView(props: {
             { count: counts.completed, label: "Completed", value: "completed" },
             { count: counts.failed, label: "Failed", value: "failed" },
             { count: counts.blocked, label: "Blocked", value: "blocked" },
+            { count: counts.stopped, label: "Stopped", value: "stopped" },
           ]}
           onChange={(value) =>
             props.onResultChange(value as (typeof RESULT_OPTIONS)[number])
@@ -321,6 +329,6 @@ function countByStatus(executions: AutomationExecution[]) {
       counts[execution.status] += 1;
       return counts;
     },
-    { blocked: 0, completed: 0, failed: 0 },
+    { blocked: 0, completed: 0, failed: 0, stopped: 0 },
   );
 }

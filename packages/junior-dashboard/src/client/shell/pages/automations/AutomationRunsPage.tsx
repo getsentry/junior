@@ -44,7 +44,13 @@ import {
 
 const RUN_PAGE_SIZE = 25;
 const RUN_KINDS = ["all", "scheduled", "event"] as const;
-const RUN_STATUSES = ["all", "completed", "failed", "blocked"] as const;
+const RUN_STATUSES = [
+  "all",
+  "completed",
+  "failed",
+  "blocked",
+  "stopped",
+] as const;
 const KIND_OPTIONS = [
   { label: "Scheduled", value: "scheduled" },
   { label: "Event", value: "event" },
@@ -53,6 +59,7 @@ const STATUS_OPTIONS = [
   { label: "Completed", value: "completed" },
   { label: "Failed", value: "failed" },
   { label: "Blocked", value: "blocked" },
+  { label: "Stopped", value: "stopped" },
 ];
 const EMPTY_RUNS: AutomationRun[] = [];
 const RUN_GRID =

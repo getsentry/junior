@@ -1,5 +1,8 @@
 import * as z from "zod";
-import type { AutomationListItem } from "@/automations/schema";
+import {
+  automationExecutionStatusSchema,
+  type AutomationListItem,
+} from "@/automations/schema";
 import { automationTaskSchema } from "@/db/automation-task";
 import { destinationFilterValue } from "@/automations/creator";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
@@ -24,7 +27,7 @@ export const mcpAutomationSchema = z
     createdBy: z.string(),
     ownedByYou: z.boolean(),
     lastRunAt: z.string().optional(),
-    lastRunStatus: z.enum(["blocked", "completed", "failed"]).optional(),
+    lastRunStatus: automationExecutionStatusSchema.optional(),
     lastThreadId: z.string().optional(),
     url: z.string().optional(),
   })

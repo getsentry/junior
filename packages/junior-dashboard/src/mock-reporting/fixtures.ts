@@ -4672,7 +4672,7 @@ function mockStatusDays(
     const failed = index % 9 === 0 ? 1 : 0;
     const blocked = index % 13 === 0 ? 1 : 0;
     const costUsd = Math.round((completed + failed) * 0.21 * 100) / 100;
-    return { blocked, completed, costUsd, date, failed };
+    return { blocked, completed, costUsd, date, failed, stopped: 0 };
   });
 }
 
@@ -4691,6 +4691,7 @@ export function readMockAutomationExecutions(
         costUsd: 0,
         date,
         failed: 0,
+        stopped: 0,
       })),
       executionSixHours: sumMockHoursIntoSixHours(
         nowMs,
@@ -4700,8 +4701,16 @@ export function readMockAutomationExecutions(
           costUsd: 0,
           date,
           failed: 0,
+          stopped: 0,
         })),
-        (date) => ({ blocked: 0, completed: 0, costUsd: 0, date, failed: 0 }),
+        (date) => ({
+          blocked: 0,
+          completed: 0,
+          costUsd: 0,
+          date,
+          failed: 0,
+          stopped: 0,
+        }),
       ),
       executions: [],
       truncated: false,
@@ -4766,6 +4775,7 @@ export function readMockAutomationExecutions(
       costUsd: 0,
       date,
       failed: 0,
+      stopped: 0,
     })),
     executionSixHours: sumMockHoursIntoSixHours(
       nowMs,
@@ -4775,8 +4785,16 @@ export function readMockAutomationExecutions(
         costUsd: 0,
         date,
         failed: 0,
+        stopped: 0,
       })),
-      (date) => ({ blocked: 0, completed: 0, costUsd: 0, date, failed: 0 }),
+      (date) => ({
+        blocked: 0,
+        completed: 0,
+        costUsd: 0,
+        date,
+        failed: 0,
+        stopped: 0,
+      }),
     ),
     executions,
     truncated: task.totalRuns > executions.length,

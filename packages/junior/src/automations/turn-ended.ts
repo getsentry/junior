@@ -7,6 +7,7 @@ import {
   markDispatchBlocked,
   markDispatchCompleted,
   markDispatchFailed,
+  markDispatchStopped,
 } from "@/chat/agent-dispatch/store";
 import type { QueueConsumer } from "@/queue/contract";
 import { readTurnAnswer } from "@/chat/turn-answer";
@@ -82,6 +83,10 @@ async function settleDispatchTurn(
       dispatchId,
       await runFailureMessage(engineCtx, turn),
     );
+    return;
+  }
+  if (turn?.state === "cancelled") {
+    await markDispatchStopped(app, dispatchId);
     return;
   }
   if (turn?.state !== "completed") {

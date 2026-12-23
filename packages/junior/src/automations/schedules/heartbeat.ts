@@ -29,6 +29,7 @@ import {
   markScheduledRunDispatched,
   markScheduledRunFailed,
   markScheduledRunSkipped,
+  markScheduledRunStopped,
 } from "./runs";
 import { readScheduledAutomation } from "./tasks";
 import {
@@ -105,7 +106,8 @@ async function logRunOutcome(args: {
   eventName:
     | "scheduled_automation.run.completed"
     | "scheduled_automation.run.failed"
-    | "scheduled_automation.run.blocked";
+    | "scheduled_automation.run.blocked"
+    | "scheduled_automation.run.stopped";
   run: ScheduledRun;
   db: JuniorDatabase;
   task?: ScheduledAutomation;
@@ -220,6 +222,25 @@ async function applyDispatchResult(
       extras: failed.errorMessage
         ? { "app.task.run.error": failed.errorMessage }
         : undefined,
+    });
+    return true;
+  }
+  if (args.dispatch.status === "stopped") {
+    const stopped = await markScheduledRunStopped(app, args.db, {
+      completedAtMs: args.nowMs,
+      runId: args.run.id,
+      startedAtMs: args.run.startedAtMs!,
+    });
+    if (!stopped) return false;
+    await advanceScheduledAutomationAfterRun(app, args.db, {
+      nowMs: args.nowMs,
+      run: args.run,
+      status: "stopped",
+    });
+    await logRunOutcome({
+      eventName: "scheduled_automation.run.stopped",
+      run: stopped,
+      db: args.db,
     });
     return true;
   }

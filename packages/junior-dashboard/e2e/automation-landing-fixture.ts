@@ -399,6 +399,7 @@ export async function mockLandingAutomationApis(page: Page) {
           ) / 100,
         date,
         failed: day.filter((run) => run.status === "failed").length,
+        stopped: 0,
       };
     });
     return route.fulfill({

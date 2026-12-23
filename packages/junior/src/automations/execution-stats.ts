@@ -37,10 +37,17 @@ export const AUTOMATION_EXECUTION_STATUSES = [
   "blocked",
   "completed",
   "failed",
+  "stopped",
 ] as const satisfies readonly AutomationRunStatus[];
 
 export type AutomationExecutionStatus =
   (typeof AUTOMATION_EXECUTION_STATUSES)[number];
+
+export function isAutomationExecutionStatus(
+  status: string,
+): status is AutomationExecutionStatus {
+  return AUTOMATION_EXECUTION_STATUSES.some((value) => value === status);
+}
 
 function isExecution(): SQL {
   return and(
@@ -114,6 +121,7 @@ export type AutomationExecutionStatusDay = {
   costUsd: number;
   date: string;
   failed: number;
+  stopped: number;
 };
 
 function utcDate(nowMs: number): string {
@@ -121,7 +129,14 @@ function utcDate(nowMs: number): string {
 }
 
 function emptyStatusDay(date: string): AutomationExecutionStatusDay {
-  return { blocked: 0, completed: 0, costUsd: 0, date, failed: 0 };
+  return {
+    blocked: 0,
+    completed: 0,
+    costUsd: 0,
+    date,
+    failed: 0,
+    stopped: 0,
+  };
 }
 
 export function existingThreadId(threadId: string): SQL {
@@ -642,6 +657,7 @@ function applyExecutionStatusBuckets(
     if (row.status === "completed") bucket.completed = row.count;
     else if (row.status === "failed") bucket.failed = row.count;
     else if (row.status === "blocked") bucket.blocked = row.count;
+    else if (row.status === "stopped") bucket.stopped = row.count;
     costMicroUsd.set(
       bucket,
       (costMicroUsd.get(bucket) ?? 0) + (row.costMicroUsd ?? 0),

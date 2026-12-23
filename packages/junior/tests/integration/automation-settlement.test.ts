@@ -4,9 +4,12 @@ import { describe, expect, it } from "vitest";
 import { getDispatchStorageKey } from "@/chat/agent-dispatch/store";
 import { AGENT_DISPATCH_MAX_AGE_MS } from "@/chat/agent-dispatch/work";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
+import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { useAppContext } from "../fixtures/app-context";
 import { heldReply } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
+
+type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
 const testApp = useAppContext();
 
@@ -108,6 +111,69 @@ describe("Automation run settlement", { timeout: 60_000 }, () => {
       expect(await fixture.automationRunThreads(id)).toEqual([
         expect.any(String),
       ]);
+    });
+  });
+
+  describe("product-features:auto-run-stopped", () => {
+    const settle = async (fixture: Fixture) => {
+      await fixture.drain();
+      await fixture.heartbeat();
+      await fixture.drain();
+    };
+    const STOPPED = {
+      status: "stopped",
+      resultMessageTs: null,
+      errorMessage: null,
+    };
+
+    it("ends a stopped run with no alert, and starts the next one", async () => {
+      const fixture = await createEngineFixture();
+      await fixture.linkSlackUser();
+      const held = heldReply(REPLY);
+      fixture.model.reply(held, REPLY);
+      const id = await fixture.scheduledRunDue("Post the weekly digest.", {
+        repeats: true,
+      });
+      await held.requested;
+      await fixture.stopAutomationRun(id);
+      await settle(fixture);
+
+      expect(await fixture.automationRuns(id)).toEqual([STOPPED]);
+      expect(await fixture.automationStatus(id)).toBe("active");
+      expect(await testApp().sql.db().select().from(juniorInboxItems)).toEqual(
+        [],
+      );
+      const executions = await fixture.webRequest(
+        `/api/automations/${id}/executions`,
+        {},
+      );
+      expect(await executions.json()).toMatchObject({
+        executions: [{ status: "stopped" }],
+      });
+
+      await fixture.webRequest(`/api/automations/${id}/run`, {
+        method: "POST",
+      });
+      await settle(fixture);
+      await settle(fixture);
+
+      expect(
+        (await fixture.automationRuns(id)).map((run) => run.status).sort(),
+      ).toEqual(["completed", "stopped"]);
+    });
+
+    it("keeps a one-off Automation as completed when its run is stopped", async () => {
+      const fixture = await createEngineFixture();
+      await fixture.linkSlackUser();
+      const held = heldReply(REPLY);
+      fixture.model.reply(held);
+      const id = await fixture.scheduledRunDue("Post the weekly digest.");
+      await held.requested;
+      await fixture.stopAutomationRun(id);
+      await settle(fixture);
+
+      expect(await fixture.automationRuns(id)).toEqual([STOPPED]);
+      expect(await fixture.automationStatus(id)).toBe("completed");
     });
   });
 });

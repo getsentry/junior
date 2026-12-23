@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { getEventAutomation } from "@/automations/events/store";
 import { juniorAutomations } from "@/db/schema";
-import type { AgentPrompt, AgentStep } from "../fixtures/ai-gateway";
+import {
+  heldReply,
+  type AgentPrompt,
+  type AgentStep,
+} from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import {
   DEPLOY_NAMESPACE,
@@ -246,6 +250,33 @@ describe("Event Automations", { timeout: 60_000 }, () => {
       expect(fixture.model.agentRequests()).toBe(11);
       expect(await fixture.automationRuns(limited!)).toHaveLength(3);
       expect(await fixture.automationRuns(sibling!)).toHaveLength(2);
+    });
+  });
+
+  describe("product-features:auto-run-stopped", () => {
+    it("ends the run of an Event Automation when a person stops it", async () => {
+      const fixture = await createEngineFixture({
+        plugins: [deployEventsPlugin],
+      });
+      fixture.model.reply(createOnDeploys("Summarize the deploy."), "Created.");
+      await fixture.mention({ text: "watch deploys", ts: "create" });
+      await fixture.drain();
+      const [id] = createdIds(fixture.model.agentPrompts());
+      const held = heldReply(NO_REPLY);
+      fixture.model.reply(held);
+      const delivered = deliverDeploy(fixture, {
+        key: "deploy-1",
+        eventType: "deploy.finished",
+        environment: "prod",
+        scopes: ["deploy-1"],
+      });
+      await held.requested;
+      await fixture.stopAutomationRun(id!);
+      await delivered;
+
+      expect(await fixture.automationRuns(id!)).toEqual([
+        { status: "stopped", resultMessageTs: null, errorMessage: null },
+      ]);
     });
   });
 });

@@ -15,7 +15,9 @@ import { getNextRunAtMs } from "./cadence";
 import { getDispatchThreadId } from "@/chat/agent-dispatch/store";
 import {
   existingThreadId,
+  isAutomationExecutionStatus,
   refreshAutomationLastRun,
+  type AutomationExecutionStatus,
 } from "@/automations/execution-stats";
 import { threadCostOf } from "@/automations/run-cost";
 import { automationVersionOf } from "@/automations/versions";
@@ -229,12 +231,13 @@ async function findStaleRecoveryCanonicalTask(
 
 function statusAfterTerminalOccurrence(args: {
   nextRunAtMs: number | undefined;
-  outcome?: "blocked" | "completed" | "failed";
+  outcome?: AutomationExecutionStatus;
   previousStatus?: ScheduledAutomationStatus;
 }): ScheduledAutomationStatus {
   if (args.outcome === "blocked") return "blocked";
   if (args.nextRunAtMs) return args.previousStatus ?? "active";
-  if (args.outcome === "completed") return "completed";
+  if (args.outcome === "completed" || args.outcome === "stopped")
+    return "completed";
   return "deleted";
 }
 
@@ -361,11 +364,7 @@ export async function claimDueScheduledRun(
           }
           const finishedRun = await readRun(taskTx, runId);
           if (finishedRun) {
-            if (
-              finishedRun.status === "blocked" ||
-              finishedRun.status === "completed" ||
-              finishedRun.status === "failed"
-            ) {
+            if (isAutomationExecutionStatus(finishedRun.status)) {
               await advanceScheduledAutomationAfterRun(app, taskTx, {
                 errorMessage: finishedRun.errorMessage,
                 nowMs: args.nowMs,
@@ -530,6 +529,18 @@ export async function markScheduledRunBlocked(
   );
 }
 
+export async function markScheduledRunStopped(
+  app: Pick<AppContext, "config" | "plugins">,
+  db: JuniorDatabase,
+  args: { completedAtMs: number; runId: string; startedAtMs: number },
+): Promise<ScheduledRun | undefined> {
+  return await updateRun(app, db, args.runId, (run) =>
+    canFinishRun(run, args.startedAtMs)
+      ? { ...run, completedAtMs: args.completedAtMs, status: "stopped" }
+      : undefined,
+  );
+}
+
 export async function markScheduledRunSkipped(
   app: Pick<AppContext, "config" | "plugins">,
   db: JuniorDatabase,
@@ -554,7 +565,7 @@ export async function advanceScheduledAutomationAfterRun(
     errorMessage?: string | undefined;
     nowMs: number;
     run: ScheduledRun;
-    status: "blocked" | "completed" | "failed";
+    status: AutomationExecutionStatus;
   },
 ): Promise<boolean> {
   return await withScheduledAutomationLock(db, args.run.taskId, async (tx) => {

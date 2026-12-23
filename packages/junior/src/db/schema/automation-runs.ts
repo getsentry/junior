@@ -21,7 +21,8 @@ export type AutomationRunStatus =
   | "completed"
   | "failed"
   | "blocked"
-  | "skipped";
+  | "skipped"
+  | "stopped";
 
 export const juniorAutomationRuns = pgTable(
   "junior_automation_runs",
@@ -57,7 +58,7 @@ export const juniorAutomationRuns = pgTable(
     }),
     check(
       "junior_automation_runs_status_check",
-      sql`${table.status} in ('pending', 'running', 'completed', 'failed', 'blocked', 'skipped')`,
+      sql`${table.status} in ('pending', 'running', 'completed', 'failed', 'blocked', 'skipped', 'stopped')`,
     ),
     index("junior_automation_runs_automation_idx").on(
       table.automationId,

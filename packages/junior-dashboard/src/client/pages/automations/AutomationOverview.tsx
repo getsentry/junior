@@ -236,6 +236,10 @@ function AutomationRunLine(props: {
           <span className="col-start-2 truncate text-amber-300 sm:col-start-auto">
             Blocked
           </span>
+        ) : run.status === "stopped" ? (
+          <span className="col-start-2 truncate text-dashboard-text-muted sm:col-start-auto">
+            Stopped
+          </span>
         ) : (
           <span className="col-start-2 truncate text-dashboard-text-muted sm:col-start-auto">
             {title}

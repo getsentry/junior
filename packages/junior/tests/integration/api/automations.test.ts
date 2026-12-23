@@ -659,6 +659,7 @@ describe("Automations API", () => {
         costUsd: 0.6,
         date: scheduledRunDay,
         failed: 1,
+        stopped: 0,
       });
 
       const deniedExecutions = await authenticatedApi(

@@ -6,6 +6,7 @@ import {
 } from "@/chat/agent-dispatch/store";
 import {
   existingThreadId,
+  isAutomationExecutionStatus,
   recordAutomationExecution,
 } from "@/automations/execution-stats";
 import { threadCostOf } from "@/automations/run-cost";
@@ -77,9 +78,7 @@ export async function settleEventAutomationRuns(
       continue;
     }
     const status = dispatch?.status ?? "failed";
-    if (status !== "blocked" && status !== "completed" && status !== "failed") {
-      continue;
-    }
+    if (!isAutomationExecutionStatus(status)) continue;
     // oxlint-disable-next-line no-await-in-loop -- Record runs in order, so an Automation's latest run is recorded last.
     await recordAutomationExecution(app, run.automationId, {
       threadId: getDispatchThreadId({ id: run.id }),

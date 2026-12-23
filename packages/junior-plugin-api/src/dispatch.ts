@@ -36,5 +36,6 @@ export interface Dispatch {
     | "awaiting_resume"
     | "completed"
     | "failed"
-    | "blocked";
+    | "blocked"
+    | "stopped";
 }

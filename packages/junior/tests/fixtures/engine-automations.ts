@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { upsertIdentity } from "@/chat/identities/sql";
 import type { AutomationTask } from "@/db/automation-task";
@@ -8,16 +8,19 @@ import {
   saveScheduledAutomation,
 } from "@/automations/schedules/tasks";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
+import { juniorThreads } from "@/db/schema/threads";
 import { TEST_CHANNEL_ID, TEST_USER_ID } from "./slack/factories/ids";
 
 export function engineAutomations({
   app,
   heartbeat,
   slackTeamId,
+  webRequest,
 }: {
   app: AppContext;
   heartbeat: () => Promise<void>;
   slackTeamId: string;
+  webRequest: (path: string, init: RequestInit) => Promise<Response>;
 }) {
   return {
     scheduledRunDue: async (
@@ -25,7 +28,12 @@ export function engineAutomations({
       {
         alsoTo = [],
         postsNothing = false,
-      }: { alsoTo?: string[]; postsNothing?: boolean } = {},
+        repeats = false,
+      }: {
+        alsoTo?: string[];
+        postsNothing?: boolean;
+        repeats?: boolean;
+      } = {},
     ): Promise<string> => {
       const creator = await upsertIdentity(app, app.sql, {
         kind: "user",
@@ -58,7 +66,19 @@ export function engineAutomations({
               })),
             ],
         nextRunAtMs: dueAtMs,
-        schedule: { description: "Once", kind: "one_off", timezone: "UTC" },
+        schedule: repeats
+          ? {
+              description: "Daily",
+              kind: "recurring",
+              recurrence: {
+                frequency: "daily",
+                interval: 1,
+                startDate: "2026-01-01",
+                time: { hour: 9, minute: 0 },
+              },
+              timezone: "UTC",
+            }
+          : { description: "Once", kind: "one_off", timezone: "UTC" },
         status: "active",
         task:
           typeof task === "string"
@@ -81,6 +101,24 @@ export function engineAutomations({
         })
         .from(juniorAutomationRuns)
         .where(eq(juniorAutomationRuns.automationId, automationId)),
+    stopAutomationRun: async (automationId: string) => {
+      const [run] = await app.sql
+        .db()
+        .update(juniorThreads)
+        .set({ visibility: "public" })
+        .from(juniorAutomationRuns)
+        .where(
+          and(
+            eq(juniorAutomationRuns.automationId, automationId),
+            eq(juniorAutomationRuns.threadId, juniorThreads.threadId),
+          ),
+        )
+        .returning({ threadId: juniorThreads.threadId });
+      if (!run) throw new Error("The Automation run has no Thread");
+      const path = `/api/threads/${encodeURIComponent(run.threadId)}`;
+      await webRequest(`${path}/participants/me`, { method: "PUT" });
+      await webRequest(`${path}/stop`, { method: "POST" });
+    },
     automationRunThreads: async (automationId: string) =>
       (
         await app.sql

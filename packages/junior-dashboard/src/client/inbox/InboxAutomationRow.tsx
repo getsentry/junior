@@ -29,6 +29,7 @@ const LAST_RUN_LABELS = {
   blocked: "blocked",
   completed: "completed",
   failed: "failed",
+  stopped: "stopped",
 } as const;
 
 function lastRunLine(automation: AutomationListItem): string | undefined {

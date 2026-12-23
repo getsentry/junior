@@ -50,6 +50,13 @@ export const automationCostWindowsSchema = z
 
 export const AUTOMATION_RECENT_RUN_LIMIT = 20;
 
+export const automationExecutionStatusSchema = z.enum([
+  "blocked",
+  "completed",
+  "failed",
+  "stopped",
+]);
+
 const automationSummaryBaseSchema = z.object({
   costUsd: automationCostWindowsSchema,
   credentialMode: z.enum(["creator", "system"]),
@@ -63,7 +70,7 @@ const automationSummaryBaseSchema = z.object({
   mentions: z.array(actorIdentitySchema).optional(),
   lastThreadId: z.string().min(1).optional(),
   lastRunAt: z.string().datetime().optional(),
-  lastRunStatus: z.enum(["blocked", "completed", "failed"]).optional(),
+  lastRunStatus: automationExecutionStatusSchema.optional(),
   ownedByViewer: z.boolean(),
   recentRuns: z
     .array(
@@ -71,7 +78,7 @@ const automationSummaryBaseSchema = z.object({
         .object({
           durationMs: z.number().finite().nonnegative().optional(),
           executedAt: z.string().datetime(),
-          status: z.enum(["blocked", "completed", "failed"]),
+          status: automationExecutionStatusSchema,
         })
         .strict(),
     )
@@ -194,12 +201,6 @@ export const automationParamsSchema = z
   })
   .strict();
 
-export const automationExecutionStatusSchema = z.enum([
-  "blocked",
-  "completed",
-  "failed",
-]);
-
 export const automationExecutionSchema = z
   .object({
     automationVersion: z.number().int().positive().optional(),
@@ -225,6 +226,7 @@ export const automationExecutionStatusDaySchema = z
     costUsd: z.number().finite().nonnegative(),
     date: automationMetricBucketSchema,
     failed: z.number().int().nonnegative(),
+    stopped: z.number().int().nonnegative(),
   })
   .strict();
 

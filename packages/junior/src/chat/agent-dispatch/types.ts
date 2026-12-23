@@ -24,7 +24,8 @@ export type DispatchStatus =
   | "awaiting_resume"
   | "completed"
   | "failed"
-  | "blocked";
+  | "blocked"
+  | "stopped";
 
 export type SlackDispatchOptions = Omit<DispatchOptions, "destination"> & {
   destination: SlackDestination;

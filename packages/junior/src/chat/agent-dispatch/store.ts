@@ -14,7 +14,10 @@ import { automationSkillNameSchema } from "@/db/automation-task";
 import { credentialSubjectSchema } from "@/chat/credentials/context";
 import { withLock } from "@/chat/state/locks";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
-import { recordAutomationExecution } from "@/automations/execution-stats";
+import {
+  recordAutomationExecution,
+  type AutomationExecutionStatus,
+} from "@/automations/execution-stats";
 import { blockEventAutomation } from "@/automations/events/store";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
 import type {
@@ -47,6 +50,7 @@ const dispatchStatusSchema = z.enum([
   "completed",
   "failed",
   "blocked",
+  "stopped",
 ]);
 const dispatchActorSchema = z
   .object({
@@ -214,7 +218,12 @@ function toDispatchProjection(record: DispatchRecord): DispatchProjection {
 }
 
 export function isTerminalDispatchStatus(status: DispatchStatus): boolean {
-  return status === "completed" || status === "failed" || status === "blocked";
+  return (
+    status === "completed" ||
+    status === "failed" ||
+    status === "blocked" ||
+    status === "stopped"
+  );
 }
 
 async function withDispatchLock<T>(
@@ -383,7 +392,7 @@ async function recordEventAutomationExecution(
   app: Pick<AppContext, "apns" | "config" | "plugins" | "sql">,
   previous: DispatchRecord | undefined,
   next: DispatchRecord | undefined,
-  status: "blocked" | "completed" | "failed",
+  status: AutomationExecutionStatus,
 ): Promise<void> {
   if (!next || next.status !== status || previous?.status === status) return;
   if (next.plugin !== "junior") return;
@@ -476,6 +485,20 @@ export async function markDispatchFailed(
         },
   );
   await recordEventAutomationExecution(app, previous, next, "failed");
+  return next;
+}
+
+export async function markDispatchStopped(
+  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  id: string,
+): Promise<DispatchRecord | undefined> {
+  const previous = await getDispatchRecord(app, id);
+  const next = await transitionDispatch(app, id, (record) =>
+    isTerminalDispatchStatus(record.status)
+      ? record
+      : { ...record, status: "stopped" },
+  );
+  await recordEventAutomationExecution(app, previous, next, "stopped");
   return next;
 }
 

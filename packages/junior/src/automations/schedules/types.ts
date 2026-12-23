@@ -24,6 +24,7 @@ const scheduledRunStatusSchema = z.enum([
   "failed",
   "blocked",
   "skipped",
+  "stopped",
 ]);
 
 const scheduledAutomationPrincipalSchema = z

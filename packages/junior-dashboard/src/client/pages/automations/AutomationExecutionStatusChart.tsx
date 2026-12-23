@@ -18,11 +18,16 @@ const series = [
   { color: "var(--color-emerald-300)", key: "completed", label: "Completed" },
   { color: "var(--color-rose-300)", key: "failed", label: "Failed" },
   { color: "var(--color-amber-300)", key: "blocked", label: "Blocked" },
+  { color: "var(--color-slate-400)", key: "stopped", label: "Stopped" },
 ] as const;
 
 const chartConfig = Object.fromEntries(
   series.map((item) => [item.key, { color: item.color, label: item.label }]),
 );
+
+function totalRuns(day: AutomationExecutionStatusDay): number {
+  return day.completed + day.failed + day.blocked + day.stopped;
+}
 
 export function AutomationExecutionStatusChart(props: {
   bucketUnit?: TimeRangeBucketUnit;
@@ -33,7 +38,7 @@ export function AutomationExecutionStatusChart(props: {
   const bucketUnit = props.bucketUnit ?? "day";
 
   const days = props.days;
-  const totals = days.map((day) => day.completed + day.failed + day.blocked);
+  const totals = days.map(totalRuns);
   const maximum = Math.max(1, ...totals);
   const hasExecutions = totals.some((total) => total > 0);
 
@@ -78,7 +83,8 @@ export function AutomationExecutionStatusChart(props: {
                     ["completed", day.completed],
                     ["failed", day.failed],
                     ["blocked", day.blocked],
-                    ["total", day.completed + day.failed + day.blocked],
+                    ["stopped", day.stopped],
+                    ["total", totalRuns(day)],
                   ]}
                 />
               }

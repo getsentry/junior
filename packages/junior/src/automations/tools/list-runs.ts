@@ -21,6 +21,7 @@ const RUN_STATUSES = [
   "failed",
   "blocked",
   "skipped",
+  "stopped",
 ] as const;
 
 const runResultSchema = z

@@ -1,0 +1,32 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ecc09ed3-1a8c-4644-b257-b8800afe41cc",
+  "prevIds": ["32118f2c-ce77-4408-ae04-f9cadbd42596"],
+  "footprints": [
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "junior_automation_runs"],
+      "writes": [
+        "s|ck|public.junior_automation_runs.junior_automation_runs_status_check"
+      ],
+      "reads": [
+        "n|tbl|public.junior_automation_runs",
+        "n|sch|public",
+        "n|col|public.junior_automation_runs.status",
+        "e|col|public.junior_automation_runs.status"
+      ],
+      "sqlHash": "596358709c26199b"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"junior_automation_runs\",\"junior_automation_runs_status_check\"]",
+      "set": {
+        "value": "\"status\" in ('pending', 'running', 'completed', 'failed', 'blocked', 'skipped', 'stopped')"
+      }
+    }
+  ]
+}

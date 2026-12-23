@@ -36,6 +36,7 @@ export function automationRunStatusTone(
 ): StatusChipTone {
   if (status === "failed") return "danger";
   if (status === "blocked") return "warning";
+  if (status === "stopped") return "neutral";
   return "success";
 }
 

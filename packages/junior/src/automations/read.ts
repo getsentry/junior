@@ -503,7 +503,14 @@ async function automationSummaryForCandidate(
 function emptyAutomationExecutionStatusDay(
   date: string,
 ): AutomationExecutionStatusDay {
-  return { blocked: 0, completed: 0, costUsd: 0, date, failed: 0 };
+  return {
+    blocked: 0,
+    completed: 0,
+    costUsd: 0,
+    date,
+    failed: 0,
+    stopped: 0,
+  };
 }
 
 function automationExecutionStatusSixHours(
