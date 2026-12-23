@@ -133,12 +133,7 @@ export function createCapabilityRanker(
   );
   const idByKey = new Map(entries.map((entry) => [entry.key, entry.id]));
   return (query) => {
-    const { matches, unclearCandidates } = searchCatalogTools(
-      definitions,
-      query,
-      null,
-    );
-    const ranked = unclearCandidates.length > 0 ? unclearCandidates : matches;
+    const { ranked } = searchCatalogTools(definitions, query, null);
     return ranked.flatMap((key) => idByKey.get(key) ?? []);
   };
 }

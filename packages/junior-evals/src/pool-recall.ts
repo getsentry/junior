@@ -15,10 +15,7 @@ import {
   estimateTextTokens,
 } from "@/chat/services/token-estimate";
 import { summarizeModelVisibleDescription } from "@/chat/tool-support/catalog-search";
-import {
-  renderRerankPrompt,
-  rerankSearchCandidates,
-} from "@/chat/tool-support/catalog-search-rerank";
+import { findCatalogTools } from "@/chat/tool-support/catalog-search-decision";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
 import {
   buildCapabilityPool,
@@ -71,36 +68,17 @@ type Ranker = (query: string) => Promise<string[]>;
 interface CallStats {
   ms: number[];
   costUsd: number[];
-  promptTokens: number[];
   fallbacks: number;
 }
 
 function emptyCallStats(): CallStats {
-  return { ms: [], costUsd: [], promptTokens: [], fallbacks: 0 };
+  return { ms: [], costUsd: [], fallbacks: 0 };
 }
 
 const CANDIDATE_COUNT = 20;
 const RECALL_KS = [1, 3, 5] as const;
 const HINT_K = 3;
 const evalsRoot = path.resolve(import.meta.dirname, "..");
-const OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions";
-const OPENROUTER_LUNA_MODEL_ID = "openai/gpt-6-luna";
-const RERANK_TIMEOUT_MS = 5_000;
-const RERANK_MAX_PICKS = 3;
-const RERANK_SYSTEM_PROMPT = [
-  "An agent searches a tool catalog. You get the search query and a list of candidate tools.",
-  "Pick the tools that can do what the query asks. Pick at most 3, best first.",
-  "Pick only names from the candidate list. If no candidate can do it, pick none. A tool that does a related action is not a match.",
-  "When the query names a product or provider, prefer the tools from that source.",
-].join("\n");
-
-const openRouterResponseSchema = z.object({
-  choices: z
-    .array(z.object({ message: z.object({ content: z.string() }) }))
-    .min(1),
-  usage: z.object({ cost: z.number().optional() }).optional(),
-});
-const rerankPicksSchema = z.object({ tool_names: z.array(z.string()) });
 
 const VOYAGE_RERANK_URL = "https://api.voyageai.com/v1/rerank";
 const VOYAGE_RERANK_MODELS = ["rerank-2.5-lite", "rerank-3"] as const;
@@ -198,7 +176,7 @@ async function buildPool() {
     "searchTools description": createSearchToolsTool(
       app,
       pool.toolPlan.catalogTools,
-      { cost: { owner: "none" }, modelId: app.config.bot.fastModelId },
+      { owner: "none" },
     ).description,
     "searchMcpTools providers": app.catalog
       .getMcpProviders()
@@ -349,131 +327,26 @@ function crossEncoderRanker(
   };
 }
 
-function toolSearchRerankRanker(
+function searchToolsRanker(
   app: AppContext,
   entries: PoolEntry[],
-  base: Ranker,
   stats: CallStats,
 ): Ranker {
-  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  const tools = Object.fromEntries(
+    entries.map(({ key, definition }) => [key, definition]),
+  );
+  const idByKey = new Map(entries.map(({ id, key }) => [key, id]));
   return async (query) => {
-    const candidates = (await base(query)).slice(0, CANDIDATE_COUNT);
-    if (candidates.length === 0) return [];
-    const rerankCandidates = candidates.map((id) => ({
-      name: id,
-      description: summarizeModelVisibleDescription(
-        byId.get(id)!.definition.description,
-      ),
-    }));
-    stats.promptTokens.push(
-      estimateModelTextTokens(
-        renderRerankPrompt(query, rerankCandidates),
-        app.config.bot.fastModelId,
-      ),
-    );
     const startedAt = performance.now();
-    const result = await rerankSearchCandidates(app, {
+    const { matches, decision } = await findCatalogTools(app, {
       cost: { owner: "none" },
-      modelId: app.config.bot.fastModelId,
       query,
-      candidates: rerankCandidates,
+      source: null,
+      tools,
     });
-    stats.ms.push(performance.now() - startedAt);
-    if (result === undefined) stats.fallbacks += 1;
-    const picked = result ?? [];
-    return [...picked, ...candidates.filter((id) => !picked.includes(id))];
-  };
-}
-
-async function openRouterRerank(
-  apiKey: string,
-  query: string,
-  candidates: { name: string; description: string }[],
-  stats: CallStats,
-): Promise<string[]> {
-  const startedAt = performance.now();
-  let response: Response;
-  try {
-    response = await fetch(OPENROUTER_CHAT_URL, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${apiKey}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        model: OPENROUTER_LUNA_MODEL_ID,
-        messages: [
-          { role: "system", content: RERANK_SYSTEM_PROMPT },
-          { role: "user", content: renderRerankPrompt(query, candidates) },
-        ],
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "rerank",
-            strict: true,
-            schema: {
-              type: "object",
-              properties: {
-                tool_names: { type: "array", items: { type: "string" } },
-              },
-              required: ["tool_names"],
-              additionalProperties: false,
-            },
-          },
-        },
-        usage: { include: true },
-      }),
-      signal: AbortSignal.timeout(RERANK_TIMEOUT_MS),
-    });
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "TimeoutError") {
-      stats.ms.push(performance.now() - startedAt);
-      stats.fallbacks += 1;
-      return [];
-    }
-    throw error;
-  }
-  if (!response.ok) {
-    throw new Error(
-      `OpenRouter returned ${response.status}: ${await response.text()}`,
-    );
-  }
-  const body = openRouterResponseSchema.parse(await response.json());
-  stats.ms.push(performance.now() - startedAt);
-  if (body.usage?.cost !== undefined) stats.costUsd.push(body.usage.cost);
-  const names = rerankPicksSchema.parse(
-    JSON.parse(body.choices[0]!.message.content),
-  ).tool_names;
-  const candidateNames = new Set(candidates.map(({ name }) => name));
-  const picked = [...new Set(names)]
-    .filter((name) => candidateNames.has(name))
-    .slice(0, RERANK_MAX_PICKS);
-  if (names.length > 0 && picked.length === 0) stats.fallbacks += 1;
-  return picked;
-}
-
-function openRouterRerankRanker(
-  apiKey: string,
-  entries: PoolEntry[],
-  base: Ranker,
-  stats: CallStats,
-): Ranker {
-  const byId = new Map(entries.map((entry) => [entry.id, entry]));
-  return async (query) => {
-    const candidates = (await base(query)).slice(0, CANDIDATE_COUNT);
-    if (candidates.length === 0) return [];
-    const picked = await openRouterRerank(
-      apiKey,
-      query,
-      candidates.map((id) => ({
-        name: id,
-        description: summarizeModelVisibleDescription(
-          byId.get(id)!.definition.description,
-        ),
-      })),
-      stats,
-    );
-    return [...picked, ...candidates.filter((id) => !picked.includes(id))];
+    if (decision) stats.ms.push(performance.now() - startedAt);
+    if (decision === "fallback") stats.fallbacks += 1;
+    return matches.map((key) => idByKey.get(key)!);
   };
 }
 
@@ -509,14 +382,17 @@ async function buildRankers(
       embeddings,
       "bm25+embeddings (RRF)": fusedRanker(bm25, embeddings),
     };
+    const searchToolsStats = emptyCallStats();
+    const searchToolsLabel = `searchTools (${app.config.bot.decisionModelId})`;
+    callStats[searchToolsLabel] = searchToolsStats;
+    rankers[searchToolsLabel] = searchToolsRanker(
+      app,
+      entries,
+      searchToolsStats,
+    );
     const memoryModelId = app.config.bot.rerankingModelId;
     for (const [name, base] of Object.entries(bases)) {
       rankers[name] = base;
-      addRerank(
-        name,
-        `searchTools rerank (${app.config.bot.fastModelId})`,
-        (stats) => toolSearchRerankRanker(app, entries, base, stats),
-      );
       addRerank(name, `memory rerank (${memoryModelId})`, (stats) =>
         crossEncoderRanker(
           entries,
@@ -539,14 +415,6 @@ async function buildRankers(
       );
     }
     return { rankers, callStats };
-  }
-  const openRouterKey = process.env["OPENROUTER_API_KEY"]?.trim();
-  if (openRouterKey) {
-    addRerank(
-      "bm25",
-      `searchTools rerank (${OPENROUTER_LUNA_MODEL_ID} via OpenRouter)`,
-      (stats) => openRouterRerankRanker(openRouterKey, entries, bm25, stats),
-    );
   }
   const voyageKey = process.env["VOYAGE_API_KEY"]?.trim();
   if (voyageKey) {
@@ -811,12 +679,8 @@ for (const [label, stats] of Object.entries(callStats)) {
     stats.costUsd.length > 0
       ? `, cost per call $${mean(stats.costUsd).toFixed(6)} ($${stats.costUsd.reduce((sum, value) => sum + value, 0).toFixed(4)} total)`
       : "";
-  const tokens =
-    stats.promptTokens.length > 0
-      ? `, prompt ${Math.round(mean(stats.promptTokens))} tokens on average`
-      : "";
   console.log(
-    `${label}: ${stats.ms.length} calls, ${stats.fallbacks} fell back to the base order, p50 ${Math.round(quantile(stats.ms, 0.5))} ms, p95 ${Math.round(quantile(stats.ms, 0.95))} ms${cost}${tokens}`,
+    `${label}: ${stats.ms.length} calls, ${stats.fallbacks} fell back to the base order, p50 ${Math.round(quantile(stats.ms, 0.5))} ms, p95 ${Math.round(quantile(stats.ms, 0.95))} ms${cost}`,
   );
 }
 process.exit(0);
