@@ -11,8 +11,10 @@ Actions tab.
 - **Version:** the latest server release tag, such as `0.333.0`. TestFlight
   sets the build number. Betas keep the same version until the next server
   release.
-- **What to Test:** the beta's `Upcoming` section as the in-app changelog
-  shows it, in plain text without emoji, then a `Commit <sha>` line.
+- **What to Test:** what the app's What's New shows a tester who updates from
+  the newest TestFlight build: the `Upcoming` section, then each release after
+  that build's version. It is plain text without emoji, then a `Commit <sha>`
+  line. A build of a release tag has no `Upcoming` section.
   TestFlight rejects emoji in these notes. `junior-changelog promote` reads
   that line.
 - **In-app changelog:** the beta adds the same commits as an `Upcoming`
