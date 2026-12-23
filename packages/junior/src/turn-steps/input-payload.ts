@@ -46,7 +46,7 @@ const slackFileSchema = z
 
 export type SlackFile = z.output<typeof slackFileSchema>;
 
-export const turnInputPayloadSchema = z
+const turnInputPayloadFields = z
   .object({
     text: z.string(),
     slackFiles: z.array(slackFileSchema).min(1).optional(),
@@ -110,9 +110,7 @@ export const turnInputPayloadSchema = z
       .strict()
       .optional(),
     compat__messageMeta: z.record(z.string(), z.unknown()).optional(),
-    compat__heldMessageMeta: z.record(z.string(), z.unknown()).optional(),
     compat__messageId: z.string().min(1).optional(),
-    compat__slackText: z.string().optional(),
     agentUpdate: z
       .object({
         senderThreadId: z.string().min(1),
@@ -122,15 +120,30 @@ export const turnInputPayloadSchema = z
       .strict()
       .optional(),
   })
-  .strict()
-  .refine(
-    ({ text, slackChannel, slackFiles, storedAttachments, artifactComments }) =>
-      text !== "" ||
-      slackChannel ||
-      slackFiles ||
-      storedAttachments ||
-      artifactComments,
-    { message: "An input needs text, files, or comments" },
-  );
+  .strict();
 
-export type TurnInputPayload = z.output<typeof turnInputPayloadSchema>;
+export type TurnInputPayload = z.output<typeof turnInputPayloadFields>;
+
+const hasContent = ({
+  text,
+  slackChannel,
+  slackFiles,
+  storedAttachments,
+  artifactComments,
+}: TurnInputPayload) =>
+  text !== "" ||
+  slackChannel ||
+  slackFiles ||
+  storedAttachments ||
+  artifactComments;
+
+const MISSING_CONTENT = "An input needs text, files, or comments";
+
+export const turnInputPayloadSchema = turnInputPayloadFields
+  .strip()
+  .refine(hasContent, MISSING_CONTENT);
+
+export const turnInputPayloadWriteSchema = turnInputPayloadFields.refine(
+  hasContent,
+  MISSING_CONTENT,
+);

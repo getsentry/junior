@@ -331,9 +331,6 @@ export async function createTurnHarness(
         : slackSource);
     const payload: TurnInputPayload = {
       text: input.text,
-      ...(source.kind === "slack"
-        ? { compat__slackText: input.text }
-        : undefined),
       actor: input.actor ?? ACTOR,
       ...(input.runtimeInput
         ? { runtimeInput: input.runtimeInput }
