@@ -4,8 +4,7 @@ import { logWarn } from "@/chat/logging";
 import { SANDBOX_SCRATCH_ROOT } from "@/chat/sandbox/paths";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 
-export const TOOL_RESULT_MAX_CHARS = 32_000;
-export const BASH_RESULT_MAX_CHARS = 16_000;
+export const TOOL_RESULT_MAX_CHARS = 16_000;
 
 const FULL_RESULT_DIR = `${SANDBOX_SCRATCH_ROOT}/spills`;
 
@@ -79,10 +78,10 @@ export async function capToolResult<TResult extends { content: ToolContent }>(
   options: {
     toolCallId: string;
     workspace?: Pick<SandboxWorkspace, "writeFiles"> | undefined;
-    maxChars: number;
+    maxChars?: number;
   },
 ): Promise<TResult> {
-  const { maxChars } = options;
+  const maxChars = options.maxChars ?? TOOL_RESULT_MAX_CHARS;
   const text = result.content
     .flatMap((part) => (part.type === "text" ? [part.text] : []))
     .join("\n\n");
