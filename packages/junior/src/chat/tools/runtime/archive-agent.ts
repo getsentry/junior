@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { setThreadArchive } from "@/threads/archive";
+import { setThreadArchive } from "@/threads/actions/archive";
 import type { AppContext } from "@/app/context-types";
 import { stopChildAgent } from "@/chat/child-agents/stop";
 import { AGENTS_TOOL_SOURCE } from "@/chat/child-agents/tool-source";

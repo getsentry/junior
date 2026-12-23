@@ -29,13 +29,13 @@ import { validateRequest } from "@/operations/validation";
 import { requireViewer } from "@/operations/viewer";
 import { createThreadAccessReader } from "./access";
 import { threadAttachmentResponse } from "./attachments";
-import { writeAttachmentUploadForViewer } from "./attachment-uploads";
+import { writeAttachmentUploadForViewer } from "@/threads/actions/attachment-uploads";
 import { readThreadDetail } from "./detail";
 import { readThreadDetailEtag } from "./detail-etag";
 import { readThreadEvents } from "./event-list";
 import { serializeThreadFeed } from "./feed-response";
 import { readThreadFeed } from "./list";
-import { requireThreadPendingMessages } from "./pending-messages";
+import { requireThreadPendingMessages } from "@/threads/actions/pending-messages";
 import type { OperationServices } from "@/operations/operation";
 
 export const THREADS_API_PATH = "/api/threads";

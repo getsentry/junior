@@ -9,10 +9,8 @@ import {
   createThreadEmbedder,
   storeThreadEmbedding,
 } from "@/threads/embedding";
-import {
-  readCompletedTurn,
-  type CompletedTurn,
-} from "@/threads/completed-turn";
+import type { CompletedTurn } from "@/turn-steps/completed-turn";
+import { readCompletedTurn } from "@/turn-steps/completed-turn";
 import { hasThreadMetadata } from "@/threads/kind-behavior";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { createSqlStore } from "@/threads/sql/store";
@@ -24,9 +22,12 @@ import {
 } from "@/chat/pi/transcript";
 import { resolveThreadRouting } from "@/chat/services/turn-session-routing";
 import { withLock } from "@/chat/state/locks";
-import { generateThreadMetadata } from "./generate";
-import { threadMetadataInputFromSql } from "./input";
-import { readThreadMetadata, writeThreadMetadata } from "./store";
+import { generateThreadMetadata } from "@/threads/metadata/generate";
+import { threadMetadataInputFromSql } from "@/threads/metadata/input";
+import {
+  readThreadMetadata,
+  writeThreadMetadata,
+} from "@/threads/metadata/store";
 
 export const THREAD_METADATA_TASK = {
   plugin: "junior",

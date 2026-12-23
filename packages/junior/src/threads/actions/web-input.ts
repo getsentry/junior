@@ -26,7 +26,7 @@ import {
 import { resolveThreadDestination } from "@/threads/destination";
 import { sameDestination } from "@/chat/destination";
 import type { ArtifactComments } from "@/artifacts/comments";
-import { webMessageId } from "./web-message-id";
+import { webMessageId } from "@/threads/web-message-id";
 import { isThread, isTopLevel } from "@/threads/kind-behavior";
 
 type EnqueueOptions = {

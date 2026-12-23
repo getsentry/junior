@@ -8,7 +8,7 @@ import {
   threadPendingMessagesReportSchema,
 } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
-import { createAndEnqueueThread } from "@/threads/web-input";
+import { createAndEnqueueThread } from "@/threads/actions/web-input";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
   startLocalVercelQueueServer,

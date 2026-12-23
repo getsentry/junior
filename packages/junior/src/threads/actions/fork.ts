@@ -1,24 +1,22 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
-import { eq, sql, type SQL } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { eq } from "drizzle-orm";
 import type { User } from "@sentry/junior-plugin-api";
-import { loadTurnProjection } from "./projection";
-import { contextProvenance } from "./provenance";
-import { nextDetailVersion } from "./sql/detail-version";
+import { loadTurnProjection } from "@/threads/projection";
+import { contextProvenance } from "@/threads/provenance";
+import { nextDetailVersion } from "@/threads/sql/detail-version";
+import { FORK_NOTE_KEY } from "@/threads/sql/fork-note";
 import { withThreadEventLock } from "@/thread-events/lock";
 import { webActorFromUser } from "@/chat/actor";
-import { recordWebThreadActivity } from "./web-input";
+import { recordWebThreadActivity } from "@/threads/actions/web-input";
 import { piMessageFromHistoryItem } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { loadReplyAgentMessage } from "@/delivery/reply-messages";
 import { appendHistoryBase } from "@/core/history/base";
-import { juniorThreadEvents, juniorThreads } from "@/db/schema";
-import { isForkable } from "./kind-behavior";
+import { juniorThreads } from "@/db/schema";
+import { isForkable } from "@/threads/kind-behavior";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";
-import type { TopLevelThreadKind } from "./store";
-
-const FORK_NOTE_KEY = "fork:note";
+import type { TopLevelThreadKind } from "@/threads/store";
 
 const FORK_NOTE =
   "This Thread is a fork: the earlier messages come from another Thread. Its Sandbox files, active work, approvals, credentials, Watches, Automations, and delivery location do not carry over, and earlier file paths and runtime context belong to it. Verify files in the current Sandbox before you use them.";
@@ -161,15 +159,4 @@ function hasUnfinishedToolCalls(messages: readonly PiMessage[]): boolean {
     }
   }
   return pending.size > 0;
-}
-
-const forkNote = alias(juniorThreadEvents, "fork_note");
-
-export function legacyNotCopiedByFork(): SQL {
-  return sql`not exists (
-    select 1 from ${juniorThreadEvents} as ${sql.identifier("fork_note")}
-    where ${forkNote.threadId} = ${juniorThreadEvents.threadId}
-      and ${forkNote.idempotencyKey} = ${FORK_NOTE_KEY}
-      and ${forkNote.seq} > ${juniorThreadEvents.seq}
-  )`;
 }

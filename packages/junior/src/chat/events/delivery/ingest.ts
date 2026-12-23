@@ -6,7 +6,7 @@ import type { AuthorTrust } from "@/chat/identities/trust";
 import {
   addQuietEventNote,
   enqueueEventNotification,
-} from "@/chat/events/notification";
+} from "@/chat/events/delivery/notification";
 import { receivesQuietEvents } from "@/chat/events/quiet-events";
 import { resolveEventMentions } from "@/chat/events/people";
 import {

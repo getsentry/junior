@@ -13,7 +13,7 @@ import {
   teamId,
 } from "../fixtures/event-automations";
 import { listThreadAnnotations } from "@/chat/plugins/annotations";
-import { loadPendingMessageCards } from "@/threads/pending-cards";
+import { loadPendingMessageCards } from "@/threads/actions/pending-cards";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { eq } from "drizzle-orm";

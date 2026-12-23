@@ -5,7 +5,7 @@ import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import { basePluginContext } from "@/chat/plugins/hook-context";
 import { runPluginHooksAtOnce } from "@/chat/plugins/hook-runner";
 import type { PluginPromptContributionContext } from "@/chat/plugins/prompt";
-import { renderPluginContextSection } from "@/chat/prompt";
+import { renderPluginContextSection } from "@/chat/plugins/prompt-contributions";
 
 export async function appendPluginCompactionContext(
   app: Pick<BaseContext, "config" | "sql" | "state"> &

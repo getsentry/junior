@@ -9,7 +9,7 @@ import {
   CODE_MODE_CALL_STATUS_TEXT,
   CODEMODE_TOOL_NAME,
   type CodeModeCallStatus,
-} from "@/chat/codemode/result";
+} from "@/chat/tool-support/codemode-result";
 import {
   serializeError,
   toJsonValue,

@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
-import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
+import { runWithTurnRequestDeadline } from "@/chat/queue/request-deadline";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { getCachedSnapshot } from "@/chat/sandbox/snapshot/resolve";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";

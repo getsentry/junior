@@ -15,7 +15,7 @@ import type {
   CredentialSystemActor,
 } from "@/chat/credentials/context";
 import type { AgentDispatch } from "@/chat/agent/types";
-import type { AgentTurnSurface } from "@/chat/agent/types";
+import type { AgentTurnSurface } from "@/chat/tool-support/agent-tools";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 
 export type DispatchStatus =

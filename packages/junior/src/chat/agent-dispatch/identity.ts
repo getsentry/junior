@@ -1,18 +1,10 @@
+import type { IdentityDispatcher } from "@/chat/plugins/hooks/routes";
 import type { AppContext } from "@/app/context-types";
-import {
-  identityDispatchOptionsSchema,
-  type IdentityDispatchOptions,
-  type IdentityDispatchResult,
-} from "@sentry/junior-plugin-api";
+import { identityDispatchOptionsSchema } from "@sentry/junior-plugin-api";
 import { webActorFromUser } from "@/chat/actor";
-import { createAndEnqueueThread } from "@/threads/web-input";
+import { createAndEnqueueThread } from "@/threads/actions/web-input";
 import { findTrustedUser } from "@/chat/identities/trust";
 import { logInfo } from "@/chat/logging";
-
-export type IdentityDispatcher = (
-  plugin: string,
-  options: IdentityDispatchOptions,
-) => Promise<IdentityDispatchResult>;
 
 export function createIdentityDispatcher(
   app: Pick<

@@ -10,7 +10,10 @@ import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { webActorFromUser } from "@/chat/actor";
-import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
+import {
+  createThreadId,
+  recordWebThreadActivity,
+} from "@/threads/actions/web-input";
 import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
 import { readPluginUserPage } from "@/chat/plugins/user-pages";
 import { migratePluginsToSql } from "@/cli/upgrade/migrations/plugin-sql";

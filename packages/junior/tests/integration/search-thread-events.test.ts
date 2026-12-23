@@ -6,7 +6,7 @@ import {
   type PluginEmbedder,
 } from "@sentry/junior-plugin-api";
 import { webActorFromUser } from "@/chat/actor";
-import { recordWebThreadActivity } from "@/threads/web-input";
+import { recordWebThreadActivity } from "@/threads/actions/web-input";
 import { embedThreadEvents } from "@/threads/event-embedding";
 import { storeThreadEventLexemes } from "@/threads/event-lexemes";
 import { createSearchThreadEventsTool } from "@/chat/tools/search-thread-events";

@@ -11,24 +11,27 @@ import {
   appendAndEnqueueWebMessage,
   createAndEnqueueThread,
   createThreadId,
-} from "@/threads/web-input";
+} from "@/threads/actions/web-input";
 import { webMessageId } from "@/threads/web-message-id";
 import type { AppContext } from "@/app/context-types";
 import type { JuniorSqlExecutor } from "@/db/db";
 import type { InboundMessageDelivery } from "@/turn-steps/inbound-message";
 import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
 import { hasInput } from "@/core/turn/inbox";
-import { markThreadRead } from "./read-position";
+import { markThreadRead } from "@/threads/read-position";
 import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import { throwApiError } from "@/operations/http";
 import type {
   AcceptedThreadMessage,
   CreateThreadBody,
   CreateThreadMessageBody,
-} from "./schema/create";
-import { canAddThreadMessages, readThreadAccessFromSql } from "./access";
+} from "@/threads/schema/create";
+import {
+  canAddThreadMessages,
+  readThreadAccessFromSql,
+} from "@/threads/access";
 import { getSpaceRoot } from "@/spaces/root";
-import { requireSpaceForWork } from "./space";
+import { requireSpaceForWork } from "@/threads/space";
 
 async function verifyUploads(
   executor: JuniorSqlExecutor,

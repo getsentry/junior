@@ -12,21 +12,18 @@ import { getPersonStopTurnId } from "@/chat/child-agents/ids";
 import { enqueueStarterUpdate } from "@/chat/child-agents/result";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/threads/agent-event-type";
 import { EVENT_SYSTEM_ACTOR } from "@/chat/events/actor";
-import { enqueueAutomatedInput } from "@/threads/session-stop";
+import { enqueueAutomatedInput } from "@/threads/actions/session-stop";
 import { CORE_EVENT_NAMESPACE, eventGuidance } from "@/chat/events/catalog";
 import {
   addQuietEventNote,
   createEventInboundMessage,
   type EventNotification,
-} from "@/chat/events/notification";
+} from "@/chat/events/delivery/notification";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { deliverWatch, isQuietEvent } from "@/chat/events/store";
 import { renderTaskInput } from "@/chat/task-input";
-import {
-  isAgentResourceType,
-  type MatchedWatch,
-  type UpdateKey,
-} from "./watch-events";
+import { isAgentResourceType, type UpdateKey } from "@/threads/watch-events";
+import type { MatchedWatch } from "@/threads/actions/publish-agent-update";
 
 const SUMMARIES: Record<AgentUpdateStatus, string> = {
   blocked: "The conversation is blocked.",

@@ -9,7 +9,7 @@ import {
 import {
   stopThreadTree,
   type StopThreadWorkResult,
-} from "@/threads/session-stop";
+} from "@/threads/actions/session-stop";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import type { ThreadStore } from "@/threads/store";
 import type { InboundMessageClaim } from "@/turn-steps/inbound-message";

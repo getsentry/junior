@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inviteToThread } from "@/threads/participation";
 import { inboxItemCountSchema, inboxItemListSchema } from "@/api/schema";
-import { createEventAppPublisher } from "@/chat/events/app-publisher";
+import { createEventAppPublisher } from "@/chat/events/delivery/app-publisher";
 import { getInboxItem } from "@/inbox/store";
 import { listWaitingThreads } from "@/inbox/waiting";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";

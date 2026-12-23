@@ -24,14 +24,15 @@ import type {
 } from "@sentry/junior-plugin-api";
 import type { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import type { AgentTurnSurface } from "@/chat/agent/types";
+import type { AgentTurnSurface } from "@/chat/tool-support/agent-tools";
 import type { Skill, SkillMetadata } from "@/chat/skills";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
 import type { JuniorToolOutput } from "@/chat/tool-support/structured-result";
 import type { WebActor, LocalActor, Actor, SlackActor } from "@/chat/actor";
 import type { SlackActionToken } from "@/chat/slack/action-token";
 import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";
-import type { MessageAgent, SpawnAgent } from "@/chat/agent/types";
+import type { MessageAgent } from "@/chat/tool-support/agent-tools";
+import type { SpawnAgent } from "@/chat/tool-support/agent-tools";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { Workspace } from "@/workspaces/types";
 import type { ThreadPrivacy } from "@/chat/thread-privacy";

@@ -14,7 +14,10 @@ import {
 } from "@/chat/tool-support/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
 import type { JsonObject, JsonValue, ToolCall } from "@earendil-works/pi-ai";
-import { CODEMODE_TOOL_NAME, codeModeAttemptId } from "@/chat/codemode/result";
+import {
+  CODEMODE_TOOL_NAME,
+  codeModeAttemptId,
+} from "@/chat/tool-support/codemode-result";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { ToolResult } from "@/core/tool";

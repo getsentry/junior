@@ -1,8 +1,15 @@
-import type { CodeModeErrorKind } from "@/chat/codemode/telemetry";
 import type { ToolActionRejectionMarker } from "@/chat/guardian/history";
 import type { ToolResultNudge } from "@/chat/plugins/after-tool-hooks";
 
 export const CODEMODE_TOOL_NAME = "codemode";
+
+export type CodeModeErrorKind =
+  | "script"
+  | "timeout"
+  | "memory"
+  | "missing_tool"
+  | "aborted"
+  | "sandbox";
 
 export type CodeModeCallStatus =
   | "ok"

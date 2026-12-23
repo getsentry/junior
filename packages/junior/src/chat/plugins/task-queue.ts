@@ -1,10 +1,6 @@
-import type { AppContext } from "@/app/context-types";
 import type { BaseContext } from "@/base-context";
 import { createHash } from "node:crypto";
 import * as z from "zod";
-import type { ShowInboxItem } from "@/inbox/changes";
-import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
-import type { SendPluginTask } from "./task-runner";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
 import { type QueueMessageMetadata } from "@/queue/contract";
@@ -19,6 +15,11 @@ export interface PluginTaskSendOptions {
   delaySeconds?: number | undefined;
   idempotencyKey?: string;
 }
+
+export type SendPluginTask = (
+  message: PluginTaskQueueMessage,
+  options?: PluginTaskSendOptions,
+) => Promise<void>;
 
 export const PLUGIN_TASK_MAX_DELIVERIES = 5;
 const PLUGIN_TASK_SIGN_CONTEXT = "junior.plugin_task_queue.v1";
@@ -158,10 +159,11 @@ function logPluginTaskQueueMessageRejected(
 }
 
 interface PluginTaskCallbackOptions {
-  app: AppContext;
-  events?: AppEventPublisher;
-  sendPluginTask?: SendPluginTask;
-  showInboxItem?: ShowInboxItem;
+  app: Pick<BaseContext, "config" | "queue">;
+  process: (
+    message: PluginTaskQueueMessage,
+    delivery: { deliveryCount: number },
+  ) => Promise<void>;
 }
 
 function pluginTaskCallback(options: PluginTaskCallbackOptions) {
@@ -170,9 +172,7 @@ function pluginTaskCallback(options: PluginTaskCallbackOptions) {
     onRejected: logPluginTaskQueueMessageRejected,
     retryDelaySeconds: pluginTaskRetryDelaySeconds,
     run: async (message, metadata) => {
-      const { processPluginTask } = await import("./task-runner");
-      await processPluginTask(message, {
-        ...options,
+      await options.process(message, {
         deliveryCount: metadata.deliveryCount,
       });
     },

@@ -16,16 +16,16 @@ import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueThread,
-} from "@/threads/web-input";
+} from "@/threads/actions/web-input";
 import { spawnChildAgent } from "@/chat/child-agents/create";
-import { stopThreadTree } from "@/threads/session-stop";
+import { stopThreadTree } from "@/threads/actions/session-stop";
 import { getThreadStoppedAtMs } from "@/threads/stop-state";
 import type { ToolDefinition } from "@/core/tool";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { projectThreadMessages } from "@/threads/message-projection";
-import { createEventInboundMessage } from "@/chat/events/notification";
+import { createEventInboundMessage } from "@/chat/events/delivery/notification";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import {
   startLocalVercelQueueServer,

@@ -14,7 +14,7 @@ import {
   threadDetailReportSchema,
 } from "@/api/schema";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import { stopThreadTree } from "@/threads/session-stop";
+import { stopThreadTree } from "@/threads/actions/session-stop";
 import { getSpaceRoot } from "@/spaces/root";
 import { createSpace } from "@/spaces/store";
 import { changeTodos } from "@/chat/todos/store";

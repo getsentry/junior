@@ -39,7 +39,7 @@ import {
 } from "@/chat/tool-support/definition";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
+import { CODEMODE_TOOL_NAME } from "@/chat/tool-support/codemode-result";
 import { createCodeModeTool } from "@/chat/tools/codemode";
 import { createExecuteToolTool } from "@/chat/tools/execute-tool";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";

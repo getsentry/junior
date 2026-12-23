@@ -1,7 +1,7 @@
 import type { SourcedUnreadInput } from "@/core/turn/inbox";
 import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
-import { stopShowsWaitingInput } from "./kind-behavior";
-import type { StopThreadTurnResponse } from "./schema/stop";
+import { stopShowsWaitingInput } from "@/threads/kind-behavior";
+import type { StopThreadTurnResponse } from "@/threads/schema/stop";
 
 export function returnedStopMessages(
   inputs: readonly SourcedUnreadInput[],

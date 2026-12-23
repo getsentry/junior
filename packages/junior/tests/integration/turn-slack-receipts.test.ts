@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { stopThreadTree } from "@/threads/session-stop";
+import { stopThreadTree } from "@/threads/actions/session-stop";
 import { stopTurns } from "@/core/turn/schedule";
 import { DeliveryRetryableError } from "@/delivery/deliver";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";

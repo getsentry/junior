@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq, ne } from "drizzle-orm";
 import { AGENT_UPDATE_EVENT_TYPE } from "@/threads/agent-event-type";
-import { deliverAgentUpdate } from "@/threads/agent-update-delivery";
+import { deliverAgentUpdate } from "@/threads/actions/agent-update-delivery";
 import { updateEventKey } from "@/threads/watch-events";
 import { getWatch, isQuietEvent, type Watch } from "@/chat/events/store";
 import { mapBounded } from "@/fan-out";

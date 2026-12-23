@@ -11,7 +11,7 @@ import { unwrapCurrentInstruction } from "@/chat/current-instruction";
 import { renderThreadContext } from "@/chat/input-tags";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { foldSystemMessages } from "@/chat/pi/agent-history";
-import type { ContextSummary } from "@/chat/agent/context-summary";
+import type { ContextSummary } from "@/chat/services/context-summary";
 import {
   calculateContextCompactionTargetTokens,
   calculateContextCompactionTriggerTokens,

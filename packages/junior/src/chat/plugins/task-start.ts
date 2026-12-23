@@ -6,7 +6,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { startedPluginTaskIdempotencyKey } from "./task-queue";
-import type { SendPluginTask } from "./task-runner";
+import type { SendPluginTask } from "./task-queue";
 
 export function startedTaskDefinition(
   tasks: PluginTasks | undefined,

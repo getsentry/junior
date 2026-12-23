@@ -19,7 +19,7 @@ import { createPluginState } from "@/chat/plugins/state";
 import { createPluginUsers } from "@/chat/plugins/viewer";
 import type { ShowInboxItem } from "@/inbox/changes";
 import { createPluginInboxItems } from "@/inbox/plugin";
-import type { SendPluginTask } from "@/chat/plugins/task-runner";
+import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { createPluginTaskStarter } from "@/chat/plugins/task-start";
 import {
   buildDispatchId,
@@ -27,7 +27,7 @@ import {
   getPluginDispatchProjection,
   isTerminalDispatchStatus,
 } from "./store";
-import type { IdentityDispatcher } from "./identity";
+import type { IdentityDispatcher } from "@/chat/plugins/hooks/routes";
 import { enqueueAgentDispatch } from "./work";
 import type { BoundDispatchOptions, SlackDispatchOptions } from "./types";
 import {

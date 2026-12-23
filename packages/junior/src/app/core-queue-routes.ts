@@ -3,7 +3,7 @@ import type { AppContext } from "@/app/context-types";
 import { createTools } from "@/app/tool-support/create-tools";
 import { staticToolDefinitions } from "@/app/tool-support/registry";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { SendPluginTask } from "@/chat/plugins/task-runner";
+import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { automationTurnEndedConsumer } from "@/automations/turn-ended";
 import { slackPassiveRouteConsumer } from "@/chat/ingress/slack-passive-route";
 import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";

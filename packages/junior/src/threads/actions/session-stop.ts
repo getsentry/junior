@@ -16,7 +16,7 @@ import {
 } from "@/core/turn/schedule";
 import { withThreadEventLock } from "@/thread-events/lock";
 import { juniorThreads } from "@/db/schema";
-import { publishAgentUpdate } from "@/threads/watch-events";
+import { publishAgentUpdate } from "@/threads/actions/publish-agent-update";
 import { nextDetailVersion } from "@/threads/sql/detail-version";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import {
@@ -34,7 +34,7 @@ import {
   deleteCoreStopRecord,
   readCoreStopRecord,
   saveCoreStopRecord,
-} from "./core-stop-record";
+} from "@/threads/actions/core-stop-record";
 import { createEngineContext } from "@/turn-steps/engine-context";
 
 export type StopThreadWorkResult =

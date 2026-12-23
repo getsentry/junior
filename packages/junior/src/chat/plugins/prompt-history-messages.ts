@@ -8,7 +8,7 @@ import {
   isToolResultMessage,
   normalizeToolNameFromResult,
 } from "@/chat/pi/transcript";
-import { readPluginContributions } from "@/chat/prompt";
+import { readPluginContributions } from "@/chat/plugins/prompt-contributions";
 import { isCompactionSummaryText } from "@/chat/services/context-compaction-marker";
 import { TURN_CONTEXT_TAG } from "@/chat/turn-context-tag";
 

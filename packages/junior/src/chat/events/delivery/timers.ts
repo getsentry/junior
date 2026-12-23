@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { ingestEvent } from "@/chat/events/ingest";
+import { ingestEvent } from "@/chat/events/delivery/ingest";
 import { takeDueTimerWatches } from "@/chat/events/store";
 import { SYSTEM_AUTHOR } from "@/chat/identities/trust";
 

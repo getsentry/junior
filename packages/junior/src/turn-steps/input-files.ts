@@ -3,7 +3,7 @@ import {
   attachmentContentParts,
   type UserContentPart,
 } from "@/chat/agent/prompt";
-import type { AgentAttachment } from "@/chat/agent/types";
+import type { AgentAttachment } from "@/chat/attachments/agent-attachment";
 import {
   loadInputAttachments,
   type ModelImageCount,

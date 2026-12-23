@@ -3,7 +3,7 @@ import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { and, eq, inArray } from "drizzle-orm";
 import type { ThreadEvent, NewThreadEvent } from "@/threads/history";
 import { toStoredThreadMessage } from "@/threads/messages";
-import { selectMessageCardRefs } from "@/threads/pending-cards";
+import { selectMessageCardRefs } from "@/threads/actions/pending-cards";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { mapBounded } from "@/fan-out";
 import { normalizeThreadText } from "@/chat/services/thread-memory";

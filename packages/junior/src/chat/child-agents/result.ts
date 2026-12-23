@@ -3,7 +3,7 @@ import type { Actor } from "@/chat/actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
-import { enqueueAutomatedInput } from "@/threads/session-stop";
+import { enqueueAutomatedInput } from "@/threads/actions/session-stop";
 import { getThreadStoppedAtMs } from "@/threads/stop-state";
 import type { InboundMessageSender } from "@/turn-steps/message-sender";
 import { type InboundMessage } from "@/turn-steps/inbound-message";

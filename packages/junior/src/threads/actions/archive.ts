@@ -1,6 +1,6 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
-import { stopThread } from "@/threads/stop";
+import { stopThread } from "@/threads/actions/stop";
 import type { AppContext } from "@/app/context-types";
 import { mapBounded } from "@/fan-out";
 import {
@@ -15,10 +15,10 @@ import type * as z from "zod";
 import type {
   ArchiveThreadsResponse,
   archiveThreadsBodySchema,
-} from "./schema/archive";
-import { readThreadAccessFromSql } from "./access";
-import { archiveViewerDoneThreads } from "./auto-archive";
-import { markThreadRead } from "./read-position";
+} from "@/threads/schema/archive";
+import { readThreadAccessFromSql } from "@/threads/access";
+import { archiveViewerDoneThreads } from "@/threads/auto-archive";
+import { markThreadRead } from "@/threads/read-position";
 
 type ArchiveResult =
   | { status: "conflict" | "missing" }

@@ -24,12 +24,8 @@ const LAYERS = {
     "thread-events",
   ],
   "shared services": [
-    "chat/agent",
-    "chat/agent-dispatch",
     "chat/attachments",
-    "chat/cache-warming",
     "chat/capabilities",
-    "chat/codemode",
     "chat/configuration",
     "chat/credentials",
     "chat/egress",
@@ -48,10 +44,24 @@ const LAYERS = {
     "chat/sandbox",
     "chat/services",
     "chat/tool-support",
-    "chat/tools",
     "operations",
     "reporting",
     "threads",
+  ],
+  engine: [
+    "chat/agent",
+    "chat/agent-dispatch",
+    "chat/cache-warming",
+    "chat/codemode",
+    "chat/events/delivery",
+    "chat/prompt.ts",
+    "chat/system-prompt-table.ts",
+    "chat/system-prompt.ts",
+    "chat/tools",
+    "threads/actions",
+    "threads/operations",
+    "threads/operations.ts",
+    "threads/routes.ts",
     "turn-steps",
   ],
   [FEATURES]: [
@@ -104,7 +114,7 @@ const LAYERS = {
   ],
 };
 const LAYER_ORDER = Object.keys(LAYERS);
-// TODO: Remove when shared services and features have a context type of their own.
+// TODO: Remove when shared services, the engine, and features have a context type of their own.
 const APP_CONTEXT = "app/context-types.ts";
 const NEVER_IMPORTS_APP_CONTEXT = new Set(["chat/memory"]);
 

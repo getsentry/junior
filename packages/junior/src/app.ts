@@ -45,7 +45,12 @@ import { GET as mcpOauthClientMetadataGET } from "@/handlers/mcp-oauth-client-me
 import { GET as oauthCallbackGET } from "@/handlers/oauth-callback";
 import { GET as oauthGatewayGET } from "@/handlers/oauth-gateway";
 import { OAUTH_GATEWAY_ROUTE } from "@/chat/oauth-gateway";
-import { parseEmail, isAllowedDomain } from "@/chat/identities/trust";
+import { ingestEvent } from "@/chat/events/delivery/ingest";
+import {
+  isAllowedDomain,
+  parseEmail,
+  SYSTEM_AUTHOR,
+} from "@/chat/identities/trust";
 import { findUserByEmail } from "@/chat/plugins/viewer";
 import { handleSandboxEgressRoute } from "@/handlers/sandbox-egress-route";
 import { GET as sandboxEgressSignalsGET } from "@/handlers/sandbox-egress-signals";
@@ -64,10 +69,8 @@ import {
   type PluginTaskQueueMessage,
   type PluginTaskSendOptions,
 } from "@/chat/plugins/task-queue";
-import {
-  processPluginTask,
-  type SendPluginTask,
-} from "@/chat/plugins/task-runner";
+import { processPluginTask } from "@/turn-steps/plugin-task-runner";
+import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { createVercelCacheWarmupCallback } from "@/chat/cache-warming/queue";
 import { createVercelWorkspaceSnapshotJobCallback } from "@/chat/sandbox/snapshot/job-callback";
 import { createVercelArtifactPublishJobCallback } from "@/artifacts/publish-job";
@@ -98,7 +101,7 @@ import { readHostManifest, serveArtifact } from "@/artifacts/serve";
 import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
 import { publicImageGET } from "@/handlers/public-images";
 import type { WaitUntilFn } from "./wait-until";
-import { createEventAppPublisher } from "@/chat/events/app-publisher";
+import { createEventAppPublisher } from "@/chat/events/delivery/app-publisher";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { receiveLocalOAuthCredential } from "@/chat/local/credential-sync";
 import type { StateAdapter } from "chat";
@@ -679,9 +682,16 @@ async function mountApp({
   app.post(JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE, (c) => {
     pluginTaskPOST ??= createVercelPluginTaskCallback({
       app: context,
-      events,
-      sendPluginTask,
-      showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
+      process: (message, { deliveryCount }) =>
+        processPluginTask(message, {
+          app: context,
+          deliveryCount,
+          events,
+          sendPluginTask,
+          showInboxItem: createInboxItemShow(context, () =>
+            context.slackAdapter(),
+          ),
+        }),
     });
     return pluginTaskPOST(c.req.raw);
   });
@@ -694,7 +704,11 @@ async function mountApp({
   app.post(JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE, (c) => {
     workspaceSnapshotJobPOST ??= createVercelWorkspaceSnapshotJobCallback(
       context,
-      (message) => processWorkspaceSnapshotJob(context, message),
+      (message) =>
+        processWorkspaceSnapshotJob(context, message, {
+          publishEvent: (event) =>
+            ingestEvent(context, event, { author: SYSTEM_AUTHOR }),
+        }),
     );
     return workspaceSnapshotJobPOST(c.req.raw);
   });

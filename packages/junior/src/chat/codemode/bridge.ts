@@ -1,3 +1,4 @@
+import type { CodeModeErrorKind } from "@/chat/tool-support/codemode-result";
 import { randomInt } from "node:crypto";
 import {
   CodemodeSandbox,
@@ -21,10 +22,12 @@ import type {
 } from "@/chat/tool-support/script-tool-call";
 import {
   codeModeSpanAttributes,
-  type CodeModeErrorKind,
   type CodeModeTelemetry,
 } from "@/chat/codemode/telemetry";
-import type { CodeModeCall, CodeModeResult } from "@/chat/codemode/result";
+import type {
+  CodeModeCall,
+  CodeModeResult,
+} from "@/chat/tool-support/codemode-result";
 import { redirectDeclarations, scriptRedirect } from "@/chat/codemode/redirect";
 import {
   renderToolNameHint,

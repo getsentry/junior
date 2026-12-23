@@ -19,7 +19,7 @@ import type { JuniorApiEnv } from "@/operations/route-env";
 import { createSlackActor } from "@/chat/actor";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
-import { createEventAppPublisher } from "@/chat/events/app-publisher";
+import { createEventAppPublisher } from "@/chat/events/delivery/app-publisher";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { actOnInboxItem } from "@/inbox/actions";
 import { upsertReplyNotice } from "@/inbox/reply-notice";

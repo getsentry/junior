@@ -4,9 +4,9 @@ import {
   processPluginTask,
   scheduleSessionCompletedPluginTasks,
   scheduleTurnEndedPluginTasks,
-  type SendPluginTask,
-} from "@/chat/plugins/task-runner";
-import { THREAD_METADATA_TASK } from "@/threads/metadata/task";
+} from "@/turn-steps/plugin-task-runner";
+import type { SendPluginTask } from "@/chat/plugins/task-queue";
+import { THREAD_METADATA_TASK } from "@/turn-steps/thread-metadata-task";
 import type { TurnBehavior } from "@/threads/kind-behavior";
 import type { QueueConsumer } from "@/queue/contract";
 import { slackMentionedUserIds } from "@/chat/identities/slack-mention";

@@ -6,7 +6,7 @@ import type { BaseContext } from "@/base-context";
 import { readChildThreadSender } from "@/chat/child-agents/child-input";
 import { childAgentStillWorks } from "@/chat/child-agents/store";
 import { parentResultActor } from "@/threads/kind-behavior";
-import { findUpdateWatches } from "@/threads/watch-events";
+import { findUpdateWatches } from "@/threads/actions/publish-agent-update";
 import { isEventInboundMessageId } from "@/chat/events/inbound-message-id";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/threads/structured-events";

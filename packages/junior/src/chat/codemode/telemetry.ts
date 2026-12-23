@@ -1,11 +1,4 @@
-export type CodeModeErrorKind =
-  | "script"
-  | "timeout"
-  | "memory"
-  | "missing_tool"
-  | "aborted"
-  | "sandbox";
-
+import type { CodeModeErrorKind } from "@/chat/tool-support/codemode-result";
 export interface CodeModeTelemetry {
   scriptBytes: number;
   callCount: number;

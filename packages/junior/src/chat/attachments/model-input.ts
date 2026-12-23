@@ -1,6 +1,6 @@
 import type { BaseContext } from "@/base-context";
 import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
-import type { AgentAttachment } from "@/chat/agent/types";
+import type { AgentAttachment } from "@/chat/attachments/agent-attachment";
 import type { MessageAttachment } from "./input";
 import { detectImageMediaType, isVisionImageMediaType } from "./media";
 import { readLiveAttachment } from "./store";

@@ -11,7 +11,10 @@ import { readPersonalSpendFromSql } from "@/people/spend.query";
 import type { StoredSlackActor, WebActor } from "@/chat/actor";
 import { createSqlStore } from "@/threads/sql/store";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
+import {
+  createThreadId,
+  recordWebThreadActivity,
+} from "@/threads/actions/web-input";
 import { juniorThreads, juniorIdentities, juniorUsers } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { seedPeople, turnActorIdentityId } from "./fixture";

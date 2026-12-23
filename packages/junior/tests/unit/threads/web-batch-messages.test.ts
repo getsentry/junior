@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { webActorFromUser } from "@/chat/actor";
-import { buildWebInboundMessage } from "@/threads/web-input";
+import { buildWebInboundMessage } from "@/threads/actions/web-input";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
 import { webThreadMessage } from "@/turn-steps/mailbox-input";
 import { testViewer } from "../../fixtures/user";

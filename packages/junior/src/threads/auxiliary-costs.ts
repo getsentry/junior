@@ -15,7 +15,7 @@ import {
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreadEvents } from "@/db/schema";
 import type { ThreadAuxiliaryCosts } from "./schema/thread";
-import { legacyNotCopiedByFork } from "@/threads/fork";
+import { legacyNotCopiedByFork } from "@/threads/sql/fork-note";
 
 const CORE_COST_EVENT_TYPES = [
   "compaction",

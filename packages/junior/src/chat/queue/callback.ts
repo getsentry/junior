@@ -7,7 +7,7 @@ import {
 import {
   runWithNewTurnRequestDeadline,
   runWithTurnRequestDeadline,
-} from "@/chat/runtime/request-deadline";
+} from "@/chat/queue/request-deadline";
 import type { QueueRejectReason, QueueVerifyResult } from "@/queue/sign";
 
 export interface QueueCallbackOptions<Message> {

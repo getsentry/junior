@@ -3,8 +3,8 @@ import { logException } from "@/chat/logging";
 import {
   processPluginTask,
   scheduleTurnStartedPluginTasks,
-  type SendPluginTask,
-} from "@/chat/plugins/task-runner";
+} from "@/turn-steps/plugin-task-runner";
+import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import type { EngineContext } from "@/core/engine-context";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { readsFirstTurnInputs } from "./requester";

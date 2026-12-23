@@ -39,11 +39,8 @@ import { renderTag } from "@sentry/junior-plugin-api";
 import type { ThreadSpace } from "@/spaces/configuration";
 import type { Workspace } from "@/workspaces/types";
 import { isVisionImageMediaType } from "@/chat/attachments/media";
-import type {
-  AgentAttachment,
-  AgentInstructionActor,
-  AgentRun,
-} from "@/chat/agent/types";
+import type { AgentInstructionActor, AgentRun } from "@/chat/agent/types";
+import type { AgentAttachment } from "@/chat/attachments/agent-attachment";
 
 export type UserContentPart =
   | { type: "text"; text: string }

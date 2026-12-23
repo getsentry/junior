@@ -10,7 +10,7 @@ import { threadDetailReportSchema, threadFeedSchema } from "@/api/schema";
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueThread,
-} from "@/threads/web-input";
+} from "@/threads/actions/web-input";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
 import type { ThreadStore } from "@/threads/store";
 import { createSlackSource } from "@sentry/junior-plugin-api";

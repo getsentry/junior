@@ -9,7 +9,7 @@ import {
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { createTimerWatch } from "@/chat/events/store";
-import { runTimerWatchHeartbeat } from "@/chat/events/timers";
+import { runTimerWatchHeartbeat } from "@/chat/events/delivery/timers";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   readScheduledAutomation,

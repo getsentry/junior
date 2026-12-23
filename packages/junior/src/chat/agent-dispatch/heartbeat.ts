@@ -4,7 +4,7 @@ import { createThreadEmbedder } from "@/threads/embedding";
 import { runThreadEmbeddingBackfill } from "@/threads/embedding-backfill";
 import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unlinked-oauth-tokens";
 import { syncAutomationAlerts } from "@/automations/alert-items";
-import { runTimerWatchHeartbeat } from "@/chat/events/timers";
+import { runTimerWatchHeartbeat } from "@/chat/events/delivery/timers";
 import { runInboxSnoozeTimers } from "@/inbox/snoozes/triggers";
 import {
   pushNewAutomationAlerts,
@@ -16,12 +16,12 @@ import {
   type AppEventPublisher,
 } from "@/chat/plugins/hooks/routes";
 import type { ShowInboxItem } from "@/inbox/changes";
-import type { SendPluginTask } from "@/chat/plugins/task-runner";
+import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { logException, logInfo, logWarn } from "@/chat/logging";
 import { settleStaleWorkingThreads } from "@/threads/sql/stored-status";
 import { runScheduledAutomationHeartbeat } from "@/automations/schedules/heartbeat";
 import { createHeartbeatContext } from "./context";
-import type { IdentityDispatcher } from "./identity";
+import type { IdentityDispatcher } from "@/chat/plugins/hooks/routes";
 import {
   confirmDispatchMailboxAppend,
   getDispatchRecord,

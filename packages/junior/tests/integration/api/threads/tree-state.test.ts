@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { setThreadArchive } from "@/threads/archive";
+import { setThreadArchive } from "@/threads/actions/archive";
 import {
   acceptedThreadMessageSchema,
   threadDetailReportSchema,

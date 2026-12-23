@@ -2,9 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { logInfo } from "@/chat/logging";
 import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
-import { ingestEvent } from "@/chat/events/ingest";
-import { SYSTEM_AUTHOR } from "@/chat/identities/trust";
-import { getTurnRequestDeadline } from "@/chat/runtime/request-deadline";
+import { getTurnRequestDeadline } from "@/chat/queue/request-deadline";
 import { buildSandboxEgressNetworkPolicy } from "@/chat/sandbox/egress/policy";
 import { createSandboxEgressCredentialToken } from "@/chat/sandbox/egress/session";
 import * as profile from "@/chat/sandbox/snapshot/profile";
@@ -27,17 +25,6 @@ const SNAPSHOT_BUILD_SYSTEM_ACTOR = {
 } as const;
 
 const JOB_STOP_BUFFER_MS = 40_000;
-
-async function publishFinishedEvent(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
-  >,
-  input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
-): Promise<void> {
-  const event = workspaceSnapshotFinishedEvent(input);
-  await ingestEvent(app, event, { author: SYSTEM_AUTHOR });
-}
 
 function createSnapshotBuildHelpers(
   app: Pick<
@@ -97,12 +84,15 @@ export async function processWorkspaceSnapshotJob(
   >,
   message: WorkspaceSnapshotJobMessage,
   options: {
+    publishEvent: (
+      event: ReturnType<typeof workspaceSnapshotFinishedEvent>,
+    ) => Promise<unknown>;
     signal?: AbortSignal;
-  } = {},
+  },
 ): Promise<void> {
   const publish = (
     input: Parameters<typeof workspaceSnapshotFinishedEvent>[0],
-  ) => publishFinishedEvent(app, input);
+  ) => options.publishEvent(workspaceSnapshotFinishedEvent(input));
   const workspace = await getWorkspace(app, app.sql.db(), message.workspaceId);
   if (!workspace) {
     logInfo("workspace.snapshot.job.workspace_missing", {

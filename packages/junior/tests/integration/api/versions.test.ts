@@ -12,7 +12,7 @@ import {
   VERSIONS_THREAD_LIMIT,
   versionsSchema,
 } from "@/api/schema";
-import { setThreadArchive } from "@/threads/archive";
+import { setThreadArchive } from "@/threads/actions/archive";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { setThreadTitle } from "@/threads/sql/title";
 import { resolveViewerUser } from "@/chat/plugins/viewer";

@@ -3,7 +3,7 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import type { SandboxContext } from "@/chat/sandbox/context";
 import { randomUUID } from "node:crypto";
 import { logException } from "@/chat/logging";
-import { getTurnRequestDeadline } from "@/chat/runtime/request-deadline";
+import { getTurnRequestDeadline } from "@/chat/queue/request-deadline";
 import { isAbortError } from "@/chat/sandbox/errors";
 import type { WorkspaceFinalize } from "@sentry/junior-plugin-api";
 import {

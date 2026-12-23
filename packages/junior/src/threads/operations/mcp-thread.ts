@@ -19,7 +19,7 @@ import { readThreadAuthors } from "@/threads/participants";
 import { readMessageReactions } from "@/threads/reactions";
 import { encodeThreadCursor } from "@/threads/cursor";
 import { readThreadMessageEventSeq } from "@/threads/event-page";
-import { readThreadPendingMessages } from "@/threads/pending-messages";
+import { readThreadPendingMessages } from "@/threads/actions/pending-messages";
 import type { AcceptedThreadMessage } from "@/threads/schema/create";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
 import { readAgentMessageText } from "@/chat/input-tags";

@@ -15,7 +15,7 @@ import { parentTaskText } from "@/chat/child-agents/parent-message";
 import { readAgentConfig } from "@/threads/sql/agent-config";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
-import { renderEventTaskBatch } from "@/chat/events/notification";
+import { renderEventTaskBatch } from "@/chat/events/delivery/notification";
 import { renderTaskInput } from "@/chat/task-input";
 import { authorizationCompletedText } from "@/chat/pi/thread-events";
 import { readSystemPromptFiles, type SystemPromptFiles } from "@/chat/prompt";

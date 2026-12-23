@@ -1,5 +1,7 @@
 import type { BaseContext } from "@/base-context";
-import type { CompletedTurn } from "@/threads/completed-turn";
+import type { Source } from "@sentry/junior-plugin-api";
+import type { Actor } from "@/chat/actor";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   threadMessageProvenanceSchema,
   instructionActors,
@@ -11,10 +13,27 @@ import { findTurnRequester, inputProvenance } from "./requester";
 
 const CONTEXT: ThreadMessageProvenance = { authority: "context" };
 
-export async function readCoreCompletedTurn(
+const CORE_TURN_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export type CompletedTurn = {
+  threadId: string;
+  turnId: string;
+  completedAtMs: number;
+  source: Source | undefined;
+  actor: Actor | undefined;
+  actors: Actor[];
+  messages: Array<{
+    message: PiMessage;
+    provenance: ThreadMessageProvenance;
+  }>;
+};
+
+export async function readCompletedTurn(
   app: Pick<BaseContext, "config" | "sql">,
   turnId: string,
 ): Promise<CompletedTurn | undefined> {
+  if (!CORE_TURN_ID.test(turnId)) return undefined;
   const ctx = { app, executor: app.sql };
   const turn = await findTurn(ctx, turnId);
   if (turn?.state !== "completed" || !turn.endedAt) {
@@ -29,7 +48,6 @@ export async function readCoreCompletedTurn(
     source: requester.source,
     actor: requester.payload.actor,
     actors: instructionActors(inputs.map(inputProvenance)),
-    dispatchId: undefined,
     messages: history.flatMap(({ message, provenance }) =>
       message.role === "system"
         ? []

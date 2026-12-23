@@ -5,8 +5,8 @@ import { throwApiError } from "@/operations/http";
 import type {
   SteerThreadPendingMessagesBody,
   SteerThreadPendingMessagesResponse,
-} from "./schema/pending-messages";
-import { readThreadAccessFromSql } from "./access";
+} from "@/threads/schema/pending-messages";
+import { readThreadAccessFromSql } from "@/threads/access";
 import { and, inArray, sql } from "drizzle-orm";
 import { steerWaitingInputsWhere } from "@/core/turn/schedule";
 import { juniorTurnInbox } from "@/db/schema";

@@ -21,7 +21,7 @@ import { makeSpaceRoot } from "@/spaces/space-root";
 import type { SpaceKind } from "./schema/space";
 import { setThreadTitle } from "@/threads/sql/title";
 import { webActorFromUser } from "@/chat/actor";
-import { recordWebThreadActivity } from "@/threads/web-input";
+import { recordWebThreadActivity } from "@/threads/actions/web-input";
 import {
   juniorThreadParticipants,
   juniorThreads,

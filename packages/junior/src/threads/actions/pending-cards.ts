@@ -21,7 +21,7 @@ import {
   resolveMessageCards,
   type MessageCard,
   type MessageCardRef,
-} from "./cards";
+} from "@/threads/cards";
 
 type CardSources = {
   events: Pick<ThreadEventStore, "loadByIdempotencyKey" | "query">;

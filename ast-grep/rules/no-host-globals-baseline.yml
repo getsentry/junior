@@ -25,7 +25,7 @@ ignores:
   - packages/junior/src/chat/plugins/parent-agent-fields.ts
   - packages/junior/src/chat/plugins/purge-threads.ts
   - packages/junior/src/chat/plugins/started-task-runner.ts
-  - packages/junior/src/chat/plugins/task-runner.ts
+  - packages/junior/src/turn-steps/plugin-task-runner.ts
   - packages/junior/src/chat/plugins/user-pages.ts
   - packages/junior/src/chat/system-prompt.ts
   - packages/junior/src/deployment.ts
@@ -43,7 +43,7 @@ metadata:
     packages/junior/src/chat/plugins/parent-agent-fields.ts: 2
     packages/junior/src/chat/plugins/purge-threads.ts: 2
     packages/junior/src/chat/plugins/started-task-runner.ts: 2
-    packages/junior/src/chat/plugins/task-runner.ts: 3
+    packages/junior/src/turn-steps/plugin-task-runner.ts: 3
     packages/junior/src/chat/plugins/user-pages.ts: 3
     packages/junior/src/chat/system-prompt.ts: 2
     packages/junior/src/deployment.ts: 2

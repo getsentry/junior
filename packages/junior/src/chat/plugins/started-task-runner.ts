@@ -22,7 +22,7 @@ import {
   PLUGIN_TASK_MAX_DELIVERIES,
   type StartedPluginTaskMessage,
 } from "./task-queue";
-import type { SendPluginTask } from "./task-runner";
+import type { SendPluginTask } from "./task-queue";
 import { createPluginTaskStarter, startedTaskDefinition } from "./task-start";
 
 interface StartedTaskOptions {

@@ -5,7 +5,7 @@ import {
   eventBatchMessageMeta,
   eventTaskFacts,
   timerWatchCredentialSubject,
-} from "@/chat/events/notification";
+} from "@/chat/events/delivery/notification";
 import type { InboxItemChangeRecord } from "@/inbox/change-record";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { renderTaskInput } from "@/chat/task-input";

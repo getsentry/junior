@@ -1,12 +1,12 @@
-import { cancelPendingInputs } from "./cancel-inputs";
+import { cancelPendingInputs } from "@/threads/actions/cancel-inputs";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { throwApiError } from "@/operations/http";
 import type {
   CancelThreadPendingMessagesBody,
   CancelThreadPendingMessagesResponse,
-} from "./schema/pending-messages";
-import { readThreadAccessFromSql } from "./access";
+} from "@/threads/schema/pending-messages";
+import { readThreadAccessFromSql } from "@/threads/access";
 
 export async function cancelThreadPendingMessagesForViewer(
   app: Pick<

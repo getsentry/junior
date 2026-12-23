@@ -14,7 +14,7 @@ import {
   ContextSummaryError,
   requestContextSummary,
   type ContextSummary,
-} from "@/chat/agent/context-summary";
+} from "@/chat/services/context-summary";
 import {
   runWithThreadPrivacy,
   type ThreadPrivacy,

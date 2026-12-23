@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import { createEventAppPublisher } from "@/chat/events/app-publisher";
+import { createEventAppPublisher } from "@/chat/events/delivery/app-publisher";
 import { createPluginEventPublisher } from "@/chat/plugins/hooks/routes";
 import { basePluginContext } from "@/chat/plugins/hook-context";
 import { createPluginState } from "@/chat/plugins/state";

@@ -4,7 +4,7 @@ import {
   eventTaskFactsSchema,
   type EventTaskFacts,
 } from "@/chat/events/watch-creator";
-import { enqueueAutomatedInput } from "@/threads/session-stop";
+import { enqueueAutomatedInput } from "@/threads/actions/session-stop";
 import {
   renderTaskBatchInput,
   renderTaskInput,

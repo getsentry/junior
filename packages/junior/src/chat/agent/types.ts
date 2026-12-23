@@ -1,3 +1,9 @@
+import type { AgentAttachment } from "@/chat/attachments/agent-attachment";
+import type {
+  AgentTurnSurface,
+  MessageAgent,
+  SpawnAgent,
+} from "@/chat/tool-support/agent-tools";
 import type { AgentInstructionInput } from "@/chat/agent/instruction-input";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import type { TurnWatch } from "@/chat/events/watch-creator";
@@ -24,8 +30,6 @@ import type { ThreadMessageProvenance } from "@/threads/provenance";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
 import type { SlackActionToken } from "@/chat/slack/action-token";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
-import type { AgentType } from "@/chat/child-agents/agent-types";
-import type { ChildAgentKind } from "@/chat/child-agents/types";
 import type {
   ImageGenerateToolDeps,
   ViewImageToolDeps,
@@ -35,16 +39,6 @@ import type {
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
-
-export type AgentTurnSurface = "slack" | "api" | "scheduler" | "internal";
-
-export type AgentAttachment = {
-  attachmentId?: string;
-  data?: Buffer;
-  mediaType: string;
-  filename?: string;
-  promptText?: string;
-};
 
 export type AgentInstructionActor = {
   authorId?: string;
@@ -66,40 +60,6 @@ type AgentSteeringMessage = {
   attachments?: AgentAttachment[];
   storedAttachments?: readonly MessageAttachment[];
 };
-
-export type SpawnAgentInput = {
-  agentType?: AgentType;
-  fork?: boolean;
-  kind?: ChildAgentKind;
-  name?: string;
-  reasoningLevel?: TurnReasoningLevel;
-  task: string;
-  title?: string;
-};
-
-export type SpawnAgentResult = {
-  childThreadId: string;
-};
-
-export type SpawnAgent = (
-  input: SpawnAgentInput,
-  options: { signal?: AbortSignal; toolCallId: string },
-) => Promise<SpawnAgentResult>;
-
-export type MessageAgentInput = {
-  to: string;
-  text: string;
-};
-
-export type MessageAgentResult = {
-  threadId: string;
-  delivery: "noted" | "queued" | "started";
-};
-
-export type MessageAgent = (
-  input: MessageAgentInput,
-  options: { signal?: AbortSignal; toolCallId: string },
-) => Promise<MessageAgentResult>;
 
 type AgentInstruction = {
   text: string;

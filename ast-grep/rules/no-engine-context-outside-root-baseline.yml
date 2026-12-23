@@ -11,17 +11,17 @@ files:
   - packages/junior/src/**/*.ts
 ignores:
   - packages/junior/src/chat/ingress/slack-passive-route.ts
-  - packages/junior/src/threads/cancel-inputs.ts
-  - packages/junior/src/threads/session-stop.ts
-  - packages/junior/src/threads/steer-pending-messages.ts
+  - packages/junior/src/threads/actions/cancel-inputs.ts
+  - packages/junior/src/threads/actions/session-stop.ts
+  - packages/junior/src/threads/actions/steer-pending-messages.ts
   - packages/junior/src/turn-steps/inbound-append.ts
   - packages/junior/src/turn-steps/ingress.ts
 metadata:
   baseline:
     packages/junior/src/chat/ingress/slack-passive-route.ts: 1
-    packages/junior/src/threads/cancel-inputs.ts: 1
-    packages/junior/src/threads/session-stop.ts: 1
-    packages/junior/src/threads/steer-pending-messages.ts: 1
+    packages/junior/src/threads/actions/cancel-inputs.ts: 1
+    packages/junior/src/threads/actions/session-stop.ts: 1
+    packages/junior/src/threads/actions/steer-pending-messages.ts: 1
     packages/junior/src/turn-steps/inbound-append.ts: 1
     packages/junior/src/turn-steps/ingress.ts: 1
 rule:

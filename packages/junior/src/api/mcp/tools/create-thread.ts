@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
-import { createThreadForViewer } from "@/threads/create";
+import { createThreadForViewer } from "@/threads/actions/create";
 import { threadTitleSchema } from "@/threads/schema/title";
 import {
   mcpToolAcceptedMessage,

@@ -14,7 +14,7 @@ import { loadLatestBackgroundCompaction } from "@/chat/services/background-compa
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { foldSystemMessages } from "@/chat/pi/agent-history";
-import type { ContextSummary } from "@/chat/agent/context-summary";
+import type { ContextSummary } from "@/chat/services/context-summary";
 import { trimTrailingAssistantMessages } from "@/chat/pi/transcript";
 import {
   calculateContextCompactionTargetTokens,

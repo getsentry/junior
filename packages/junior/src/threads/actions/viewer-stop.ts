@@ -1,11 +1,11 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { stopThread } from "@/threads/stop";
+import { stopThread } from "@/threads/actions/stop";
 import { webActorUserIds } from "@/threads/legacy-web-actor-id";
-import { returnedStopMessages } from "@/threads/returned-stop-messages";
+import { returnedStopMessages } from "@/threads/actions/returned-stop-messages";
 import type { AppContext } from "@/app/context-types";
 import { throwApiError } from "@/operations/http";
-import type { StopThreadTurnResponse } from "./schema/stop";
-import { readThreadAccessFromSql } from "./access";
+import type { StopThreadTurnResponse } from "@/threads/schema/stop";
+import { readThreadAccessFromSql } from "@/threads/access";
 
 export async function stopThreadTurnForViewer(
   app: Pick<

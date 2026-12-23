@@ -3,7 +3,7 @@ import {
   steerThreadPendingMessagesBodySchema,
   steerThreadPendingMessagesResponseSchema,
 } from "../schema/pending-messages";
-import { steerThreadPendingMessagesForViewer } from "../steer-pending-messages";
+import { steerThreadPendingMessagesForViewer } from "@/threads/actions/steer-pending-messages";
 import { threadIdInput } from "./inputs";
 
 export const steerQueuedMessagesOperation = defineOperation({

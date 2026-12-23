@@ -3,7 +3,7 @@ import type { SourcedUnreadInput } from "@/core/turn/inbox";
 import { juniorTurns } from "@/db/schema";
 import { stopShowsWaitingInput } from "@/threads/kind-behavior";
 import { recordInputParticipants } from "@/threads/sql/history";
-import { returnedStopMessages } from "@/threads/returned-stop-messages";
+import { returnedStopMessages } from "@/threads/actions/returned-stop-messages";
 import type { HostEngineContext } from "./engine-context";
 import { writeHeldInputs } from "./held-input";
 import { inputMessageId } from "./input-message";

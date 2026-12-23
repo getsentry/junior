@@ -1,7 +1,7 @@
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import { EXECUTE_TOOL_NAME } from "@/chat/tool-support/catalog-tool-call";
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
-import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
+import { CODEMODE_TOOL_NAME } from "@/chat/tool-support/codemode-result";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import {
   findToolNameHint,

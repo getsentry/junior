@@ -35,7 +35,6 @@ import {
 } from "@/chat/pi/transcript";
 import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 import { resolveThreadRouting } from "@/chat/services/turn-session-routing";
-import { getDispatchRecord } from "@/chat/agent-dispatch/store";
 import { readActorIdentity } from "@/chat/plugins/viewer";
 import { coerceThreadState } from "@/chat/state/thread";
 import { hydrateThreadMessages } from "@/threads/messages";
@@ -48,11 +47,11 @@ import {
 import {
   readCompletedTurn,
   type CompletedTurn,
-} from "@/threads/completed-turn";
+} from "@/turn-steps/completed-turn";
 import {
   THREAD_METADATA_TASK,
   updateThreadMetadata,
-} from "@/threads/metadata/task";
+} from "@/turn-steps/thread-metadata-task";
 import { getRegistrations } from "@/chat/plugins/hooks/registry";
 import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
 import {
@@ -61,11 +60,11 @@ import {
   pluginTaskParamsSchema,
   type PluginTaskParams,
   type PluginTaskQueueMessage,
-  type PluginTaskSendOptions,
+  type SendPluginTask,
   type SessionPluginTaskMessage,
-} from "./task-queue";
-import { processStartedPluginTask } from "./started-task-runner";
-import { createPluginTaskStarter } from "./task-start";
+} from "@/chat/plugins/task-queue";
+import { processStartedPluginTask } from "@/chat/plugins/started-task-runner";
+import { createPluginTaskStarter } from "@/chat/plugins/task-start";
 import type { ShowInboxItem } from "@/inbox/changes";
 import type { Lock } from "chat";
 import { mapBounded } from "@/fan-out";
@@ -73,11 +72,6 @@ import { mapBounded } from "@/fan-out";
 const PLUGIN_MESSAGE_SEND_CONCURRENCY = 5;
 
 const PLUGIN_TASK_LOCK_TTL_MS = 5 * 60 * 1000;
-
-export type SendPluginTask = (
-  message: PluginTaskQueueMessage,
-  options?: PluginTaskSendOptions,
-) => Promise<void>;
 
 interface ProcessPluginTaskOptions {
   app: AppContext;
@@ -342,15 +336,10 @@ async function loadPluginRun(
     threadId: params.threadId,
   });
   /*
-   * TODO(dcramer): Remove the provenance and dispatch Actor fallbacks after no
-   * deployed Turn cursor can omit Actor.
+   * TODO(dcramer): Remove the provenance Actor fallback after no deployed Turn
+   * cursor can omit Actor.
    */
-  const runActor =
-    record.actor ??
-    record.actors[0] ??
-    (record.dispatchId
-      ? (await getDispatchRecord(app, record.dispatchId))?.actor
-      : undefined);
+  const runActor = record.actor ?? record.actors[0];
   const actorUser = runActor
     ? (await readActorIdentity(app, runActor))?.user
     : undefined;

@@ -8,7 +8,10 @@ import { readThreadDetail } from "@/threads/detail";
 import { actorProfileReportSchema, apiErrorSchema } from "@/api/schema";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";
-import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
+import {
+  createThreadId,
+  recordWebThreadActivity,
+} from "@/threads/actions/web-input";
 import {
   juniorThreadMetrics,
   juniorThreads,

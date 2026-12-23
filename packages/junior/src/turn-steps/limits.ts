@@ -1,7 +1,7 @@
 import type { JsonObject, JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import type { PiMessage } from "@/core/model/pi-messages";
 import * as z from "zod";
-import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
+import { CODEMODE_TOOL_NAME } from "@/chat/tool-support/codemode-result";
 import type { BotConfig } from "@/chat/config";
 import { logException, logWarn } from "@/chat/logging";
 import {

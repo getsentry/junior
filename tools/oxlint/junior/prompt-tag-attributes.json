@@ -23,8 +23,10 @@
   },
   "packages/junior/src/chat/prompt.ts": {
     "channel-details": ["source"],
-    "plugin-contribution": ["id", "plugin"],
     "tool": ["name"]
+  },
+  "packages/junior/src/chat/plugins/prompt-contributions.ts": {
+    "plugin-contribution": ["id", "plugin"]
   },
   "packages/junior/src/chat/skill-load.ts": {
     "invoked-skill": ["name"]

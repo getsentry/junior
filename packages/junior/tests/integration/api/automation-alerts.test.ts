@@ -24,7 +24,7 @@ import {
   setEventAutomationStatus,
 } from "@/automations/events/store";
 import { automationRevision } from "@/automations/revision";
-import { createEventAppPublisher } from "@/chat/events/app-publisher";
+import { createEventAppPublisher } from "@/chat/events/delivery/app-publisher";
 import {
   blockScheduledAutomation,
   readScheduledAutomation,

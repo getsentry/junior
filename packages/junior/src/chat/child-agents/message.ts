@@ -2,11 +2,9 @@ import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { ThreadStore } from "@/threads/store";
-import type {
-  AgentRun,
-  MessageAgent,
-  MessageAgentInput,
-} from "@/chat/agent/types";
+import type { AgentRun } from "@/chat/agent/types";
+import type { MessageAgentInput } from "@/chat/tool-support/agent-tools";
+import type { MessageAgent } from "@/chat/tool-support/agent-tools";
 import { actorFromRun } from "@/chat/agent/types";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
 import type { Actor } from "@/chat/actor";

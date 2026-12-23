@@ -10,7 +10,7 @@ import {
   findMatchingEventAutomations,
 } from "@/automations/events/store";
 import { resolveAdmittedAuthor } from "@/chat/events/admitted-author";
-import { ingestEvent } from "@/chat/events/ingest";
+import { ingestEvent } from "@/chat/events/delivery/ingest";
 import {
   collectEventMatchKeys,
   findMatchingWatches,

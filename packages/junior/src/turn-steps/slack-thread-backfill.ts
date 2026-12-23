@@ -7,7 +7,7 @@ import {
   persistThreadMessageWindow,
   toStoredThreadMessage,
 } from "@/threads/messages";
-import { loadThreadContextTrimFloor } from "@/threads/thread-context";
+import { loadThreadContextTrimFloor } from "@/threads/actions/thread-context";
 import { fetchSlackThreadBackfill } from "@/chat/runtime/turn-preparation";
 import { trimThreadMessages } from "@/chat/services/thread-memory";
 import { listSlackFiles } from "@/chat/slack/attachments";

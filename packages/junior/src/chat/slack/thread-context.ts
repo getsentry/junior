@@ -5,7 +5,7 @@ import {
   readMessageFiles,
   type SlackFiles,
 } from "@/threads/message-attachments";
-import { loadThreadContextCursor } from "@/threads/thread-context";
+import { loadThreadContextCursor } from "@/threads/actions/thread-context";
 import { attachmentFactLines } from "@/chat/attachments/model-input";
 import { isEventThreadMessage } from "@/chat/events/actor";
 import { authorAttrs, renderThreadContext } from "@/chat/input-tags";

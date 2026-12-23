@@ -169,7 +169,7 @@ async function eventFacts(
     { childInputActor },
     { eventVisibleMessage },
   ] = await Promise.all([
-    import("@/chat/events/notification"),
+    import("@/chat/events/delivery/notification"),
     import("@/chat/child-agents/sender-actors"),
     import("./event-message"),
   ]);

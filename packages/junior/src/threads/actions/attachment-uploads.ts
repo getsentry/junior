@@ -11,8 +11,8 @@ import { throwApiError } from "@/operations/http";
 import type {
   AttachmentUpload,
   CreateAttachmentUploadBody,
-} from "./schema/attachment-upload";
-import { requireWebMessageThread } from "./create";
+} from "@/threads/schema/attachment-upload";
+import { requireWebMessageThread } from "@/threads/actions/create";
 
 function apiUploadPath(uploadId: string): string {
   return `/api/attachment-uploads/${encodeURIComponent(uploadId)}`;

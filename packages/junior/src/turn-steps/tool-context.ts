@@ -6,7 +6,8 @@ import {
   canStartChildAgents,
   resolveToolRuntimeRoute,
 } from "@/chat/agent/tools";
-import type { MessageAgent, SpawnAgent } from "@/chat/agent/types";
+import type { MessageAgent } from "@/chat/tool-support/agent-tools";
+import type { SpawnAgent } from "@/chat/tool-support/agent-tools";
 import { bindMessageAgent } from "@/chat/child-agents/message";
 import { bindSpawnAgent } from "@/chat/child-agents/spawn";
 import { resolveThreadPrivacy } from "@/chat/thread-privacy";

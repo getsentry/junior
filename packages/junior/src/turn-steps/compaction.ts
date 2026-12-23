@@ -3,7 +3,7 @@ import { threadMessageProvenanceSchema } from "@/threads/provenance";
 import {
   CONTEXT_COMPACTION_PROMPT_NAME,
   summarizeContext,
-} from "@/chat/agent/context-summary";
+} from "@/chat/services/context-summary";
 import { logException } from "@/chat/logging";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {

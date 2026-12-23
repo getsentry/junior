@@ -3,10 +3,10 @@ import type { ThreadsContext } from "@/threads/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { escapeTagTextAndQuotes, renderTag } from "@sentry/junior-plugin-api";
 import { throwApiError } from "@/operations/http";
-import { readThreadAccessFromSql } from "./access";
-import { ThreadForkError, forkThreadAtReply } from "./fork";
-import type { StartQuickQuestionBody } from "./schema/quick-question";
-import { createThreadId } from "./web-input";
+import { readThreadAccessFromSql } from "@/threads/access";
+import { ThreadForkError, forkThreadAtReply } from "@/threads/actions/fork";
+import type { StartQuickQuestionBody } from "@/threads/schema/quick-question";
+import { createThreadId } from "@/threads/actions/web-input";
 
 function quickQuestionInstructions(quote: string): string {
   return [

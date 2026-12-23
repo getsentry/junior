@@ -13,6 +13,8 @@ import {
   type PublishResult,
   type SlackFooterLink,
   type PluginRegistration,
+  type IdentityDispatchOptions,
+  type IdentityDispatchResult,
 } from "@sentry/junior-plugin-api";
 import { createPluginThreadAnnotations } from "@/chat/plugins/annotations";
 import { createPluginThreadChanges } from "@/chat/plugins/thread-changes";
@@ -23,10 +25,9 @@ import { createPluginState } from "@/chat/plugins/state";
 import { createPluginHttpCache } from "@/chat/plugins/http-cache";
 import { createPluginUsers, resolveViewerUser } from "@/chat/plugins/viewer";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import type { IdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import type { ShowInboxItem } from "@/inbox/changes";
 import { createPluginInboxItems } from "@/inbox/plugin";
-import type { SendPluginTask } from "@/chat/plugins/task-runner";
+import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { createPluginTaskStarter } from "@/chat/plugins/task-start";
 import { apiRoutePrefix } from "@/chat/plugins/core-registration-names";
 import { getRegistrations } from "./registry";
@@ -100,6 +101,11 @@ function requirePublishedEvent(
     );
   }
 }
+
+export type IdentityDispatcher = (
+  plugin: string,
+  options: IdentityDispatchOptions,
+) => Promise<IdentityDispatchResult>;
 
 export interface AppEventPublisher {
   hasMatch?(events: Event[]): Promise<boolean>;

@@ -9,11 +9,11 @@ import { webActorFromUser } from "@/chat/actor";
 import {
   threadTurnIdForMessage,
   appendAndEnqueueWebMessage,
-} from "@/threads/web-input";
-import { stopThread } from "@/threads/stop";
+} from "@/threads/actions/web-input";
+import { stopThread } from "@/threads/actions/stop";
 import type { ThreadEventStore } from "@/threads/history";
 import { projectThreadMessages } from "@/threads/message-projection";
-import { findViewerWebAuthorizations } from "@/threads/pending-messages";
+import { findViewerWebAuthorizations } from "@/threads/actions/pending-messages";
 import type { ThreadStore } from "@/threads/store";
 import type { WebAuthorizationCard } from "@/threads/web-authorization";
 import type { EngineContext } from "@/core/engine-context";

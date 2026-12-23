@@ -40,7 +40,7 @@ import {
 } from "./slack-thread-backfill";
 import { findTurnRequesterSource } from "./requester";
 import { runTurnStartedTasks } from "./turn-started-tasks";
-import type { SendPluginTask } from "@/chat/plugins/task-runner";
+import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { inSourceSlackWorkspace } from "./slack-installation";
 import { gatewayModelTelemetry } from "./model-telemetry";
 import {

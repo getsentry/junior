@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import { hasAssigneeRoles } from "./access";
 import { and, eq, or, sql } from "drizzle-orm";
-import { publishAgentUpdate } from "@/threads/watch-events";
+import { publishAgentUpdate } from "@/threads/actions/publish-agent-update";
 import { mapBounded } from "@/fan-out";
 import {
   PluginInboxItemOwnerError,

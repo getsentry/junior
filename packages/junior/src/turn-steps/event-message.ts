@@ -1,5 +1,5 @@
 import { EVENT_MESSAGE_AUTHOR } from "@/chat/events/actor";
-import { eventBatchMessageMeta } from "@/chat/events/notification";
+import { eventBatchMessageMeta } from "@/chat/events/delivery/notification";
 import type { InboundMessage } from "@/turn-steps/inbound-message";
 import type { VisibleMessage } from "./input-message";
 import { toVisibleMessage } from "./visible-message";

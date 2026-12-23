@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { type HarnessRun } from "vitest-evals/harness";
 import { createApp, type JuniorAppOptions } from "@/app";
 import { startQuickQuestionResponseSchema } from "@/api/schema";
-import { createThreadId } from "@/threads/web-input";
+import { createThreadId } from "@/threads/actions/web-input";
 import { findUserByEmail } from "@/chat/plugins/viewer";
 import { slackAvatarSavedKey } from "@/chat/slack/avatar";
 import { readCapturedSlackApiCalls } from "@junior-tests/msw/captured-slack-api-calls";

@@ -1,7 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { abandonPendingReplies } from "@/delivery/abandon-replies";
-import { loadPendingMessageCards } from "@/threads/pending-cards";
+import { loadPendingMessageCards } from "@/threads/actions/pending-cards";
 import type { QueueConsumer } from "@/queue/contract";
 import { readTurnEndedWork } from "@/core/turn/ended";
 import { findTurnInputs } from "@/core/turn/inbox";

@@ -1,5 +1,5 @@
 import { defineOperation, writeAnnotations } from "@/operations/operation";
-import { setThreadArchive, stopArchivedWork } from "@/threads/archive";
+import { setThreadArchive, stopArchivedWork } from "@/threads/actions/archive";
 import { requireMemberSpace, requireSpace, spaceReport } from "../access";
 import { getSpaceRoot } from "../root";
 import {

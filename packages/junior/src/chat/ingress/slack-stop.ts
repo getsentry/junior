@@ -9,7 +9,7 @@ import {
   stopThread,
   type StopThreadResult,
   type StopRequest,
-} from "@/threads/stop";
+} from "@/threads/actions/stop";
 import type { ThreadStore } from "@/threads/store";
 import { createSlackDestination } from "@/chat/destination";
 import { SubscribedReplyReason } from "@/chat/services/subscribed-decision";
