@@ -42,7 +42,7 @@ public final class AppModel {
   public var serverVersionCheckedAt: Date?
   /// Nil until the shell loads, or when its read fails.
   public private(set) var currentUser: CurrentUser?
-  public var inboxCount = 0
+  public private(set) var inboxCount = 0
   /// The count that the widgets last reloaded for.
   @ObservationIgnored private var widgetInboxCount: Int?
   public var shellError: JuniorAPIError?
@@ -267,11 +267,15 @@ public final class AppModel {
   }
 
   /// Open Inbox items that wait on the viewer, as the dashboard badge counts.
-  /// The widgets reload when it changes, or when the app first reads it.
-  func refreshInboxCount() async {
+  public func refreshInboxCount() async {
     struct Count: Decodable, Sendable { var needsViewer: Int }
     guard let count = try? await call(.countInboxItems, as: Count.self) else { return }
-    inboxCount = count.needsViewer
+    showInboxCount(count.needsViewer)
+  }
+
+  /// The widgets reload when the count changes, or when the app first reads it.
+  public func showInboxCount(_ count: Int) {
+    inboxCount = count
     if widgetInboxCount != inboxCount {
       widgetInboxCount = inboxCount
       WidgetCenter.shared.reloadAllTimelines()
@@ -313,6 +317,7 @@ public final class AppModel {
   public func didWrite() {
     threadsVersion += 1
     inboxItemsVersion += 1
+    Task { await refreshInboxCount() }
   }
 }
 
