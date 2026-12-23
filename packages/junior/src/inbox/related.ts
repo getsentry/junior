@@ -17,7 +17,7 @@ import {
   readInboxItemHeads,
   type InboxItemHead,
 } from "./subject-heads";
-import { subjectKindPlugin } from "./subjects";
+import { subjectKindPlugin } from "@/db/subject";
 
 const RELATED_ITEM_LIMIT = 10;
 const RELATED_CANDIDATE_LIMIT = RELATED_ITEM_LIMIT + 1;

@@ -10,7 +10,10 @@ import {
   readViewerAutomationSummary,
   ViewerTaskNotFoundError,
 } from "@/automations/read";
-import { mcpAutomation, mcpAutomationSchema } from "../automation";
+import {
+  mcpAutomation,
+  mcpAutomationSchema,
+} from "@/automations/operations/mcp-automation";
 import {
   mcpToolError,
   mcpToolResult,

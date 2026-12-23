@@ -20,13 +20,13 @@ import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
 import {
   formatUserInputAnswer,
   userInputQuestionText,
-} from "@/inbox/user-input-request";
+} from "@/questions/user-input-request";
 import { juniorThreads } from "@/db/schema";
 import type { InboxItemChangeRecord } from "./change-record";
 import { isPluginInboxItem } from "./access";
 import { subjectKindActionLabel } from "./subjects";
 import type { InboxItem } from "./store";
-import { inboxItemQuestion } from "@/inbox/request";
+import { inboxItemQuestion } from "@/questions/request";
 import { inboxItemHeadline } from "./subject-heads";
 
 export type InboxItemChange =

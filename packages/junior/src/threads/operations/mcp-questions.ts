@@ -2,12 +2,15 @@ import * as z from "zod";
 import { and, eq, inArray } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorInboxItems, juniorQuestions, juniorUsers } from "@/db/schema";
-import { ASK_TOOL_NAMES, inboxItemQuestion } from "@/inbox/request";
-import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
+import {
+  ASK_TOOL_NAMES,
+  inboxItemQuestion,
+  QUESTION_SUBJECT_KIND,
+} from "@/questions/request";
 import {
   normalizeUserInputAnswer,
   USER_INPUT_NOTE,
-} from "@/inbox/user-input-request";
+} from "@/questions/user-input-request";
 import type { ThreadReportEvent } from "@/threads/schema/thread";
 
 export const mcpQuestionSchema = z
@@ -140,7 +143,7 @@ export async function readMcpQuestions(
     .where(
       and(
         inArray(juniorInboxItems.id, itemIds),
-        eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.question),
+        eq(juniorInboxItems.subjectKind, QUESTION_SUBJECT_KIND),
         eq(juniorQuestions.threadId, threadId),
       ),
     );

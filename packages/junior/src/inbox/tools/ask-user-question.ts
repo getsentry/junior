@@ -4,7 +4,7 @@ import * as z from "zod";
 import { publishAgentUpdate } from "@/threads/watch-events";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { deliverInboxItemChange } from "@/inbox/changes";
-import { askQuestionId } from "@/inbox/request";
+import { askQuestionId } from "@/questions/request";
 import {
   questionSubject,
   readInboxItemAgentScope,

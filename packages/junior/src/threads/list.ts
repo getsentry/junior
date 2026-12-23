@@ -69,7 +69,7 @@ import {
   resolveAnnotationFilter,
   treeHasMatchingAnnotation,
 } from "@/threads/sql/annotation-filter";
-import type { InboxItemSubject } from "@/inbox/subjects";
+import type { InboxItemSubject } from "@/db/subject";
 import { feedMediaSql } from "./feed-media";
 import { readFirstHumanMessageTexts } from "./first-message";
 import { readThreadTreeStates, rollUpNeedsPerson } from "./tree-state";

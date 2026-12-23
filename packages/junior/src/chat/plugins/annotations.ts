@@ -44,11 +44,8 @@ import {
   nextDetailVersion,
   touchThreadDetail,
 } from "@/threads/sql/detail-version";
-import {
-  INBOX_SUBJECT_KINDS,
-  pluginSubjectKind,
-  type InboxItemSubject,
-} from "@/inbox/subjects";
+import { pluginSubjectKind, type InboxItemSubject } from "@/db/subject";
+import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
 
 const table = juniorThreadAnnotations;
 const otherRow = alias(juniorThreadAnnotations, "other_annotation");

@@ -8,7 +8,7 @@ import {
   isEmptyUserInputAnswer,
   normalizeUserInputAnswer,
   type UserInputAnswer,
-} from "@/inbox/user-input-request";
+} from "@/questions/user-input-request";
 import { deliverInboxItemChange, type InboxItemDelivery } from "./changes";
 import type { InboxItemChange } from "./messages";
 import {
@@ -36,7 +36,7 @@ import {
   type InboxItem,
 } from "./store";
 import { closedInboxItem, closeInboxItem, type InboxItemClose } from "./close";
-import { inboxItemQuestion } from "@/inbox/request";
+import { inboxItemQuestion } from "@/questions/request";
 
 export type InboxItemAction = "take" | "submit" | "dismiss" | "done";
 

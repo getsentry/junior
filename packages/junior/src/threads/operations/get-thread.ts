@@ -28,8 +28,8 @@ import {
   mcpToolPendingMessagesSchema,
   readMcpPendingWork,
   withMcpReactions,
-} from "@/api/mcp/thread";
-import { readMcpQuestions } from "@/api/mcp/questions";
+} from "@/threads/operations/mcp-thread";
+import { readMcpQuestions } from "@/threads/operations/mcp-questions";
 import { isThreadParticipant } from "@/operations/mcp-tool-context";
 
 const RECENT_EVENT_LIMIT = 100;

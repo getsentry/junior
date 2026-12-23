@@ -1,6 +1,9 @@
 import { and, eq, sql } from "drizzle-orm";
 import { juniorInboxItems, juniorQuestions } from "@/db/schema";
-import type { InboxItemNoticeRequest, InboxItemRequest } from "./request";
+import type {
+  InboxItemNoticeRequest,
+  InboxItemRequest,
+} from "@/questions/request";
 import { INBOX_SUBJECT_KINDS } from "./subjects";
 
 export const itemQuestion = and(

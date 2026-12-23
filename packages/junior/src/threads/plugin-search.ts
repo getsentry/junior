@@ -13,7 +13,7 @@ import {
   type ThreadSearch,
   type ThreadSearchResult,
 } from "@/threads/search";
-import { pluginSubjectKind } from "@/inbox/subjects";
+import { pluginSubjectKind } from "@/db/subject";
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 25;

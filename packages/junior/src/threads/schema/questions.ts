@@ -2,7 +2,7 @@ import * as z from "zod";
 import {
   inboxItemNoticeRequestSchema,
   inboxItemRequestSchema,
-} from "@/inbox/request";
+} from "@/questions/request";
 import { actorIdentitySchema } from "./thread";
 import { inboxItemAnswerSchema, personSchema } from "@/inbox/schema";
 

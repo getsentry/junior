@@ -41,7 +41,7 @@ import {
   resolveInboxItemSubjects,
   type InboxSubjectView,
 } from "./resolve-subjects";
-import { inboxItemQuestion } from "@/inbox/request";
+import { inboxItemQuestion } from "@/questions/request";
 
 function subjectPayload(
   app: Pick<AppContext, "config" | "plugins">,

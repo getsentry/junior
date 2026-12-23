@@ -7,10 +7,9 @@ import { juniorCodeChanges, juniorCodeRepositories } from "@/db/schema";
 import {
   pluginSubjectKind,
   subjectKindPlugin,
-  subjectLink,
-  type InboxItemLinkSource,
   type InboxItemSubject,
-} from "./subjects";
+} from "@/db/subject";
+import { subjectLink, type InboxItemLinkSource } from "./subjects";
 
 export function subjectKey(subject: InboxItemSubject): string {
   return `${subject.kind}\n${subject.id}`;

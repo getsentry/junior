@@ -1,5 +1,7 @@
 import * as z from "zod";
-import { savedUserInputRequestSchema } from "@/inbox/user-input-request";
+import { savedUserInputRequestSchema } from "@/questions/user-input-request";
+
+export const QUESTION_SUBJECT_KIND = "question";
 
 export const inboxItemRelatedLinkSchema = z
   .object({

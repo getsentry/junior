@@ -2,9 +2,9 @@ import type { InboxItem } from "@/inbox/store";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { resolveMentions } from "@/chat/identities/mentions";
 import type { ActorIdentity } from "../threads/schema/thread";
-import { inboxItemQuestion } from "@/inbox/request";
+import { inboxItemQuestion } from "@/questions/request";
 import { inboxItemHeadline } from "@/inbox/subject-heads";
-import { userInputQuestionText } from "@/inbox/user-input-request";
+import { userInputQuestionText } from "@/questions/user-input-request";
 
 export async function readInboxItemMentions(
   executor: JuniorSqlDatabase,

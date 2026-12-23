@@ -12,7 +12,10 @@ import { recordCodeChange } from "@/chat/code/store";
 import { sql } from "drizzle-orm";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
-import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
+import type {
+  InboxItemNoticeRequest,
+  InboxItemRequest,
+} from "@/questions/request";
 import { actorAs, ask as questions } from "../../../fixtures/questions";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { createThreadFixture } from "../../../fixtures/thread";

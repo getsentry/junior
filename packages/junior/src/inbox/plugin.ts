@@ -27,12 +27,8 @@ import {
 import { closeInboxItem } from "./close";
 import { leaveInboxItem, resetInboxItemPushes } from "./deliveries";
 import { InboxItemOwnerMismatchError } from "./owner";
-import {
-  pluginSubjectKind,
-  subjectKindActions,
-  subjectKindLabel,
-  type InboxItemSubject,
-} from "./subjects";
+import { pluginSubjectKind, type InboxItemSubject } from "@/db/subject";
+import { subjectKindActions, subjectKindLabel } from "./subjects";
 
 async function assigneeUsers(
   app: Pick<AppContext, "state">,

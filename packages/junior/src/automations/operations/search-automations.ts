@@ -13,7 +13,10 @@ import {
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import type { Viewer } from "@/operations/viewer";
 import { throwApiError } from "@/operations/http";
-import { mcpAutomation, mcpAutomationSchema } from "@/api/mcp/automation";
+import {
+  mcpAutomation,
+  mcpAutomationSchema,
+} from "@/automations/operations/mcp-automation";
 import { attachAutomationMentions } from "../mentions";
 import { defineOperation, readAnnotations } from "@/operations/operation";
 import { automationListPageSchema, automationListQuerySchema } from "../schema";

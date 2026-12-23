@@ -11,7 +11,8 @@ import {
 import { alias, type PgSelect } from "drizzle-orm/pg-core";
 import type { ProviderTenant } from "@/threads/access";
 import type { AppContext } from "@/app/context-types";
-import { INBOX_SUBJECT_KINDS, pluginSubjectKind } from "@/inbox/subjects";
+import { pluginSubjectKind } from "@/db/subject";
+import { INBOX_SUBJECT_KINDS } from "./subjects";
 import {
   juniorAutomations,
   juniorThreadAnnotations,

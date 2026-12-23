@@ -20,8 +20,8 @@ export {
   normalizeUserInputAnswer,
   USER_INPUT_NOTE,
   userInputQuestionText,
-} from "../inbox/user-input-request";
-export { ASK_TOOL_NAMES, inboxItemQuestion } from "../inbox/request";
+} from "@/questions/user-input-request";
+export { ASK_TOOL_NAMES, inboxItemQuestion } from "@/questions/request";
 export type { ArtifactComments } from "../artifacts/comments";
 export {
   ARTIFACT_SIGN_IN_BLOCKED_MESSAGE,
@@ -40,7 +40,7 @@ export type {
   UserInputAnswer,
   UserInputField,
   UserInputRequest,
-} from "../inbox/user-input-request";
+} from "@/questions/user-input-request";
 export type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
 export type { AutomationCard } from "../automations/card";
 export type { AutomationTask } from "../automations/task";
@@ -263,11 +263,11 @@ export type {
 export {
   threadChildAgentSchema,
   threadChildAgentsReportSchema,
-} from "./schema/child-agent";
+} from "@/threads/schema/child-agents";
 export type {
   ThreadChildAgent,
   ThreadChildAgentsReport,
-} from "./schema/child-agent";
+} from "@/threads/schema/child-agents";
 export {
   threadWatchSchema,
   threadWatchesReportSchema,

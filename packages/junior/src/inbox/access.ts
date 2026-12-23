@@ -21,12 +21,8 @@ import {
   juniorInboxItems,
 } from "@/db/schema";
 import type { InboxItem, InboxItemStatus, InboxItemVisibility } from "./store";
-import {
-  INBOX_SUBJECT_KINDS,
-  subjectKindPlugin,
-  subjectTodo,
-  type InboxItemSubject,
-} from "./subjects";
+import { subjectKindPlugin, type InboxItemSubject } from "@/db/subject";
+import { INBOX_SUBJECT_KINDS, subjectTodo } from "./subjects";
 import { subqueries } from "@/db/subqueries";
 
 export interface InboxItemReader {

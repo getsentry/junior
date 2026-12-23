@@ -7,7 +7,7 @@ import {
   canAnswerInboxItem,
   isInboxItemForEveryone,
 } from "@/inbox/access";
-import { inboxItemQuestion } from "@/inbox/request";
+import { inboxItemQuestion } from "@/questions/request";
 import { listOpenQuestionItems } from "@/inbox/store";
 import { juniorQuestions, juniorUsers } from "@/db/schema";
 import { throwApiError } from "@/operations/http";

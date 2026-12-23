@@ -44,14 +44,14 @@ import { parseSlackUserInputSubmission } from "@/chat/slack/user-input";
 import {
   buttonUserInputField,
   type UserInputAnswer,
-} from "@/inbox/user-input-request";
+} from "@/questions/user-input-request";
 import { resolveSlackActingUser } from "./slack-acting-user";
 import {
   buildSlackInteractionInput,
   type SlackInteractionInputFacts,
 } from "./slack-interaction-input";
 import type { SlackInteractivePayload } from "./slack-payload";
-import { inboxItemQuestion } from "@/inbox/request";
+import { inboxItemQuestion } from "@/questions/request";
 
 export interface SlackInboxItemServices {
   adapter: SlackAdapter;

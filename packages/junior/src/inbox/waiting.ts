@@ -20,7 +20,8 @@ import {
   inboxItemHeadColumns,
   inboxItemHeadline,
 } from "./subject-heads";
-import { INBOX_SUBJECT_KINDS, subjectKindPlugin } from "./subjects";
+import { subjectKindPlugin } from "@/db/subject";
+import { INBOX_SUBJECT_KINDS } from "./subjects";
 
 type WaitingItem = {
   plugin?: string;

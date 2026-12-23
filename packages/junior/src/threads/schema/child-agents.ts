@@ -1,11 +1,14 @@
 import * as z from "zod";
-import { CHILD_AGENT_RESULTS } from "@/chat/child-agents/results";
 import { threadChildAgentTotalsSchema } from "@/threads/schema/child-agent-totals";
 import { threadReportStatusSchema } from "@/threads/schema/status";
 import {
   threadAuxiliaryCostsSchema,
   threadUsageSchema,
 } from "@/threads/schema/thread";
+
+export const CHILD_AGENT_RESULTS = ["done", "blocked", "failed"] as const;
+
+export type ChildAgentResult = (typeof CHILD_AGENT_RESULTS)[number];
 
 export const threadChildAgentSchema = z
   .object({
