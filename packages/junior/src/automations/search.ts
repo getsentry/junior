@@ -16,7 +16,7 @@ import {
 } from "@/search/text-match";
 import type { TypedQuery } from "@/search/typed-query";
 import { viewerAutomationCollection } from "./collection";
-import { collectionRowTitle } from "./read";
+import { collectionRowTitle } from "@/threads/automation-title";
 import type { Viewer } from "@/operations/viewer";
 
 const EXACT_ID_WEIGHT = 4;

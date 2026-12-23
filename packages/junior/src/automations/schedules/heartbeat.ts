@@ -140,7 +140,7 @@ async function logRunOutcome(args: {
 }
 
 async function applyDispatchResult(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "slackWorkspace" | "sql">,
   args: {
     dispatch: Dispatch;
     db: JuniorDatabase;
@@ -228,7 +228,7 @@ async function applyDispatchResult(
 }
 
 async function finishClaimedRun(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<AppContext, "config" | "plugins" | "slackWorkspace" | "sql">,
   args: {
     db: JuniorDatabase;
     errorMessage: string;
@@ -278,13 +278,14 @@ async function finishClaimedRun(
 export async function runScheduledAutomationHeartbeat(
   app: Pick<
     AppContext,
-    | "coreRegistrations"
     | "catalog"
     | "config"
+    | "coreRegistrations"
     | "paths"
     | "plugins"
     | "queue"
     | "skillDiscovery"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

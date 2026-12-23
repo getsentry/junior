@@ -64,6 +64,7 @@ export function createAppContext(input: AppContextInput): AppContext {
   const sortedPlugins = [...plugins].sort((left, right) =>
     left.manifest.name.localeCompare(right.manifest.name),
   );
+  const stores = createAppStores(sql, state, sortedPlugins);
   const sandboxProvider = input.sandboxProvider({
     catalog,
     config: input.config,
@@ -78,7 +79,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     threadLinkTypes,
     paths: input.paths,
     sql,
-    stores: createAppStores(sql, state, sortedPlugins),
+    stores,
     state,
     queue: createQueueProvider(input.config),
     attachmentStorage: createAttachmentStorage(input.config.attachmentStorage),
@@ -99,6 +100,7 @@ export function createAppContext(input: AppContextInput): AppContext {
     slackWorkspace: createSlackWorkspace({
       config: input.config,
       slackAdapter,
+      stores,
     }),
     slackUsers: new Map(),
     skillDiscovery: {},

@@ -1,3 +1,4 @@
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import type { AppContext } from "@/app/context-types";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { BaseContext } from "@/base-context";
@@ -126,7 +127,7 @@ async function isSnoozedBy(db: JuniorDatabase, itemId: string, userId: string) {
 }
 
 async function skipReason(
-  app: Pick<BaseContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state"> & SlackWorkspaceContext,
   db: JuniorDatabase,
   itemId: string,
   userId: string,
@@ -137,7 +138,7 @@ async function skipReason(
 }
 
 async function deliverPush(
-  app: Pick<BaseContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state"> & SlackWorkspaceContext,
   args: {
     afterSlackCard?: boolean;
     config: PushConfig;
@@ -253,7 +254,10 @@ function pushesToAssignees(item: InboxItem) {
 }
 
 export async function syncInboxItemPush(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackWorkspace" | "sql" | "state"
+  >,
   itemId: string,
   options: { item?: InboxItem | undefined; slackWaited?: boolean } = {},
 ): Promise<void> {
@@ -322,7 +326,10 @@ function wakePushUrl(
 }
 
 export async function pushInboxSnoozeWakes(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackWorkspace" | "sql" | "state"
+  >,
   wakes: readonly SettledInboxSnooze[],
 ): Promise<void> {
   await reloadWidgets(
@@ -368,7 +375,10 @@ export async function pushInboxSnoozeWakes(
 }
 
 export async function pushThreadInboxItemsNow(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackWorkspace" | "sql" | "state"
+  >,
   rootThreadId: string,
 ): Promise<void> {
   if (!readPushConfig(app)) return;
@@ -405,7 +415,10 @@ export async function pushThreadInboxItemsNow(
 }
 
 export async function pushNewAutomationAlerts(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackWorkspace" | "sql" | "state"
+  >,
   nowMs: number,
 ): Promise<void> {
   if (!readPushConfig(app)) return;
@@ -438,7 +451,9 @@ export async function pushNewAutomationAlerts(
 }
 
 async function pushAfterSlackCard(
-  app: Pick<BaseContext, "config" | "state"> & Pick<PluginsContext, "plugins">,
+  app: Pick<BaseContext, "config" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   db: JuniorDatabase,
   config: PushConfig,
   timerId: string,
@@ -479,7 +494,10 @@ async function pushAfterSlackCard(
 }
 
 export async function runInboxItemPushTimers(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "state">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackWorkspace" | "state"
+  >,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {

@@ -6,7 +6,7 @@ import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-a
 import {
   resolveSlackChannelRef,
   slackChannelRefParam,
-} from "@/chat/slack/tool-support/channel-target";
+} from "@/threads/slack-channel-ref";
 import type { SlackToolContext } from "@/chat/tool-runtime/slack-context";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";

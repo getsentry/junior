@@ -6,7 +6,7 @@ import {
   parseSlackTeamId,
   parseSlackUserId,
 } from "@/chat/slack-format/ids";
-import { slackChannelRefParam } from "@/chat/slack/tool-support/channel-target";
+import { slackChannelRefParam } from "@/threads/slack-channel-ref";
 
 describe("slack ids", () => {
   it("parses exact Slack channel ids", () => {

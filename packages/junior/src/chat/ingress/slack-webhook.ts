@@ -76,7 +76,7 @@ import {
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import { publishAppHomeView } from "@/chat/slack/app-home";
-import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
+import { createInboxItemShow } from "@/chat/slack/inbox-item-show";
 import { presentSlackAutomationDetails } from "@/chat/slack/automation-details";
 import { getSlackClient } from "@/chat/slack/client";
 import {

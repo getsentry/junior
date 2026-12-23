@@ -1,8 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { checkCrossings, readImports, SRC } from "./lib/import-closure.mjs";
+import { readImports, SRC } from "./lib/import-closure.mjs";
 
-const BASELINE_PATH = "scripts/import-layers-baseline.json";
 const ADVICE =
   "this import breaks the layers in policies/import-layers.md. Move the shared code to a lower layer, or reach the feature through a plugin hook.";
 
@@ -241,15 +240,9 @@ export async function run({ root, files }) {
     ),
   ];
   if (errors.length > 0) return errors;
-  const baseline = JSON.parse(
-    fs.readFileSync(path.join(root, BASELINE_PATH), "utf8"),
-  );
   const imports = await readImports(root);
   return [
-    ...checkCrossings(findLayerCrossings(imports), baseline, {
-      advice: ADVICE,
-      baselinePath: BASELINE_PATH,
-    }),
+    ...findLayerCrossings(imports).map((crossing) => `${crossing}: ${ADVICE}`),
     ...LAYERS_WITHOUT_LOOPS.flatMap((layer) => {
       const loop = findLayerLoop(imports, layer);
       return loop.length > 0

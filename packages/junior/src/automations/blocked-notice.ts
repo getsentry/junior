@@ -9,11 +9,7 @@ import {
   escapeSlackMrkdwnText,
   formatSlackLink,
 } from "@/chat/slack-format/mrkdwn";
-import {
-  openSlackDirectMessage,
-  // ast-grep-ignore: no-raw-slack-turn-post -- DM to the Automation creator, not Turn output
-  postSlackMessage,
-} from "@/chat/slack/outbound";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 
 export interface BlockedAutomationRef {
   automationId: string;
@@ -37,7 +33,7 @@ function buildBlockedNoticeText(
 }
 
 export async function notifyAutomationBlocked(
-  app: Pick<BaseContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & SlackWorkspaceContext,
   ref: BlockedAutomationRef & {
     dispatchId?: string;
     reason: string;
@@ -58,12 +54,8 @@ export async function notifyAutomationBlocked(
             ? "Scheduled automation"
             : "Event automation",
         );
-      // ast-grep-ignore: no-raw-slack-turn-post -- DM to the Automation creator, not Turn output
-      await postSlackMessage(app, {
-        channelId: await openSlackDirectMessage(
-          app,
-          task.createdBy.slackUserId,
-        ),
+      await app.slackWorkspace.sendDirectMessage({
+        userId: task.createdBy.slackUserId,
         text: buildBlockedNoticeText(app, ref.automationId, title, ref.reason),
       });
     },

@@ -1,3 +1,4 @@
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import type { AppContext } from "@/app/context-types";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
 import { blockEventAutomation } from "@/automations/events/store";
@@ -32,7 +33,9 @@ export async function recordDispatchOutcome(
 }
 
 export async function blockDispatchedAutomation(
-  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
+  app: Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   dispatch: SettledDispatch,
   reason: string,
 ): Promise<void> {

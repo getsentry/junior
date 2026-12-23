@@ -1,6 +1,6 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { eq, inArray, sql } from "drizzle-orm";
-import { collectionRowTitle } from "@/automations/read";
+import { collectionRowTitle } from "@/threads/automation-title";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorAutomationRuns,
@@ -8,7 +8,7 @@ import {
   juniorThreads,
 } from "@/db/schema";
 import { readThreadAccessFromSql } from "@/threads/access";
-import type { CodeChangeStack } from "../schema/code";
+import type { CodeChangeStack } from "@/chat/code/schema";
 
 export async function readCodeChangeStacks(
   db: JuniorDatabase,

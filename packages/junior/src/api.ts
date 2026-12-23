@@ -33,7 +33,7 @@ import {
   skillReportsSchema,
 } from "./api/schema";
 import { logException } from "./chat/logging";
-import { createInboxItemShow } from "./chat/notifications/inbox-item-show";
+import { createInboxItemShow } from "@/chat/slack/inbox-item-show";
 import type { WaitUntilFn } from "./wait-until";
 import {
   readHealthReport,

@@ -1,3 +1,4 @@
+import type { AuthenticatedRoute } from "@/operations/authenticated-route";
 import { Hono, type Context } from "hono";
 import { type BotModelConfig, type RuntimeLimits } from "@/chat/config";
 import { loadConfig, type ConfigInput } from "@/config";
@@ -95,7 +96,7 @@ import {
 } from "@/artifacts/sign-in";
 import { parseArtifactHost } from "@/artifacts/session";
 import { serveArtifactPreview } from "@/artifacts/preview";
-import { refuseUnhookedUpgrades } from "@/app/websocket-upgrades";
+import { refuseUnhookedUpgrades } from "@/net/websocket-upgrades";
 import { readHostManifest, serveArtifact } from "@/artifacts/serve";
 import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
 import { publicImageGET } from "@/handlers/public-images";
@@ -132,7 +133,6 @@ import {
   createDashboardRouteRegistrations,
   dashboardRequiresSignIn,
   validateDashboardRouteOwnership,
-  type AuthenticatedRoute,
   type HostRouteRegistration,
 } from "./dashboard-routes";
 

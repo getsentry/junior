@@ -1,5 +1,4 @@
 import type { AppContext } from "@/app/context-types";
-import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import {
   parseSlackTeamId,
@@ -7,12 +6,11 @@ import {
   type SlackTeamId,
 } from "@/chat/slack-format/ids";
 import { mapBounded } from "@/fan-out";
-import { slackChannelTarget } from "@/chat/slack/channel-audience";
-import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-access";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import {
   resolveSlackChannelRef,
   slackChannelRefParam,
-} from "@/chat/slack/tool-support/channel-target";
+} from "@/threads/slack-channel-ref";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { Action } from "@/chat/guardian/guardian";
 import type { ScheduledAutomation } from "@/db/scheduled-automation";
@@ -86,9 +84,8 @@ export async function resolveToolDestination(
   if (here && channelId === here.channelId) {
     return { destination: here, visibility: context.visibility };
   }
-  const access = await checkSlackChannelReadAccess(app, {
-    currentChannelIds: [],
-    targetChannelId: channelId,
+  const access = await app.slackWorkspace.checkChannelReadAccess({
+    channelId,
     teamId,
   });
   if (!access.allowed) {
@@ -127,18 +124,20 @@ export async function automationDeliveryTarget(
       () => undefined,
     );
     return channelId
-      ? await slackChannelTarget(app, channelId)
+      ? await app.slackWorkspace.channelTarget(channelId)
       : { ref: `Slack channel ${value}`, audience: "world" };
   }
   if (!context.destination) {
     return { ref: "this Thread", audience: "internal" };
   }
-  const target = await slackChannelTarget(app, context.destination.channelId);
+  const target = await app.slackWorkspace.channelTarget(
+    context.destination.channelId,
+  );
   return { ...target, ref: `this Thread's ${target.ref}` };
 }
 
 export async function storedAutomationDeliveryTarget(
-  app: Pick<BaseContext, "config">,
+  app: SlackWorkspaceContext,
   automation: Pick<ScheduledAutomation, "id" | "destination" | "outcomes">,
 ): Promise<NonNullable<Action["target"]>> {
   const channels = new Set([
@@ -146,7 +145,7 @@ export async function storedAutomationDeliveryTarget(
     ...automation.outcomes.map((outcome) => outcome.destination.channelId),
   ]);
   const targets = await mapBounded([...channels], (channel) =>
-    slackChannelTarget(app, channel),
+    app.slackWorkspace.channelTarget(channel),
   );
   return {
     ref: `Automation ${automation.id}, delivering to ${targets.map((target) => target.ref).join(", ")}`,

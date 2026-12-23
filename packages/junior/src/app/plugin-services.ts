@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
+import { createInboxItemShow } from "@/chat/slack/inbox-item-show";
 import { createPluginThreads } from "@/chat/related-threads/plugin-threads";
 import type { PluginServices } from "@/chat/plugins/context";
 import { createPluginInboxItems } from "@/inbox/plugin";
@@ -15,6 +15,7 @@ export function createPluginServices(
     | "plugins"
     | "queue"
     | "slackAdapter"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

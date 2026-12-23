@@ -12,7 +12,7 @@ import { postSlackMessage } from "@/chat/slack/outbound";
 
 import { logAudit, logWarn, runBestEffort } from "@/chat/logging";
 import { rejectCallbackFromOtherBrowser } from "@/handlers/oauth-gateway";
-import { htmlCallbackResponse } from "@/handlers/oauth-html";
+import { htmlCallbackResponse } from "@/callback-page";
 
 import type { AppContext } from "@/app/context-types";
 import {

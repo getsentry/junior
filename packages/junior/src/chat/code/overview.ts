@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { JuniorDatabase } from "@/db/db";
 import {
   and,
@@ -30,9 +30,9 @@ import {
   IDLE_CHANGE_DAYS,
   type CodeOverviewReport,
   type CodePersonReport,
-} from "../schema/code";
+} from "@/chat/code/schema";
 import { sumUtcHoursIntoSixHours } from "@/reporting/window";
-import { readCodeChangeStacks } from "./stacks";
+import { readCodeChangeStacks } from "@/chat/code/stacks";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const WINDOW_DAYS = 30;
@@ -280,7 +280,7 @@ export const codeChangeReportColumns = {
 };
 
 export function codeChangeReport(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   change: {
     closedAt: Date | null;
     id: string;
@@ -306,7 +306,7 @@ export function codeChangeReport(
 }
 
 export async function readCodeOverview(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   nowMs = Date.now(),
 ): Promise<CodeOverviewReport> {
@@ -437,7 +437,7 @@ function afterPersonCodeCursor(
 }
 
 export async function readPersonCodeOverview(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   args: {
     cursor?: string | undefined;
@@ -525,7 +525,7 @@ export async function readPersonCodeOverview(
 }
 
 export async function readPersonMergedChanges(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   args: {
     email: string;

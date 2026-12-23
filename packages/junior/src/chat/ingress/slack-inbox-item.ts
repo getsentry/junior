@@ -28,7 +28,7 @@ import {
   parseSlackInboxItemFormTarget,
   type SlackInboxItemClick,
 } from "@/chat/slack/inbox-item-card";
-import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
+import { createInboxItemShow } from "@/chat/slack/inbox-item-show";
 import {
   resolveSlackInboxItemCardThreadId,
   syncInboxItemSlackCards,

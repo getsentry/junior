@@ -1,3 +1,4 @@
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import type { NotificationPause } from "@/inbox-items/deliveries";
@@ -7,7 +8,7 @@ import { readNotificationSchedule } from "./store";
 import { resolveNotificationTimezone } from "./timezone";
 
 export async function readNotificationPause(
-  app: Pick<BaseContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state"> & SlackWorkspaceContext,
   db: JuniorDatabase,
   userId: string,
   nowMs: number,

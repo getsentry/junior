@@ -81,7 +81,7 @@ export {
   codeRepositorySummarySchema,
   IDLE_CHANGE_DAYS,
   mentionableCodeChangeSchema,
-} from "./schema/code";
+} from "@/chat/code/schema";
 export type {
   CodeActivityDay,
   CodeChangeSearchReport,
@@ -92,7 +92,7 @@ export type {
   CodeRepositoryReport,
   CodeRepositorySummary,
   MentionableCodeChange,
-} from "./schema/code";
+} from "@/chat/code/schema";
 export {
   acceptedThreadMessageSchema,
   createThreadBodySchema,

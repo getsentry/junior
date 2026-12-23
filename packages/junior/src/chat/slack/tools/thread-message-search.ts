@@ -8,7 +8,7 @@ import type { SlackTeamId } from "@/chat/slack-format/ids";
 import {
   resolveSlackChannelRef,
   slackChannelRefParam,
-} from "@/chat/slack/tool-support/channel-target";
+} from "@/threads/slack-channel-ref";
 import { getSlackMessagePermalink } from "@/chat/slack/outbound";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";

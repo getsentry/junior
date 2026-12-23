@@ -12,7 +12,7 @@ import {
 } from "@/chat/memory/registration";
 import { inboxRegistration } from "@/inbox/registration";
 import { mentionedPeopleRegistration } from "@/chat/mentioned-people/registration";
-import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
+import { createInboxItemShow } from "@/chat/slack/inbox-item-show";
 import { notificationsRegistration } from "@/chat/notifications/task";
 import { liveActivitiesRegistration } from "@/chat/notifications/live-activities/registration";
 import { relatedThreadsRegistration } from "@/chat/related-threads/registration";

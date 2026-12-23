@@ -2,7 +2,7 @@ import type { PromptMessage } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { CoreRegistration } from "@/chat/plugin-hooks/core-registration";
 import { INBOX_SUBJECT_KINDS, subjectTodo } from "@/inbox-items/subjects";
-import { findSlackMentionedUserId } from "@/chat/slack/inbox-item-tools";
+import { findSlackMentionedUserId } from "@/chat/identities/slack-mentioned-user";
 import { parentTodosField } from "./parent-agent";
 import {
   latestSeenTodosVersion,

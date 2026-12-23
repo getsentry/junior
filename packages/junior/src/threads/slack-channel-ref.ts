@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import {
   parseSlackChannelId,
   parseSlackChannelReferenceId,
@@ -25,7 +25,7 @@ export const slackChannelRefParam = z
   );
 
 export async function resolveSlackChannelRef(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   input: {
     field: string;
     value: string;
@@ -64,7 +64,7 @@ export async function resolveSlackChannelRef(
 }
 
 export async function resolveOptionalSlackChannelRef(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   input: {
     field?: string;
     value?: string | undefined;

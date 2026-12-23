@@ -107,7 +107,10 @@ function skip(reason: SkipReason): void {
 }
 
 async function notifyReply(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "state" | "stores">,
+  app: Pick<
+    AppContext,
+    "apns" | "config" | "plugins" | "slackWorkspace" | "state" | "stores"
+  >,
   context: PluginTaskContext,
 ): Promise<void> {
   const run = await context.run.load();
@@ -198,7 +201,13 @@ export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
 export function notificationsRegistration(
   app: Pick<
     AppContext,
-    "apns" | "config" | "plugins" | "sql" | "state" | "stores"
+    | "apns"
+    | "config"
+    | "plugins"
+    | "slackWorkspace"
+    | "sql"
+    | "state"
+    | "stores"
   >,
 ): CoreRegistration {
   const hasPush = readPushConfig(app) !== undefined;

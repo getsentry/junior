@@ -6,7 +6,7 @@ import { getSlackMessagePermalink } from "@/chat/slack/outbound";
 import {
   resolveSlackChannelRef,
   slackChannelRefParam,
-} from "@/chat/slack/tool-support/channel-target";
+} from "@/threads/slack-channel-ref";
 
 export const slackThreadSearchChannelFilter = {
   channelFilterSchema: slackChannelRefParam,

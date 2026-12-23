@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import type { PluginRouteMethod, User } from "@sentry/junior-plugin-api";
+import type { PluginRouteMethod } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { SignInAuth } from "@/chat/sign-in/auth";
 import type {
@@ -8,6 +8,7 @@ import type {
   PluginRouteRegistration,
 } from "@/chat/plugin-hooks/routes";
 import type { JuniorDashboardOptions } from "@/dashboard-options";
+import type { AuthenticatedRoute } from "@/operations/authenticated-route";
 
 export interface JuniorDashboardRuntimeOptions extends JuniorDashboardOptions {
   agentName: string;
@@ -28,12 +29,6 @@ export type CreateDashboardApp = (
 
 export interface HostRouteRegistration {
   handler(request: Request): Promise<Response> | Response;
-  method?: PluginRouteMethod | readonly PluginRouteMethod[];
-  path: string;
-}
-
-export interface AuthenticatedRoute {
-  handler(request: Request, user: User): Promise<Response> | Response;
   method?: PluginRouteMethod | readonly PluginRouteMethod[];
   path: string;
 }

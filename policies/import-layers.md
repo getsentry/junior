@@ -32,8 +32,6 @@ needs an entry there.
 
 ## Exceptions
 
-- Shared services, the engine, and features may import `AppContext` until they have context
-  types of their own. Base code and Memory may not. Code that needs only the
-  config, database, state, queue, or clock takes `BaseContext`.
-- `scripts/import-layers-baseline.json` lists the imports that broke the rule
-  when it was added. It may only shrink.
+Shared services, the engine, and features may import `AppContext` until they have context
+types of their own. Base code and Memory may not. Code that needs only the
+config, database, state, queue, or clock takes `BaseContext`.

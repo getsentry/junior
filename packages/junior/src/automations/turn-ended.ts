@@ -33,7 +33,12 @@ import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
 type TurnRef = { threadId: string; turnId: string };
 type SettleApp = Pick<
   AppContext,
-  "config" | "coreRegistrations" | "plugins" | "sql" | "state"
+  | "config"
+  | "coreRegistrations"
+  | "plugins"
+  | "slackWorkspace"
+  | "sql"
+  | "state"
 >;
 
 export function automationTurnEndedConsumer(

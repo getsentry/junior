@@ -15,7 +15,7 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import { readPersonMergedChanges } from "@/api/code/overview";
+import { readPersonMergedChanges } from "@/chat/code/overview";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { summaryFromRow } from "@/threads/reporting";
 import { resolvePersonLink } from "@/chat/object-cards/person-card";

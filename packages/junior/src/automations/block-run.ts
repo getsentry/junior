@@ -1,3 +1,4 @@
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { BlockedReport } from "@/chat/blocked-report";
@@ -13,7 +14,9 @@ import { logWarn } from "@/chat/logging";
 import { blockScheduledAutomation } from "@/automations/schedules/tasks";
 
 async function blockRunAutomation(
-  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
+  app: Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   threadId: string,
   blocked: BlockedReport,
 ): Promise<void> {
@@ -51,7 +54,9 @@ async function blockRunAutomation(
 }
 
 export async function recordRunBlock(
-  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
+  app: Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   engineCtx: Pick<EngineContext, "executor">,
   message: { threadId: string; turnId: string },
 ): Promise<void> {

@@ -13,7 +13,7 @@ import {
   upgradeWebSocket,
   type WebSocketHooks,
   type WebSocketPeer,
-} from "@/app/websocket-upgrades";
+} from "@/net/websocket-upgrades";
 import { notRunningPage } from "./preview-page";
 import { readArtifactSession } from "./sign-in";
 

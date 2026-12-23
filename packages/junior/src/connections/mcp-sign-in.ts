@@ -23,7 +23,7 @@ import {
 import { formatProviderLabel } from "@/chat/oauth-flow";
 import { createOAuthGatewayLink } from "@/chat/oauth-gateway";
 import type { PluginDefinition } from "@/chat/plugins/types";
-import { htmlCallbackResponse } from "@/handlers/oauth-html";
+import { htmlCallbackResponse } from "@/callback-page";
 
 type SignInApp = Pick<BaseContext, "config" | "sql" | "state"> &
   Pick<PluginsContext, "catalog">;

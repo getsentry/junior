@@ -3,8 +3,8 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import type { User } from "@sentry/junior-plugin-api";
 import type { JuniorDatabase } from "@/db/db";
 import { findUserByEmail } from "@/chat/identities/viewer";
-import { readPersonCodeOverview } from "@/api/code/overview";
-import type { CodePersonReport } from "@/api/schema/code";
+import { readPersonCodeOverview } from "@/chat/code/overview";
+import type { CodePersonReport } from "@/chat/code/schema";
 
 export async function readPeopleCode(
   app: Pick<BaseContext, "sql" | "state"> & Pick<PluginsContext, "plugins">,

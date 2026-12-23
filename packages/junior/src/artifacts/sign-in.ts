@@ -7,7 +7,7 @@ import {
 import type { User } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { BaseContext } from "@/base-context";
-import type { AuthenticatedRoute } from "@/dashboard-routes";
+import type { AuthenticatedRoute } from "@/operations/authenticated-route";
 import { ARTIFACT_OPEN_PATH, artifactOpenPath } from "./open-path";
 import { signInBlockedPage } from "./preview-page";
 import {

@@ -6,22 +6,10 @@ import {
 } from "@/chat/slack/channel";
 import { SlackActionError } from "@/chat/slack-format/action-error";
 import type { SlackChannelId, SlackTeamId } from "@/chat/slack-format/ids";
-
-export type SlackChannelReadAccess =
-  | {
-      allowed: true;
-      channelName?: string;
-      isMember?: boolean;
-      isPublic?: boolean;
-    }
-  | { allowed: false; error: string; reason: SlackChannelReadDenialReason };
-
-export type SlackChannelReadDenialReason =
-  | "private"
-  | "not_found"
-  | "not_in_channel"
-  | "missing_scope"
-  | "unknown";
+import type {
+  SlackChannelReadAccess,
+  SlackChannelReadDenialReason,
+} from "@/chat/slack-workspace";
 
 const DENIED_PRIVATE =
   "Cannot read this Slack conversation because it is private. Only the current conversation or public channels are readable.";
