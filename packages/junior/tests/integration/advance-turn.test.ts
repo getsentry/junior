@@ -31,7 +31,6 @@ import {
 } from "../fixtures/model-stream";
 import {
   ACTOR,
-  capabilitySections,
   createTurnHarness,
   ONE_STEP_LEASE_MS,
   personText,
@@ -165,7 +164,6 @@ describe("advanceTurn", () => {
       leaseEpoch: 2,
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -187,7 +185,6 @@ describe("advanceTurn", () => {
     });
     expect(turn.endedAt).toBeInstanceOf(Date);
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -421,7 +418,6 @@ describe("advanceTurn", () => {
       state: "completed",
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -431,7 +427,6 @@ describe("advanceTurn", () => {
       `message:inbox:${inputId}`,
       `turn:${turnId}:started`,
       `plugin:memory:operation:user-prompt:${turnId}:event:memories_recalled@1`,
-      `prompt:${turnId}:0:capability-sections:0`,
       `prompt:${turnId}:0:turn-context:0`,
       `inbox:${inputId}`,
       `step:${turnId}:0:0`,
@@ -449,7 +444,6 @@ describe("advanceTurn", () => {
         inputMessageIds: [`inbox:${inputId}`],
       },
       { type: "structured_event", name: "memories_recalled" },
-      { type: "system_message" },
       { type: "user_message", provenance: { authority: "context" } },
       {
         type: "user_message",

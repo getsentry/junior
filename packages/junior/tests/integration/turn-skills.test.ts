@@ -34,6 +34,7 @@ const RELEASE_NOTES = {
   name: "release-notes",
   description: "Write release notes.",
   body: "Write them from the merged pull requests.",
+  exposure: "direct" as const,
 };
 const DEPLOY_CHECKLIST = {
   name: "deploy-checklist",
@@ -254,6 +255,7 @@ describe("the skills of a core Turn", () => {
       name: "triage",
       description: "|\n  Triage an issue.\n  Use it for new bugs.",
       body: "Triage it.",
+      exposure: "direct",
     });
     delete app.skillDiscovery.entry;
     const triage = await runLoadSkillTurn(

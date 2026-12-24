@@ -6,7 +6,7 @@ import { logInfo, logWarn } from "@/chat/logging";
 import { skillBodyReferences, skillReferences } from "@/chat/skill-references";
 import type { PluginDefinition, PluginManifest } from "@/chat/plugins/types";
 import { mapBounded } from "@/fan-out";
-import type { SkillMetadata, Skill } from "@/chat/skill-types";
+import type { Skill, SkillExposure, SkillMetadata } from "@/chat/skill-types";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { SkillsContext } from "@/chat/skills-context";
@@ -28,6 +28,7 @@ export interface ParsedSkillFile {
   allowedTools?: string[];
   tools?: string[];
   mcpGateway?: boolean;
+  exposure?: SkillExposure;
   disableModelInvocation?: boolean;
 }
 
@@ -216,6 +217,18 @@ export function parseSkillFile(
         'Frontmatter field "metadata.mcp-gateway" must be a boolean when present',
     };
   }
+  const exposure = result.data.metadata?.["exposure"];
+  if (
+    exposure !== undefined &&
+    exposure !== "direct" &&
+    exposure !== "deferred"
+  ) {
+    return {
+      ok: false,
+      error:
+        'Frontmatter field "metadata.exposure" must be "direct" or "deferred" when present',
+    };
+  }
   const disableModelInvocation =
     result.data["disable-model-invocation"] === true;
 
@@ -237,6 +250,7 @@ export function parseSkillFile(
       ...(allowedTools ? { allowedTools } : undefined),
       ...(tools ? { tools } : undefined),
       ...(mcpGateway ? { mcpGateway } : undefined),
+      ...(exposure ? { exposure } : undefined),
       ...(disableModelInvocation ? { disableModelInvocation } : undefined),
     },
   };
@@ -403,7 +417,8 @@ async function readSkillDirectory(
       return null;
     }
 
-    const { name, description, allowedTools, tools, mcpGateway } = parsed.skill;
+    const { name, description, allowedTools, tools, mcpGateway, exposure } =
+      parsed.skill;
     const disableModelInvocation =
       parsed.skill.disableModelInvocation === true ||
       (await openAiImplicitInvocationDisabled(skillDir));
@@ -418,6 +433,7 @@ async function readSkillDirectory(
       ...(allowedTools ? { allowedTools } : undefined),
       ...(tools ? { tools } : undefined),
       ...(mcpGateway ? { mcpGateway } : undefined),
+      ...(exposure ? { exposure } : undefined),
       ...(disableModelInvocation ? { disableModelInvocation } : undefined),
       ...(references.length > 0 ? { references } : undefined),
     };

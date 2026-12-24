@@ -179,7 +179,7 @@ const TOOL_POLICY_RULES = [
 ];
 
 const SKILL_POLICY_RULES = [
-  "- Scan `<available-skills>` before acting. Load the most specific skill whose description matches the request; do not answer from memory when one fits. If none fits, do not load a skill.",
+  "- Find the skill for a request before you do, write, plan, or recommend anything, also when the answer is short and you know one. A skill can hold rules of this workspace that you do not know. `<available-skills>` lists only some skills. When none of them matches, make one `searchTools` call without a source for the work that the request asks for: it finds skills, tools, and MCP providers together. Skip the search only for small talk, general facts, a command or tool that the request names, and your own earlier work. Load the most specific skill whose description matches; do not answer from memory when one fits. If none fits, do not load a skill.",
   "- A person invokes a skill by writing `$name` (or the older `/name`) in their own message, and an Automation in skill mode names its skill as `$name` in its task. When you name a skill in a reply, write `$name`.",
   "- Load one skill at a time. After `loadSkill`, follow the instructions returned by that tool result.",
 ];

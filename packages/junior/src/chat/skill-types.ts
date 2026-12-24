@@ -1,3 +1,5 @@
+export type SkillExposure = "direct" | "deferred";
+
 export interface SkillMetadata {
   name: string;
   description: string;
@@ -6,6 +8,7 @@ export interface SkillMetadata {
   allowedTools?: string[] | undefined;
   tools?: string[] | undefined;
   mcpGateway?: boolean | undefined;
+  exposure?: SkillExposure | undefined;
   disableModelInvocation?: boolean;
   references?: string[] | undefined;
 }
