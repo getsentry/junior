@@ -8,7 +8,9 @@ import {
   threadDetailReportSchema,
   spaceSchema,
 } from "@/api/schema";
+import { webActorFromUser } from "@/chat/actor";
 import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { appendAndEnqueueWebMessage } from "@/threads/web-input";
 import { WEB_VIEWER_EMAIL } from "./history";
 import type { FileInput, WebMessageInput } from "./inputs";
 import { VIEWER_HEADER } from "./results";
@@ -94,6 +96,31 @@ async function expectAccepted(response: Response) {
     );
   }
   return acceptedThreadMessageSchema.parse(await response.json());
+}
+
+export async function postAcpMessage(
+  app: AppContext,
+  message: {
+    threadId: string;
+    idempotencyKey: string;
+    text: string;
+    viewerEmail: string;
+  },
+): Promise<void> {
+  const viewer = await resolveViewerUser(app, message.viewerEmail);
+  if (!viewer) throw new Error(`No ACP user for ${message.viewerEmail}`);
+  const { status } = await appendAndEnqueueWebMessage(
+    app,
+    {
+      actor: webActorFromUser(viewer),
+      threadId: message.threadId,
+      idempotencyKey: message.idempotencyKey,
+      message: message.text,
+      rootVisibility: "private",
+    },
+    { exclusive: true },
+  );
+  if (status !== "accepted") throw new Error(`ACP message was ${status}`);
 }
 
 export async function postWebMessage(

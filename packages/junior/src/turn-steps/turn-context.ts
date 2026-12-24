@@ -1,3 +1,4 @@
+import { isAcpThreadId } from "@/threads/acp-thread-id";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
@@ -246,6 +247,7 @@ async function loadTurnContext(
     pluginPromptContributions,
     userCustomization,
     runtime: {
+      acpClient: isAcpThreadId(ctx.turn.threadId),
       slackChannel: behavior.slackFacts
         ? slackChannelContext(deps.app, requester.inputs, location)
         : undefined,

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { type HarnessRun } from "vitest-evals/harness";
 import { createApp, type JuniorAppOptions } from "@/app";
 import { startQuickQuestionResponseSchema } from "@/api/schema";
+import { ACP_THREAD_PREFIX, isAcpThreadId } from "@/threads/acp-thread-id";
 import { createThreadId } from "@/threads/web-input";
 import { findUserByEmail } from "@/chat/plugins/viewer";
 import { slackAvatarSavedKey } from "@/chat/slack/avatar";
@@ -15,6 +16,7 @@ import {
   createSpace,
   createViewerApi,
   jsonRequest,
+  postAcpMessage,
   postWebMessage,
   readThreadSpace,
   createLeadThread,
@@ -321,6 +323,17 @@ export async function createFixtureAgent(
     }
     const started = record.started;
     record.started = true;
+    if (isAcpThreadId(record.threadId) && input.kind === "web_message") {
+      await postAcpMessage(appContext, {
+        threadId: record.threadId,
+        idempotencyKey: started
+          ? fixtureId("acp-message", 32)
+          : record.idempotencyKey,
+        text: input.text,
+        viewerEmail: record.viewerEmail,
+      });
+      return;
+    }
     if (input.kind === "web_message") {
       await postWebMessage(api, {
         threadId: started || input.lead ? record.threadId : undefined,
@@ -405,10 +418,13 @@ export async function createFixtureAgent(
     if (first.kind === "web_message" || first.kind === "inbox_item_action") {
       const idempotencyKey = fixtureId("web-conversation", 32);
       return newRecord({
-        threadId: createThreadId({
-          actorEmail: WEB_VIEWER_EMAIL,
-          idempotencyKey,
-        }),
+        threadId:
+          first.kind === "web_message" && first.acp
+            ? `${ACP_THREAD_PREFIX}${fixtureId("acp-session", 32)}`
+            : createThreadId({
+                actorEmail: WEB_VIEWER_EMAIL,
+                idempotencyKey,
+              }),
         idempotencyKey,
         surface: "web",
       });

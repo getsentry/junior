@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import * as acp from "@agentclientprotocol/sdk";
+import { ACP_THREAD_PREFIX } from "../../threads/acp-thread-id";
 import * as z from "zod";
 import type { AcpErrorContext, ReportAcpError } from "./errors";
 import type { AcpThreads } from "./threads";
@@ -62,7 +63,6 @@ import type { AcpState } from "./state";
 
 const ACP_CONNECTION_ID_HEADER = "Acp-Connection-Id";
 const ACP_SESSION_ID_HEADER = "Acp-Session-Id";
-const ACP_THREAD_PREFIX = "local:acp:";
 const ACP_EVENT_STREAM_MIME_TYPE = "text/event-stream";
 const ACP_JSON_MIME_TYPE = "application/json";
 const MAX_PROMPT_TEXT_LENGTH = 32_000;

@@ -444,6 +444,11 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
           content: { type: "text", text: "SECOND-DONE" },
         }),
       ]);
+      const prompt = fixture.model.agentPrompts().at(-1);
+      if (!prompt) throw new Error("The second Turn sent no prompt");
+      expect(
+        messageTexts(prompt).filter((text) => text.includes("- acp.client:")),
+      ).toHaveLength(1);
     });
 
     it("ends a prompt whose Turn fails with one protocol error", async () => {

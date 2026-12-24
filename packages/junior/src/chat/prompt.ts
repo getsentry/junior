@@ -351,12 +351,17 @@ function buildWorldSection(world: string | null): string | null {
   return ["# World", world.trim()].join("\n");
 }
 
+const ACP_CLIENT_RULE =
+  "- acp.client: The person uses an ACP client on their own machine, and you run in the cloud. You cannot reach paths, files, or tools on their machine, such as `/Users/ana/shop/cart.ts`. When a request needs one of these files and no repository that you can read has it, say so and ask for its content. The client can add its own instructions to a message, such as `<runtime_info>`. When these need a local file path or a tool that you do not have, skip them and do not mention it. A path in your sandbox does not open for the person: name the file without a link, or link to its web URL, such as on GitHub.";
+
 function buildRuntimeSection(params: {
+  acpClient?: boolean | undefined;
   threadId?: string | undefined;
   slackChannel?: SlackChannelContext | undefined;
 }): string | null {
   const lines = [
     `- sandbox.workspace_root: ${escapeTagTextAndQuotes(SANDBOX_WORKSPACE_ROOT)}`,
+    params.acpClient ? ACP_CLIENT_RULE : "",
     params.threadId
       ? `- gen_ai.conversation.id: ${escapeTagTextAndQuotes(params.threadId)}`
       : "",
@@ -719,6 +724,7 @@ type TurnContextPromptInput = {
   userCustomization?: string;
   turnInput?: TurnInputSender;
   runtime?: {
+    acpClient?: boolean | undefined;
     threadId?: string | undefined;
     slackChannel?: SlackChannelContext | undefined;
   };
