@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const tsc = path.join(root, "node_modules/.bin/tsc");
+const tsrs = path.join(root, "node_modules/.bin/tsrs");
 const BASELINE_PATH = "scripts/typecheck-coverage-baseline.json";
 
 const EXCLUDED = [
@@ -17,7 +17,7 @@ function readJson(file) {
 }
 
 const PACKAGE_TYPECHECK =
-  /^(?:tsc -b \S+\.json && )*tsc(?: --noEmit| -b (\S+\.json))$/;
+  /^(?:tsc --noEmit|(?:tsrs -b \S+\.json && )*tsrs(?: --noEmit| -b (\S+\.json)))$/;
 
 function runProjects() {
   const projects = new Map();
@@ -28,7 +28,7 @@ function runProjects() {
     errors.push(`Unknown root typecheck script: ${rootScript}`);
   }
   for (const command of rest) {
-    const project = /^tsc --noEmit -p (\S+)$/.exec(command)?.[1];
+    const project = /^tsrs --noEmit -p (\S+)$/.exec(command)?.[1];
     if (project) projects.set(project, project);
     else errors.push(`Unknown root typecheck command: ${command}`);
   }
@@ -77,7 +77,7 @@ export function run({ files }) {
   );
   for (const target of targets) {
     const config = JSON.parse(
-      execFileSync(tsc, ["--showConfig", "-p", target], {
+      execFileSync(tsrs, ["--showConfig", "-p", target], {
         cwd: root,
         encoding: "utf8",
       }),
