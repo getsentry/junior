@@ -1,6 +1,16 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
-import type { CapabilityEntry } from "@/chat/tool-runtime/capability-pool";
+import type {
+  ManagedMcpToolDescriptor,
+  McpAuthorizationContext,
+} from "@/chat/mcp/tool-manager";
+import { mcpAuthRequired } from "@/chat/credentials/auth-pause";
+import {
+  type CapabilityEntry,
+  type McpProviderSummary,
+  mcpSourceId,
+  mcpToolEntries,
+} from "@/chat/tool-runtime/capability-pool";
 import * as z from "zod";
 import { setSpanAttributes } from "@/chat/logging";
 import {
@@ -15,8 +25,10 @@ import {
   findCapabilities,
 } from "@/chat/tool-runtime/catalog-search-decision";
 import type { ThreadModelCost } from "@/chat/core-model";
+import { mcpSchemaDisclosureKey } from "@/chat/tool-runtime/mcp-tool-summary";
 import { isShownInContext } from "@/chat/tool-runtime/shown-search-results";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import type { PiMessage } from "@/core/model/pi-messages";
 
@@ -66,8 +78,8 @@ const searchToolsResultSchema = z.discriminatedUnion("execution_tool", [
   z
     .object({
       id: z.string(),
-      execution_tool: z.literal("searchMcpTools"),
-      provider: z.string(),
+      execution_tool: z.literal("searchTools"),
+      source: z.string(),
       description: z.string(),
     })
     .strict(),
@@ -110,6 +122,10 @@ function sourceSummaries(entries: CapabilityEntry[]): SourceSummary[] {
   );
 }
 
+function isMcpSource(source: string | null | undefined): boolean {
+  return source?.startsWith(mcpSourceId("")) ?? false;
+}
+
 function searchResult(
   { id, kind, name, definition }: CapabilityEntry,
   include: { source: boolean; schema: boolean },
@@ -125,8 +141,8 @@ function searchResult(
     case "mcp":
       return {
         id,
-        execution_tool: "searchMcpTools",
-        provider: name,
+        execution_tool: "searchTools",
+        source: id,
         description: summarizeModelVisibleDescription(definition.description),
       };
     case "tool":
@@ -134,20 +150,60 @@ function searchResult(
         id,
         execution_tool: "executeTool",
         ...catalogToolEntry(name, definition, include),
+        ...(include.schema && isMcpSource(definition.source?.id)
+          ? { description: definition.description }
+          : undefined),
       };
   }
 }
 
 function renderSearchToolsDescription(knownSources: SourceSummary[]): string {
-  const intro = `Search deferred tools, skills, and MCP providers, grouped by source. List a source, or search with a query. Pass a result to its execution_tool. The first tool that a query finds has its full input_schema. ${PARAMS_PREVIEW_HINT}`;
+  const intro = `Search deferred tools, skills, and MCP providers, grouped by source. List a source, or search with a query. Pass a result to its execution_tool. A source that starts with mcp: is an MCP provider: search it to connect and find its tools. The first tool that a query finds has its full input_schema. ${PARAMS_PREVIEW_HINT}`;
   if (knownSources.length === 0) {
     return intro;
   }
   return [
     intro,
     "Available sources:",
-    ...knownSources.map((source) => `- ${source.id}: ${source.description}`),
+    ...knownSources
+      .filter(({ id }) => !isMcpSource(id))
+      .map((source) => `- ${source.id}: ${source.description}`),
+    ...(knownSources.some(({ id }) => isMcpSource(id))
+      ? ["- mcp: MCP providers. List it to see each one."]
+      : []),
   ].join("\n");
+}
+
+interface McpSearch {
+  manager: {
+    activateProvider(
+      provider: string,
+      authorizationContext?: McpAuthorizationContext,
+    ): Promise<boolean>;
+    getActiveToolCatalog(options: {
+      provider: string;
+    }): ManagedMcpToolDescriptor[];
+    getAvailableProviderCatalog(): McpProviderSummary[];
+    isAuthorizationPending(provider: string): boolean;
+  };
+  state: Pick<ToolState, "setOperationResult">;
+}
+
+async function providerEntries(
+  { manager }: McpSearch,
+  source: string | null,
+  intent: string | undefined,
+): Promise<CapabilityEntry[] | undefined> {
+  const providers = manager.getAvailableProviderCatalog();
+  const provider = providers.find(
+    (candidate) => mcpSourceId(candidate.provider) === source,
+  )?.provider;
+  if (!provider) return undefined;
+  await manager.activateProvider(provider, intent ? { intent } : undefined);
+  if (manager.isAuthorizationPending(provider)) {
+    throw mcpAuthRequired(provider);
+  }
+  return mcpToolEntries(manager.getActiveToolCatalog({ provider }), providers);
 }
 
 /** @runBuilt searchTools */
@@ -155,16 +211,19 @@ export function createSearchToolsTool(
   app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   pool: CapabilityEntry[],
   cost: ThreadModelCost,
-  { history = [] }: { history?: readonly PiMessage[] } = {},
+  {
+    history = [],
+    mcp,
+  }: { history?: readonly PiMessage[]; mcp?: McpSearch } = {},
 ) {
   const knownSources = sourceSummaries(pool);
   return zodTool({
     description: renderSearchToolsDescription(knownSources),
-    exposure: "modelOnly",
+    exposure: "direct",
     annotations: {
       destructiveHint: false,
       idempotentHint: true,
-      openWorldHint: false,
+      openWorldHint: true,
       readOnlyHint: true,
     },
     inputSchema: z
@@ -180,7 +239,15 @@ export function createSearchToolsTool(
           .string()
           .nullable()
           .describe(
-            "Optional source id to search within. The source of a plugin has its tools, skills, and MCP provider.",
+            "Optional source id to search within. The source of a plugin has its tools, skills, and MCP provider. mcp:<provider> connects to that provider and has its tools.",
+          )
+          .optional(),
+        intent: z
+          .string()
+          .min(1)
+          .nullable()
+          .describe(
+            'Required with an mcp: source. A short purpose to show the user if this call needs them to connect their account, for example "search Notion for the Q3 offsite doc".',
           )
           .optional(),
         max_results: z
@@ -192,21 +259,32 @@ export function createSearchToolsTool(
           .describe("Maximum results to return.")
           .optional(),
       })
-      .strict(),
+      .strict()
+      .refine(({ source, intent }) => !isMcpSource(source) || Boolean(intent), {
+        message: "Pass intent with an mcp: source.",
+        path: ["intent"],
+      }),
     outputSchema: searchToolsOutputSchema,
     privateTraceResult: ({ results }) => ({ results }),
-    execute: async ({ query, source, max_results }, { signal }) => {
+    execute: async ({ query, source, intent, max_results }, { signal }) => {
       const maxResults = max_results ?? DEFAULT_MAX_RESULTS;
       const requestedSource = source ?? null;
-      const eligible = listCapabilities(pool, requestedSource);
-      const sourceExists = requestedSource === null || eligible.length > 0;
+      const entries =
+        (mcp &&
+          (await providerEntries(mcp, requestedSource, intent ?? undefined))) ??
+        pool;
+      const eligible = listCapabilities(entries, requestedSource);
+      const sourceExists =
+        requestedSource === null ||
+        eligible.length > 0 ||
+        knownSources.some(({ id }) => id === requestedSource);
       const hasQuery = Boolean(query?.trim());
       const search: CapabilityMatches = !sourceExists
         ? { matches: [] }
         : hasQuery
           ? await findCapabilities(app, {
               cost,
-              pool,
+              pool: entries,
               query: query!,
               signal,
               source: requestedSource,
@@ -237,6 +315,12 @@ export function createSearchToolsTool(
       const schemaTool = hasQuery
         ? matches.find(({ kind }) => kind === "tool")
         : undefined;
+      if (mcp && schemaTool && isMcpSource(schemaTool.definition.source?.id)) {
+        await mcp.state.setOperationResult(
+          mcpSchemaDisclosureKey(schemaTool.name),
+          true,
+        );
+      }
       const results = matches.map((entry) => {
         const source = requestedSource === null;
         const result = searchResult(entry, {
@@ -259,7 +343,7 @@ export function createSearchToolsTool(
         query: query ?? null,
         source: requestedSource,
         sources,
-        total_entries: pool.length,
+        total_entries: entries.length,
         total_eligible: eligible.length,
         total_matches: allMatches.length,
         returned: results.length,

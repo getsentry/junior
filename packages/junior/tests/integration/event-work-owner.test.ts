@@ -154,14 +154,14 @@ describe("Work owner of an Event Turn on core", { timeout: 60_000 }, () => {
       calls(
         { name: "demo_owner", arguments: { task: "event" } },
         {
-          name: "searchMcpTools",
-          arguments: { provider: "demo", intent: "ping" },
+          name: "searchTools",
+          arguments: { source: "mcp:demo", intent: "ping" },
         },
       ),
       calls({ name: "bash", arguments: { command: "true" } }),
       calls(
         {
-          name: "callMcpTool",
+          name: "executeTool",
           arguments: { tool_name: "mcp__demo__ping", arguments: {} },
         },
         startAgent({ task: "TASK-SPLIT." }),

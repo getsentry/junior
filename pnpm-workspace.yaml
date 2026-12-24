@@ -42,7 +42,7 @@ catalog:
   tsdown: 0.23.7
   typescript: 7.0.2
   undici: 7.30.1
-  vitest: ^4.1.12
+  vitest: ^5.1.2
   yaml: ^2.9.0
   zod: ^4.6.7
 overrides:
@@ -83,9 +83,6 @@ minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
   - "@sentry/starlight-theme"
   - "@sentry/roach@0.4.0"
-  - "@vitest-evals/core@0.16.1"
-  - "@vitest-evals/report-ui@0.16.1"
-  - "vitest-evals@0.16.1"
   - "@sentry/browser@11.29.0"
   - "@sentry/browser-utils@11.29.0"
   - "@sentry/bundler-plugins@11.29.0"

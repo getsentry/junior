@@ -25,6 +25,7 @@ import {
   persistThreadRuntimeState,
 } from "@/chat/runtime/thread-state";
 import { buildSandboxInput } from "@/chat/tool-support/build-sandbox-input";
+import { CALL_MCP_TOOL_NAME } from "@/chat/mcp/tool-name";
 import { loadTurnToolState } from "@/turn-steps/operation-results";
 import {
   EXECUTE_TOOL_NAME,
@@ -33,6 +34,7 @@ import {
 } from "@/chat/tool-runtime/catalog-tool-call";
 import { capabilityPool } from "@/chat/tool-runtime/capability-pool";
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-runtime/catalog-search";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   disabledToolMessage,
   type AnyToolDefinition,
@@ -111,6 +113,7 @@ type PreparedStepCall = PreparedCall & { before: ToolHookResult };
 function stepPluginHooks(
   pluginHooks: PluginHookRunner,
   catalogTools: Record<string, AnyToolDefinition>,
+  callMcpTool: AnyToolDefinition | undefined,
 ) {
   const prepared = new Map<string, PreparedStepCall>();
   const runs = new Map<string, StepToolRun>();
@@ -122,7 +125,7 @@ function stepPluginHooks(
       const target =
         call.name === EXECUTE_TOOL_NAME
           ? prepareCatalogToolCall(
-              resolveCatalogToolCall(call.arguments, catalogTools),
+              resolveCatalogToolCall(call.arguments, catalogTools, callMcpTool),
             )
           : {
               toolName: call.name,
@@ -450,7 +453,11 @@ async function turnTools(
       `${SEARCH_TOOLS_NAME} and ${EXECUTE_TOOL_NAME} are reserved for tool catalog discovery`,
     );
   }
-  const pluginHooks = stepPluginHooks(pluginHookRunner, plan.catalogTools);
+  const pluginHooks = stepPluginHooks(
+    pluginHookRunner,
+    plan.catalogTools,
+    tools[CALL_MCP_TOOL_NAME],
+  );
   const stepHooks = deps.app.coreRegistrations.flatMap(
     ({ coreHooks }) =>
       coreHooks?.turnStep?.({ sandbox, threadId: turn.threadId }) ?? [],
@@ -514,16 +521,44 @@ async function turnTools(
       ];
     }),
   );
-  const searchTools = createSearchToolsTool(
-    deps.app,
-    capabilityPool({
-      skills: skills.loadable,
-      catalogTools: plan.catalogTools,
-      mcpProviders: mcp.manager.getAvailableProviderCatalog(),
-    }),
-    { threadId: turn.threadId, turnId: turn.turnId },
-    { history: wake.history },
+  const searchPool = capabilityPool({
+    skills: skills.loadable,
+    catalogTools: plan.catalogTools,
+    mcpProviders: mcp.manager.getAvailableProviderCatalog(),
+  });
+  const searchToolsWith = (history: readonly PiMessage[]) =>
+    createSearchToolsTool(
+      deps.app,
+      searchPool,
+      { threadId: turn.threadId, turnId: turn.turnId },
+      { history, mcp: { manager: mcp.manager, state: toolState } },
+    );
+  const runnableSearch = (tool: ReturnType<typeof searchToolsWith>) =>
+    gate(
+      withAuthSignalResult(
+        coreTool(
+          SEARCH_TOOLS_NAME,
+          tool,
+          (input, { callId, signal }) =>
+            Promise.resolve(
+              tool.execute!(input, { signal, toolCallId: callId }),
+            ),
+          pluginHooks,
+        ),
+      ),
+      "call",
+    );
+  const searchTools = searchToolsWith(wake.history);
+  runnable.set(SEARCH_TOOLS_NAME, runnableSearch(searchTools));
+  const scriptSearchTools = searchToolsWith([]);
+  const scriptRunnable = new Map(runnable).set(
+    SEARCH_TOOLS_NAME,
+    runnableSearch(scriptSearchTools),
   );
+  const scriptTools = {
+    ...plan.scriptTools,
+    [SEARCH_TOOLS_NAME]: scriptSearchTools,
+  };
   const executeTool = createExecuteToolTool();
   const catalogModelTools = new Map<string, AnyToolDefinition>([
     ...Object.entries(plan.directTools),
@@ -536,19 +571,19 @@ async function turnTools(
       maxToolCallsPerTurn: limits.maxToolCallsPerTurn,
       modelOnlyTools: [
         ...[...catalogModelTools.keys()].filter(
-          (name) => !Object.hasOwn(plan.scriptTools, name),
+          (name) => !Object.hasOwn(scriptTools, name),
         ),
         CODEMODE_TOOL_NAME,
       ],
       pipeline: scriptPipeline({
         review,
-        runnable,
+        runnable: scriptRunnable,
         prepareCall: pluginHooks.prepareCall,
         takeRun: pluginHooks.takeRun,
         deadlineAtMs,
         afterScriptCall,
       }),
-      scriptTools: plan.scriptTools,
+      scriptTools,
     });
   let stepToolCalls: Promise<{ count: number }> | undefined;
   const listedCodeMode = codeModeTool(0, () => 0);
@@ -602,7 +637,7 @@ async function turnTools(
     routes: {
       catalogTools: plan.catalogTools,
       modelToolNames: new Set(modelTools.keys()),
-      scriptTools: plan.scriptTools,
+      scriptTools,
     },
     workspace: sandbox.workspace,
     recordStart: (call) => recordToolStart(deps.app, turn, call),
@@ -611,15 +646,7 @@ async function turnTools(
     client,
     definitions: [
       ...Object.keys(plan.directTools).map((name) => runnable.get(name)!),
-      coreTool(
-        SEARCH_TOOLS_NAME,
-        searchTools,
-        (input, { callId, signal }) =>
-          Promise.resolve(
-            searchTools.execute!(input, { signal, toolCallId: callId }),
-          ),
-        pluginHooks,
-      ),
+      runnable.get(SEARCH_TOOLS_NAME)!,
       {
         name: EXECUTE_TOOL_NAME,
         description: executeTool.description,

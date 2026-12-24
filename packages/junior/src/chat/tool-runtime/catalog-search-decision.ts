@@ -4,6 +4,7 @@ import { logWarn, setSpanAttributes } from "@/chat/logging";
 import { completeDecision, type ThreadModelCost } from "@/chat/core-model";
 import { ProviderError } from "@/chat/pi/provider-error";
 import type { CapabilityEntry } from "@/chat/tool-runtime/capability-pool";
+import { parametersWithFixedValues } from "@/chat/tool-support/schema-summary";
 import {
   listCapabilities,
   searchCapabilities,
@@ -12,6 +13,7 @@ import {
 const MAX_PICKED = 3;
 const DECISION_TIMEOUT_MS = 5_000;
 const MAX_CHOICE_OPTIONS = 255;
+const MAX_CRITERIA_CHARS = 90_000;
 const NONE_OPTION = "none";
 const NONE_CRITERION = "No candidate can do any action in the query.";
 const CHOICE_INSTRUCTIONS =
@@ -45,7 +47,34 @@ function capabilityCriterion(entry: CapabilityEntry): string {
     kind === "tool" && definition.source
       ? ` (source: ${definition.source.id})`
       : "";
-  return `${capabilityLabel(entry)}${source}: ${definition.description.replace(/\s+/g, " ").trim()}`;
+  const parameters = parametersWithFixedValues(definition.inputSchema);
+  return [
+    `${capabilityLabel(entry)}${source}: ${definition.description.replace(/\s+/g, " ").trim()}`,
+    ...(parameters ? [`Parameters: ${parameters}.`] : []),
+  ].join(" ");
+}
+
+function maxTextChars(texts: string[]): number {
+  const lengths = texts.map(({ length }) => length).sort((a, b) => a - b);
+  let left = MAX_CRITERIA_CHARS;
+  for (const [index, length] of lengths.entries()) {
+    const share = Math.floor(left / (lengths.length - index));
+    if (length > share) return share;
+    left -= length;
+  }
+  return Infinity;
+}
+
+export function decisionTexts(candidates: CapabilityEntry[]): {
+  texts: string[];
+  trimmed: number;
+} {
+  const texts = candidates.map(capabilityCriterion);
+  const maxChars = maxTextChars(texts);
+  return {
+    texts: texts.map((text) => text.slice(0, maxChars)),
+    trimmed: texts.filter(({ length }) => length > maxChars).length,
+  };
 }
 
 async function decideCapabilities(
@@ -57,11 +86,14 @@ async function decideCapabilities(
   const options = new Map(
     candidates.map((entry, index) => [`tool_${index}`, entry]),
   );
-  const criteria: Record<string, string> = {};
-  for (const [option, entry] of options) {
-    criteria[option] = capabilityCriterion(entry);
-  }
+  const { texts, trimmed } = decisionTexts(candidates);
+  const criteria: Record<string, string> = Object.fromEntries(
+    [...options.keys()].map((option, index) => [option, texts[index]!]),
+  );
   criteria[NONE_OPTION] = NONE_CRITERION;
+  setSpanAttributes({
+    "app.tool_search.rerank.candidate.trimmed_count": trimmed,
+  });
   const timeout = AbortSignal.timeout(DECISION_TIMEOUT_MS);
   try {
     const { answers } = await completeDecision(app, {

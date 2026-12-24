@@ -178,13 +178,6 @@ async function buildPool() {
     "searchTools description": createSearchToolsTool(app, entries, {
       owner: "none",
     }).description,
-    "searchMcpTools providers": app.catalog
-      .getMcpProviders()
-      .map(
-        ({ manifest }) =>
-          `- ${manifest.name}: ${summarizeModelVisibleDescription(manifest.description)}`,
-      )
-      .join("\n"),
   };
   return { app, entries, alwaysOn };
 }
