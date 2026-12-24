@@ -329,7 +329,8 @@ sort=-timestamp
 `app.tool_search.rerank.outcome` says how a `searchTools` query was answered:
 
 - `picked`: the decision model chose a tool.
-- `none`: the model said that no tool fits, and no tool was returned.
+- `none`: the model said that no tool fits. The closest tools were returned with
+  a note that says so.
 - `fallback`: the model call failed, so the keyword ranking was returned.
   `tool_search.rerank.failed` has the reason. A prompt over the model's token
   limit gives `error.type:invalid_request`.
@@ -350,8 +351,8 @@ fields=app.tool_search.rerank.outcome,app.tool_search.source,tags[app.tool_searc
 sort=-count()
 ```
 
-Searches that returned nothing although one tool led the keyword ranking
-clearly. The model may have missed that tool.
+Searches where the model said that no tool fits although one tool led the
+keyword ranking clearly. The model may have missed that tool.
 
 ```text
 dataset=spans query='gen_ai.tool.name:searchTools app.tool_search.rerank.outcome:none app.tool_search.keyword.clear:true'
@@ -359,8 +360,8 @@ fields=timestamp,app.turn.id,app.tool_search.source,app.tool_search.keyword.firs
 sort=-timestamp
 ```
 
-What the agent did after a search, in one Turn. A `none` before another search
-that found a tool is a likely miss. A tool that ran through `executeTool` has its
+What the agent did after a search, in one Turn. A `none` before a call to one of
+its tools is a wrong `none`. A tool that ran through `executeTool` has its
 own name in `gen_ai.tool.name`, and its place in
 `app.tool_search.result.tool_names` is its rank.
 

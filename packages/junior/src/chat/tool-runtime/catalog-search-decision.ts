@@ -52,7 +52,7 @@ async function decideCapabilities(
   app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   { cost, query, signal, source }: CapabilityQuery,
   candidates: CapabilityEntry[],
-): Promise<CapabilityEntry[] | undefined> {
+): Promise<{ ranked: CapabilityEntry[]; fits: boolean } | undefined> {
   const modelId = app.config.bot.decisionModelId;
   const options = new Map(
     candidates.map((entry, index) => [`tool_${index}`, entry]),
@@ -86,14 +86,17 @@ async function decideCapabilities(
       "app.tool_search.rerank.choice_probability": probabilities?.[choice],
       "app.tool_search.rerank.none_probability": probabilities?.[NONE_OPTION],
     });
-    if (choice === NONE_OPTION) return [];
     const probabilityOf = (option: string) => probabilities?.[option] ?? 0;
+    const fits = choice !== NONE_OPTION;
     const others = [...options.keys()]
       .filter((option) => option !== choice && probabilityOf(option) > 0)
       .sort((left, right) => probabilityOf(right) - probabilityOf(left));
-    return [choice, ...others]
-      .slice(0, MAX_PICKED)
-      .map((option) => options.get(option)!);
+    return {
+      ranked: (fits ? [choice, ...others] : others)
+        .slice(0, MAX_PICKED)
+        .map((option) => options.get(option)!),
+      fits,
+    };
   } catch (error) {
     if (
       signal?.aborted ||
@@ -130,13 +133,12 @@ export async function findCapabilities(
       : entriesOf(search.ranked.slice(0, MAX_CHOICE_OPTIONS - 1));
   if (candidates.length === 0) return { matches: [] };
   const startedAt = Date.now();
-  const picked = await decideCapabilities(app, args, candidates);
-  const [decision, found]: [DecisionOutcome, CapabilityEntry[]] =
-    picked === undefined
-      ? ["fallback", matches]
-      : picked.length > 0
-        ? ["picked", picked]
-        : ["none", []];
+  const answer = await decideCapabilities(app, args, candidates);
+  const decision: DecisionOutcome = !answer
+    ? "fallback"
+    : answer.fits
+      ? "picked"
+      : "none";
   const [keywordFirst] = entriesOf(search.ranked.slice(0, 1));
   setSpanAttributes({
     "app.tool_search.keyword.first_tool_name":
@@ -146,5 +148,5 @@ export async function findCapabilities(
     "app.tool_search.rerank.outcome": decision,
     "app.tool_search.rerank_ms": Date.now() - startedAt,
   });
-  return { matches: found, decision };
+  return { matches: answer?.ranked ?? matches, decision };
 }

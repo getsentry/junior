@@ -2,11 +2,13 @@ import { describeEval } from "vitest-evals";
 import { toolSearchEvals } from "../../src/tool-search-harness";
 
 describeEval("Tool Search", toolSearchEvals, (it) => {
-  it("when no GitHub tool lists issues, it returns none", async ({ run }) => {
+  it("when no GitHub tool lists issues, it says that none fits", async ({
+    run,
+  }) => {
     await run({ query: "list issues", source: "github", expected: null });
   });
 
-  it("when no GitHub tool merges a pull request, it returns none", async ({
+  it("when no GitHub tool merges a pull request, it says that none fits", async ({
     run,
   }) => {
     await run({
@@ -26,13 +28,13 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
     });
   });
 
-  it("when no GitHub tool deletes a branch, it returns none", async ({
+  it("when no GitHub tool deletes a branch, it says that none fits", async ({
     run,
   }) => {
     await run({ query: "delete a branch", source: "github", expected: null });
   });
 
-  it("when the agent tool is not in the catalog, it returns none", async ({
+  it("when the agent tool is not in the catalog, it says that none fits", async ({
     run,
   }) => {
     await run({ query: "spawn agent reviewer", source: null, expected: null });
@@ -48,7 +50,7 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
     });
   });
 
-  it("when one tool has the action and another the object, it returns none", async ({
+  it("when one tool has the action and another the object, it says that none fits", async ({
     run,
   }) => {
     await run({ query: "create repository", source: "github", expected: null });
@@ -126,7 +128,7 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
     });
   });
 
-  it("when none of several actions has a tool, it returns none", async ({
+  it("when none of several actions has a tool, it says that none fits", async ({
     run,
   }) => {
     await run({
@@ -164,6 +166,27 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
     await run({
       query:
         "create scheduled automation recurring interval every five minutes post to this thread check GitHub pull request status",
+      source: "automations",
+      expected: "tool:createAutomation",
+    });
+  });
+
+  it("when the query does not say what it renames, the update tool is still first", async ({
+    run,
+  }) => {
+    await run({
+      query: "call this one Q1 billing cleanup",
+      source: null,
+      expected: "tool:updateThread",
+    });
+  });
+
+  it("when the query asks for a reminder in a thread, it still picks the create tool", async ({
+    run,
+  }) => {
+    await run({
+      query:
+        "create scheduled automation one-time reminder tomorrow 3pm reply in this thread",
       source: "automations",
       expected: "tool:createAutomation",
     });

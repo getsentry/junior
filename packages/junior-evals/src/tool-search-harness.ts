@@ -98,11 +98,15 @@ async function buildSearchTools(): Promise<{
 async function search(query: string, source: string | null) {
   searchToolsTool ??= buildSearchTools();
   const { modelId, tool } = await searchToolsTool;
-  const { results } = await tool.execute!(
+  const { results, note } = await tool.execute!(
     { query, source },
     { toolCallId: "tool-search-eval" },
   );
-  return { found: results.map(({ id }) => id), modelId };
+  return {
+    found: results.map(({ id }) => id),
+    fits: note === undefined,
+    modelId,
+  };
 }
 
 export const toolSearchHarness = createHarness<
@@ -111,11 +115,8 @@ export const toolSearchHarness = createHarness<
 >({
   name: "tool-search",
   run: async ({ input }) => {
-    const { found, modelId } = await search(input.query, input.source);
-    const ok =
-      input.expected === null
-        ? found.length === 0
-        : found[0] === input.expected;
+    const { found, fits, modelId } = await search(input.query, input.source);
+    const ok = input.expected === null ? !fits : found[0] === input.expected;
     return {
       output: {
         expected: input.expected,
@@ -123,7 +124,7 @@ export const toolSearchHarness = createHarness<
         problems: ok
           ? []
           : [
-              `found [${found.join(", ")}], expected ${input.expected ?? "none"} first`,
+              `found [${found.join(", ")}] (${fits ? "fits" : "closest"}), expected ${input.expected ?? "nothing that fits"}`,
             ],
       },
       events: [
@@ -135,7 +136,7 @@ export const toolSearchHarness = createHarness<
         {
           type: "message",
           role: "assistant",
-          content: `Found: ${found.join(", ") || "none"}`,
+          content: `${fits ? "Found" : "Nothing fits. Closest"}: ${found.join(", ") || "none"}`,
         },
       ],
       usage: {

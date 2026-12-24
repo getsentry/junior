@@ -654,11 +654,12 @@ describe("searchTools", () => {
     expect(await modelCalls()).toEqual([]);
   });
 
-  it("returns no tool when the decision says that none fits, even with keyword matches", async () => {
+  it("returns the closest tools with a note when the decision says that none fits", async () => {
     model.decide(
       toolAnswer(mixedCatalog(), "github", {
+        github_updateIssue: 0.1,
         github_createIssue: 0.3,
-        none: 0.7,
+        none: 0.6,
       }),
     );
     const result = await createSearchToolsTool(
@@ -667,11 +668,11 @@ describe("searchTools", () => {
       NO_COST,
     ).execute!({ query: "create issue template", source: "github" }, {});
 
-    expect(result).toMatchObject({
-      total_matches: 0,
-      results: [],
-      note: expect.stringContaining("Nothing fits"),
-    });
+    expect(labels(result.results)).toEqual([
+      "github_createIssue",
+      "github_updateIssue",
+    ]);
+    expect(result.note).toContain("the closest");
   });
 
   it("returns the picked tool and at most 2 other likely tools", async () => {

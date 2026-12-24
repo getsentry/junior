@@ -24,6 +24,9 @@ const MAX_RESULTS = 20;
 const NO_MATCH_NOTE =
   "Nothing fits this query. Try other words, or search with only source to list what it has.";
 
+const CLOSEST_NOTE =
+  "Nothing clearly fits this query. These results are the closest. Use one only if its description says that it does what you need. If none does, try other words, or search with only source to list what it has.";
+
 const searchToolsSourceSchema = z
   .object({
     id: z.string(),
@@ -245,7 +248,9 @@ export function createSearchToolsTool(
         results,
         ...(allMatches.length === 0 && hasQuery
           ? { note: NO_MATCH_NOTE }
-          : undefined),
+          : search.decision === "none"
+            ? { note: CLOSEST_NOTE }
+            : undefined),
       };
     },
   });
