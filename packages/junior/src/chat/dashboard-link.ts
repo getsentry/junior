@@ -73,6 +73,18 @@ export function getDashboardThreadLink(
   );
 }
 
+export function getThreadAttachmentLink(
+  app: Pick<BaseContext, "config">,
+  threadId: string,
+  attachmentId: string,
+): string | undefined {
+  const options = dashboardLinkOptions(app);
+  return (
+    options &&
+    `${resolveDashboardBaseURL(app, options)}/api/threads/${encodeURIComponent(threadId)}/attachments/${encodeURIComponent(attachmentId)}`
+  );
+}
+
 export function isDashboardLink(
   app: Pick<BaseContext, "config">,
   url: URL,

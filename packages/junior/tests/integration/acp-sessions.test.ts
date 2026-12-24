@@ -751,7 +751,7 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       const run = withAcpClient(testApp(), {
         ...client,
         onUpdate: (update) => {
-          if (update.sessionUpdate !== "session_info_update") {
+          if (update.sessionUpdate === "agent_message_chunk") {
             updates.push(update);
           }
         },

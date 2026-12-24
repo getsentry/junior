@@ -4,7 +4,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import { connectionKey, readAcpConnection } from "./connection-state";
 import * as z from "zod";
 import type { AcpErrorContext, ReportAcpError } from "./errors";
-import type { AcpThreads } from "./threads";
+import { messageUpdate, type AcpThreads } from "./threads";
 import { acpInboundMessageSchema } from "./schema";
 import { signInUpdates } from "./sign-in-elicitations";
 import { sendSessionTitle, sendSessionTitleWhenWritten } from "./session-title";
@@ -290,14 +290,7 @@ async function streamSessionReplay(args: {
       method: acp.methods.client.session.update,
       params: {
         sessionId: args.sessionId,
-        update: {
-          sessionUpdate:
-            message.role === "user"
-              ? "user_message_chunk"
-              : "agent_message_chunk",
-          content: { type: "text", text: message.text },
-          messageId: message.id,
-        },
+        update: messageUpdate(message),
       },
     });
     if (!emitted) return false;
@@ -558,7 +551,7 @@ async function streamPrompt(args: {
     });
     openSignIns = signIns.open;
     if (
-      page.messages.length === 0 &&
+      page.updates.length === 0 &&
       !page.terminal &&
       signIns.messages.length === 0
     ) {
@@ -568,20 +561,18 @@ async function streamPrompt(args: {
     }
     idleDelayMs = EVENT_POLL_INTERVAL_MS;
 
-    for (const message of page.messages) {
-      if (sentMessageIds.has(message.id)) continue;
-      sentMessageIds.add(message.id);
+    for (const update of page.updates) {
+      if (update.sessionUpdate === "agent_message_chunk" && update.messageId) {
+        if (sentMessageIds.has(update.messageId)) continue;
+        sentMessageIds.add(update.messageId);
+      }
       if (
         !(await args.emit({
           jsonrpc: "2.0",
           method: acp.methods.client.session.update,
           params: {
             sessionId: args.sessionId,
-            update: {
-              sessionUpdate: "agent_message_chunk",
-              content: { type: "text", text: message.text },
-              messageId: message.id,
-            },
+            update,
           },
         }))
       ) {
@@ -591,7 +582,7 @@ async function streamPrompt(args: {
     for (const message of signIns.messages) {
       if (!(await args.emit(message))) return false;
     }
-    if (page.messages.length > 0 || signIns.messages.length > 0) {
+    if (page.updates.length > 0 || signIns.messages.length > 0) {
       await args.saveProgress(cursor, openSignIns);
     }
     if (page.terminal?.status === "completed") {

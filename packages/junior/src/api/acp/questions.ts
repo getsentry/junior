@@ -5,7 +5,7 @@ import { removeUnopenableLinks } from "@/delivery/acp-links";
 import { inboxItemQuestion } from "@/questions/request";
 import type { UserInputField } from "@/questions/user-input-request";
 
-type TimedMessage = {
+export type TimedMessage = {
   createdAtMs: number;
   id: string;
   role: "assistant" | "user";
@@ -61,12 +61,14 @@ export async function readQuestionMessages(
   });
 }
 
-export function placeQuestions(
+export function placeByTime(
   messages: readonly TimedMessage[],
-  questions: readonly TimedMessage[],
+  additions: readonly TimedMessage[],
 ): TimedMessage[] {
   const firstAtMs = messages[0]?.createdAtMs ?? Infinity;
-  const rest = questions.filter(({ createdAtMs }) => createdAtMs >= firstAtMs);
+  const rest = additions
+    .filter(({ createdAtMs }) => createdAtMs >= firstAtMs)
+    .sort((left, right) => left.createdAtMs - right.createdAtMs);
   const placed: TimedMessage[] = [];
   for (const message of messages) {
     while (rest[0] && rest[0].createdAtMs < message.createdAtMs) {

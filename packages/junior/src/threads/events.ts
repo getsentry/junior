@@ -265,6 +265,32 @@ function reportAssistantMessage(args: {
     : undefined;
 }
 
+function toolResultOutcome(
+  result: z.output<typeof reportingToolResultMessageSchema>,
+): "completed" | "error" {
+  const details = reportingToolResultDetailsSchema.safeParse(result.details);
+  return result.isError === true ||
+    (details.success &&
+      (details.data.ok === false || details.data.status === "error"))
+    ? "error"
+    : "completed";
+}
+
+export function readToolResult(
+  data: ThreadEvent["data"],
+):
+  | { outcome: "completed" | "error"; toolCallId: string; toolName?: string }
+  | undefined {
+  const result = reportingToolResultMessageSchema.safeParse(data);
+  if (!result.success) return undefined;
+  const toolName = result.data.toolName ?? result.data.name;
+  return {
+    outcome: toolResultOutcome(result.data),
+    toolCallId: result.data.toolCallId,
+    ...(toolName ? { toolName } : undefined),
+  };
+}
+
 function reportToolResult(args: {
   canExposePayload: boolean;
   message: unknown;
@@ -273,15 +299,7 @@ function reportToolResult(args: {
   const message = reportingToolResultMessageSchema.safeParse(args.message);
   if (!message.success) return undefined;
 
-  const details = reportingToolResultDetailsSchema.safeParse(
-    message.data.details,
-  );
-  const outcome =
-    message.data.isError === true ||
-    (details.success &&
-      (details.data.ok === false || details.data.status === "error"))
-      ? "error"
-      : "completed";
+  const outcome = toolResultOutcome(message.data);
   const output = modelVisibleToolOutput(message.data.content);
   const name = message.data.toolName ?? message.data.name ?? args.start?.name;
   if (!name) return undefined;

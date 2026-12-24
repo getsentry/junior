@@ -102,7 +102,7 @@ describe("ACP prompts on the core Turn engine", () => {
 
     await expect(readTurn()).resolves.toEqual({
       cursor: prompt.afterCursor,
-      messages: [],
+      updates: [],
     });
     const { connectionId, credentialHash } = await createAcpConnection(
       state,
@@ -151,7 +151,7 @@ describe("ACP prompts on the core Turn engine", () => {
             const page = await threads.readTurn(args);
             return turnEnds
               ? page
-              : { cursor: page.cursor, messages: page.messages };
+              : { cursor: page.cursor, updates: page.updates };
           },
         },
         requestSignal: new AbortController().signal,
@@ -220,9 +220,9 @@ describe("ACP prompts on the core Turn engine", () => {
     });
 
     await expect(readTurn()).resolves.toMatchObject({
-      messages: [
-        { role: "assistant", text: "The deploy is green." },
-        { role: "assistant", text: "Deploy it now?" },
+      updates: [
+        { content: { text: "The deploy is green." } },
+        { content: { text: "Deploy it now?" } },
       ],
       terminal: { outcome: "completed", status: "completed" },
     });
@@ -300,7 +300,7 @@ describe("ACP prompts on the core Turn engine", () => {
       }),
     ).resolves.toEqual({
       cursor: prompt.afterCursor,
-      messages: [],
+      updates: [],
       terminal: { outcome: "cancelled", status: "completed" },
     });
   });
@@ -347,7 +347,7 @@ describe("ACP prompts on the core Turn engine", () => {
       }),
     ).resolves.toEqual({
       cursor: prompt.afterCursor,
-      messages: [],
+      updates: [],
       terminal: { outcome: "cancelled", status: "completed" },
     });
   });
