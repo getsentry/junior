@@ -156,7 +156,6 @@ export function createSearchToolsTool(
   cost: ThreadModelCost,
   history: readonly PiMessage[] = [],
 ) {
-  const isShown = shownSearchResults(history);
   const knownSources = sourceSummaries(pool);
   return zodTool({
     description: renderSearchToolsDescription(knownSources),
@@ -238,6 +237,7 @@ export function createSearchToolsTool(
       const schemaTool = hasQuery
         ? matches.find(({ kind }) => kind === "tool")
         : undefined;
+      const isShown = shownSearchResults(history);
       const results = matches.map((entry) => {
         const source = requestedSource === null;
         const result = searchResult(entry, {
