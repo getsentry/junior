@@ -44,6 +44,7 @@ let rejectsClient = false;
 let requiresWriteScope = false;
 let metadataDocumentClientId: string | undefined;
 let releasePushCalls = 0;
+let writeScopeMethod: string | undefined;
 
 export function revokeEvalMcpGrant(): void {
   grant = undefined;
@@ -68,6 +69,10 @@ export function rejectEvalMcpClient(): void {
 
 export function useEvalMcpClientMetadataDocument(clientId: string): void {
   metadataDocumentClientId = clientId;
+}
+
+export function requireEvalMcpWriteScopeFor(method: string): void {
+  writeScopeMethod = method;
 }
 
 function issueToken(kind: "access" | "refresh"): string {
@@ -116,8 +121,8 @@ function unauthorizedResponse(hasToken: boolean) {
   });
 }
 
-function insufficientScopeResponse() {
-  return new HttpResponse(null, {
+export function evalMcpInsufficientScopeResponse(body: BodyInit | null = null) {
+  return new HttpResponse(body, {
     status: 403,
     headers: {
       "WWW-Authenticate": `Bearer error="insufficient_scope", resource_metadata="${EVAL_MCP_RESOURCE_METADATA_URL}", scope="${EVAL_MCP_READ_SCOPE} ${EVAL_MCP_WRITE_SCOPE}"`,
@@ -148,6 +153,7 @@ export function resetEvalMcpAuthMockState(): void {
   requiresWriteScope = false;
   metadataDocumentClientId = undefined;
   releasePushCalls = 0;
+  writeScopeMethod = undefined;
   resetEvalDocs();
 }
 
@@ -572,7 +578,7 @@ export const evalMcpAuthHandlers = [
       return unauthorizedResponse(authorization !== null);
     }
     if (requiresWriteScope && !hasScope(grant.scope, EVAL_MCP_WRITE_SCOPE)) {
-      return insufficientScopeResponse();
+      return evalMcpInsufficientScopeResponse();
     }
 
     const payload = (await request.json()) as
@@ -587,6 +593,13 @@ export const evalMcpAuthHandlers = [
       message && typeof message.method === "string"
         ? message.method
         : undefined;
+    if (
+      writeScopeMethod !== undefined &&
+      writeScopeMethod === method &&
+      !hasScope(grant.scope, EVAL_MCP_WRITE_SCOPE)
+    ) {
+      return evalMcpInsufficientScopeResponse();
+    }
 
     switch (method) {
       case "initialize":
