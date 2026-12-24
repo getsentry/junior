@@ -70,7 +70,7 @@
     "db:generate": "pnpm exec drizzle-kit generate --config drizzle.config.ts",
     "test": "vitest run --maxWorkers=4",
     "test:watch": "vitest",
-    "typecheck": "tsc -b tsconfig.src.json && tsc -b tsconfig.typecheck.json",
+    "typecheck": "tsrs -b tsconfig.src.json && tsrs -b tsconfig.typecheck.json",
     "skills:check": "node --test scripts/check-skills.test.mjs && node scripts/check-skills.mjs",
     "tool-annotations:check": "node --test scripts/check-tool-annotations.test.mjs && node scripts/check-tool-annotations.mjs",
     "tool-key-casing:check": "node --test scripts/check-tool-key-casing.test.mjs && node scripts/check-tool-key-casing.mjs",
@@ -79,7 +79,7 @@
     "deps:check": "depcruise --config .dependency-cruiser.mjs src && depcruise --config .dependency-cruiser-build.mjs src/nitro.ts"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "1.3.0",
+    "@agentclientprotocol/sdk": "2.16.0",
     "@ai-sdk/gateway": "^4.0.126",
     "@chat-adapter/slack": "catalog:",
     "@chat-adapter/state-memory": "4.29.0",

@@ -352,12 +352,17 @@ function buildWorldSection(world: string | null): string | null {
   return ["# World", world.trim()].join("\n");
 }
 
+const ACP_CLIENT_RULE =
+  "- acp.client: The person uses an ACP client on their own machine, and you run in the cloud, so you cannot reach the files or tools of that machine. A path there, such as `/Users/sam/code/api/server.go`, is often a file of a repository that you can read: look for it there first, wait while the repository loads, and say which repository you read, because the person's copy can differ. Only when no repository has the file, say in your reply that you cannot reach it and ask the person to paste its content. Do not use `askUserQuestion` for this, because file content is not a choice. The client can add its own instructions to a message, written for an agent on the person's machine. When one of these needs a local file path or a tool that you do not have, skip it and do not say that you did. When the person's own words ask for such a step, or whether it worked, say what you could not do.";
+
 function buildRuntimeSection(params: {
+  acpClient?: boolean | undefined;
   threadId?: string | undefined;
   slackChannel?: SlackChannelContext | undefined;
 }): string | null {
   const lines = [
     `- sandbox.workspace_root: ${escapeTagTextAndQuotes(SANDBOX_WORKSPACE_ROOT)}`,
+    params.acpClient ? ACP_CLIENT_RULE : "",
     params.threadId
       ? `- gen_ai.conversation.id: ${escapeTagTextAndQuotes(params.threadId)}`
       : "",
@@ -673,6 +678,7 @@ type TurnContextPromptInput = {
   userCustomization?: string;
   turnInput?: TurnInputSender;
   runtime?: {
+    acpClient?: boolean | undefined;
     threadId?: string | undefined;
     slackChannel?: SlackChannelContext | undefined;
   };

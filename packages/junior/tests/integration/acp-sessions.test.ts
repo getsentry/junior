@@ -1,10 +1,13 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import * as acp from "@agentclientprotocol/sdk";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import * as z from "zod";
+import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { heldReply, messageTexts } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { createAcpBridge } from "@/cli/acp-bridge/bridge";
@@ -12,6 +15,8 @@ import { createFileAcpConnectionStore } from "@/cli/acp-bridge/connection-store"
 import { attachClient, cuttableFetch } from "../fixtures/acp-bridge";
 import {
   ACP_TEST_URL,
+  openAuthenticatedAcpConnection,
+  readAcpSseMessage,
   withAcpClient,
   withRawAcpConnection,
 } from "../fixtures/acp-http";
@@ -20,11 +25,23 @@ import {
   OTHER_WEB_VIEWER_EMAIL,
 } from "../fixtures/engine";
 import { evalOAuthPlugin } from "../fixtures/eval-oauth-plugin";
+import {
+  juniorThreadParticipants,
+  juniorThreads,
+  juniorUsers,
+} from "@/db/schema";
 import { deferred } from "../fixtures/thread-work";
 
 const testApp = useAppContext();
 const VIEWER = "alice@example.com";
 const ORIGIN = new URL(ACP_TEST_URL).origin;
+const NEXT_MESSAGE_QUEUED_MS = 500;
+
+const replayedChunkSchema = z.object({
+  update: z.object({
+    content: z.object({ text: z.string() }).optional(),
+  }),
+});
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
@@ -45,6 +62,52 @@ async function acpFixture(
     });
   });
   return { fixture, client: { app, email: VIEWER, state: fixture.state } };
+}
+
+async function openRawSession(
+  client: Awaited<ReturnType<typeof acpFixture>>["client"],
+  sessionId: string,
+) {
+  const { connectionId, cookie } = await openAuthenticatedAcpConnection(
+    testApp(),
+    client,
+  );
+  const headers = {
+    "Acp-Connection-Id": connectionId,
+    "Acp-Session-Id": sessionId,
+    Cookie: cookie,
+  };
+  return {
+    openStream: async () => {
+      const stream = await client.app.fetch(
+        new Request(ACP_TEST_URL, {
+          headers: { ...headers, Accept: "text/event-stream" },
+        }),
+      );
+      const reader = stream.body?.getReader();
+      if (!reader) throw new Error("ACP session stream returned no body");
+      const buffer = { value: "" };
+      return {
+        cut: () => reader.cancel(),
+        read: () => readAcpSseMessage(reader, buffer),
+      };
+    },
+    post: async (method: string, params: Record<string, unknown>) => {
+      const response = await client.app.fetch(
+        new Request(ACP_TEST_URL, {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: method,
+            method,
+            params: { ...params, sessionId },
+          }),
+        }),
+      );
+      expect(response.status).toBe(202);
+    },
+  };
 }
 
 async function bridgeStream(
@@ -241,6 +304,276 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       ).rejects.toThrow("returned 404");
     });
 
+    it("lists, renames and resumes a session, and keeps it from other people", async () => {
+      const { fixture, client } = await acpFixture();
+      const step = heldReply("ACP-DONE");
+      fixture.model.reply(step);
+      const updates: acp.SessionUpdate[] = [];
+      const titles = () =>
+        updates.flatMap((update) =>
+          update.sessionUpdate === "session_info_update" ? [update.title] : [],
+        );
+      const { list, resume, setTitle } = acp.methods.agent.session;
+      const run = withAcpClient(testApp(), {
+        ...client,
+        onUpdate: (update) => updates.push(update),
+        run: async (context) => {
+          const sessionId = await openSession(context);
+          await context.request(acp.methods.agent.session.prompt, {
+            sessionId,
+            prompt: [{ type: "text", text: "ACP-PROMPT" }],
+          });
+          await fixture.drain();
+          await vi.waitFor(() => expect(titles()).toHaveLength(1), {
+            timeout: 10_000,
+          });
+          const generated = await context.request(list, {});
+          const renamed = await context.request(setTitle, {
+            sessionId,
+            title: "  Fix the \n login ",
+          });
+          updates.length = 0;
+          const resumed = await context.request(resume, {
+            cwd: "/client/workspace",
+            sessionId,
+          });
+          expect(updates).toEqual([]);
+          const listed = await context.request(list, { cwd: "/work" });
+          const noSuchDay = JSON.stringify({
+            at: "2026-02-31T00:00:00.000000Z",
+            threadId: sessionId,
+          });
+          for (const cursor of [
+            "invalid",
+            Buffer.from(noSuchDay).toString("base64url"),
+          ]) {
+            await expect(
+              context.request(list, { cursor }),
+            ).rejects.toMatchObject({ code: -32602 });
+          }
+          await expect(
+            context.request(setTitle, { sessionId, title: " " }),
+          ).rejects.toMatchObject({ code: -32602 });
+          return { generated, listed, renamed, resumed, sessionId };
+        },
+      });
+      await step.requested;
+      step.release();
+      await fixture.drain();
+      const result = await run;
+
+      expect(result.generated.sessions).toEqual([
+        {
+          cwd: "/",
+          sessionId: result.sessionId,
+          title: expect.any(String),
+          updatedAt: expect.any(String),
+        },
+      ]);
+      expect(result.renamed).toEqual({ title: "Fix the login" });
+      expect(result.resumed).toMatchObject({
+        configOptions: [{ id: "model" }],
+      });
+      expect(result.listed.sessions).toMatchObject([
+        { cwd: "/work", sessionId: result.sessionId, title: "Fix the login" },
+      ]);
+
+      await withAcpClient(testApp(), {
+        ...client,
+        email: OTHER_WEB_VIEWER_EMAIL,
+        run: async (context) => {
+          await openSession(context);
+          await expect(context.request(list, {})).resolves.toEqual({
+            sessions: [],
+          });
+          for (const denied of [
+            context.request(resume, {
+              cwd: "/client/workspace",
+              sessionId: result.sessionId,
+            }),
+            context.request(setTitle, {
+              sessionId: result.sessionId,
+              title: "Taken",
+            }),
+          ]) {
+            await expect(denied).rejects.toMatchObject({ code: -32002 });
+          }
+        },
+      });
+    });
+
+    it("sends the generated title after a reconnect when the stream was cut before it", async () => {
+      const { fixture, client } = await acpFixture();
+      const step = heldReply("ACP-DONE");
+      fixture.model.reply(step);
+      const sessionId = await withAcpClient(testApp(), {
+        ...client,
+        run: openSession,
+      });
+      const { openStream, post } = await openRawSession(client, sessionId);
+      const cut = await openStream();
+      await post(acp.methods.agent.session.prompt, {
+        prompt: [{ type: "text", text: "ACP-PROMPT" }],
+      });
+      await step.requested;
+      await cut.cut();
+      step.release();
+      await fixture.drain();
+
+      const reopened = await openStream();
+      const messages: acp.AnyMessage[] = [];
+      do {
+        messages.push(await reopened.read());
+      } while (!JSON.stringify(messages).includes("session_info_update"));
+      await reopened.cut();
+    });
+
+    it("ends a former participant's access to a private session", async () => {
+      const { fixture, client } = await acpFixture();
+      const step = heldReply("ACP-DONE");
+      fixture.model.reply(step);
+      let sessionId = "";
+      const run = withAcpClient(testApp(), {
+        ...client,
+        run: async (context) => {
+          await promptInNewSession(context, (id) => {
+            sessionId = id;
+          });
+          await fixture.dashboardRequest(
+            VIEWER,
+            `/api/threads/${encodeURIComponent(sessionId)}/participants/me`,
+            { method: "DELETE" },
+          );
+          const { list, load, resume, setTitle } = acp.methods.agent.session;
+          await expect(context.request(list, {})).resolves.toEqual({
+            sessions: [],
+          });
+          for (const denied of [
+            context.request(load, { ...newSession, sessionId }),
+            context.request(resume, { ...newSession, sessionId }),
+            context.request(setTitle, { sessionId, title: "Taken" }),
+          ]) {
+            await expect(denied).rejects.toMatchObject({ code: -32002 });
+          }
+        },
+      });
+      await step.requested;
+      step.release();
+      await fixture.drain();
+      await run;
+    });
+
+    it("pages through more sessions than one page holds", async () => {
+      const { client } = await acpFixture();
+      const threadIds = Array.from(
+        { length: 51 },
+        (_, index) => `local:acp:${index.toString(16).padStart(32, "0")}`,
+      );
+      const at = new Date("2026-01-01T00:00:00.123Z");
+      const db = testApp().sql.db();
+      const pages = await withAcpClient(testApp(), {
+        ...client,
+        run: async (context) => {
+          await openSession(context);
+          const [user] = await db
+            .select({ id: juniorUsers.id })
+            .from(juniorUsers)
+            .where(eq(juniorUsers.primaryEmail, VIEWER));
+          if (!user) throw new Error("The ACP viewer has no User");
+          await db.insert(juniorThreads).values(
+            threadIds.map((threadId) => ({
+              createdAt: at,
+              kind: "thread" as const,
+              lastActivityAt: at,
+              rootThreadId: threadId,
+              threadId,
+              updatedAt: at,
+              visibility: "private" as const,
+            })),
+          );
+          await db.insert(juniorThreadParticipants).values(
+            threadIds.map((rootThreadId) => ({
+              lastMessageAt: at,
+              rootThreadId,
+              userId: user.id,
+            })),
+          );
+          const list = acp.methods.agent.session.list;
+          const first = await context.request(list, {});
+          const second = await context.request(list, {
+            cursor: first.nextCursor ?? null,
+          });
+          return [first, second];
+        },
+      });
+
+      expect(pages.map(({ sessions }) => sessions.length)).toEqual([50, 1]);
+      expect(pages[1]?.nextCursor).toBeUndefined();
+      expect(
+        pages.flatMap(({ sessions }) =>
+          sessions.map(({ sessionId }) => sessionId),
+        ),
+      ).toEqual(threadIds);
+    });
+
+    it.each([2, 6])("finishes a replay cut after %i of 7", async (read) => {
+      const { fixture, client } = await acpFixture();
+      const sessionId = await withAcpClient(testApp(), {
+        ...client,
+        run: async (context) => {
+          const sessionId = await openSession(context);
+          for (const turn of ["ONE", "TWO", "THREE"]) {
+            const step = heldReply(`REPLY-${turn}`);
+            fixture.model.reply(step);
+            const prompt = context.request(acp.methods.agent.session.prompt, {
+              sessionId,
+              prompt: [{ type: "text", text: `PROMPT-${turn}` }],
+            });
+            await step.requested;
+            step.release();
+            await fixture.drain();
+            await prompt;
+          }
+          return sessionId;
+        },
+      });
+      const { openStream, post } = await openRawSession(client, sessionId);
+      const load = acp.methods.agent.session.load;
+      await post(load, newSession);
+
+      const messages: acp.AnyMessage[] = [];
+      const first = await openStream();
+      for (let count = 0; count < read; count += 1) {
+        messages.push(await first.read());
+      }
+      await sleep(NEXT_MESSAGE_QUEUED_MS);
+      await first.cut();
+      const second = await openStream();
+      let last: acp.AnyMessage;
+      do {
+        last = await second.read();
+        messages.push(last);
+      } while ("method" in last);
+      await second.cut();
+
+      expect(last).toMatchObject({ id: load, result: {} });
+      const replayed = messages.flatMap((message) =>
+        "method" in message
+          ? (replayedChunkSchema.parse(message.params).update.content?.text ??
+            [])
+          : [],
+      );
+      expect([...new Set(replayed)]).toEqual([
+        "PROMPT-ONE",
+        "REPLY-ONE",
+        "PROMPT-TWO",
+        "REPLY-TWO",
+        "PROMPT-THREE",
+        "REPLY-THREE",
+      ]);
+      expect(replayed.length).toBeLessThanOrEqual(7);
+    });
+
     it("runs no second Turn for an exact retry of a finished prompt", async () => {
       const { fixture, client } = await acpFixture();
       const step = heldReply("ACP-DONE");
@@ -409,13 +742,19 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
         text: "",
         toolCalls: [{ name: "systemTime", arguments: {} }],
       });
-      const secondAnswer = heldReply("SECOND-DONE");
+      const secondAnswer = heldReply(
+        "SECOND-DONE: ![](/tmp/plot.png), [![chart](/tmp/chart.png)](/tmp/chart.png), [![logo](/tmp/logo.png)](https://example.com), [`sum.sh`](/vercel/sandbox/sum.sh), [out](file:///tmp/out), and [log](attachment:1), not `[a](/tmp/a)`, [cart.ts](/Users/ana/cart.ts), [win.ts](C:/ana/win.ts), or [docs](https://example.com/docs)",
+      );
       fixture.model.reply("FIRST-DONE", second, secondAnswer);
       const updates: acp.SessionUpdate[] = [];
       let ended = false;
       const run = withAcpClient(testApp(), {
         ...client,
-        onUpdate: (update) => updates.push(update),
+        onUpdate: (update) => {
+          if (update.sessionUpdate !== "session_info_update") {
+            updates.push(update);
+          }
+        },
         run: async (context) => {
           let sessionId = "";
           await promptInNewSession(context, (id) => {
@@ -441,9 +780,132 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       expect(updates).toEqual([
         expect.objectContaining({
           sessionUpdate: "agent_message_chunk",
-          content: { type: "text", text: "SECOND-DONE" },
+          content: {
+            type: "text",
+            text: "SECOND-DONE: plot.png, chart, [logo](https://example.com), `sum.sh`, out, and log, not `[a](/tmp/a)`, [cart.ts](/Users/ana/cart.ts), [win.ts](C:/ana/win.ts), or [docs](https://example.com/docs)",
+          },
         }),
       ]);
+      const prompt = fixture.model.agentPrompts().at(-1);
+      if (!prompt) throw new Error("The second Turn sent no prompt");
+      expect(
+        messageTexts(prompt).filter((text) => text.includes("- acp.client:")),
+      ).toHaveLength(1);
+    });
+
+    it("sends a Turn's open questions as messages, live and on load, and takes the next prompt as the answer", async () => {
+      const { fixture, client } = await acpFixture();
+      const ask = heldReply({
+        text: "",
+        toolCalls: [
+          {
+            name: "askUserQuestion",
+            arguments: {
+              questions: [
+                {
+                  question: "Which database?",
+                  header: "Database",
+                  options: [
+                    {
+                      label: "Postgres (Recommended)",
+                      description:
+                        "Already runs here, see [the config](/vercel/sandbox/db.yml).",
+                    },
+                    { label: "MySQL", description: "Needs a new server." },
+                  ],
+                },
+                {
+                  question: "Which regions?",
+                  header: "Regions",
+                  multiSelect: true,
+                  options: [
+                    { label: "US", description: "Most users." },
+                    { label: "EU", description: "Data stays in the EU." },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      });
+      const answer = heldReply("ANSWER-DONE");
+      fixture.model.reply(
+        ask,
+        { text: "", toolCalls: [{ name: "noReply", arguments: {} }] },
+        answer,
+      );
+      const match = fixture.model.decideHeld({ item_0: "answers" });
+      const question = [
+        "Which database?",
+        "",
+        "- Postgres (recommended): Already runs here, see the config.",
+        "- MySQL: Needs a new server.",
+        "",
+        "Which regions? (Choose one or more.)",
+        "",
+        "- US: Most users.",
+        "- EU: Data stays in the EU.",
+      ].join("\n");
+      const texts: string[] = [];
+      const asked = deferred<string[]>();
+      const answerNow = deferred<void>();
+      const answered = deferred<string[]>();
+      const run = withAcpClient(testApp(), {
+        ...client,
+        onUpdate: (update) => {
+          if (
+            (update.sessionUpdate === "agent_message_chunk" ||
+              update.sessionUpdate === "user_message_chunk") &&
+            update.content.type === "text"
+          )
+            texts.push(update.content.text);
+        },
+        run: async (context) => {
+          let sessionId = "";
+          await promptInNewSession(context, (id) => {
+            sessionId = id;
+          });
+          asked.resolve(texts.splice(0));
+          await answerNow.promise;
+          await context.request(acp.methods.agent.session.prompt, {
+            sessionId,
+            prompt: [{ type: "text", text: "Postgres, in the US" }],
+          });
+          answered.resolve(texts.splice(0));
+          await context.request(acp.methods.agent.session.load, {
+            ...newSession,
+            sessionId,
+          });
+          await vi.waitFor(() => {
+            expect(texts).toContain("ANSWER-DONE");
+          });
+          return texts;
+        },
+      });
+      await ask.requested;
+      ask.release();
+      await fixture.drain();
+      expect(await asked.promise).toEqual([question]);
+      answerNow.resolve();
+      await match.requested;
+      await answer.requested;
+      answer.release();
+      expect(await answered.promise).toEqual(["ANSWER-DONE"]);
+      match.release();
+      await fixture.drain();
+
+      expect(await run).toEqual([
+        "ACP-PROMPT",
+        question,
+        "Postgres, in the US",
+        "ANSWER-DONE",
+      ]);
+      expect(
+        await testApp()
+          .sql.db()
+          .select({ status: juniorInboxItems.status })
+          .from(juniorInboxItems),
+      ).toEqual([{ status: "done" }]);
     });
 
     it("ends a prompt whose Turn fails with one protocol error", async () => {

@@ -174,50 +174,30 @@ async function sourceFiles(directory) {
 const DEFINITION_FIELDS = new Set(["description", "inputSchema"]);
 const INLINE_DEFINITION_CONSTRUCTORS = new Set(["zodTool"]);
 const EXPOSURE_BUILT_TOOL_NAMES = ["codemode", "searchTools"];
-const REGISTRY_PATH = "packages/junior/src/app/tool-support/registry.ts";
+const TOOL_TABLE_CALL = /\btoolTable\b/;
 
-export function runBuiltToolNames(registrySource) {
+export function toolTableSlots(source, filePath = "tool-table.ts") {
   const sourceFile = ts.createSourceFile(
-    "registry.ts",
-    registrySource,
+    filePath,
+    source,
     ts.ScriptTarget.Latest,
     true,
   );
-  const names = new Set();
+  const slots = [];
   function visit(node) {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === "CORE_TOOLS" &&
-      node.initializer
-    ) {
-      const table = ts.isSatisfiesExpression(node.initializer)
-        ? node.initializer.expression
-        : node.initializer;
-      if (!ts.isObjectLiteralExpression(table)) return;
-      for (const property of table.properties) {
-        if (!ts.isPropertyAssignment(property)) continue;
-        const entry = property.initializer;
-        if (ts.isIdentifier(entry) && entry.text === "RUN_BUILT") {
-          names.add(propertyName(property, sourceFile));
-        } else if (ts.isObjectLiteralExpression(entry)) {
-          const fields = new Map(
-            entry.properties
-              .filter(ts.isPropertyAssignment)
-              .map((field) => [
-                propertyName(field, sourceFile),
-                field.initializer,
-              ]),
-          );
-          if (fields.get("runBuilt")?.kind !== ts.SyntaxKind.TrueKeyword) {
-            continue;
-          }
-          const name = fields.get("name");
-          names.add(
-            name && ts.isStringLiteral(name)
-              ? name.text
-              : propertyName(property, sourceFile),
-          );
+    if (isCallOf(node, "toolTable")) {
+      const [table] = node.arguments;
+      if (table && ts.isObjectLiteralExpression(table)) {
+        for (const property of table.properties) {
+          if (!ts.isPropertyAssignment(property)) continue;
+          const key = propertyName(property, sourceFile);
+          const entry = property.initializer;
+          const runBuilt = isCallOf(entry, "runBuiltTool");
+          slots.push({
+            key,
+            name: (runBuilt && ruleName(entry, sourceFile)) || key,
+            runBuilt,
+          });
         }
       }
       return;
@@ -225,7 +205,38 @@ export function runBuiltToolNames(registrySource) {
     ts.forEachChild(node, visit);
   }
   visit(sourceFile);
-  return names;
+  return slots;
+}
+
+function isCallOf(node, name) {
+  return (
+    ts.isCallExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === name
+  );
+}
+
+function ruleName(call, sourceFile) {
+  const rules = call.arguments[1];
+  if (!rules || !ts.isObjectLiteralExpression(rules)) return undefined;
+  const name = rules.properties
+    .filter(ts.isPropertyAssignment)
+    .find((property) => propertyName(property, sourceFile) === "name");
+  return name && ts.isStringLiteral(name.initializer)
+    ? name.initializer.text
+    : undefined;
+}
+
+export function duplicateSlotErrors(slots) {
+  const seen = new Set();
+  const errors = [];
+  for (const { filePath, key } of slots) {
+    if (seen.has(key)) {
+      errors.push(`${filePath}: another tool table already has ${key}`);
+    }
+    seen.add(key);
+  }
+  return errors;
 }
 
 function runBuiltTag(node) {
@@ -291,32 +302,23 @@ export function checkToolDefinitionSource(
   return errors;
 }
 
-export async function checkRepoToolAnnotations(repoRoot) {
+async function packageSources(repoRoot) {
   const packagesRoot = path.join(repoRoot, "packages");
   const packageEntries = await fs.readdir(packagesRoot, {
     withFileTypes: true,
   });
-  const runBuiltNames = new Set([
-    ...runBuiltToolNames(
-      await fs.readFile(path.join(repoRoot, REGISTRY_PATH), "utf8"),
-    ),
-    ...EXPOSURE_BUILT_TOOL_NAMES,
-  ]);
-  const errors = [];
+  const sources = [];
   for (const packageEntry of packageEntries) {
     if (!packageEntry.isDirectory()) {
       continue;
     }
     const sourceRoot = path.join(packagesRoot, packageEntry.name, "src");
     try {
-      for (const filePath of await sourceFiles(sourceRoot)) {
-        const source = await fs.readFile(filePath, "utf8");
-        if (!CHECKED_CALL_NAME.test(source)) continue;
-        const relativePath = path.relative(repoRoot, filePath);
-        errors.push(
-          ...checkToolAnnotationSource(source, relativePath),
-          ...checkToolDefinitionSource(source, relativePath, runBuiltNames),
-        );
+      for (const file of await sourceFiles(sourceRoot)) {
+        sources.push({
+          filePath: path.relative(repoRoot, file),
+          source: await fs.readFile(file, "utf8"),
+        });
       }
     } catch (error) {
       if (error?.code !== "ENOENT") {
@@ -324,7 +326,29 @@ export async function checkRepoToolAnnotations(repoRoot) {
       }
     }
   }
-  return errors;
+  return sources;
+}
+
+export async function checkRepoToolAnnotations(repoRoot) {
+  const sources = await packageSources(repoRoot);
+  const slots = sources
+    .filter(({ source }) => TOOL_TABLE_CALL.test(source))
+    .flatMap(({ filePath, source }) =>
+      toolTableSlots(source, filePath).map((slot) => ({ ...slot, filePath })),
+    );
+  const runBuiltNames = new Set([
+    ...slots.filter(({ runBuilt }) => runBuilt).map(({ name }) => name),
+    ...EXPOSURE_BUILT_TOOL_NAMES,
+  ]);
+  return [
+    ...duplicateSlotErrors(slots),
+    ...sources
+      .filter(({ source }) => CHECKED_CALL_NAME.test(source))
+      .flatMap(({ filePath, source }) => [
+        ...checkToolAnnotationSource(source, filePath),
+        ...checkToolDefinitionSource(source, filePath, runBuiltNames),
+      ]),
+  ];
 }
 
 const scriptPath = fileURLToPath(import.meta.url);
