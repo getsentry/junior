@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   priceReplacement,
   replacementPays,
-} from "@/chat/distillation/economics";
+} from "@/chat/compaction/replacement-price";
 
 const OPUS = "anthropic/claude-opus-5.5";
 
-describe("distillation price", () => {
+describe("history replacement price", () => {
   it.each([
     { calls: 8, pays: false },
     { calls: 12, pays: true },

@@ -1,32 +1,38 @@
-import { randomUUID } from "node:crypto";
-import { desc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Context } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AppContext } from "@/app/context";
-import { processPluginTask } from "@/turn-steps/plugin-task-runner";
-import { estimateMessagesTokens } from "@/chat/pi/token-estimate";
-import { appendAgentHistory } from "@/core/history/write";
-import { historyItemFromPiMessage } from "@/core/history/items";
-import type { PiMessage } from "@/core/model/pi-messages";
+import { processBackgroundCompaction } from "@/chat/compaction/background-compaction";
+import type { BackgroundCompactionMessage } from "@/chat/compaction/background-compaction-queue";
 import {
-  juniorIdentities,
-  juniorThreadEvents,
-  juniorThreads,
-  juniorTurns,
-  juniorUsers,
-} from "@/db/schema";
+  getAgentBackgroundCompactionMarkTokens,
+  getAgentIdleCompactionMarkTokens,
+} from "@/chat/pi/context-budget";
+import { loadAgentHistory } from "@/core/history/read";
+import type { ClaimedTurn } from "@/core/turn/state";
+import { juniorThreadEvents } from "@/db/schema";
 import { turnCompaction } from "@/turn-steps/compaction";
-import { contextProvenance, instructionProvenanceFor } from "@/chat/provenance";
 import { installGateway } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
-import { patchConfig } from "../fixtures/config";
+import {
+  appendToTurn,
+  commitExchange,
+  commitTurn,
+  distillingApp,
+  EARLY_RESULT,
+  endTurn,
+  longTurn,
+  modelCallRequest,
+  optIn,
+  person,
+  summaryStream,
+  toolPairs,
+} from "../fixtures/distillation";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { SUITE_EXPERIMENTAL } from "../fixtures/suite-experimental";
-import { ACTOR } from "../fixtures/turn-harness";
 import {
   MODEL,
-  stepWith,
   startTurnEngine,
+  stepWith,
   THREAD_ID,
   type Step,
   type TurnEngine,
@@ -46,138 +52,37 @@ afterEach(async () => {
 const FIRST_ASK = "Find the deploy checksum.";
 const ASK = "Check the deploy.";
 const OBSERVATION = "(10:00) 🔴 The deploy checksum of build 7421 is 9f3a.";
-const RESULT_PAIRS = 14;
-const RESULT_TOKENS = 14_000;
-const EARLY_RESULT = "early result";
+const LATER_OBSERVATION = "(11:00) 🟡 Build 7422 is still running.";
+const SUMMARY = "The person asked for the deploy checksum.";
+const BELOW_IDLE_MARK = 190_000;
 
-function distillingApp(): AppContext {
-  return patchConfig(testApp(), {
-    experimental: { ...SUITE_EXPERIMENTAL, "context-distillation": true },
-  });
-}
+type Gateway = Awaited<ReturnType<typeof installGateway>>;
 
-async function optIn(): Promise<void> {
-  const db = engine.fixture.sql.db();
-  const now = new Date();
-  await db.insert(juniorUsers).values({
-    id: "user-distillation",
-    createdAt: now,
-    primaryEmail: "person@example.com",
-    primaryEmailNormalized: "person@example.com",
-    preferences: { contextDistillation: true },
-    updatedAt: now,
-  });
-  await db
-    .update(juniorIdentities)
-    .set({ userId: "user-distillation" })
-    .where(eq(juniorIdentities.id, "identity:actor"));
-  await db
-    .update(juniorThreads)
-    .set({ actorIdentityId: "identity:actor" })
-    .where(eq(juniorThreads.threadId, THREAD_ID));
-}
-
-function assistant(content: unknown[], timestamp: number): PiMessage {
-  return {
-    role: "assistant",
-    content,
-    api: "anthropic-messages",
-    provider: "anthropic",
-    model: MODEL.id,
-    usage: {},
-    stopReason: content.some(
-      (part) =>
-        typeof part === "object" &&
-        part !== null &&
-        "type" in part &&
-        part.type === "toolCall",
-    )
-      ? "toolUse"
-      : "stop",
-    timestamp,
-  } as PiMessage;
-}
-
-function resultText(index: number): string {
-  const probe = "checksum ".repeat(1_000);
-  const sample: PiMessage = {
-    role: "toolResult",
-    toolCallId: "probe",
-    toolName: "bash",
-    content: [{ type: "text", text: probe }],
-    isError: false,
-    timestamp: 0,
-  } as PiMessage;
-  const charsPerToken =
-    probe.length / estimateMessagesTokens([sample], MODEL.id);
-  const label = index === 0 ? EARLY_RESULT : `result ${index}`;
-  return `${label} ${"checksum ".repeat(Math.floor((RESULT_TOKENS * charsPerToken) / 9))}`;
-}
-
-async function commitLongTurn(): Promise<string> {
-  const turnId = randomUUID();
-  await engine.fixture.sql.db().insert(juniorTurns).values({
-    id: turnId,
-    threadId: THREAD_ID,
-    state: "completed",
-    priority: 0,
-    endedAt: new Date(),
-  });
-  const start = Date.now() - 60_000;
-  const messages: PiMessage[] = [
-    {
-      role: "user",
-      content: [{ type: "text", text: FIRST_ASK }],
-      timestamp: start,
-    } as PiMessage,
-  ];
-  for (let index = 0; index < RESULT_PAIRS; index += 1) {
-    const id = `call-${index}`;
-    messages.push(
-      assistant(
-        [{ type: "toolCall", id, name: "bash", arguments: { index } }],
-        start + index * 2 + 1,
-      ),
-      {
-        role: "toolResult",
-        toolCallId: id,
-        toolName: "bash",
-        content: [{ type: "text", text: resultText(index) }],
-        isError: false,
-        timestamp: start + index * 2 + 2,
-      } as PiMessage,
-    );
+function observeWith(gateway: Gateway, observations: string, times = 24) {
+  for (let index = 0; index < times; index += 1) {
+    gateway.replyObject("Extract NEW observations", { observations });
   }
-  messages.push(
-    assistant([{ type: "text", text: "Found it." }], start + 1_000),
-  );
-  await appendAgentHistory(
+}
+
+async function prepare(
+  app: AppContext,
+  sent: readonly BackgroundCompactionMessage[],
+) {
+  const model = summaryStream(SUMMARY);
+  expect(sent).toHaveLength(1);
+  await processBackgroundCompaction(app, sent[0]!, {
+    streamFn: model.streamFn,
+  });
+  return model.requests;
+}
+
+async function endLongTurn(app: AppContext) {
+  const turnId = await commitTurn(
     engine.fixture.sql,
     THREAD_ID,
-    turnId,
-    messages.map((message, index) => ({
-      item: historyItemFromPiMessage(
-        message,
-        message.role === "user"
-          ? instructionProvenanceFor(ACTOR)
-          : contextProvenance,
-      ),
-      idempotencyKey: `long-turn-${index}`,
-      createdAtMs: start + index,
-    })),
+    longTurn(FIRST_ASK, BELOW_IDLE_MARK),
   );
-  return turnId;
-}
-
-async function observe(app: AppContext, turnId: string): Promise<void> {
-  await processPluginTask(
-    {
-      plugin: "distillation",
-      name: "observe",
-      params: { threadId: THREAD_ID, sessionId: turnId },
-    },
-    { app },
-  );
+  return await endTurn(app, THREAD_ID, turnId);
 }
 
 function turnStartStep(app: AppContext, requests: Context[]): Step {
@@ -204,73 +109,180 @@ function turnStartStep(app: AppContext, requests: Context[]): Step {
   };
 }
 
-async function recordedObservations() {
-  return (await eventsOfType("structured_event")).filter((row) =>
-    JSON.stringify(row.payload).includes("observations_recorded"),
-  );
-}
-
-async function eventsOfType(type: string) {
+async function eventsOfType(
+  type: "compaction" | "compaction_prepared" | "tool_result",
+) {
   return await engine.fixture.sql
     .db()
     .select()
     .from(juniorThreadEvents)
-    .where(eq(juniorThreadEvents.threadId, THREAD_ID))
-    .orderBy(desc(juniorThreadEvents.seq))
-    .then((rows) => rows.filter((row) => row.type === type));
+    .where(
+      and(
+        eq(juniorThreadEvents.threadId, THREAD_ID),
+        inArray(juniorThreadEvents.type, [type]),
+      ),
+    )
+    .orderBy(asc(juniorThreadEvents.seq));
 }
 
+const loadHistory = async () =>
+  await loadAgentHistory(
+    { executor: engine.fixture.sql },
+    THREAD_ID,
+    new Set(),
+  );
+
 describe("context distillation", () => {
-  it("records observations after a long Turn and replaces older history with them at the next Turn", async () => {
-    const app = distillingApp();
-    await optIn();
-    const gateway = await installGateway();
-    for (let index = 0; index < 12; index += 1) {
-      gateway.replyObject("Extract NEW observations", {
-        observations: OBSERVATION,
-      });
-    }
+  it("prepares observations below the idle mark and swaps them in at the next Turn start", async () => {
+    const app = distillingApp(testApp());
+    await optIn(app.sql, THREAD_ID);
+    observeWith(await installGateway(), OBSERVATION);
+    expect(BELOW_IDLE_MARK).toBeLessThan(
+      getAgentIdleCompactionMarkTokens(
+        MODEL.id,
+        app.config.bot.contextWindowTokens,
+      ),
+    );
 
-    await observe(app, await commitLongTurn());
-
-    expect(await recordedObservations()).toEqual([
-      expect.objectContaining({
-        payload: expect.objectContaining({
-          content: expect.objectContaining({
-            observations: expect.any(String),
-          }),
-        }),
-      }),
-    ]);
+    const sent = await endLongTurn(app);
+    expect(await prepare(app, sent)).toEqual([]);
+    const [prepared] = await eventsOfType("compaction_prepared");
+    expect(prepared!.payload).toMatchObject({
+      outcome: "ready",
+      markSeq: sent[0]!.markSeq,
+      summary: expect.stringContaining(OBSERVATION),
+      coveredSeq: expect.any(Number),
+    });
+    expect(prepared!.payload["coveredSeq"]).toBeLessThan(sent[0]!.markSeq);
 
     await engine.addTestInput(ASK);
     const requests: Context[] = [];
     await engine.wake(turnStartStep(app, requests));
 
-    const sent = JSON.stringify(requests[0]!.messages);
-    expect(sent).toContain(OBSERVATION);
-    expect(sent).toContain(FIRST_ASK);
-    expect(sent).not.toContain(EARLY_RESULT);
-    expect(await eventsOfType("compaction")).toEqual([
-      expect.objectContaining({
-        payload: expect.objectContaining({
-          details: expect.objectContaining({ reason: "distillation" }),
-        }),
-      }),
-    ]);
+    const messages = JSON.stringify(requests[0]!.messages);
+    expect(messages).toContain(OBSERVATION);
+    expect(messages).toContain(FIRST_ASK);
+    expect(messages).toContain("result 13 checksum");
+    expect(messages).not.toContain(`${EARLY_RESULT} checksum`);
+    expect(await eventsOfType("compaction")).toHaveLength(1);
   });
 
-  it("keeps raw history when the person who started the Thread has not opted in", async () => {
-    const app = distillingApp();
+  it("keeps raw history and prepares nothing below the idle mark when the person has not opted in", async () => {
+    const app = distillingApp(testApp());
     await installGateway();
 
-    await observe(app, await commitLongTurn());
+    expect(await endLongTurn(app)).toEqual([]);
     await engine.addTestInput(ASK);
     const requests: Context[] = [];
     await engine.wake(turnStartStep(app, requests));
 
-    expect(await recordedObservations()).toEqual([]);
-    expect(JSON.stringify(requests[0]!.messages)).toContain(EARLY_RESULT);
+    expect(JSON.stringify(requests[0]!.messages)).toContain(
+      `${EARLY_RESULT} checksum`,
+    );
     expect(await eventsOfType("compaction")).toEqual([]);
+  });
+
+  it("writes the normal summary in the same job when the observer fails", async () => {
+    const app = distillingApp(testApp());
+    await optIn(app.sql, THREAD_ID);
+    const gateway = await installGateway();
+    observeWith(gateway, OBSERVATION, 1);
+    observeWith(gateway, "", 1);
+
+    expect(await prepare(app, await endLongTurn(app))).toHaveLength(1);
+
+    const prepared = await eventsOfType("compaction_prepared");
+    expect(prepared.map(({ payload }) => payload)).toEqual([
+      expect.objectContaining({ outcome: "ready", summary: SUMMARY }),
+    ]);
+    expect(prepared[0]!.payload).not.toHaveProperty("coveredSeq");
+  });
+
+  it("reads only the history after the earlier observations in the next job", async () => {
+    const app = distillingApp(testApp());
+    await optIn(app.sql, THREAD_ID);
+    const gateway = await installGateway();
+    observeWith(gateway, OBSERVATION, 13);
+    await prepare(app, await endLongTurn(app));
+    const first = (await eventsOfType("compaction_prepared"))[0]!;
+
+    await commitTurn(engine.fixture.sql, THREAD_ID, [
+      person("And build 7422?", Date.now()),
+      ...toolPairs(["late 0", "late 1", "late 2", "late 3"], Date.now()),
+    ]);
+    const next = await installGateway();
+    observeWith(next, LATER_OBSERVATION, 5);
+    const sent = await endTurn(
+      app,
+      THREAD_ID,
+      await commitExchange(engine.fixture.sql, THREAD_ID, 260_000),
+    );
+    expect(await prepare(app, sent)).toEqual([]);
+
+    const second = (await eventsOfType("compaction_prepared"))[1]!;
+    expect(second.payload["coveredSeq"]).toBeGreaterThan(
+      Number(first.payload["coveredSeq"]),
+    );
+    expect(second.payload["summary"]).toContain(OBSERVATION);
+    expect(second.payload["summary"]).toContain(LATER_OBSERVATION);
+  });
+
+  it("swaps observations requested during a long Turn at the threshold and keeps every later result", async () => {
+    const app = distillingApp(testApp());
+    const { sql } = engine.fixture;
+    await optIn(app.sql, THREAD_ID);
+    observeWith(await installGateway(), OBSERVATION);
+    const { contextWindowTokens } = app.config.bot;
+    const mark = getAgentBackgroundCompactionMarkTokens(
+      MODEL.id,
+      contextWindowTokens,
+    );
+    const start = Date.now() - 10_000;
+    const names = Array.from({ length: 22 }, (_, index) => `step ${index}`);
+    const turnId = await commitTurn(sql, THREAD_ID, [
+      person(ASK, start),
+      ...toolPairs(names, start, { input: mark, cacheRead: 0, cacheWrite: 0 }),
+    ]);
+    const sent: BackgroundCompactionMessage[] = [];
+    const beforeModelCall = turnCompaction({
+      app,
+      client: stepWith(app, []).client,
+      bot: { contextWindowTokens },
+      backgroundCompactionQueue: {
+        send: async (message) => void sent.push(message),
+      },
+    });
+    const turn: ClaimedTurn = {
+      turnId,
+      threadId: THREAD_ID,
+      leaseEpoch: 0,
+      stepSeq: 0,
+      attempts: 1,
+      resumedFrom: [],
+      resumed: false,
+      tookOverExpiredLease: false,
+    };
+    const call = async () =>
+      await beforeModelCall(
+        turn,
+        modelCallRequest(await loadHistory()),
+        AbortSignal.timeout(30_000),
+      );
+
+    expect(await call()).toBeUndefined();
+    expect(await prepare(app, sent)).toEqual([]);
+    await appendToTurn(
+      sql,
+      THREAD_ID,
+      turnId,
+      toolPairs(["new 0", "new 1", "new 2", "new 3", "new 4"], start + 100),
+    );
+    const swapped = JSON.stringify(await call());
+
+    expect(swapped).toContain(OBSERVATION);
+    expect(swapped).not.toContain("step 0 checksum");
+    for (const kept of ["step 21", "new 0", "new 4"]) {
+      expect(swapped).toContain(`${kept} checksum`);
+    }
   });
 });

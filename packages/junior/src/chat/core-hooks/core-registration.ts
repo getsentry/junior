@@ -12,6 +12,8 @@ import type { InboxItem } from "@/inbox-items/store";
 import type { ThreadSourceTask } from "@/threads/schema/thread";
 import type { Thread } from "@/threads/store";
 import type { AuthorTrust } from "@/chat/author-trust";
+import type { ThreadMessageProvenance } from "@/chat/provenance";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { TurnHooks } from "@/chat/core-hooks/turn-hooks";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import type { SandboxAccess } from "@/chat/sandbox/sandbox";
@@ -91,6 +93,28 @@ export interface AutomationHooks {
   runEnded?(input: { creatorUserId: string }): Promise<void>;
 }
 
+export interface SummaryHistory {
+  entries: readonly {
+    message: PiMessage;
+    provenance?: ThreadMessageProvenance;
+    seq: number;
+  }[];
+  historyVersion: number;
+  modelId: string;
+  threadId: string;
+}
+
+export interface HistorySummaryHooks {
+  pays(history: SummaryHistory, turnModelCalls: number): Promise<boolean>;
+  summarize(
+    history: SummaryHistory,
+    signal: AbortSignal,
+  ): Promise<
+    | { costUsd: number; ready?: { coveredSeq: number; summary: string } }
+    | undefined
+  >;
+}
+
 export interface CoreRegistration extends PluginRegistration {
   coreHooks?: {
     automations?: AutomationHooks;
@@ -101,6 +125,7 @@ export interface CoreRegistration extends PluginRegistration {
     }): Promise<void>;
     events?: EventConsumer;
     heartbeat?(nowMs: number): Promise<void>;
+    historySummary?: HistorySummaryHooks;
     inboxItems?: InboxItemHooks;
     personReplied?(reply: {
       person: User;

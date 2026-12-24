@@ -362,6 +362,7 @@ const compactionPreparedEventDataSchema = z.discriminatedUnion("outcome", [
   compactionPreparedFields.extend({
     outcome: z.literal("ready"),
     summary: z.string().min(1),
+    coveredSeq: z.number().int().nonnegative().optional(),
   }),
   compactionPreparedFields.extend({
     outcome: z.literal("failed"),

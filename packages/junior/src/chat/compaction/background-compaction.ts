@@ -31,6 +31,10 @@ import { projectThreadEvents } from "@/threads/pi-messages";
 import { tracedModelStreamFor } from "@/chat/pi/model-streams";
 import { withChatStreamTelemetry } from "@/chat/pi/chat-span";
 import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/queue/sign";
+import type {
+  CoreHooksContext,
+  HistorySummaryHooks,
+} from "@/chat/core-hooks/core-registration";
 import { withCompactionSpan } from "@/chat/compaction/context-compaction-telemetry";
 import { findProviderError } from "@/chat/pi/provider-error";
 import {
@@ -42,6 +46,8 @@ import {
 const MAX_FAILED_ATTEMPTS = 2;
 const MAX_TOKENS_AFTER_READY_SUMMARY = 30_000;
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
+const HOOK_SUMMARY_TIMEOUT_MS = 4 * 60 * 1000;
+const MODEL_SUMMARY_RESERVE_MS = 60 * 1000;
 export const SNAPSHOT_TTL_MS = QUEUE_SIGNATURE_MAX_AGE_MS;
 
 export interface BackgroundRequestPrefix {
@@ -63,7 +69,9 @@ function snapshotKey(message: BackgroundCompactionMessage): string {
   return `${backgroundCompactionId(message)}:snapshot`;
 }
 
-function lastRequestInputSize(messages: AgentMessage[]): number | undefined {
+export function lastRequestInputSize(
+  messages: AgentMessage[],
+): number | undefined {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]!;
     if (message.role === "assistant") {
@@ -124,6 +132,31 @@ export async function loadLatestBackgroundCompaction(
   return event && event.historyVersion === historyVersion
     ? { event, historyVersion }
     : undefined;
+}
+
+export function historySummaryHooks(
+  app: CoreHooksContext,
+): HistorySummaryHooks | undefined {
+  return app.coreRegistrations.find(
+    ({ coreHooks }) => coreHooks?.historySummary,
+  )?.coreHooks?.historySummary;
+}
+
+export async function loadPreparedCompactions(
+  app: Pick<ThreadsContext, "stores">,
+  threadId: string,
+  historyVersion: number,
+) {
+  const events = await app.stores.events.loadEventsOfType(
+    threadId,
+    "compaction_prepared",
+  );
+  return events.flatMap(({ data }) =>
+    data.type === "compaction_prepared" &&
+    data.historyVersion === historyVersion
+      ? [data]
+      : [],
+  );
 }
 
 async function inputSizeAt(
@@ -302,6 +335,7 @@ type JobOutcome = "ready" | "failed" | "stale" | "duplicate";
 export async function processBackgroundCompaction(
   app: Pick<BaseContext, "config" | "state"> &
     Pick<ThreadsContext, "stores"> &
+    CoreHooksContext &
     GatewayProvidersContext,
   message: BackgroundCompactionMessage,
   options: { enqueuedAtMs?: number; streamFn?: AgentRequestStreamFn } = {},
@@ -330,6 +364,7 @@ export async function processBackgroundCompaction(
 async function prepareSummary(
   app: Pick<BaseContext, "config" | "state"> &
     Pick<ThreadsContext, "stores"> &
+    CoreHooksContext &
     GatewayProvidersContext,
   message: BackgroundCompactionMessage,
   streamFn: AgentRequestStreamFn | undefined,
@@ -362,7 +397,12 @@ async function prepareSummary(
 
   const writePrepared = async (
     result:
-      | { outcome: "ready"; summary: string; costUsd?: number }
+      | {
+          outcome: "ready";
+          summary: string;
+          coveredSeq?: number;
+          costUsd?: number;
+        }
       | { outcome: "failed"; errorType: string; costUsd?: number },
   ): Promise<JobOutcome> => {
     const currentVersion = await eventStore.loadCurrentHistoryVersion(
@@ -413,6 +453,38 @@ async function prepareSummary(
   });
 
   const signal = AbortSignal.timeout(remainingMs);
+  const hookTimeoutMs = Math.min(
+    HOOK_SUMMARY_TIMEOUT_MS,
+    remainingMs - MODEL_SUMMARY_RESERVE_MS,
+  );
+  const hooked = await runWithThreadPrivacy(snapshot.threadPrivacy, async () =>
+    hookTimeoutMs > 0
+      ? await historySummaryHooks(app)?.summarize(
+          {
+            threadId: message.threadId,
+            historyVersion: message.historyVersion,
+            modelId: snapshot.modelId,
+            entries: projection.messages.map((entry, index) => ({
+              message: entry,
+              provenance: projection.provenance[index]!,
+              seq: projection.seqs[index]!,
+            })),
+          },
+          AbortSignal.timeout(hookTimeoutMs),
+        )
+      : undefined,
+  );
+  if (hooked?.ready) {
+    return await writePrepared({
+      outcome: "ready",
+      ...hooked.ready,
+      costUsd: hooked.costUsd,
+    });
+  }
+  const withHookCost = (costUsd: number | undefined) =>
+    hooked || costUsd !== undefined
+      ? { costUsd: (hooked?.costUsd ?? 0) + (costUsd ?? 0) }
+      : undefined;
   let summary: ContextSummary;
   try {
     summary = await runWithThreadPrivacy(snapshot.threadPrivacy, async () => {
@@ -455,12 +527,16 @@ async function prepareSummary(
     return await writePrepared({
       outcome: "failed",
       errorType: failureLabel(error, signal),
-      ...(error instanceof ContextSummaryError && error.costUsd !== undefined
-        ? { costUsd: error.costUsd }
-        : undefined),
+      ...withHookCost(
+        error instanceof ContextSummaryError ? error.costUsd : undefined,
+      ),
     });
   }
-  const outcome = await writePrepared({ outcome: "ready", ...summary });
+  const outcome = await writePrepared({
+    outcome: "ready",
+    ...summary,
+    ...withHookCost(summary.costUsd),
+  });
   if (outcome === "ready") {
     setSpanAttributes({
       "app.compaction.summary_chars": summary.summary.length,

@@ -5,7 +5,13 @@ import type { BotConfig } from "@/chat/config";
 import type { ThreadPrivacy } from "@/records/thread-values";
 import { logWarn } from "@/chat/logging";
 import type { PiMessage } from "@/core/model/pi-messages";
+import type {
+  CoreHooksContext,
+  SummaryHistory,
+} from "@/chat/core-hooks/core-registration";
 import {
+  historySummaryHooks,
+  lastRequestInputSize,
   requestBackgroundCompaction,
   SNAPSHOT_TTL_MS,
   type BackgroundRequestPrefix,
@@ -30,7 +36,7 @@ export type TurnBackgroundCompactionDeps = {
 };
 
 export type TurnEndCompactionDeps = TurnBackgroundCompactionDeps & {
-  app: Pick<BaseContext, "config">;
+  app: Pick<BaseContext, "config"> & CoreHooksContext;
 };
 
 type TurnRequestPrefix = BackgroundRequestPrefix & {
@@ -112,16 +118,23 @@ export async function requestBeforeModelCall(
   );
 }
 
-function turnEndMarkTokens(
+async function turnEndMarkTokens(
   { app, bot }: TurnEndCompactionDeps,
-  modelId: string,
-): number {
+  history: SummaryHistory,
+  turnMessages: PiMessage[],
+): Promise<number> {
   const { cacheWarmingEnabled, idleCompactionEnabled } = app.config;
   const mark =
     cacheWarmingEnabled && idleCompactionEnabled
       ? getAgentIdleCompactionMarkTokens
       : getAgentBackgroundCompactionMarkTokens;
-  return mark(modelId, bot.contextWindowTokens);
+  const markTokens = mark(history.modelId, bot.contextWindowTokens);
+  const inputSize = lastRequestInputSize(turnMessages);
+  if (inputSize === undefined || inputSize >= markTokens) return markTokens;
+  const modelCalls = turnMessages.filter(({ role }) => role === "assistant");
+  return (await historySummaryHooks(app)?.pays(history, modelCalls.length))
+    ? inputSize
+    : markTokens;
 }
 
 export async function requestAfterTurnEnded(
@@ -132,13 +145,12 @@ export async function requestAfterTurnEnded(
   if (!deps.queue || outcome === "cancelled") {
     return;
   }
-  const messages = (
-    await loadAgentHistory(
-      { executor },
-      threadId,
-      await findRefusedReplySeqs({ executor }, threadId),
-    )
-  ).entries
+  const agentHistory = await loadAgentHistory(
+    { executor },
+    threadId,
+    await findRefusedReplySeqs({ executor }, threadId),
+  );
+  const messages = agentHistory.entries
     .filter((entry) => entry.turnId === turnId)
     .map((entry) => entry.message);
   let at = messages.length - 1;
@@ -164,21 +176,21 @@ export async function requestAfterTurnEnded(
     return;
   }
   const saved = await deps.app.state.get<TurnRequestPrefix>(prefixKey(turnId));
+  const modelId = saved?.modelId ?? reply.model;
+  const markTokens = await turnEndMarkTokens(
+    deps,
+    { ...agentHistory, modelId, threadId },
+    messages,
+  );
   if (saved) {
-    await requestWithPrefix(
-      deps,
-      threadId,
-      [reply],
-      saved,
-      turnEndMarkTokens(deps, saved.modelId),
-    );
+    await requestWithPrefix(deps, threadId, [reply], saved, markTokens);
     return;
   }
   await requestBackgroundCompaction(deps.app, {
     threadId,
     threadPrivacy: undefined,
-    modelId: reply.model,
-    markTokens: turnEndMarkTokens(deps, reply.model),
+    modelId,
+    markTokens,
     queue: deps.queue,
     history: [reply],
     prefix: () => undefined,

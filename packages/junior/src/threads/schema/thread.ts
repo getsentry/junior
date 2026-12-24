@@ -484,7 +484,7 @@ const threadReportCompactionEventDataSchema = z
     summary: z.string().min(1).optional(),
     details: z
       .object({
-        reason: z.enum(["capacity", "distillation"]),
+        reason: z.literal("capacity"),
         estimatedInputTokens: z.number().int().nonnegative(),
         replacementInputTokens: z.number().int().nonnegative().optional(),
         triggerTokens: z.number().int().nonnegative(),

@@ -1,30 +1,29 @@
-import type { PluginTaskContext } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import type { BaseContext } from "@/base-context";
-import type { ThreadsContext } from "@/threads/context";
-import { setSpanAttributes } from "@/chat/logging";
-import { findGatewayModel } from "@/chat/pi/gateway-models";
-import { loadAgentHistory } from "@/core/history/read";
-import { usdToMicroUsd } from "@/db/micro-usd";
+import type {
+  HistorySummaryHooks,
+  SummaryHistory,
+} from "@/chat/core-hooks/core-registration";
+import { loadPreparedCompactions } from "@/chat/compaction/background-compaction";
 import {
   expectedCalls,
   priceReplacement,
   replacementPays,
   workerMicroUsd,
-} from "./economics";
+} from "@/chat/compaction/replacement-price";
+import { logWarn, setSpanAttributes } from "@/chat/logging";
+import { createPluginModel } from "@/chat/plugin-hooks/model";
+import { usdToMicroUsd } from "@/db/micro-usd";
+import type { ThreadsContext } from "@/threads/context";
 import {
-  fitsObservationLimit,
-  lastModelId,
-  loadObservations,
-  observationsRecordedEvent,
-  turnModelCalls,
-  type RecordedObservations,
-} from "./events";
-import {
+  entriesAfter,
   pendingSegments,
+  RAW_LIMIT_TOKENS,
+  RAW_TAIL_TOKENS,
   renderSegment,
   SEGMENT_TOKENS,
   sourceEntries,
+  totalTokens,
   type SourceEntry,
 } from "./history";
 import { threadOptedIn } from "./preference";
@@ -35,10 +34,10 @@ import {
   distillationUser,
 } from "./prompt";
 
-const LOCK_TTL_MS = 10 * 60 * 1000;
+export const DISTILLATION_REGISTRATION_NAME = "distillation";
 const MAX_OUTPUT_TOKENS = 4_096;
+const MAX_OBSERVATION_CHARS = 20_000;
 const OBSERVATION_TOKENS_PER_SEGMENT = 2_048;
-const RAW_TAIL_TOKENS = 20_000;
 const CONSOLIDATE_ABOVE_CHARS = 12_000;
 
 const observerOutputSchema = z
@@ -47,98 +46,100 @@ const observerOutputSchema = z
   })
   .strict();
 
-type ObserveOutcome =
-  | "written"
-  | "not_opted_in"
-  | "no_model"
-  | "no_segment"
-  | "not_economical"
-  | "too_long"
-  | "stale";
-
 type ObserverApp = Pick<BaseContext, "config" | "sql"> &
   Pick<ThreadsContext, "stores">;
 
-export async function observeCompletedTurn(
-  app: ObserverApp,
-  ctx: PluginTaskContext,
-): Promise<void> {
-  const locked = await ctx.state.withLock(
-    `observe:${ctx.threadId}`,
-    LOCK_TTL_MS,
-    () => observe(app, ctx),
-  );
-  setSpanAttributes({
-    "app.distillation.outcome": locked.acquired ? locked.value : "busy",
-  });
+type Observations = { coveredSeq: number; summary: string };
+
+type ObserveOutcome =
+  | "written"
+  | "unchanged"
+  | "not_covered"
+  | "too_long"
+  | "failed";
+
+export function historySummary(app: ObserverApp): HistorySummaryHooks {
+  return {
+    async pays(history, turnModelCalls) {
+      if (!(await threadOptedIn(app, history.threadId))) return false;
+      const { coveredSeq, entries, segments } = await readHistory(app, history);
+      return (
+        coveredSeq !== undefined &&
+        segments.length > 0 &&
+        observerPays(app, {
+          modelId: history.modelId,
+          historyTokens: totalTokens(entries),
+          calls: expectedCalls(turnModelCalls),
+        })
+      );
+    },
+    async summarize(history, signal) {
+      if (!(await threadOptedIn(app, history.threadId))) return undefined;
+      const { coveredSeq, entries, previous, segments } = await readHistory(
+        app,
+        history,
+      );
+      setSpanAttributes({
+        "app.distillation.history_tokens": totalTokens(entries),
+        "app.distillation.pending_segments": segments.length,
+      });
+      const finish = (
+        outcome: ObserveOutcome,
+        costUsd: number,
+        ready?: Observations,
+      ) => {
+        setSpanAttributes({
+          "app.distillation.outcome": outcome,
+          "app.distillation.worker_cost_micro_usd": usdToMicroUsd(costUsd),
+        });
+        return { costUsd, ...(ready && { ready }) };
+      };
+      if (coveredSeq === undefined) return finish("not_covered", 0);
+      if (previous && segments.length === 0) {
+        return finish("unchanged", 0, previous);
+      }
+      const { costUsd, observations } = await observeSegments(
+        app,
+        segments,
+        previous?.summary,
+        signal,
+      );
+      if (observations === undefined) return finish("failed", costUsd);
+      setSpanAttributes({
+        "app.distillation.observations_written": segments.length,
+        "app.distillation.observations_chars": observations.length,
+      });
+      return observations.length > MAX_OBSERVATION_CHARS
+        ? finish("too_long", costUsd)
+        : finish("written", costUsd, { coveredSeq, summary: observations });
+    },
+  };
 }
 
-async function observe(
-  app: ObserverApp,
-  ctx: PluginTaskContext,
-): Promise<ObserveOutcome> {
-  if (!(await threadOptedIn(app, ctx.threadId))) {
-    return "not_opted_in";
-  }
-  const history = await loadAgentHistory(
-    { executor: app.sql },
-    ctx.threadId,
-    new Set(),
-  );
-  const modelId = lastModelId(history.entries);
-  if (!modelId || !findGatewayModel(modelId)) {
-    return "no_model";
-  }
-  const previous = await loadObservations(
+async function readHistory(app: ObserverApp, history: SummaryHistory) {
+  const entries = sourceEntries(history);
+  const prepared = await loadPreparedCompactions(
     app,
-    ctx.threadId,
+    history.threadId,
     history.historyVersion,
   );
-  const all = sourceEntries(history.entries, ctx.turnId, -1, modelId);
-  const afterSeq = previous?.throughSeq ?? -1;
-  const segments = pendingSegments(all.filter((entry) => entry.seq > afterSeq));
-  const historyTokens = all.reduce((sum, entry) => sum + entry.tokens, 0);
-  setSpanAttributes({
-    "app.distillation.history_tokens": historyTokens,
-    "app.distillation.pending_segments": segments.length,
-  });
-  if (segments.length === 0) {
-    return "no_segment";
-  }
-  if (
-    !observerPays(app, {
-      modelId,
-      historyTokens,
-      calls: expectedCalls(turnModelCalls(history.entries, ctx.turnId)),
-    })
-  ) {
-    return "not_economical";
-  }
-  const observed = await observeSegments(ctx, segments, previous);
-  setSpanAttributes({
-    "app.distillation.observations_written": segments.length,
-    "app.distillation.observations_chars": observed.observations.length,
-    "app.distillation.worker_cost_micro_usd": observed.costMicroUsd,
-  });
-  if (!fitsObservationLimit(observed.observations)) {
-    return "too_long";
-  }
-  const currentVersion = await app.stores.events.loadCurrentHistoryVersion(
-    ctx.threadId,
-  );
-  if (currentVersion !== history.historyVersion) {
-    return "stale";
-  }
-  await ctx.events.emit(
-    observationsRecordedEvent({
-      historyVersion: history.historyVersion,
-      throughSeq: segments.at(-1)!.at(-1)!.seq,
-      observations: observed.observations,
-      workerCostMicroUsd:
-        (previous?.workerCostMicroUsd ?? 0) + observed.costMicroUsd,
-    }),
-  );
-  return "written";
+  const previous = prepared
+    .flatMap((data): Observations[] =>
+      data.outcome === "ready" && data.coveredSeq !== undefined
+        ? [{ coveredSeq: data.coveredSeq, summary: data.summary }]
+        : [],
+    )
+    .at(-1);
+  const segments = pendingSegments(entriesAfter(entries, previous?.coveredSeq));
+  const lastSeq = segments.at(-1)?.at(-1)?.seq ?? previous?.coveredSeq;
+  const covers =
+    totalTokens(entriesAfter(entries, lastSeq)) <= RAW_LIMIT_TOKENS;
+  return {
+    coveredSeq: covers ? lastSeq : undefined,
+    entries,
+    previous,
+    segments,
+  };
 }
 
 function observerPays(
@@ -168,51 +169,65 @@ function observerPays(
 }
 
 async function observeSegments(
-  ctx: PluginTaskContext,
+  app: Pick<BaseContext, "config">,
   segments: readonly SourceEntry[][],
-  previous: RecordedObservations | undefined,
-): Promise<{ observations: string; costMicroUsd: number }> {
-  let costMicroUsd = 0;
+  previous: string | undefined,
+  signal: AbortSignal,
+): Promise<{ costUsd: number; observations?: string }> {
+  const model = createPluginModel(
+    app.config,
+    DISTILLATION_REGISTRATION_NAME,
+    {},
+    { signal },
+  );
+  let costUsd = 0;
   const complete = async (system: string, prompt: string) => {
-    const result = await ctx.model.completeObject({
+    const result = await model.completeObject({
       system,
       prompt,
       schema: observerOutputSchema,
       maxTokens: MAX_OUTPUT_TOKENS,
     });
-    costMicroUsd += usdToMicroUsd(result.costUsd ?? 0);
+    costUsd += result.costUsd ?? 0;
     return result.object.observations.trim();
   };
-  const added: string[] = [];
-  /* oxlint-disable no-await-in-loop -- Each segment reads the observations of the one before it. */
-  for (const segment of segments) {
-    const prior = added.at(-1) ?? previous?.observations;
-    added.push(
-      await complete(
-        DISTILLATION_SYSTEM,
-        distillationUser({
-          date: new Date(segment[0]!.message.timestamp)
-            .toISOString()
-            .slice(0, 10),
-          messages: renderSegment(segment),
-          ...(prior ? { priorObservations: prior } : undefined),
-        }),
-      ),
-    );
-  }
-  /* oxlint-enable no-await-in-loop */
-  const joined = [previous?.observations, ...added]
-    .filter((text) => text !== undefined)
-    .join("\n");
-  const observations =
-    joined.length > CONSOLIDATE_ABOVE_CHARS
-      ? await complete(
-          CONSOLIDATION_SYSTEM,
-          consolidationUser({
-            segments: added,
-            ...(previous ? { previousMeta: previous.observations } : undefined),
+  try {
+    const added: string[] = [];
+    /* oxlint-disable no-await-in-loop -- Each segment reads the observations of the one before it. */
+    for (const segment of segments) {
+      const prior = added.at(-1) ?? previous;
+      added.push(
+        await complete(
+          DISTILLATION_SYSTEM,
+          distillationUser({
+            date: new Date(segment[0]!.message.timestamp)
+              .toISOString()
+              .slice(0, 10),
+            messages: renderSegment(segment),
+            ...(prior ? { priorObservations: prior } : undefined),
           }),
-        )
-      : joined;
-  return { observations, costMicroUsd };
+        ),
+      );
+    }
+    /* oxlint-enable no-await-in-loop */
+    const joined = [previous, ...added]
+      .filter((text) => text !== undefined)
+      .join("\n");
+    const observations =
+      joined.length > CONSOLIDATE_ABOVE_CHARS
+        ? await complete(
+            CONSOLIDATION_SYSTEM,
+            consolidationUser({
+              segments: added,
+              ...(previous ? { previousMeta: previous } : undefined),
+            }),
+          )
+        : joined;
+    return { costUsd, observations };
+  } catch (error) {
+    logWarn("context_distillation.failed", {
+      "error.type": error instanceof Error ? error.name : typeof error,
+    });
+    return { costUsd };
+  }
 }

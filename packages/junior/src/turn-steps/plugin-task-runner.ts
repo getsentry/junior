@@ -430,7 +430,6 @@ function taskPluginContext(
       plugin,
       turnId: sessionParams.sessionId,
     }),
-    turnId: sessionParams.sessionId,
   };
 }
 
@@ -461,16 +460,9 @@ export async function scheduleSessionCompletedPluginTasks(
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   params: PluginTaskParams,
   send: SendPluginTask,
-  { everyTurnOnly = false }: { everyTurnOnly?: boolean } = {},
 ): Promise<void> {
   const coreParams = pluginTaskParamsSchema.parse(params);
-  const tasks = [
-    ...sessionTasks(app, "turn_completed", { everyTurnOnly }),
-    ...(everyTurnOnly ? [] : [THREAD_METADATA_TASK]),
-  ];
-  if (tasks.length === 0) {
-    return;
-  }
+  const tasks = [...sessionTasks(app, "turn_completed"), THREAD_METADATA_TASK];
   const record = await readCompletedTurn(app, coreParams.sessionId);
   if (!record) {
     throw new Error("Completed plugin task session record is not ready");
@@ -507,15 +499,12 @@ export async function scheduleTurnEndedPluginTasks(
 function sessionTasks(
   app: TaskSchedulingApp,
   trigger: NonNullable<PluginSessionTaskDefinition["trigger"]>,
-  { everyTurnOnly = false }: { everyTurnOnly?: boolean } = {},
 ): { name: string; plugin: string }[] {
   return getRegistrations(app).flatMap((plugin) =>
     Object.entries(plugin.tasks ?? {})
       .filter(
         ([, task]) =>
-          !task.payload &&
-          (task.trigger ?? "turn_completed") === trigger &&
-          (!everyTurnOnly || task.everyTurn === true),
+          !task.payload && (task.trigger ?? "turn_completed") === trigger,
       )
       .map(([name]) => ({ name, plugin: plugin.manifest.name })),
   );

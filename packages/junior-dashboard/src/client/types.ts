@@ -62,7 +62,7 @@ export type TranscriptViewContextEventPart = {
     modelId?: string;
     summary?: string;
     details?: {
-      reason: "capacity" | "distillation";
+      reason: "capacity";
       estimatedInputTokens: number;
       replacementInputTokens?: number | undefined;
       triggerTokens: number;

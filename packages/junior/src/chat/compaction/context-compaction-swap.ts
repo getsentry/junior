@@ -36,7 +36,6 @@ import {
   type CompactionPlan,
   type CompactionWrite,
 } from "@/chat/compaction/context-compaction-plan";
-import type { CompactionDetails } from "@/threads/compaction-event";
 import {
   estimateHistoryTokens,
   estimateReplacementTokens,
@@ -301,20 +300,17 @@ export async function swapPreparedCompactionOnIdle(args: {
   });
 }
 
-export interface SwapBudget {
+interface SwapBudget {
   estimatedTokens: number;
   historyVersion: number;
   projection: CommittedHistory;
-  reason?: CompactionDetails["reason"];
   shouldReplace?: (replacementTokens: number) => boolean;
   triggerTokens: number;
 }
 
-type SwapSummary = Pick<PreparedCompaction, "markSeq" | "summary">;
-
 export async function applyPreparedSummary(
   args: ActiveContextCompactionArgs,
-  prepared: SwapSummary,
+  prepared: PreparedCompaction,
   budget: SwapBudget,
   write: CompactionWrite,
 ): Promise<CompactContextResult> {
@@ -327,6 +323,8 @@ export async function applyPreparedSummary(
   }
   setSpanAttributes({
     "app.compaction.outcome": "applied",
+    "app.compaction.reason":
+      prepared.coveredSeq === undefined ? "capacity" : "distillation",
     "app.compaction.summary_chars": prepared.summary.length,
   });
   return result;
@@ -334,7 +332,7 @@ export async function applyPreparedSummary(
 
 async function planPreparedSwap(
   args: ActiveContextCompactionArgs,
-  prepared: SwapSummary,
+  prepared: PreparedCompaction,
   budget: SwapBudget,
 ): Promise<CompactionPlan | CompactContextResult> {
   const pendingMessages = args.pendingMessages ?? [];
@@ -343,10 +341,19 @@ async function planPreparedSwap(
     args.piMessages,
     projection.messages,
   );
-  const firstAfterMark = projection.seqs
-    .slice(0, committedLength)
-    .findIndex((seq) => seq > prepared.markSeq);
-  const markIndex = firstAfterMark === -1 ? committedLength : firstAfterMark;
+  const committedSeqs = projection.seqs.slice(0, committedLength);
+  const firstAfterMark = committedSeqs.findIndex(
+    (seq) => seq > prepared.markSeq,
+  );
+  const markIndex =
+    prepared.coveredSeq !== undefined
+      ? committedSeqs.lastIndexOf(prepared.coveredSeq) + 1
+      : firstAfterMark === -1
+        ? committedLength
+        : firstAfterMark;
+  if (markIndex === 0 && prepared.coveredSeq !== undefined) {
+    return discard("conflict");
+  }
   const summarized = args.piMessages.slice(0, markIndex);
   const kept = args.piMessages.slice(markIndex);
   if ((kept[0] as { role?: unknown } | undefined)?.role === "toolResult") {
@@ -438,7 +445,7 @@ async function planPreparedSwap(
         type: "compaction",
         modelId: args.modelId,
         details: {
-          reason: budget.reason ?? "capacity",
+          reason: "capacity",
           estimatedInputTokens: budget.estimatedTokens,
           replacementInputTokens: replacementTokens,
           triggerTokens: budget.triggerTokens,

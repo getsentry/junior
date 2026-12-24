@@ -5,15 +5,9 @@ import {
   renderSegment,
   sourceEntries,
 } from "@/chat/distillation/history";
-import type { AgentHistoryEntry } from "@/core/history/read";
-import {
-  CONTEXT_PROVENANCE,
-  historyItemFromPiMessage,
-} from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
 
 const MODEL = "anthropic/claude-opus-5.5";
-const TURN = "turn-1";
 const IMAGE: ImageContent = {
   type: "image",
   data: "aW1hZ2U=",
@@ -72,13 +66,11 @@ function laterWork(): PiMessage[] {
 }
 
 function observed(messages: PiMessage[]): string[] {
-  const entries: AgentHistoryEntry[] = messages.map((message, index) => ({
+  const entries = messages.map((message, index) => ({
     message,
-    item: historyItemFromPiMessage(message, CONTEXT_PROVENANCE),
     seq: index + 10,
-    turnId: TURN,
   }));
-  return pendingSegments(sourceEntries(entries, TURN, -1, MODEL)).map(
+  return pendingSegments(sourceEntries({ entries, modelId: MODEL })).map(
     renderSegment,
   );
 }

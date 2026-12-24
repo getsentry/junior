@@ -16,7 +16,7 @@ import type {
   CompactionWrite,
 } from "@/chat/compaction/context-compaction-plan";
 import { compactWithPreparedSummary } from "@/chat/compaction/context-compaction-swap";
-import { compactWithTurnStartSummary } from "@/chat/compaction/context-compaction-turn-start";
+import { compactAtTurnStart } from "@/chat/compaction/context-compaction-turn-start";
 import type { BackgroundCompactionQueue } from "@/chat/compaction/background-compaction-queue";
 import { estimateRequestOverheadTokens } from "@/chat/pi/token-estimate";
 import type { ModelClient } from "@/core/model/client";
@@ -65,7 +65,7 @@ export function turnCompaction(
           choose,
         );
         if (!plan && args.mode === "blocking") {
-          await compactWithTurnStartSummary(args, turn.turnId, choose);
+          await compactAtTurnStart(args, lastTurnUse(request), choose);
         }
       }
     } catch (error) {
@@ -85,6 +85,19 @@ export function turnCompaction(
         replacement: compactionReplacementSchema.parse(plan.replacement),
       }
     );
+  };
+}
+
+function lastTurnUse({ history }: ModelCallRequest) {
+  const turnId = history.filter((entry) => entry.turnId).at(-1)?.turnId;
+  const replies = history.flatMap(({ message, turnId: entryTurnId }) =>
+    message.role === "assistant" ? [{ message, entryTurnId }] : [],
+  );
+  return {
+    modelCalls: turnId
+      ? replies.filter(({ entryTurnId }) => entryTurnId === turnId).length
+      : 0,
+    modelId: replies.at(-1)?.message.model,
   };
 }
 

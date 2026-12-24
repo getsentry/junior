@@ -218,7 +218,6 @@ function taskContext(args: {
         ];
       },
     },
-    turnId: run.runId,
   };
 }
 

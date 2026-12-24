@@ -1,5 +1,5 @@
 import { escapeTagTextAndQuotes } from "@sentry/junior-plugin-api";
-import type { AgentHistoryEntry } from "@/core/history/read";
+import type { SummaryHistory } from "@/chat/core-hooks/core-registration";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { stripRuntimeTurnContext } from "@/chat/pi/transcript";
 import { threadEventPointer } from "@/chat/compaction/tool-result-trimming";
@@ -8,9 +8,10 @@ import {
   textCharsForTokens,
 } from "@/chat/pi/token-estimate";
 
-const RAW_TAIL_TOKENS = 20_000;
+export const RAW_TAIL_TOKENS = 20_000;
 export const SEGMENT_TOKENS = 16_000;
-const MAX_SEGMENTS_PER_TURN = 12;
+export const RAW_LIMIT_TOKENS = RAW_TAIL_TOKENS + SEGMENT_TOKENS;
+const MAX_SEGMENTS = 24;
 const MAX_ENTRY_CHARS = textCharsForTokens(SEGMENT_TOKENS);
 
 export interface SourceEntry {
@@ -20,39 +21,32 @@ export interface SourceEntry {
   tokens: number;
 }
 
-export function sourceEntries(
-  entries: readonly AgentHistoryEntry[],
-  turnId: string,
-  afterSeq: number,
-  modelId: string,
-): SourceEntry[] {
-  let turnEnd = entries.length - 1;
-  while (turnEnd >= 0 && entries[turnEnd]!.turnId !== turnId) {
-    turnEnd -= 1;
-  }
-  return entries.slice(0, turnEnd + 1).flatMap((entry) => {
-    if (entry.seq <= afterSeq) return [];
-    const role = entry.message.role;
-    if (role !== "user" && role !== "assistant" && role !== "toolResult") {
-      return [];
-    }
-    return stripRuntimeTurnContext([entry.message]).map((message) => ({
+export function sourceEntries({
+  entries,
+  modelId,
+}: Pick<SummaryHistory, "entries" | "modelId">): SourceEntry[] {
+  return entries.flatMap(({ message: stored, provenance, seq }) => {
+    if (stored.role === "system") return [];
+    return stripRuntimeTurnContext([stored]).map((message) => ({
       message,
-      authority: authorityOf(entry.item),
-      seq: entry.seq,
+      authority: provenance?.authority,
+      seq,
       tokens: estimateMessagesTokens([message], modelId),
     }));
   });
 }
 
-function authorityOf(
-  item: AgentHistoryEntry["item"],
-): SourceEntry["authority"] {
-  if (item.type !== "user_message") return undefined;
-  const authority = item.provenance["authority"];
-  return authority === "instruction" || authority === "context"
-    ? authority
-    : undefined;
+export function entriesAfter(
+  entries: readonly SourceEntry[],
+  coveredSeq: number | undefined,
+): readonly SourceEntry[] {
+  return entries.slice(
+    entries.map(({ seq }) => seq).lastIndexOf(coveredSeq ?? -1) + 1,
+  );
+}
+
+export function totalTokens(entries: readonly SourceEntry[]): number {
+  return entries.reduce((sum, entry) => sum + entry.tokens, 0);
 }
 
 function partText(part: unknown, seq: number): string | undefined {
@@ -123,27 +117,32 @@ export function pendingSegments(
     (entry) => entryText(entry) === undefined,
   );
   const eligible = unreadable < 0 ? entries : entries.slice(0, unreadable);
-  const total = eligible.reduce((sum, entry) => sum + entry.tokens, 0);
-  if (total <= RAW_TAIL_TOKENS + SEGMENT_TOKENS) return [];
+  if (totalTokens(eligible) <= RAW_LIMIT_TOKENS) return [];
+  const lastIndexes = new Map(
+    entries.map((entry, index) => [entry.seq, index]),
+  );
+  const mayEndAt = (index: number) =>
+    safeBoundary(eligible, index) &&
+    lastIndexes.get(eligible[index]!.seq) === index;
 
   let tail = 0;
   let end = -1;
   for (let index = eligible.length - 1; index > 0; index -= 1) {
     tail += eligible[index]!.tokens;
-    if (tail >= RAW_TAIL_TOKENS && safeBoundary(eligible, index - 1)) {
+    if (tail >= RAW_TAIL_TOKENS && mayEndAt(index - 1)) {
       end = index;
       break;
     }
   }
   const segments: SourceEntry[][] = [];
   let start = 0;
-  while (start < end && segments.length < MAX_SEGMENTS_PER_TURN) {
+  while (start < end && segments.length < MAX_SEGMENTS) {
     let tokens = 0;
     let split = start;
     for (let index = start; index < end; index += 1) {
       tokens += eligible[index]!.tokens;
       if (tokens > SEGMENT_TOKENS && split > start) break;
-      if (safeBoundary(eligible, index)) split = index + 1;
+      if (mayEndAt(index)) split = index + 1;
     }
     segments.push(eligible.slice(start, split));
     start = split;

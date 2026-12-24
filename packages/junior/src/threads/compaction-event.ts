@@ -47,7 +47,7 @@ export type CompactionReplacement = z.output<
 
 export const compactionDetailsSchema = z
   .object({
-    reason: z.enum(["capacity", "distillation"]),
+    reason: z.literal("capacity"),
     estimatedInputTokens: z.number().int().nonnegative(),
     replacementInputTokens: z.number().int().nonnegative().optional(),
     triggerTokens: z.number().int().nonnegative(),

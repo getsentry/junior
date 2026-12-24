@@ -177,11 +177,9 @@ async function runTurnEndTasks(args: {
       });
     }
   }
-  if (args.completed) {
+  if (args.completed && behavior.sessionTasks) {
     try {
-      await scheduleSessionCompletedPluginTasks(args.app, params, send, {
-        everyTurnOnly: !behavior.sessionTasks,
-      });
+      await scheduleSessionCompletedPluginTasks(args.app, params, send);
     } catch (error) {
       logException(
         error,
@@ -192,8 +190,9 @@ async function runTurnEndTasks(args: {
         },
       );
     }
+    return;
   }
-  if (args.completed && !behavior.sessionTasks && behavior.threadMetadata) {
+  if (args.completed && behavior.threadMetadata) {
     await send({ ...THREAD_METADATA_TASK, params });
   }
 }
