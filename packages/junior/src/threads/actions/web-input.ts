@@ -2,6 +2,7 @@ import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { MessageAttachment } from "@/chat/attachments/input";
+import { checkExclusiveInput } from "@/core/turn/inbox";
 import { mapBounded } from "@/fan-out";
 import { storeAttachment } from "@/chat/attachments/store";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
@@ -344,6 +345,15 @@ export async function appendAndEnqueueWebMessage(
     });
   }
   if (input.files?.length) {
+    if (
+      options.exclusive &&
+      (await checkExclusiveInput(
+        { executor: app.sql },
+        { threadId: input.threadId, idempotencyKey: messageId },
+      )) === "active"
+    ) {
+      return { threadId: input.threadId, messageId, status: "active" };
+    }
     const storage = options.attachmentStorage;
     if (!storage) throw new Error("Attachment storage is unavailable.");
     attachments.push(

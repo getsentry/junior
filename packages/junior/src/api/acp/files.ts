@@ -6,7 +6,10 @@ import {
   readAttachmentContent,
 } from "@/chat/attachments/download";
 import type { MessageAttachment } from "@/chat/attachments/input";
-import { isVisionImageMediaType } from "@/chat/attachments/media";
+import {
+  detectImageMediaType,
+  isVisionImageMediaType,
+} from "@/chat/attachments/media";
 import { MAX_MODEL_ATTACHMENT_BYTES } from "@/chat/attachments/model-input";
 import { readLiveAttachment } from "@/chat/attachments/store";
 import { getThreadAttachmentLink } from "@/chat/dashboard-link";
@@ -66,12 +69,13 @@ async function readImage(
       attachment,
       storage: app.attachmentStorage,
     });
-    const body = await new Response(await content.open()).arrayBuffer();
-    return {
-      type: "image",
-      data: Buffer.from(body).toString("base64"),
-      mimeType: file.contentType,
-    };
+    const data = Buffer.from(
+      await new Response(await content.open()).arrayBuffer(),
+    );
+    const mimeType = detectImageMediaType(data);
+    return mimeType
+      ? { type: "image", data: data.toString("base64"), mimeType }
+      : undefined;
   } catch (error) {
     if (error instanceof AttachmentDownloadError) return undefined;
     throw error;
