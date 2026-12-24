@@ -15,7 +15,7 @@ import {
   findCapabilities,
 } from "@/chat/tool-runtime/catalog-search-decision";
 import type { ThreadModelCost } from "@/chat/core-model";
-import { shownSearchResults } from "@/chat/tool-support/shown-search-results";
+import { shownSearchResults } from "@/chat/tool-runtime/shown-search-results";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import type { PiMessage } from "@/core/model/pi-messages";

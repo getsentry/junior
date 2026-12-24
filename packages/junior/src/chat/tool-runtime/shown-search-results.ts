@@ -3,7 +3,7 @@ import {
   isToolResultMessage,
   normalizeToolNameFromResult,
 } from "@/chat/pi/transcript";
-import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
+import { SEARCH_TOOLS_NAME } from "@/chat/tool-runtime/catalog-search";
 import { stableSerialize } from "@/chat/tool-support/idempotency";
 import type { PiMessage } from "@/core/model/pi-messages";
 
