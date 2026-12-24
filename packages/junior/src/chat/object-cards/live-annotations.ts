@@ -1,6 +1,7 @@
 import type {
   LinkTypesApp,
   ObjectLinkApp,
+  ObjectLinkRead,
 } from "@/chat/object-cards/link-types";
 import {
   objectPresentation,
@@ -8,8 +9,7 @@ import {
   type LiveAnnotation,
   type User,
 } from "@sentry/junior-plugin-api";
-import { annotationSubject } from "@/chat/plugins/annotations";
-import type { ObjectLinkRead } from "@/chat/object-cards/link-types";
+import { annotationSubject } from "@/chat/object-cards/annotation-subject";
 import { readObjectLinkTypes } from "@/chat/object-cards/resolve";
 import {
   ownerLinkLabel,

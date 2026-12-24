@@ -1,6 +1,6 @@
 import { mapBounded } from "@/fan-out";
 import type { AgentSandbox } from "@/chat/agent/sandbox";
-import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
+import type { PluginHookRunner } from "@/chat/plugin-hooks/runner";
 
 export type SandboxHooks = Pick<
   PluginHookRunner,

@@ -26,7 +26,7 @@ import {
 } from "./events";
 import { archiveExpiredMemoriesInAllScopes, memoryDb } from "./store";
 import { createMemoryUserPage } from "./user-pages";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 const HEARTBEAT_REEMBED_BATCH_SIZE = 100;
 const HEARTBEAT_REEMBED_BUDGET_MS = 15_000;
@@ -193,7 +193,7 @@ export function createMemoryRegistration(
 }
 
 export function memoryRegistration(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
 ): PluginRegistration {
   return createMemoryRegistration(app.config.memory);
 }

@@ -1,6 +1,6 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import * as z from "zod";
-import { artifactCommentsInput } from "@/artifacts/comments";
+import { artifactCommentsInput } from "@/turn-steps/artifact-comments";
 import {
   EMPTY_USER_INTENT,
   requesterIntentParts,
@@ -23,12 +23,12 @@ import { logException } from "@/chat/logging";
 import {
   findProviderError,
   getProviderErrorAttributes,
-} from "@/chat/services/provider-error";
+} from "@/chat/pi/provider-error";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ToolsWake } from "@/core/tool";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
-import { getWorkspace } from "@/workspaces/store";
-import { codeModeAttemptId } from "@/chat/codemode/result";
+import { getWorkspace } from "@/chat/sandbox/workspaces/store";
+import { codeModeAttemptId } from "@/chat/tool-runtime/codemode-result";
 import { juniorThreadEvents } from "@/db/schema";
 import {
   inputProvenance,
@@ -36,8 +36,8 @@ import {
   isAutomationRunInput,
   type SourcedTurnInput,
   type TurnRequester,
-} from "./requester";
-import { readTurnThread } from "./turn-behavior";
+} from "@/turn-records/requester";
+import { readTurnThread } from "@/turn-records/turn-behavior";
 import type { TurnContextDeps } from "./turn-context";
 
 function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {

@@ -1,15 +1,12 @@
 import * as z from "zod";
-import {
-  getFirstRunAtMs,
-  getZonedDateTimeParts,
-  isValidTimeZone,
-  resolveLocalScheduleAtMs,
-} from "./cadence";
+import { getFirstRunAtMs, resolveLocalScheduleAtMs } from "./cadence";
+import { getZonedDateTimeParts } from "@/time-zone";
+import { isValidTimeZone } from "@/time-zone";
 import type {
   ScheduledLocalTime,
   ScheduledAutomationRecurrence,
   ScheduledAutomationSchedule,
-} from "./types";
+} from "@/db/scheduled-automation";
 
 const localDateSchema = z
   .string()

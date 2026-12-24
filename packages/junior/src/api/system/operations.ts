@@ -15,7 +15,7 @@ import {
 } from "@/operations/operation";
 import { type StatReport, statsReportSchema } from "../schema/stats";
 import { readStatsReport } from "../stats";
-import { agentSystemRead } from "@/chat/tool-support/system-tool";
+import { agentSystemRead } from "@/chat/tool-runtime/system-tool";
 
 export const getSkillOperation = defineOperation({
   name: "getSkill",

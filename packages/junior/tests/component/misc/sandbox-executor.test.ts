@@ -14,8 +14,11 @@ import { createInProcessQueue } from "../../fixtures/in-process-queue";
 import { useDatabase } from "../../fixtures/sql";
 import { fakeVercelSandboxProvider } from "../../fixtures/vercel-sandbox";
 import { SANDBOX_WORKSPACE_ROOT, sandboxSkillDir } from "@/chat/sandbox/paths";
-import type { SandboxSession } from "@/chat/sandbox/workspace";
-import type { SkillMetadata } from "@/chat/skills";
+import type {
+  SandboxSession,
+  SandboxWorkspace,
+} from "@/chat/sandbox/workspace";
+import type { SkillMetadata } from "@/chat/skill-types";
 
 type StructuredSandboxResult = {
   details: Record<string, unknown>;
@@ -26,17 +29,16 @@ import {
   parseSandboxEgressCredentialToken,
   setSandboxEgressAuthRequiredSignal,
   setSandboxEgressPermissionDeniedSignal,
-} from "@/chat/sandbox/egress/session";
-import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/sandbox/egress/proxy-path";
+} from "@/chat/egress/session";
+import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/egress/proxy-path";
 import { createSandboxRuntime } from "@/chat/sandbox/session";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
-import { createWorkspace } from "@/workspaces/store";
-import type { Workspace } from "@/workspaces/types";
+import { createWorkspace } from "@/chat/sandbox/workspaces/store";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 import { juniorSnapshots } from "@/db/schema";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { setCachedSnapshot } from "@/chat/sandbox/snapshot/resolve";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
-import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";

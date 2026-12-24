@@ -1,11 +1,11 @@
 import { and, desc, eq } from "drizzle-orm";
-import { listObjectsCreatedInTurn } from "@/chat/plugins/annotations";
+import { listObjectsCreatedInTurn } from "@/threads/annotations";
 import type { EngineContext } from "@/core/engine-context";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import { findTurnPlace } from "@/core/turn/inbox";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { juniorThreadEvents } from "@/db/schema";
-import { noReplyNoteText } from "./run-answer";
+import { noReplyNoteText } from "@/turn-records/run-answer";
 
 export async function recordCreatedObjectNote(
   ctx: Pick<EngineContext, "executor">,

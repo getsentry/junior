@@ -9,12 +9,13 @@ import {
 } from "@/inbox/schema";
 import { validateRequest } from "@/operations/validation";
 import { requireViewer } from "@/operations/viewer";
-import { inboxItemReaderForUser } from "@/inbox/access";
-import { actOnInboxItem, InboxItemActionError } from "@/inbox/actions";
+import { inboxItemReaderForUser } from "@/inbox-items/access";
+import { actOnInboxItem } from "@/inbox/actions";
+import { InboxItemActionError } from "@/inbox-items/action-error";
 import type { InboxItemDelivery } from "@/inbox/changes";
-import { clearInboxWakeReasons } from "@/inbox/snoozes/store";
+import { clearInboxWakeReasons } from "@/inbox-items/snoozes";
 import type { OperationServices } from "@/operations/operation";
-import { INBOX_ITEM_ERROR_STATUS } from "./actions";
+import { INBOX_ITEM_ERROR_STATUS } from "@/inbox-items/action-error";
 import { inboxItemPayloads } from "./payload";
 
 function actionErrorResponse(error: unknown): Response {

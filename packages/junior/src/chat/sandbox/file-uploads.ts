@@ -1,3 +1,4 @@
+import type { SandboxFileUpload } from "@/chat/attachments/sandbox-file-upload";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { runNonInteractiveCommand } from "@/chat/sandbox/noninteractive-command";
@@ -81,14 +82,6 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   ".csv": "text/csv",
   ".log": "text/plain",
 };
-
-export interface SandboxFileUpload {
-  bytes: number;
-  data: Buffer;
-  filename: string;
-  mimeType: string;
-  path: string;
-}
 
 export class SandboxFileNotFoundError extends ToolInputError {
   readonly path: string;

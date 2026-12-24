@@ -5,16 +5,20 @@ import {
   ToolActionReviewLimitError,
   ToolActionReviewUnavailableError,
 } from "@/chat/guardian/errors";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { TurnWatch } from "@/chat/events/watch-creator";
 import type { Source } from "@sentry/junior-plugin-api";
 import type { Actor } from "@/chat/actor";
 import type { CredentialContext } from "@/chat/credentials/context";
 import type {
-  ActionDescription,
   AnyToolDefinition,
   ToolApprovalResolution,
 } from "@/chat/tool-support/definition";
+import type {
+  ActionDescription,
+  Audience,
+} from "@/chat/tool-support/action-description";
 import type {
   ToolActionPriorRejection,
   ToolActionRejectionMarker,
@@ -22,7 +26,6 @@ import type {
 import { projectToolActionRejection } from "@/chat/guardian/history";
 import type {
   Action,
-  Audience,
   Guardian,
   Review,
   ReviewRequest,
@@ -51,8 +54,8 @@ import { parseMcpProviderFromToolName } from "@/chat/mcp/tool-name";
 import {
   mcpCallGuardian,
   type GuardianPlugins,
-} from "@/chat/plugins/mcp-call-guardian";
-import { pluginGuardianContext } from "@/chat/plugins/guardian-context";
+} from "@/chat/guardian/mcp-call-guardian";
+import { pluginGuardianContext } from "@/chat/guardian/guardian-context";
 import { guardianContext } from "@/chat/guardian/call-facts";
 import * as z from "zod";
 import { mapBounded } from "@/fan-out";
@@ -60,7 +63,8 @@ import { logException, logInfo, withSpan } from "@/chat/logging";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 export interface ToolActionReviewContext {
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "pluginServices" | "plugins" | "catalog">;
   actor?: Actor | undefined;
   threadId: string;
   threadIds: () => Promise<string[]>;

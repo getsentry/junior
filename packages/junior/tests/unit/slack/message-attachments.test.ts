@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   extractAttachmentFiles,
   renderAttachmentText,
-} from "@/chat/slack/message/attachments";
+} from "@/chat/slack-format/message/attachments";
 
 describe("renderAttachmentText", () => {
   it("returns empty string for invalid payloads", () => {

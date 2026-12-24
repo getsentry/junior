@@ -1,7 +1,7 @@
 import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { readSentMessageFollowUp } from "@/threads/operations/mcp-thread";
 import { createThreadBodySchema } from "../schema/create";
-import { createThreadForViewer } from "../create";
+import { createThreadForViewer } from "@/threads/actions/create";
 import { MESSAGE_BODY_LIMIT, sentThreadMessageSchema } from "./inputs";
 
 export const createThreadOperation = defineOperation({

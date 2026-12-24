@@ -8,12 +8,12 @@ import {
   inboxItemReaderForUser,
   inboxItemReaderForUserInThread,
   itemNeedsUser,
-} from "@/inbox/access";
+} from "@/inbox-items/access";
 import type {
   InboxItemFilters,
   InboxItemPosition,
-} from "@/inbox/search-filters";
-import { searchInboxItems, type InboxItem } from "@/inbox/store";
+} from "@/inbox-items/search-filters";
+import { searchInboxItems, type InboxItem } from "@/inbox-items/store";
 import { inboxItemPayloads } from "../payload";
 import { mcpInboxItem, mcpInboxItemSchema } from "./mcp-inbox-item";
 

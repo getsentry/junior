@@ -7,7 +7,7 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import { verifiedActorWhere } from "@/people/person-report";
+import { verifiedActorWhere } from "@/chat/identities/verified-user";
 
 const metrics = juniorThreadMetrics;
 

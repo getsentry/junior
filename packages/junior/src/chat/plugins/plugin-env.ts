@@ -1,7 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { AI_GATEWAY_API_KEY_ENV } from "@/config/ai-gateway";
 
-export type PluginEnvSource = Pick<AppContext, "config">;
+export type PluginEnvSource = Pick<BaseContext, "config">;
 
 export function pluginEnvValue(
   app: PluginEnvSource,

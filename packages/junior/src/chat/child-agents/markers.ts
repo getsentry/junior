@@ -1,9 +1,10 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { and, eq, inArray } from "drizzle-orm";
 import { findOpenInputKeys, findTurnInputs } from "@/core/turn/inbox";
 import { juniorThreadEvents } from "@/db/schema";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
-import { readChildThreadSender } from "./child-input";
+import { readChildThreadSender } from "@/threads/sql/child-agents";
 
 const SUBAGENT_KIND = "agent";
 const SUBAGENT_STARTED_KEY_PREFIX = "subagent_started:";
@@ -22,7 +23,7 @@ export type SubagentStart = {
 };
 
 export async function recordSubagentStartedMarker(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   start: SubagentStart,
 ): Promise<void> {
   await app.stores.events.append(start.parentThreadId, [
@@ -49,7 +50,7 @@ export async function recordSubagentStartedMarker(
 export type SubagentOutcome = "aborted" | "blocked" | "error" | "success";
 
 export async function recordCoreChildAgentEnded(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   childThreadId: string,
   turnId: string,
   outcome: SubagentOutcome,
@@ -65,7 +66,8 @@ export async function recordCoreChildAgentEnded(
 }
 
 export async function recordStoppedChildAgentEnded(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   childThreadId: string,
   options: { nowMs?: number | undefined },
 ): Promise<void> {
@@ -79,7 +81,7 @@ export async function recordStoppedChildAgentEnded(
 }
 
 async function endTakenMarkers(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   childThreadId: string,
   taken: readonly string[],
   outcome: SubagentOutcome,
@@ -120,7 +122,7 @@ async function endTakenMarkers(
 }
 
 async function appendSubagentEnded(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   parentThreadId: string,
   markerIds: readonly string[],
   outcome: SubagentOutcome,

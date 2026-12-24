@@ -1,4 +1,8 @@
-import type { AppContext } from "@/app/context-types";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { createPluginCache } from "@/chat/plugins/cache";
 import type {
   EventPublisher,
@@ -6,30 +10,27 @@ import type {
   PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import {
-  bindEventAutomationCredentialSubject,
   bindScheduledAutomationCredentialSubject,
   bindSlackDirectCredentialSubject,
 } from "@/chat/credentials/subject";
-import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import { createPluginThreadAnnotations } from "@/chat/plugins/annotations";
-import { createPluginThreadChanges } from "@/chat/plugins/thread-changes";
+import { createPluginThreadAnnotations } from "@/threads/annotations";
 import { createPluginLogger } from "@/chat/plugins/logging";
-import { createPluginEmbedder } from "@/chat/plugins/model";
-import { createPluginState } from "@/chat/plugins/state";
-import { createPluginUsers } from "@/chat/plugins/viewer";
-import type { ShowInboxItem } from "@/inbox/changes";
-import { createPluginInboxItems } from "@/inbox/plugin";
-import type { SendPluginTask } from "@/chat/plugins/task-runner";
-import { createPluginTaskStarter } from "@/chat/plugins/task-start";
+import { createPluginEmbedder } from "@/chat/plugin-hooks/model";
+import { createPluginState } from "@/chat/plugin-hooks/state";
+import { createPluginUsers } from "@/chat/identities/viewer";
+import type { SendPluginTask } from "@/chat/plugins/task-queue";
+import { createPluginTaskStarter } from "@/chat/plugin-hooks/task-start";
 import {
-  buildDispatchId,
   createOrGetDispatch,
   getPluginDispatchProjection,
   isTerminalDispatchStatus,
-} from "./store";
-import type { IdentityDispatcher } from "./identity";
+} from "@/chat/dispatches/store";
+import type { IdentityDispatcher } from "@/chat/plugin-hooks/routes";
 import { enqueueAgentDispatch } from "./work";
-import type { BoundDispatchOptions, SlackDispatchOptions } from "./types";
+import type {
+  BoundDispatchOptions,
+  SlackDispatchOptions,
+} from "@/chat/dispatches/types";
 import {
   validateDispatchOptions,
   verifyDispatchCredentialSubjectAccess,
@@ -38,7 +39,7 @@ import {
 const MAX_DISPATCHES_PER_HEARTBEAT = 25;
 
 function bindDispatchCredentialSubject(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   options: SlackDispatchOptions,
   plugin: string,
 ): BoundDispatchOptions {
@@ -72,11 +73,11 @@ function bindDispatchCredentialSubject(
   };
 }
 
-async function dispatch(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+export async function dispatchAgent(
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   args: {
     nowMs: number;
     options: BoundDispatchOptions;
@@ -101,12 +102,11 @@ async function dispatch(
 }
 
 export function createHeartbeatContext(args: {
-  app: AppContext;
+  app: EngineAppContext;
   dispatchForIdentity: IdentityDispatcher;
   events: EventPublisher;
   nowMs: number;
   plugin: string | PluginRegistration;
-  showInboxItem?: ShowInboxItem | undefined;
   sendPluginTask: SendPluginTask;
 }): HeartbeatHookContext {
   const pluginName =
@@ -124,22 +124,15 @@ export function createHeartbeatContext(args: {
       plugin: pluginName,
     }),
     cache: createPluginCache(args.app, pluginName),
-    codeChanges: createPluginCodeChanges(args.app, pluginName),
-    threadChanges: createPluginThreadChanges(args.app, {
-      plugin: pluginName,
-      show: args.showInboxItem ?? (async () => {}),
-    }),
+    codeChanges: args.app.pluginServices.codeChanges(pluginName),
+    threadChanges: args.app.pluginServices.threadChanges(pluginName),
     nowMs: args.nowMs,
     db: args.app.sql.db(),
     embedder: createPluginEmbedder(args.app.config, pluginName),
     events: args.events,
     inboxItems: {
       forThread: (threadId) =>
-        createPluginInboxItems(args.app, {
-          threadId,
-          plugin: pluginName,
-          show: args.showInboxItem ?? (async () => {}),
-        }),
+        args.app.pluginServices.inboxItems(pluginName, threadId),
     },
     state: createPluginState(args.app, pluginName),
     tasks: createPluginTaskStarter({
@@ -158,7 +151,7 @@ export function createHeartbeatContext(args: {
           pluginName,
         );
         assertDispatchBudget();
-        const result = await dispatch(args.app, {
+        const result = await dispatchAgent(args.app, {
           nowMs: args.nowMs,
           options: dispatchOptions,
           plugin: pluginName,
@@ -179,115 +172,4 @@ export function createHeartbeatContext(args: {
       },
     },
   };
-}
-
-const EVENT_AUTOMATION_PLUGIN = "junior";
-
-export function eventAutomationDispatchId(idempotencyKey: string): string {
-  return buildDispatchId(EVENT_AUTOMATION_PLUGIN, idempotencyKey);
-}
-
-export async function dispatchEventAutomation(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  args: {
-    automationId: string;
-    nowMs: number;
-    options: Omit<SlackDispatchOptions, "credentialSubject"> & {
-      credentialSubject?: {
-        allowedWhen: "event-automation";
-        taskId: string;
-        type: "user";
-        userId: string;
-      };
-    };
-  },
-) {
-  const plugin = EVENT_AUTOMATION_PLUGIN;
-  const { credentialSubject, outcomes, skill, ...unboundOptions } =
-    args.options;
-  validateDispatchOptions({ ...unboundOptions });
-  const boundSubject = credentialSubject
-    ? bindEventAutomationCredentialSubject(app, {
-        plugin,
-        subject: credentialSubject,
-      })
-    : undefined;
-  if (credentialSubject && !boundSubject) {
-    throw new Error("Dispatch credentialSubject is not valid for this action");
-  }
-  const options: BoundDispatchOptions = {
-    ...unboundOptions,
-    ...(outcomes !== undefined ? { outcomes } : undefined),
-    ...(skill ? { skill } : undefined),
-    ...(boundSubject ? { credentialSubject: boundSubject } : undefined),
-    source: {
-      kind: "event_automation",
-      automationId: args.automationId,
-      automationRunId: eventAutomationDispatchId(unboundOptions.idempotencyKey),
-    },
-  };
-  return await dispatch(app, {
-    nowMs: args.nowMs,
-    options,
-    plugin,
-  });
-}
-
-export async function dispatchScheduledAutomation(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  args: {
-    automationId: string;
-    nowMs: number;
-    options: Omit<SlackDispatchOptions, "credentialSubject"> & {
-      credentialSubject?: {
-        allowedWhen: "scheduled-automation";
-        taskId: string;
-        type: "user";
-        userId: string;
-      };
-    };
-  },
-) {
-  const plugin = "scheduler";
-  const { credentialSubject, outcomes, skill, ...unboundOptions } =
-    args.options;
-  validateDispatchOptions({ ...unboundOptions });
-  const boundSubject = credentialSubject
-    ? bindScheduledAutomationCredentialSubject(app, {
-        plugin,
-        subject: credentialSubject,
-      })
-    : undefined;
-  if (credentialSubject && !boundSubject) {
-    throw new Error("Dispatch credentialSubject is not valid for this action");
-  }
-  const options: BoundDispatchOptions = {
-    ...unboundOptions,
-    ...(outcomes !== undefined ? { outcomes } : undefined),
-    ...(skill ? { skill } : undefined),
-    ...(boundSubject ? { credentialSubject: boundSubject } : undefined),
-    source: {
-      kind: "scheduled_automation",
-      automationId: args.automationId,
-      automationRunId: unboundOptions.idempotencyKey,
-    },
-  };
-  return await dispatch(app, {
-    nowMs: args.nowMs,
-    options,
-    plugin,
-  });
-}
-
-export async function getScheduledAutomationDispatch(
-  app: Pick<AppContext, "state">,
-  id: string,
-) {
-  return await getPluginDispatchProjection(app, { plugin: "scheduler", id });
 }

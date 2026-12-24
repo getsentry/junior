@@ -2,7 +2,7 @@ import fs, { statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolvePackageDir } from "@/package-resolution";
-import type { AppPaths, JuniorAppPaths } from "@/app/context-types";
+import type { AppPaths, JuniorAppPaths } from "@/base-context";
 
 export function isDirectory(targetPath: string): boolean {
   try {

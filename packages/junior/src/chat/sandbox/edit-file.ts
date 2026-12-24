@@ -1,9 +1,9 @@
 import {
   isMissingPathError,
-  normalizeToLf,
   resolveWorkspacePath,
   type SandboxFileSystem,
 } from "@/chat/sandbox/file-utils";
+import { normalizeToLf } from "@/chat/tool-support/line-endings";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import {

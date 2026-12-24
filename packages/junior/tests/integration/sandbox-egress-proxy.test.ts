@@ -50,9 +50,9 @@ const GITHUB_GIT_HOST = "github.com";
 const GRAPHQL_MUTATIONS_DISABLED =
   "GitHub GraphQL mutations are not enabled for runtime credentials.";
 
-type EgressPolicyModule = typeof import("@/chat/sandbox/egress/policy");
-type EgressVercelModule = typeof import("@/chat/sandbox/egress/vercel");
-type EgressSessionModule = typeof import("@/chat/sandbox/egress/session");
+type EgressPolicyModule = typeof import("@/chat/egress/policy");
+type EgressVercelModule = typeof import("@/chat/egress/vercel");
+type EgressSessionModule = typeof import("@/chat/egress/session");
 
 interface LoadedModules {
   app: AppContext;
@@ -64,9 +64,9 @@ interface LoadedModules {
 async function loadModules(): Promise<LoadedModules> {
   const app = await createFreshAppContext({ paths: APP_PATHS });
   const [policy, vercel, session] = await Promise.all([
-    import("@/chat/sandbox/egress/policy"),
-    import("@/chat/sandbox/egress/vercel"),
-    import("@/chat/sandbox/egress/session"),
+    import("@/chat/egress/policy"),
+    import("@/chat/egress/vercel"),
+    import("@/chat/egress/session"),
   ]);
   await app.state.connect();
   return { app, policy, vercel, session };

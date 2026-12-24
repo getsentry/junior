@@ -1,4 +1,4 @@
-import type { AppPaths } from "@/app/context-types";
+import type { AppPaths } from "@/base-context";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
 import type { JuniorSqlExecutor } from "@/db/db";
 import type { JuniorPluginSet } from "@/plugins";

@@ -1,15 +1,13 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import type { ParentAgentField } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { renderTodoAssignee } from "./prompt";
 import { listTodos } from "./store";
 import { outputTodo, todoOutputSchema } from "./tool-output";
-import {
-  isOpenTodoStatus,
-  SELF_TODO_ASSIGNEE,
-  UPDATE_TODOS_TOOL_NAME,
-  type Todo,
-} from "./types";
+import { SELF_TODO_ASSIGNEE, UPDATE_TODOS_TOOL_NAME, type Todo } from "./types";
+import { isOpenTodoStatus } from "@/db/schema/todo-status";
 
 function parentTodo(todo: Todo, threadId: string) {
   const { assignee } = todo;
@@ -23,10 +21,9 @@ function parentTodo(todo: Todo, threadId: string) {
 }
 
 export function parentTodosField(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
 ): ParentAgentField {
   return {
     description: "the parent's open To-dos",

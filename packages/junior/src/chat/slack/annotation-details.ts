@@ -5,8 +5,8 @@ import * as z from "zod";
 import { eq } from "drizzle-orm";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { readLiveAnnotations } from "@/chat/object-cards/live-annotations";
-import { listThreadAnnotations } from "@/chat/plugins/annotations";
-import { readActorIdentity } from "@/chat/plugins/viewer";
+import { listThreadAnnotations } from "@/threads/annotations";
+import { readActorIdentity } from "@/chat/identities/viewer";
 import { juniorThreads, juniorDestinations } from "@/db/schema";
 import { annotationKeyDigest, decodeAnnotationRef } from "./annotation-ref";
 import { getSlackClient } from "./client";
@@ -30,8 +30,10 @@ const eventSchema = z.object({
 export async function presentSlackAnnotationDetails(
   app: Pick<
     AppContext,
+    | "pluginServices"
     | "catalog"
     | "config"
+    | "threadLinkTypes"
     | "plugins"
     | "coreRegistrations"
     | "sql"

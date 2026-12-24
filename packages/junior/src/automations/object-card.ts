@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import {
   eventTriggerText,
   type ObjectAnnotation,
@@ -48,7 +49,7 @@ function automationObjectCard(
 }
 
 export async function canViewAutomationLink(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   viewer: User,
   url: URL,
 ): Promise<boolean> {
@@ -57,7 +58,7 @@ export async function canViewAutomationLink(
 }
 
 export async function resolveAutomationLink(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   viewer: User,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {

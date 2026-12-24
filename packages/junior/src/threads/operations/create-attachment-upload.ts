@@ -3,7 +3,7 @@ import {
   attachmentUploadSchema,
   createAttachmentUploadBodySchema,
 } from "../schema/attachment-upload";
-import { createAttachmentUploadForViewer } from "../attachment-uploads";
+import { createAttachmentUploadForViewer } from "@/threads/actions/attachment-uploads";
 
 export const createAttachmentUploadOperation = defineOperation({
   name: "createAttachmentUpload",

@@ -5,7 +5,7 @@ import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readThreadRollUps } from "@/threads/tree-state";
 import { spaceReport } from "../access";
 import { spaceListQuerySchema, spaceListSchema } from "../schema/space";
-import { listSpaces } from "../store";
+import { listSpaces } from "@/threads/sql/spaces";
 import { SPACES_TOOL_SOURCE } from "../tool-source";
 
 export const listSpacesOperation = defineOperation({

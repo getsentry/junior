@@ -32,7 +32,7 @@ import {
   memoryCostsByHour,
   recallCostFlow,
 } from "./model-cost";
-import { MEMORY_SOURCE_PLATFORMS } from "./types";
+import { MEMORY_SOURCE_PLATFORMS } from "@/db/memory";
 
 export const memoryApiSchema = z
   .object({

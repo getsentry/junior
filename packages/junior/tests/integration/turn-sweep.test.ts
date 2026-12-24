@@ -436,7 +436,8 @@ describe("Turn sweep", () => {
     const receiptTs = "1712345.0002";
     let endTaskRuns = 0;
     const endTasks = turnEndTasksConsumer(testApp(), harness.engineCtx, {
-      saveSlackUserNames,
+      saveSlackUserNames: (teamId, userIds) =>
+        saveSlackUserNames(testApp(), teamId, userIds),
     });
     harness.queue.mount(
       TURN_SETTLED_TOPIC,

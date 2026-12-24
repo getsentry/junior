@@ -6,7 +6,7 @@ import { readPersonalSpendFromSql } from "@/people/spend.query";
 import { recordWarmupCost } from "@/chat/cache-warming/savings";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";
-import type { StoredSlackActor } from "@/chat/actor";
+import type { StoredSlackActor } from "@/records/slack-actor";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
 import { turnActorIdentityId } from "./people/fixture";
 import { useAppContext } from "../../fixtures/app-context";

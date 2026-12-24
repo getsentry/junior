@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { artifactCommentsSchema } from "@/artifacts/comments";
+import { artifactCommentsSchema } from "@/threads/artifact-comments";
 import { MAX_INPUT_ATTACHMENTS } from "@/chat/attachments/input";
 import { threadTitleSchema } from "./title";
 

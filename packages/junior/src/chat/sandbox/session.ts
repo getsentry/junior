@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import { randomUUID } from "node:crypto";
 import {
   logWarn,
@@ -30,13 +32,13 @@ import { syncSkillsToSandbox } from "@/chat/sandbox/skill-sync";
 import {
   stopSession,
   type CreateSandboxSessionInput,
-  type SandboxNetworkPolicy,
   type SandboxSession,
 } from "@/chat/sandbox/workspace";
+import type { SandboxNetworkPolicy } from "@/chat/egress/network-policy";
 import { sleep } from "@/chat/sleep";
-import type { SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import type { SandboxRef } from "@/chat/sandbox/ref";
-import type { Workspace } from "@/workspaces/types";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { readSandboxWorkState } from "@/chat/sandbox/work-state";
 import {
@@ -113,16 +115,9 @@ interface SandboxRuntimeOptions {
 }
 
 export function createSandboxRuntime(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "sandboxProvider"
-    | "sql"
-    | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   options: SandboxRuntimeOptions,
 ): SandboxRuntime {
   let activeSandbox: ActiveSandbox | null = null;

@@ -7,7 +7,7 @@ import {
   resolveSlackChannelContext,
   resolveSlackChannelContextFromThreadId,
   slackChannelTypeFromThreadInfo,
-} from "@/chat/slack/channel-context";
+} from "@/chat/slack-format/channel-context";
 
 describe("Slack conversation prompt context", () => {
   it("includes public channel names", () => {

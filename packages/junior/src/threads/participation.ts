@@ -1,9 +1,9 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { setArchivedAt } from "@/threads/sql/thread-tree";
-import { touchThreadDetail } from "@/threads/sql/detail-version";
-import { isSpaceRoot } from "@/spaces/tree-space";
+import { touchThreadDetail } from "@/db/thread-detail-version";
+import { isSpaceRoot } from "@/threads/sql/space-root";
 import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
 import {
   juniorThreadParticipants,
@@ -30,7 +30,7 @@ const NOT_ROOT_MESSAGE =
   "Only a root conversation can be joined or left. Use the root.";
 
 export async function joinThread(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: User,
   threadId: string,
 ): Promise<ThreadJoinResponse> {
@@ -46,7 +46,7 @@ function throwJoinLeaveRefusal<T extends object>(
 }
 
 async function setJoined(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   person: User,
   threadId: string,
   joined: boolean,
@@ -99,7 +99,7 @@ async function setJoined(
 }
 
 export async function leaveThread(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: User,
   threadId: string,
 ): Promise<ThreadLeaveResponse> {
@@ -107,7 +107,7 @@ export async function leaveThread(
 }
 
 async function leaveThreadAs(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   person: User,
   threadId: string,
 ): Promise<ThreadLeaveResponse | JoinLeaveRefusal> {
@@ -177,7 +177,7 @@ async function archiveWhenNobodyJoined(
 }
 
 export async function inviteToThread(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: User,
   threadId: string,
   body: ThreadInviteBody,

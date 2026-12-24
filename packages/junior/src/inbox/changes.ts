@@ -1,19 +1,19 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { ShowInboxItem } from "@/inbox-items/deliveries";
 import { withSpan } from "@/chat/logging";
 import { sendInboxItemMessages, type InboxItemChange } from "./messages";
-import type { InboxItem } from "./store";
-
-export type ShowInboxItem = (itemId: string, item?: InboxItem) => Promise<void>;
+import type { InboxItem } from "@/inbox-items/store";
 
 export interface InboxItemDelivery {
   show: ShowInboxItem;
 }
 
 export async function deliverInboxItemChange(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     change?: InboxItemChange;
     delivery: InboxItemDelivery;

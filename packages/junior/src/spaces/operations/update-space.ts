@@ -3,7 +3,7 @@ import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { throwApiError } from "@/operations/http";
 import { requireMemberSpace, requireSpace, spaceReport } from "../access";
-import { readThreadSpace } from "../configuration";
+import { readThreadSpace } from "@/threads/sql/spaces";
 import {
   SPACE_INSTRUCTIONS_MAX_CHARS,
   SPACE_NAME_MAX_CHARS,

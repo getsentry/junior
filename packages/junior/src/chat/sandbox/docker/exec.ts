@@ -7,7 +7,7 @@ import type {
   SandboxCommandInput,
   SandboxCommandResult,
 } from "@/chat/sandbox/workspace";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 export const COMMAND_STATE_DIR = "/var/tmp/junior-commands";
 export const SANDBOX_USER = "ubuntu";
@@ -24,7 +24,7 @@ function envList(env: Record<string, string> | undefined): string[] {
 }
 
 async function createExec(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   containerId: string,
   input: {
     cmd: string[];
@@ -78,7 +78,7 @@ async function demux(
 }
 
 async function waitForExit(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   execId: string,
 ): Promise<number> {
   for (;;) {
@@ -93,7 +93,7 @@ async function waitForExit(
 }
 
 async function killGroup(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   containerId: string,
   id: string,
   signalName: "TERM" | "KILL",
@@ -110,7 +110,7 @@ async function killGroup(
 }
 
 export async function runRawExec(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   containerId: string,
   input: {
     cmd: string[];
@@ -137,7 +137,7 @@ export async function runRawExec(
 }
 
 export async function runSandboxCommand(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   containerId: string,
   input: SandboxCommandInput,
 ): Promise<SandboxCommandResult> {
@@ -189,7 +189,7 @@ export async function runSandboxCommand(
 }
 
 export async function startDetachedCommand(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   containerId: string,
   input: SandboxCommandInput,
 ): Promise<string> {
@@ -230,7 +230,7 @@ export async function startDetachedCommand(
 }
 
 async function readCommandFile(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   containerId: string,
   id: string,
   name: "exit" | "stdout" | "stderr",
@@ -246,7 +246,7 @@ async function readCommandFile(
 }
 
 export async function waitForDetachedCommand(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   containerId: string,
   id: string,
   signal: AbortSignal,

@@ -1,26 +1,26 @@
 import type { AppContext } from "@/app/context";
-import { THREAD_DETAIL_VERSION_HEADER } from "@/api/schema";
+import {
+  THREAD_DETAIL_VERSION_HEADER,
+  archiveThreadsResponseSchema,
+  threadAutoArchiveSchema,
+  threadDetailReportSchema,
+} from "@/api/schema";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import { updateUserSettings } from "@/chat/identities/user-settings";
-import { readThreadDetail } from "@/threads/detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import { readThreadFeedFromSql } from "@/threads/list";
 import type { JuniorApiEnv } from "@/operations/route-env";
-import {
-  archiveThreadsResponseSchema,
-  threadAutoArchiveSchema,
-  threadDetailReportSchema,
-} from "@/api/schema";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import { stopThreadTree } from "@/threads/session-stop";
-import { getSpaceRoot } from "@/spaces/root";
+import { stopThreadTree } from "@/threads/actions/session-stop";
+import { getSpaceRoot } from "@/threads/sql/spaces";
 import { createSpace } from "@/spaces/store";
 import { changeTodos } from "@/chat/todos/store";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { insertInboxItem } from "@/inbox/store";
-import { closeInboxItem } from "@/inbox/close";
+import { resolveViewerUser } from "@/chat/identities/viewer";
+import { insertInboxItem } from "@/inbox-items/store";
+import { closeInboxItem } from "@/inbox-items/close";
 import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
 import { JUNIOR_AUTO_ARCHIVE_ROUTE } from "@/deployment";
 import { defineJuniorPlugins } from "@/plugins";

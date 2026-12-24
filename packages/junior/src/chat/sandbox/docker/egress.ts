@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import dns from "node:dns/promises";
 import http from "node:http";
 import net from "node:net";
@@ -21,9 +22,9 @@ import {
 } from "@/chat/sandbox/docker/relay";
 import { dockerSandboxDir } from "@/chat/sandbox/docker/settings";
 import { logWarn } from "@/chat/logging";
-import { matchesSandboxEgressDomain } from "@/chat/sandbox/egress/policy";
-import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
-import type { SandboxNetworkPolicy } from "@/chat/sandbox/workspace";
+import { matchesSandboxEgressDomain } from "@/chat/egress/policy";
+import { executeSandboxEgressRequest } from "@/chat/egress/proxy";
+import type { SandboxNetworkPolicy } from "@/chat/egress/network-policy";
 
 const CHAIN = "JUNIOR_EGRESS";
 const DIRECT_RANGES = [
@@ -74,7 +75,8 @@ const HOP_BY_HOP = new Set([
 type EgressPolicy = Exclude<SandboxNetworkPolicy, "allow-all">;
 
 interface Route {
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">;
   egressId: string;
   name: string;
   policy: EgressPolicy;
@@ -97,7 +99,7 @@ interface Connection {
 let proxyPromise: Promise<Proxy> | undefined;
 
 export async function egressCaPem(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
 ): Promise<string> {
   return (await loadEgressCa(dockerSandboxDir(app))).certPem;
 }
@@ -441,7 +443,7 @@ async function handleConnection(
   server.emit("connection", target);
 }
 
-async function startProxy(app: Pick<AppContext, "config">): Promise<Proxy> {
+async function startProxy(app: Pick<BaseContext, "config">): Promise<Proxy> {
   const proxy: Proxy = {
     port: 0,
     ca: await loadEgressCa(dockerSandboxDir(app)),
@@ -486,7 +488,7 @@ async function startProxy(app: Pick<AppContext, "config">): Promise<Proxy> {
   return proxy;
 }
 
-function getProxy(app: Pick<AppContext, "config">): Promise<Proxy> {
+function getProxy(app: Pick<BaseContext, "config">): Promise<Proxy> {
   proxyPromise ??= startProxy(app).catch((error: unknown) => {
     proxyPromise = undefined;
     throw error;
@@ -522,7 +524,8 @@ function hasDomains(policy: EgressPolicy): boolean {
 }
 
 export async function applyEgressPolicy(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   container: SandboxContainer,
   policy: SandboxNetworkPolicy,
 ): Promise<void> {

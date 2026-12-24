@@ -3,7 +3,7 @@ import {
   getMessageTs,
   getTeamId,
   stripLeadingBotMention,
-} from "@/chat/runtime/slack-message";
+} from "@/chat/slack/message/addressing";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { useAppContext } from "../../fixtures/app-context";
 

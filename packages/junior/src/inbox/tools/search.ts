@@ -1,7 +1,7 @@
 import * as z from "zod";
-import { readInboxItemAgentScope } from "@/inbox/access";
-import { resolveAssignee } from "@/inbox/assignees";
-import { searchInboxItems, type InboxItemStatus } from "@/inbox/store";
+import { readInboxItemAgentScope } from "@/inbox/agent-scope";
+import { resolveAssignee } from "@/chat/tool-runtime/assignee";
+import { searchInboxItems, type InboxItemStatus } from "@/inbox-items/store";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import {

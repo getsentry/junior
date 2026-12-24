@@ -1,6 +1,6 @@
 import { type AppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
+import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
 
 export async function user(
   app: AppContext,

@@ -10,7 +10,7 @@ import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-er
 import {
   handleToolExecutionError,
   isExpectedToolFailure,
-} from "@/chat/tool-support/tool-error-handler";
+} from "@/chat/tool-runtime/tool-error-handler";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { useLogRecords } from "../../../fixtures/logging";
 import { useSentryCapture } from "../../../fixtures/sentry";

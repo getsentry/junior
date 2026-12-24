@@ -1,4 +1,4 @@
-import { matchSlackAttachments } from "@/chat/slack/attachments";
+import { matchSlackAttachments } from "@/chat/attachments/slack-records";
 import type { ThreadEvent } from "@/threads/history";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import type { JuniorSqlDatabase } from "@/db/db";

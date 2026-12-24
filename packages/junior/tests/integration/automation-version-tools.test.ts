@@ -5,7 +5,7 @@ import {
   readViewerAutomationEdit,
   updateViewerAutomation,
 } from "@/automations/edit";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { context } from "../fixtures/event-automations";
