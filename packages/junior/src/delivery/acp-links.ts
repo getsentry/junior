@@ -2,22 +2,27 @@ import { posix } from "node:path";
 import { markdownNodes, parseMarkdown } from "@sentry/junior-plugin-api";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 
-const SANDBOX_LINK_ROOTS = [`${SANDBOX_WORKSPACE_ROOT}/`, "/tmp/"];
+const WEB_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
+const SANDBOX_ROOTS = [`${SANDBOX_WORKSPACE_ROOT}/`, "/tmp/"];
+const WINDOWS_PATH = /^[a-z]:[\\/]/i;
 
-function isSandboxPath(url: string): boolean {
-  return SANDBOX_LINK_ROOTS.some(
-    (root) => url.startsWith(root) || url.startsWith(`file://${root}`),
+function opensInClient(target: string): boolean {
+  if (WINDOWS_PATH.test(target)) return true;
+  const url = URL.canParse(target) ? new URL(target) : undefined;
+  if (url && url.protocol !== "file:") return WEB_PROTOCOLS.has(url.protocol);
+  const path = url?.pathname ?? target;
+  return (
+    path.startsWith("/") && !SANDBOX_ROOTS.some((root) => path.startsWith(root))
   );
 }
 
-export function unlinkSandboxPaths(text: string): string {
-  if (!SANDBOX_LINK_ROOTS.some((root) => text.includes(root))) return text;
+export function removeUnopenableLinks(text: string): string {
   let result = "";
   let cursor = 0;
   for (const node of markdownNodes(parseMarkdown(text), ["link", "image"])) {
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
-    if (start === undefined || end === undefined || !isSandboxPath(node.url)) {
+    if (start === undefined || end === undefined || opensInClient(node.url)) {
       continue;
     }
     const label =

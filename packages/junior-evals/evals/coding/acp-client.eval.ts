@@ -58,6 +58,10 @@ describe("ACP Client", () => {
         (call) => call.input,
       ),
     ).toContainEqual({ name: "payments-stack" });
+    expect(
+      conversation.replies.map((reply) => reply.text).join("\n"),
+      "The reply asks for the content of a file that the repository has",
+    ).not.toMatch(/\b(?:paste|share|send)\b/i);
   });
 
   test("when the person asks for a step that needs a client tool, say that it was not done", async ({

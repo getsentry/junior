@@ -19,7 +19,7 @@ import {
 import type { HostEngineContext } from "@/turn-records/scheduling";
 import { findTurnRequesterSource } from "@/turn-records/requester";
 import { readTurnThread } from "@/turn-records/turn-behavior";
-import { unlinkSandboxPaths } from "./sandbox-links";
+import { removeUnopenableLinks } from "./acp-links";
 
 type Executor = Pick<EngineContext, "executor">;
 
@@ -234,7 +234,9 @@ async function replyMessageEvents(
       id: replyMessageId(turnId, reply.eventSeq),
       role: "assistant",
       text: normalizeThreadText(
-        isAcpThreadId(threadId) ? unlinkSandboxPaths(reply.text) : reply.text,
+        isAcpThreadId(threadId)
+          ? removeUnopenableLinks(reply.text)
+          : reply.text,
       ),
       createdAtMs: reply.createdAtMs,
       author: { userName: botName, isBot: true },
