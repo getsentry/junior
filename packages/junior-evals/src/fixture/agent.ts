@@ -329,9 +329,7 @@ export async function createFixtureAgent(
       }
       await postAcpMessage(appContext, {
         threadId: record.threadId,
-        idempotencyKey: started
-          ? fixtureId("acp-message", 32)
-          : record.idempotencyKey,
+        idempotencyKey: fixtureId("acp-message", 32),
         text: input.text,
         viewerEmail: record.viewerEmail,
       });

@@ -410,7 +410,7 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
         toolCalls: [{ name: "systemTime", arguments: {} }],
       });
       const secondAnswer = heldReply(
-        "SECOND-DONE: ![](/tmp/plot.png), [`sum.sh`](/vercel/sandbox/sum.sh), and [log](attachment:1), not `[a](/tmp/a)`, [cart.ts](/Users/ana/cart.ts), or [docs](https://example.com/docs)",
+        "SECOND-DONE: ![](/tmp/plot.png), [`sum.sh`](/vercel/sandbox/sum.sh), [out](file:///tmp/out), and [log](attachment:1), not `[a](/tmp/a)`, [cart.ts](/Users/ana/cart.ts), [win.ts](C:/ana/win.ts), or [docs](https://example.com/docs)",
       );
       fixture.model.reply("FIRST-DONE", second, secondAnswer);
       const updates: acp.SessionUpdate[] = [];
@@ -445,7 +445,7 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
           sessionUpdate: "agent_message_chunk",
           content: {
             type: "text",
-            text: "SECOND-DONE: plot.png, `sum.sh`, and log, not `[a](/tmp/a)`, [cart.ts](/Users/ana/cart.ts), or [docs](https://example.com/docs)",
+            text: "SECOND-DONE: plot.png, `sum.sh`, out, and log, not `[a](/tmp/a)`, [cart.ts](/Users/ana/cart.ts), [win.ts](C:/ana/win.ts), or [docs](https://example.com/docs)",
           },
         }),
       ]);
