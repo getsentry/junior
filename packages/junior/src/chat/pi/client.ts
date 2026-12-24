@@ -62,7 +62,7 @@ import {
 import {
   createProviderError,
   isProviderRetryError,
-} from "@/chat/services/provider-error";
+} from "@/chat/pi/provider-error";
 import { withChatRequestTelemetry } from "@/chat/pi/chat-span";
 
 export const GEN_AI_PROVIDER_NAME = GATEWAY_PROVIDER;

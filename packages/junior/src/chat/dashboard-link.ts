@@ -5,12 +5,12 @@ import {
   type ObjectLinkFilter,
 } from "@sentry/junior-plugin-api";
 import type { ChatConfig } from "@/chat/config";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 type DashboardLinkOptions = NonNullable<ChatConfig["dashboard"]>;
 
 function dashboardLinkOptions(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
 ): DashboardLinkOptions | undefined {
   const options = app.config.dashboard;
   return options?.disabled ? undefined : options;
@@ -40,7 +40,7 @@ function normalizeDashboardPath(
 }
 
 function resolveDashboardBaseURL(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   config: DashboardLinkOptions,
 ): string {
   const baseUrl = config.baseURL?.trim() || app.config.deployment.baseUrl;
@@ -50,7 +50,7 @@ function resolveDashboardBaseURL(
 }
 
 function resolveDashboardPath(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   segmentPath: string,
 ): string | undefined {
   const options = dashboardLinkOptions(app);
@@ -64,7 +64,7 @@ function resolveDashboardPath(
 }
 
 export function getDashboardThreadLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   threadId: string,
 ): string | undefined {
   return resolveDashboardPath(
@@ -74,7 +74,7 @@ export function getDashboardThreadLink(
 }
 
 export function isDashboardLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   url: URL,
 ): boolean {
   const root = resolveDashboardPath(app, "/");
@@ -90,13 +90,13 @@ export function isDashboardLink(
 }
 
 export function getDashboardSettingsLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
 ): string | undefined {
   return resolveDashboardPath(app, "/settings");
 }
 
 function parseDashboardPageLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   url: string,
   pagePrefix: string,
 ): string | undefined {
@@ -118,35 +118,35 @@ function parseDashboardPageLink(
 }
 
 export function parseDashboardThreadLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   url: string,
 ): string | undefined {
   return parseDashboardPageLink(app, url, "/conversations/");
 }
 
 export function getDashboardSpaceLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   spaceId: string,
 ): string | undefined {
   return resolveDashboardPath(app, `/spaces/${encodeURIComponent(spaceId)}`);
 }
 
 export function getDashboardPersonLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   email: string,
 ): string | undefined {
   return resolveDashboardPath(app, `/people/${encodeURIComponent(email)}`);
 }
 
 export function parseDashboardPersonLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   url: string,
 ): string | undefined {
   return parseDashboardPageLink(app, url, "/people/");
 }
 
 export function getDashboardLinkFilter(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   pagePattern: string,
 ): ObjectLinkFilter | undefined {
   const link = resolveDashboardPath(app, pagePattern);
@@ -160,7 +160,7 @@ export function getDashboardLinkFilter(
 }
 
 export function getDashboardTaskLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   taskId: string,
 ): string | undefined {
   return resolveDashboardPath(
@@ -170,21 +170,21 @@ export function getDashboardTaskLink(
 }
 
 export function parseDashboardTaskLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   url: string,
 ): string | undefined {
   return parseDashboardPageLink(app, url, "/automations/");
 }
 
 export function getDashboardInboxItemLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   itemId: string,
 ): string | undefined {
   return resolveDashboardPath(app, `/inbox?item=${encodeURIComponent(itemId)}`);
 }
 
 export function getDashboardInboxItemSnoozeLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   itemId: string,
 ): string | undefined {
   return resolveDashboardPath(
@@ -194,7 +194,7 @@ export function getDashboardInboxItemSnoozeLink(
 }
 
 export function getDashboardObjectIconLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   icon: ObjectIconName,
 ): string | undefined {
   const options = dashboardLinkOptions(app);

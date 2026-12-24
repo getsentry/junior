@@ -1,12 +1,12 @@
-import type { AppContext } from "@/app/context-types";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { AnnotatedObject, TaskOutcome } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { saveObjectAnnotations } from "@/threads/annotation-results";
-import {
-  ANNOTATION_SUBJECT_KINDS,
-  CORE_ANNOTATION_PLUGIN,
-} from "@/chat/plugins/annotations";
-import { fallbackShortTitle } from "@/chat/services/short-title";
+import { ANNOTATION_SUBJECT_KINDS } from "@/threads/annotations";
+import { CORE_ANNOTATION_PLUGIN } from "@/chat/object-cards/annotation-subject";
+import { fallbackShortTitle } from "@/threads/short-title";
 import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
 import { destinationFilterValue, type AutomationDestination } from "./creator";
 import {
@@ -85,10 +85,9 @@ export function automationResultFields(
 export async function saveAutomationCardResult<
   T extends { id: string; title: string | null; url: string | null },
 >(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
-  >,
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   automation: T,
   card: { task: AutomationTask; fallbackTitle: string },

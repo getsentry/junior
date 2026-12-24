@@ -1,7 +1,7 @@
 import { and, isNull, not, notInArray, or, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { UNLISTED_KINDS } from "@/threads/kind-behavior";
-import { isSpaceRoot } from "@/spaces/tree-space";
+import { isSpaceRoot } from "@/threads/sql/space-root";
 import { juniorThreads } from "@/db/schema";
 
 export function topLevelThread(): SQL {

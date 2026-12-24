@@ -1,9 +1,10 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   threadIsActiveSql,
   type ThreadStatusColumns,
 } from "@/threads/sql/status";
+import { usdToMicroUsdSql } from "@/db/micro-usd";
 import { juniorThreads } from "@/db/schema";
 
 interface ThreadAggregateSource extends ThreadStatusColumns {
@@ -108,4 +109,8 @@ export function threadRangeColumns() {
       juniorThreads.lastActivityAt,
     ),
   };
+}
+
+export function costMicroUsdExpr(usage: AnyPgColumn): SQL<number | null> {
+  return usdToMicroUsdSql(threadUsageCostExpr(usage));
 }

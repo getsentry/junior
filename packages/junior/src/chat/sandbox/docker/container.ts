@@ -14,7 +14,7 @@ import { packTar } from "@/chat/sandbox/tar";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { sleep } from "@/chat/sleep";
 import { mapBounded } from "@/fan-out";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 const SUBNET_PREFIX = "10.213";
 const CA_ANCHOR = "/usr/local/share/ca-certificates/junior-docker-sandbox.crt";
@@ -81,7 +81,7 @@ export function newSandboxName(): string {
 }
 
 async function listSandboxResources<T>(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   kind: "containers" | "networks",
 ): Promise<T[]> {
   return await dockerJson<T[]>(app, {
@@ -93,7 +93,7 @@ async function listSandboxResources<T>(
   });
 }
 
-async function pruneNetworks(app: Pick<AppContext, "config">): Promise<void> {
+async function pruneNetworks(app: Pick<BaseContext, "config">): Promise<void> {
   const containers = await listSandboxResources<{
     Labels: Record<string, string>;
   }>(app, "containers");
@@ -116,7 +116,7 @@ async function pruneNetworks(app: Pick<AppContext, "config">): Promise<void> {
 }
 
 async function createNetwork(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   name: string,
   signal?: AbortSignal,
 ) {
@@ -158,7 +158,7 @@ async function createNetwork(
 }
 
 async function removeNetwork(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   name: string,
 ): Promise<void> {
   try {
@@ -172,7 +172,7 @@ async function removeNetwork(
 }
 
 async function inspect(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   name: string,
   signal?: AbortSignal,
 ) {
@@ -198,7 +198,7 @@ function toContainer(details: ContainerInspect): SandboxContainer {
 }
 
 async function waitUntilReady(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   id: string,
   signal?: AbortSignal,
 ) {
@@ -226,7 +226,7 @@ async function waitUntilReady(
 }
 
 async function caCertificates(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   egressCaPem: string,
 ): Promise<string> {
   const extraFile = dockerSandboxExtraCaFile(app);
@@ -235,7 +235,7 @@ async function caCertificates(
 }
 
 async function trustEgressCa(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   id: string,
   egressCaPem: string,
 ) {
@@ -272,7 +272,7 @@ async function trustEgressCa(
 }
 
 async function start(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   name: string,
   signal?: AbortSignal,
 ) {
@@ -288,7 +288,7 @@ async function start(
 }
 
 export async function createContainer(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: CreateContainerInput,
   egressCaPem: string,
 ): Promise<SandboxContainer> {
@@ -336,7 +336,7 @@ export async function createContainer(
 }
 
 export async function getContainer(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   name: string,
   egressCaPem: string,
   signal?: AbortSignal,
@@ -352,7 +352,7 @@ export async function getContainer(
 }
 
 async function forceRemove(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   name: string,
 ): Promise<void> {
   try {
@@ -367,7 +367,7 @@ async function forceRemove(
 }
 
 export async function removeContainer(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   name: string,
 ): Promise<void> {
   await forceRemove(app, name);
@@ -376,7 +376,7 @@ export async function removeContainer(
 }
 
 export async function stopContainer(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   container: Pick<SandboxContainer, "id" | "name">,
 ): Promise<void> {
   try {
@@ -392,7 +392,7 @@ export async function stopContainer(
 }
 
 export async function keepDeadlineAtLeast(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   id: string,
   untilMs: number,
 ): Promise<void> {
@@ -411,7 +411,7 @@ export async function keepDeadlineAtLeast(
 }
 
 export async function keepContainerRunningUntil(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   name: string,
   untilMs: number,
 ): Promise<boolean> {

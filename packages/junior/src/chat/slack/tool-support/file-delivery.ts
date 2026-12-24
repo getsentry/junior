@@ -1,9 +1,9 @@
 import type { AppContext } from "@/app/context-types";
 import { isThreadDeliveryPaused } from "@/threads/delivery-pause";
 import { uploadFilesToThread } from "@/chat/slack/outbound";
-import type { SlackPostTarget } from "@/chat/slack/tool-support/context";
+import type { SlackPostTarget } from "@/chat/tool-runtime/slack-context";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { FileDelivery } from "@/chat/tool-support/send-files";
+import type { FileDelivery } from "@/chat/tool-runtime/send-files";
 
 export function slackFileDelivery(
   app: Pick<AppContext, "config" | "sql" | "stores">,

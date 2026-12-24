@@ -1,18 +1,19 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   CORE_EVENT_NAMESPACE,
   eventCatalogEntry,
   type EventCatalog,
 } from "@/chat/events/catalog";
-import { agentEvents } from "@/threads/watch-events";
-import { workspaceSnapshotEvents } from "@/chat/sandbox/snapshot/events";
+import { agentEvents } from "@/chat/events/agent-events";
+import { workspaceSnapshotEvents } from "@/chat/events/workspace-snapshot";
 import {
   SLACK_EVENT_NAMESPACE,
   slackChannelMessageEvents,
-} from "@/chat/slack/channel-message-events";
+} from "@/chat/events/slack-channel-messages";
 
 export function buildEventCatalog(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
 ): EventCatalog {
   const snapshot = workspaceSnapshotEvents();
   const agent = agentEvents();

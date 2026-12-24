@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
@@ -24,7 +25,7 @@ export type GatewayProviderCopies = {
   served: Map<string, LocalEntry<string[]>>;
 };
 
-type GatewayApp = Pick<AppContext, "state" | "gatewayProviderCopies">;
+type GatewayApp = Pick<BaseContext, "state"> & GatewayProvidersContext;
 
 export function createGatewayProviderCopies(): GatewayProviderCopies {
   return { enabled: new Map(), served: new Map() };

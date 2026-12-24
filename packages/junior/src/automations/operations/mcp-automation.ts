@@ -3,7 +3,7 @@ import type { AutomationListItem } from "@/automations/schema";
 import { automationTaskSchema } from "@/db/automation-task";
 import { destinationFilterValue } from "@/automations/creator";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 export const mcpAutomationSchema = z
   .object({
@@ -43,7 +43,7 @@ function triggerText(automation: AutomationListItem): string {
 }
 
 export function mcpAutomation(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   automation: AutomationListItem,
 ): z.output<typeof mcpAutomationSchema> {
   const url = getDashboardTaskLink(app, automation.id);

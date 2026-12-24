@@ -7,7 +7,7 @@ import {
 } from "@/threads/schema/feed";
 import { ACTIVITY_PREVIEW_MAX_LENGTH } from "@/threads/activity-preview-text";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import { createPluginAnnotations } from "@/threads/annotations";
 import { juniorThreads } from "@/db/schema";
 import { storeThreadMetadataFixture } from "../../../fixtures/thread-metadata";
 import {

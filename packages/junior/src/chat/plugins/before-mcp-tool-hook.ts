@@ -1,13 +1,11 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type {
   PluginRegistration,
   PluginWorkOwner,
 } from "@sentry/junior-plugin-api";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
-import {
-  basePluginContext,
-  withPluginHookSpan,
-} from "@/chat/plugins/hook-context";
+import { withPluginHookSpan } from "@/chat/plugins/hook-span";
+import { basePluginContext } from "@/chat/plugins/base-plugin-context";
 
 export interface BeforeMcpToolHookInput {
   arguments: Record<string, unknown>;
@@ -17,7 +15,7 @@ export interface BeforeMcpToolHookInput {
 }
 
 export async function runBeforeMcpToolHook(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   args: {
     agentName: string;
     plugins: readonly PluginRegistration[];

@@ -1,7 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import { randomUUID } from "node:crypto";
 import { logException } from "@/chat/logging";
-import { getTurnRequestDeadline } from "@/chat/runtime/request-deadline";
+import { getTurnRequestDeadline } from "@/chat/queue/request-deadline";
 import { isAbortError } from "@/chat/sandbox/errors";
 import type { WorkspaceFinalize } from "@sentry/junior-plugin-api";
 import {
@@ -23,8 +25,11 @@ import { WorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-read
 import type { SandboxSession } from "@/chat/sandbox/workspace";
 import { sleep } from "@/chat/sleep";
 import { fenceLock, withLock } from "@/chat/state/locks";
-import { getWorkspace } from "@/workspaces/store";
-import type { Workspace, WorkspaceSnapshotBuild } from "@/workspaces/types";
+import { getWorkspace } from "@/chat/sandbox/workspaces/store";
+import type {
+  Workspace,
+  WorkspaceSnapshotBuild,
+} from "@/chat/sandbox/workspaces/types";
 
 const BUILD_TIMEOUT_MS = 60 * 60 * 1000;
 const BUILD_TIMEOUT_ERROR = "Workspace snapshot build timed out after 1 hour";
@@ -38,10 +43,7 @@ const BUILD_COMMAND_TIMEOUT_ERROR =
 const COMMAND_STATUS_POLL_TIMEOUT_MS = 1_000;
 const STOP_BUFFER_MS = 40_000;
 
-function isCancelOrTransient(
-  app: Pick<AppContext, "sandboxProvider">,
-  error: unknown,
-): boolean {
+function isCancelOrTransient(app: SandboxContext, error: unknown): boolean {
   return isAbortError(error) || app.sandboxProvider.errors.isTransient(error);
 }
 
@@ -54,10 +56,9 @@ function builderName(): string {
 }
 
 async function snapshotFromSql(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   workspaceId: string,
   value: profile.Profile,
   staleSnapshotId?: string,
@@ -105,7 +106,7 @@ function activeBuild(
 }
 
 async function deleteBuilder(
-  app: Pick<AppContext, "sandboxProvider">,
+  app: SandboxContext,
   sandboxName: string | null | undefined,
 ): Promise<void> {
   if (!sandboxName) return;
@@ -130,10 +131,9 @@ function requireBuildWrite(
 }
 
 async function markFailed(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   workspace: Workspace,
   build: WorkspaceSnapshotBuild,
   error: unknown,
@@ -167,10 +167,9 @@ async function markFailed(
 }
 
 async function requireRemainingBuildTime(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   workspace: Workspace,
   build: WorkspaceSnapshotBuild,
   beforeWrite: () => Promise<void>,
@@ -183,10 +182,9 @@ async function requireRemainingBuildTime(
 }
 
 async function finishBuild(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   workspace: Workspace,
   value: profile.Profile,
   signal: AbortSignal | undefined,
@@ -293,10 +291,9 @@ async function finishBuild(
 }
 
 async function startBuild(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   params: {
     workspace: Workspace;
     value: profile.Profile;
@@ -384,10 +381,9 @@ async function startBuild(
 }
 
 async function continueBuild(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   params: {
     workspace: Workspace;
     value: profile.Profile;
@@ -524,10 +520,9 @@ async function continueBuild(
 }
 
 async function advanceWorkspaceSnapshot(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   params: {
     workspace: Workspace;
     runtime: string;
@@ -643,10 +638,9 @@ function shouldStopForTimeLimit(shouldStop?: () => boolean): boolean {
 }
 
 export async function requireReadyWorkspaceSnapshot(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   params: {
     workspace: Workspace;
     runtime: string;
@@ -671,10 +665,9 @@ export async function requireReadyWorkspaceSnapshot(
 }
 
 export async function resolveWorkspaceSnapshot(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   params: {
     workspace: Workspace;
     runtime: string;

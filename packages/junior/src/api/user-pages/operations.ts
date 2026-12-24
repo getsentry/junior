@@ -8,7 +8,7 @@ import {
 import {
   readPluginUserPage,
   readPluginUserPageLinks,
-} from "@/chat/plugins/user-pages";
+} from "@/chat/plugin-hooks/user-pages";
 import { throwApiError } from "@/operations/http";
 import {
   defineOperation,

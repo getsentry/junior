@@ -1,8 +1,15 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import { cutInboxItemTitle } from "@/inbox-items/subject-heads";
 import * as z from "zod";
-import type { InboxItemDelivery, ShowInboxItem } from "@/inbox/changes";
-import { canReadInboxItem, type InboxItemAgentScope } from "@/inbox/access";
-import { EVERYONE_ASSIGNEE, type FindMentionedUserId } from "@/inbox/assignees";
+import type { InboxItemDelivery } from "@/inbox/changes";
+import type { ShowInboxItem } from "@/inbox-items/deliveries";
+import { canReadInboxItem } from "@/inbox-items/access";
+import { type InboxItemAgentScope } from "@/inbox/agent-scope";
+import {
+  EVERYONE_ASSIGNEE,
+  type FindMentionedUserId,
+} from "@/chat/tool-runtime/assignee";
 import {
   inboxItemRequestSchema,
   type InboxItemNoticeRequest,
@@ -14,10 +21,14 @@ import {
 } from "@/questions/user-input-request";
 import { getDashboardInboxItemLink } from "@/chat/dashboard-link";
 import { parseToolInput } from "@/chat/tool-support/zod-tool";
-import { getInboxItem, ownerThreadId, type InboxItem } from "@/inbox/store";
+import {
+  getInboxItem,
+  ownerThreadId,
+  type InboxItem,
+} from "@/inbox-items/store";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { inboxItemHeadline } from "./subject-heads";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
+import { inboxItemHeadline } from "@/inbox-items/subject-heads";
 
 export const INBOX_TOOL_SOURCE = {
   id: "inbox",
@@ -55,7 +66,7 @@ export function ownerLinks(item: InboxItem | undefined): string[] {
 }
 
 export async function readableItem(
-  app: Pick<AppContext, "plugins" | "sql">,
+  app: Pick<BaseContext, "sql"> & Pick<PluginsContext, "plugins">,
   id: string,
   scope: InboxItemAgentScope,
 ): Promise<InboxItem> {
@@ -68,7 +79,7 @@ export async function readableItem(
   return item;
 }
 
-export function itemResult(app: Pick<AppContext, "config">, item: InboxItem) {
+export function itemResult(app: Pick<BaseContext, "config">, item: InboxItem) {
   const url = getDashboardInboxItemLink(app, item.id);
   return {
     id: item.id,
@@ -119,8 +130,6 @@ function requestResult({
 }
 
 const RECOMMENDED_SUFFIX = /\s*\(recommended\)$/i;
-const MAX_TITLE_CHARS = 200;
-
 const questionOptionSchema = z
   .object({
     label: z
@@ -187,12 +196,6 @@ export interface QuestionContent {
   body: string;
   request: InboxItemRequest;
   title: string;
-}
-
-export function cutInboxItemTitle(text: string): string {
-  return text.length <= MAX_TITLE_CHARS
-    ? text
-    : `${text.slice(0, MAX_TITLE_CHARS - 1)}…`;
 }
 
 export function questionContent(

@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { eq } from "drizzle-orm";
 import { juniorUsers } from "@/db/schema";
 import { AUTO_ARCHIVE_DEFAULT_GRACE_HOURS } from "@/db/schema/users";
@@ -19,7 +19,7 @@ const userSettingsColumns = {
 };
 
 export async function readUserSettings(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   userId: string,
 ): Promise<UserSettings | undefined> {
   const [user] = await app.sql
@@ -32,7 +32,7 @@ export async function readUserSettings(
 }
 
 export async function updateUserSettings(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   userId: string,
   settings: Partial<UserSettings>,
 ): Promise<UserSettings | undefined> {

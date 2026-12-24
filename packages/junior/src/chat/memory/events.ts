@@ -1,7 +1,8 @@
 import { defineThreadEvent } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { RETIRE_REASONS, type RetireReason } from "./lifecycle";
-import { MEMORY_KINDS, MEMORY_SCOPES } from "./types";
+import { MEMORY_SCOPES } from "@/db/memory";
+import { MEMORY_KINDS } from "@/db/memory";
 import type { MemoryRecord } from "./store";
 
 const capturedMemoryFields = {

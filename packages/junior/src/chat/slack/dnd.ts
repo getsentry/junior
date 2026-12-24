@@ -1,9 +1,6 @@
 import * as z from "zod";
-import {
-  getSlackClient,
-  SlackActionError,
-  withSlackRetries,
-} from "@/chat/slack/client";
+import { getSlackClient, withSlackRetries } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import type { AppContext } from "@/app/context-types";
 
 const dndInfoSchema = z.object({

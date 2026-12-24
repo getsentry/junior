@@ -1,15 +1,14 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import { linkedSlackUser } from "@/chat/identities/sql";
-import { isSlackDndActive } from "@/chat/slack/dnd";
-import { isSlackUserActive } from "@/chat/slack/presence";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import { CACHE_LOAD_TIMEOUT_MS } from "@sentry/junior-plugin-api";
 import { createCache } from "@/chat/state/cache";
 
 const SLACK_PAUSE_BUCKET_MS = 60_000;
 
 export async function isPausedBySlack(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "state"> & SlackWorkspaceContext,
   db: JuniorDatabase,
   userId: string,
   nowMs: number,
@@ -20,8 +19,7 @@ export async function isPausedBySlack(
     async () => {
       const slack = await linkedSlackUser(db, userId);
       const value = slack
-        ? await isSlackDndActive(
-            app,
+        ? await app.slackWorkspace.isDndActive(
             slack.userId,
             nowMs,
             AbortSignal.timeout(CACHE_LOAD_TIMEOUT_MS),
@@ -34,12 +32,12 @@ export async function isPausedBySlack(
 }
 
 export async function isActiveInSlack(
-  app: Pick<AppContext, "config">,
+  app: SlackWorkspaceContext,
   db: JuniorDatabase,
   userId: string,
 ): Promise<boolean> {
   const slack = await linkedSlackUser(db, userId);
   return slack
-    ? ((await isSlackUserActive(app, slack.userId)) ?? false)
+    ? ((await app.slackWorkspace.isUserActive(slack.userId)) ?? false)
     : false;
 }

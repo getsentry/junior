@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import type { TracePropagationHeaders } from "@/chat/logging";
-import { buildSandboxEgressNetworkPolicy } from "@/chat/sandbox/egress/policy";
+import { buildSandboxEgressNetworkPolicy } from "@/chat/egress/policy";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { stopSession, type SandboxSession } from "@/chat/sandbox/workspace";
 import { useAppContext } from "../fixtures/app-context";

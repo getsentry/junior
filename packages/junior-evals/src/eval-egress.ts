@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import type { AppContext } from "@/app/context";
 import path from "node:path";
 import { Agent, fetch as directFetch } from "undici";
-import type { SandboxEgressHttpInterceptor } from "@/chat/sandbox/egress/proxy";
+import type { SandboxEgressHttpInterceptor } from "@/chat/egress/proxy";
 import type { SandboxEgressProxyOptions } from "@/handlers/sandbox-egress-proxy";
 
 const QUICK_TUNNEL_URL_PATTERN = /https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/i;

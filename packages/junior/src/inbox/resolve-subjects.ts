@@ -6,7 +6,7 @@ import {
   type ObjectCardView,
 } from "@/chat/object-cards/subject-cards";
 import { subjectKey } from "@/chat/plugins/subject-links";
-import type { InboxItem } from "@/inbox/store";
+import type { InboxItem } from "@/inbox-items/store";
 
 export type InboxSubjectView = ObjectCardView;
 

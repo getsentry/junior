@@ -12,8 +12,8 @@ import {
   listCapabilities,
   searchCapabilities,
   summarizeModelVisibleDescription,
-} from "@/chat/tool-support/catalog-search";
-import { capabilityPool } from "@/chat/tool-support/capability-pool";
+} from "@/chat/tool-runtime/catalog-search";
+import { capabilityPool } from "@/chat/tool-runtime/capability-pool";
 import { tool, type AnyToolDefinition } from "@/chat/tool-support/definition";
 
 const NO_COST = { owner: "none" } as const;

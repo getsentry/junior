@@ -1,6 +1,8 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { listChildAgents } from "@/chat/child-agents/list";
-import type { AppContext } from "@/app/context-types";
+import { listChildAgents } from "@/threads/sql/child-agents";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { throwApiError } from "@/operations/http";
 import { type ThreadChildAgentsReport } from "@/threads/schema/child-agents";
 import { readThreadAccessFromSql } from "./access";
@@ -9,7 +11,9 @@ import { readThreadTreeStates } from "./tree-state";
 import { childAgentTotalsReport, readThreadTreeMetricsFromSql } from "./usage";
 
 export async function requireThreadChildAgents(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   threadId: string,
   options: { viewer?: User | undefined } = {},
 ): Promise<ThreadChildAgentsReport> {

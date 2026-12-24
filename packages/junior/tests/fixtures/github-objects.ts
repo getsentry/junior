@@ -10,7 +10,7 @@ import { createApp, defineJuniorPlugins } from "@/app";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import { objectLinksReportSchema } from "@/api/schema";
 import { upsertLinkedIdentity } from "@/chat/identities/sql";
-import { buildInboxItemHeads } from "@/inbox/subject-heads";
+import { buildInboxItemHeads } from "@/inbox-items/subject-heads";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import type { JuniorSqlMigrationExecutor } from "@/db/db";
 import { linkSlackUser } from "./slack-user";

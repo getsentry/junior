@@ -1,7 +1,7 @@
 import { describe, expect, it, onTestFinished } from "vitest";
 
 import { startProcessingReactionForMessage } from "@/chat/providers/slack/processing-reaction";
-import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 import { useAppContext } from "../../../fixtures/app-context";
 import { useLogRecords } from "../../../fixtures/logging";
 import { useSentryCapture } from "../../../fixtures/sentry";

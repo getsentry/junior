@@ -10,7 +10,7 @@ import {
   getSlackClient,
   withSlackRetries,
 } from "@/chat/slack/client";
-import type { SlackUserId } from "@/chat/slack/ids";
+import type { SlackUserId } from "@/chat/slack-format/ids";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { AppContext } from "@/app/context-types";
 

@@ -3,17 +3,14 @@ import {
   renderTag,
   startsWithTag,
 } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   sandboxSkillDir,
   sandboxSkillFile,
   sandboxSkillPathResolution,
 } from "@/chat/sandbox/paths";
-import {
-  loadSkillsByName,
-  type Skill,
-  type SkillMetadata,
-} from "@/chat/skills";
+import { loadSkillsByName } from "@/chat/skills";
+import type { Skill, SkillMetadata } from "@/chat/skill-types";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 const INVOKED_SKILL_TAG = "invoked-skill";
@@ -49,7 +46,7 @@ export function skillLoadResult(
 }
 
 export async function loadSkillResult(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   availableSkills: SkillMetadata[],
   skillName: string,
 ): Promise<{ result: LoadSkillResult; skill: Skill }> {

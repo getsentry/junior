@@ -2,12 +2,12 @@ import { Client } from "@neondatabase/serverless";
 import type { JuniorSqlExecutor } from "./db";
 import { createNeonJuniorSqlExecutor } from "./neon";
 import { createPostgresJuniorSqlExecutor } from "./postgres";
-import type { SqlDriver } from "@/chat/config";
+import type { JuniorConfig } from "@/config";
 import { DEFAULT_SQL_STATEMENT_TIMEOUT_MS } from "@/config/sql";
 
 export function createJuniorSqlExecutor(args: {
   connectionString: string;
-  driver: SqlDriver;
+  driver: JuniorConfig["sql"]["driver"];
   migrationSession?: boolean;
   onInfo?: (message: string) => void;
   statementTimeoutMs?: number | false;

@@ -1,9 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { eq, inArray } from "drizzle-orm";
-import {
-  canExposeThreadPayload,
-  type ThreadPrivacy,
-} from "@/chat/thread-privacy";
+import { canExposeThreadPayload } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads, juniorDestinations } from "@/db/schema";
 import { threadIdsWithParticipantUser } from "./membership";
@@ -226,4 +224,13 @@ export async function canReadThread(
       target,
     })
   );
+}
+
+export async function isThreadParticipant(
+  db: JuniorDatabase,
+  user: User,
+  threadId: string,
+): Promise<boolean> {
+  const access = await readThreadAccessFromSql(db, [threadId], user);
+  return access.get(threadId)?.isParticipant ?? false;
 }

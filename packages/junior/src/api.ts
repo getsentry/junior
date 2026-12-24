@@ -33,7 +33,7 @@ import {
   skillReportsSchema,
 } from "./api/schema";
 import { logException } from "./chat/logging";
-import { createInboxItemShow } from "./chat/notifications/inbox-item-show";
+import { createInboxItemShow } from "@/chat/slack/inbox-item-show";
 import type { WaitUntilFn } from "./wait-until";
 import {
   readHealthReport,
@@ -55,7 +55,7 @@ export {
   readViewerAvatarUrl,
   resolveViewerUser,
   updateViewerDisplayName,
-} from "./chat/plugins/viewer";
+} from "@/chat/identities/viewer";
 export type { AppContext, JuniorApiVariables };
 export { jsonResponse, REVALIDATED_READ_PATHS, revalidateContent };
 

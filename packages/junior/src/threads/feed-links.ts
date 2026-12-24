@@ -17,7 +17,7 @@ import {
   juniorMessageAttachments,
 } from "@/db/schema";
 import { safeLinkUrl } from "@/net/link-url";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 const RECENT_USE_LIMIT = 20;
 const CANDIDATE_LINK_LIMIT = THREAD_FEED_LINK_LIMIT + 3;
@@ -34,7 +34,7 @@ export function annotationUrls(
 }
 
 export function pickFeedLinks(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   threadId: string,
   urls: readonly string[],
   shown: ReadonlySet<string>,

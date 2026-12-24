@@ -1,6 +1,6 @@
 import type { EngineContext } from "@/core/engine-context";
 import type { PromptBuildContext } from "@/core/prompt/layout";
-import { readsFirstTurnInputs } from "./requester";
+import { readsFirstTurnInputs } from "@/turn-records/requester";
 
 export async function readsSteeredInputs(
   deps: Pick<EngineContext, "executor">,

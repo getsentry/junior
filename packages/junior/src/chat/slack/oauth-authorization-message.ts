@@ -1,4 +1,7 @@
-import { escapeSlackMrkdwnText, formatSlackLink } from "@/chat/slack/mrkdwn";
+import {
+  escapeSlackMrkdwnText,
+  formatSlackLink,
+} from "@/chat/slack-format/mrkdwn";
 import type { KnownBlock } from "@slack/types";
 import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
 

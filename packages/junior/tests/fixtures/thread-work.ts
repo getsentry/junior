@@ -4,15 +4,13 @@ import {
   createVercelPluginTaskSender,
   type PluginTaskQueueMessage,
 } from "@/chat/plugins/task-queue";
-import {
-  processPluginTask,
-  type SendPluginTask,
-} from "@/chat/plugins/task-runner";
+import { processPluginTask } from "@/turn-steps/plugin-task-runner";
+import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { createSlackWebhookTestClient } from "./slack/webhook-client";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
-import { createEventAppPublisher } from "@/chat/events/app-publisher";
+import { createEventAppPublisher } from "@/chat/events/delivery/app-publisher";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { slackEventsApiEnvelope } from "./slack/factories/events";

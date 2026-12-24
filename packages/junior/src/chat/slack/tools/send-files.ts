@@ -2,14 +2,14 @@ import type { AppContext } from "@/app/context-types";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { slackFileDelivery } from "@/chat/slack/tool-support/file-delivery";
-import type { SlackPostTarget } from "@/chat/slack/tool-support/context";
+import type { SlackPostTarget } from "@/chat/tool-runtime/slack-context";
 import {
   sendFiles,
   sendFilesInputSchema,
   sendFilesResultSchema,
   type MaterializeFile,
-} from "@/chat/tool-support/send-files";
-import type { ToolState } from "@/chat/tool-support/types";
+} from "@/chat/tool-runtime/send-files";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
 /** @runBuilt sendFiles */

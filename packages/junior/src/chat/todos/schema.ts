@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { TODO_STATUSES } from "@/chat/todos/types";
+import { TODO_STATUSES } from "@/db/schema/todo-status";
 
 const todoAssigneeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("self") }).strict(),

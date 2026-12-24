@@ -3,7 +3,7 @@ import {
   archiveThreadsBodySchema,
   archiveThreadsResponseSchema,
 } from "../schema/archive";
-import { archiveThreads } from "../archive";
+import { archiveThreads } from "@/threads/actions/archive";
 
 export const archiveThreadsOperation = defineOperation({
   name: "archiveThreads",

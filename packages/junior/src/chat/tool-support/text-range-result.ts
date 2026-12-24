@@ -1,4 +1,4 @@
-import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-cap";
+import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-limit";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 

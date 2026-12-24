@@ -6,7 +6,7 @@ import type { JuniorApiEnv } from "@/operations/route-env";
 import { notificationSettingsSchema } from "@/api/schema/notification";
 import type { AppContext } from "@/app/context";
 import { listPushTokens, savePushToken } from "@/chat/notifications/store";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
+import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
 import { useAppContext } from "../fixtures/app-context";
 import { patchConfig } from "../fixtures/config";
 

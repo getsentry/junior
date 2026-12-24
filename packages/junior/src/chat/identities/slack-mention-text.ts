@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { parseMarkdown, walkAst } from "chat";
@@ -35,7 +35,7 @@ function plainLabel(label: string | undefined): string | undefined {
 const slackIdentity = alias(juniorIdentities, "slack_mention_identity");
 
 async function readSlackPeople(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   slackUserIds: string[],
   provider: string,
 ): Promise<Map<string, { handle?: string; name?: string }>> {
@@ -143,7 +143,7 @@ function replaceToken(
 }
 
 export async function replaceSlackMentions<T>(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   value: T,
   provider: string,
 ): Promise<T> {

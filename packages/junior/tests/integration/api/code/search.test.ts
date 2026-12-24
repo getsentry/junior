@@ -9,7 +9,7 @@ import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import { apiErrorSchema, codeChangeSearchReportSchema } from "@/api/schema";
 import { recordCodeChange } from "@/chat/code/store";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { createTestApp } from "../../../fixtures/test-app";

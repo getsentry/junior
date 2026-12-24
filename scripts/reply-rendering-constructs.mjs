@@ -16,7 +16,7 @@ const SLACK_BLOCK = {
   file: `${SLACK}/footer.ts`,
   marker: '[{ type: "markdown", text }]',
 };
-const SLACK_MRKDWN = `${SLACK}/mrkdwn.ts`;
+const SLACK_MRKDWN = "packages/junior/src/chat/slack-format/mrkdwn.ts";
 const SLACK_REPLY_MARKDOWN = `${SLACK}/reply-markdown.ts`;
 const DASHBOARD_MARKDOWN = `${DASHBOARD}/display-text/markdown.tsx`;
 const DASHBOARD_MESSAGE = `${DASHBOARD}/threads/TranscriptMessageView.tsx`;

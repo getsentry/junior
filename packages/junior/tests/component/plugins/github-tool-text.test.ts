@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
-import { getPluginTools } from "@/chat/plugins/hooks/tools";
+import { getPluginTools } from "@/chat/plugin-hooks/tools";
 import { THREAD_ID, SLACK_DESTINATION } from "../../fixtures/thread-work";
 import { useDatabase } from "../../fixtures/sql";
 import { createTestApp } from "../../fixtures/test-app";

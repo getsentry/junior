@@ -10,7 +10,7 @@ import {
 import {
   storedReplacementDataSchema,
   type CompactionReplacement,
-} from "@/chat/services/compaction-event";
+} from "@/threads/compaction-event";
 import {
   decodeAgentHistoryPayload,
   isAgentHistoryType,

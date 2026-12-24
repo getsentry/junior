@@ -1,13 +1,13 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type {
   Actor,
   Identity,
   PluginWorkOwner,
   User,
 } from "@sentry/junior-plugin-api";
-import { readRootAutomationRun } from "@/automations/thread-run";
+import { readRootAutomationRun } from "@/threads/automation-run";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
-import { readActorIdentity, readIdentityById } from "@/chat/plugins/viewer";
+import { readActorIdentity, readIdentityById } from "@/chat/identities/viewer";
 
 type ResolvedPerson = { identity: Identity; user?: User };
 
@@ -23,7 +23,7 @@ function samePerson(
 }
 
 export async function resolveWorkOwner(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   input: {
     actor?: Actor | undefined;
     requesterIdentityId?: string | undefined;
@@ -50,7 +50,7 @@ export async function resolveWorkOwner(
     kind: "system",
     name: "automation",
     id: run.automationId,
-    ...(run.automationRunId ? { runId: run.automationRunId } : undefined),
+    runId: run.automationRunId,
     ...(url ? { url } : undefined),
     ...(run.fromOutside ? { fromOutside: true as const } : undefined),
   };

@@ -1,5 +1,5 @@
 import { findLegacyNoReplyMarker } from "@/chat/no-reply";
-import { slackMention } from "@/chat/identities/slack-mention";
+import { slackMention } from "@/chat/slack-format/mention";
 import { AutomationEditError } from "./edit-rules";
 import { automationTaskText, type AutomationTask } from "@/db/automation-task";
 

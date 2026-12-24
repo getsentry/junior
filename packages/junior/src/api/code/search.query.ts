@@ -24,7 +24,7 @@ import {
   codeRepositorySearchDocument,
 } from "@/db/schema/code";
 import { threadVisibleTo } from "@/threads/membership";
-import type { MentionableCodeChange } from "../schema/code";
+import type { MentionableCodeChange } from "@/chat/code/schema";
 
 const CODE_CHANGE_SEARCH_LIMIT = 8;
 const CODE_CHANGE_SEARCH_TERMS = 4;

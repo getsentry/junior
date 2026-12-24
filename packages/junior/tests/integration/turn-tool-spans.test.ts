@@ -10,7 +10,7 @@ import {
 import { eq } from "drizzle-orm";
 import { juniorThreads } from "@/db/schema";
 import * as Sentry from "@/chat/sentry";
-import { findTurnRequester } from "@/turn-steps/requester";
+import { findTurnRequester } from "@/turn-records/requester";
 import { turnToolHooks } from "@/turn-steps/tool-hooks";
 import { createTurnToolReview } from "@/turn-steps/tool-review";
 import type { ToolDefinition } from "@/core/tool";

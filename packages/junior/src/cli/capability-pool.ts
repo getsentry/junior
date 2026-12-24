@@ -1,7 +1,8 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import { discoverSkills, type SkillMetadata } from "@/chat/skills";
+import { discoverSkills } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import {
   planToolExposure,
   type PlannedToolExposure,
@@ -9,10 +10,10 @@ import {
 import {
   capabilityPool,
   type CapabilityEntry,
-} from "@/chat/tool-support/capability-pool";
-import { searchCapabilities } from "@/chat/tool-support/catalog-search";
+} from "@/chat/tool-runtime/capability-pool";
+import { searchCapabilities } from "@/chat/tool-runtime/catalog-search";
 import { createTools } from "@/app/tool-support/create-tools";
-import { createToolState } from "@/chat/tool-support/tool-state";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 import { turnBehavior } from "@/threads/kind-behavior";
 
 export interface CapabilityPool {

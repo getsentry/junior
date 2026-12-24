@@ -1,12 +1,12 @@
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
+import { getSlackClient, withSlackRetries } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import {
-  getSlackClient,
-  SlackActionError,
-  withSlackRetries,
-} from "@/chat/slack/client";
-import { parseSlackChannelId, type SlackChannelId } from "@/chat/slack/ids";
-import type { SlackMessageTs } from "@/chat/slack/timestamp";
+  parseSlackChannelId,
+  type SlackChannelId,
+} from "@/chat/slack-format/ids";
+import type { SlackMessageTs } from "@/chat/slack-format/timestamp";
 
 const createResponseSchema = z.object({
   channel_id: z.string().min(1),

@@ -1,6 +1,6 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, count, eq, isNotNull, sql } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { setSpanAttributes } from "@/chat/logging";
 import { setArchivedAt } from "@/threads/sql/thread-tree";
 import type { JuniorDatabase } from "@/db/db";
@@ -15,7 +15,7 @@ import type {
 import { readThreadAccessFromSql } from "./access";
 
 export async function pinThread(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: User,
   threadId: string,
   body: PinThreadBody,
@@ -129,7 +129,7 @@ async function setPin(
 }
 
 export async function reorderPinnedThreads(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: User,
   body: ReorderPinnedThreadsBody,
 ): Promise<ReorderPinnedThreadsResponse> {

@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventSource } from "@sentry/junior-plugin-api";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { EVENT_MAX_WAIT_MS } from "@/turn-steps/mailbox-turn";
+import { EVENT_MAX_WAIT_MS } from "@/turn-inputs/mailbox-turn";
 import {
   fragment,
   loader,

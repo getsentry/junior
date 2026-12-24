@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import type { PluginMarkdownFormat } from "@/chat/plugins/hooks/prompt";
+import type { PluginMarkdownFormat } from "@/chat/plugins/format-markdown";
 import {
   isTableRow,
   normalizeSlackReplyMarkdown,

@@ -1,7 +1,7 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
 import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
-import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
+import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/tool-runtime/turn-limit";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   SPARE_STEPS,

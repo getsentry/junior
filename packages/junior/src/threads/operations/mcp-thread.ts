@@ -3,27 +3,27 @@ import { threadReportStatusSchema } from "@/threads/schema/status";
 import {
   threadSurfaceSchema,
   isEventMessage,
-  type ActorIdentity,
   type ThreadDetailReport,
   type ThreadReportEvent,
   type ThreadSummaryReport,
 } from "@/threads/schema/thread";
+import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { AVATAR_PATH_PREFIX } from "@/chat/identities/avatar";
 import { logException } from "@/chat/logging";
 import { objectTypeSchema, type User } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import { readThreadAuthors } from "@/threads/participants";
 import { readMessageReactions } from "@/threads/reactions";
 import { encodeThreadCursor } from "@/threads/cursor";
 import { readThreadMessageEventSeq } from "@/threads/event-page";
-import { readThreadPendingMessages } from "@/threads/pending-messages";
+import { readThreadPendingMessages } from "@/threads/actions/pending-messages";
 import type { AcceptedThreadMessage } from "@/threads/schema/create";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
 import { readAgentMessageText } from "@/chat/input-tags";
-import { isAgentMessageEventType } from "@/threads/agent-event-type";
+import { isAgentMessageEventType } from "@/chat/events/agent-event-type";
 import {
   askItemIds,
   mcpQuestionSchema,
@@ -82,7 +82,7 @@ export const mcpThreadSchema = z
 type McpThread = z.output<typeof mcpThreadSchema>;
 
 export function mcpThread(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   summary: ThreadSummaryReport,
 ): McpThread {
   const { threadId } = summary;
@@ -554,7 +554,7 @@ type McpPendingWork = {
 };
 
 export async function readMcpPendingWork(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   user: User,
   threadId: string,
 ): Promise<McpPendingWork> {
@@ -589,7 +589,7 @@ export async function readMcpPendingWork(
 }
 
 async function readMcpPendingWorkAfterSend(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   user: User,
   threadId: string,
 ): Promise<Partial<McpPendingWork>> {
@@ -604,7 +604,7 @@ async function readMcpPendingWorkAfterSend(
 }
 
 export async function readSentMessageFollowUp(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   user: User,
   accepted: AcceptedThreadMessage,
   lastSeq: number,

@@ -1,4 +1,5 @@
-import { createTools } from "@/app/tool-support/create-tools";
+import { saveSlackTimezone, upsertIdentity } from "@/chat/identities/sql";
+import { createToolsFor } from "@/app/tool-support/create-tools";
 import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { engineQueue } from "@/core/engine-context";
 import { recordThreadInputsTaken } from "@/threads/sql/input-messages";
@@ -6,7 +7,7 @@ import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import { randomInt, randomUUID } from "node:crypto";
 import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 import { expect } from "vitest";
-import { type AppContext } from "@/app/context";
+import { withFeatures, type AppContext } from "@/app/context";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
   destinationSchema,
@@ -14,9 +15,9 @@ import {
   type Destination,
   type Source,
 } from "@sentry/junior-plugin-api";
-import type { Location } from "@/threads/location";
+import type { Location } from "@/records/location";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { projectThreadEvents } from "@/chat/pi/thread-events";
+import { projectThreadEvents } from "@/threads/pi-messages";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { findInputTurn } from "@/core/turn/inbox";
@@ -38,7 +39,7 @@ import type { TurnDestination } from "@/db/schema/turn-inbox";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { createTurnTools } from "@/turn-steps/tools";
-import { turnEndTelemetry } from "@/turn-steps/turn-end-telemetry";
+import { turnEndTelemetry } from "@/turn-records/turn-end-telemetry";
 import {
   LEASE_MS,
   staticTools,
@@ -52,8 +53,8 @@ import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-recei
 import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import { deliveryRetryConsumer } from "@/delivery/deliver";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
-import { turnGroupKey } from "@/turn-steps/group-key";
-import type { TurnInputPayload } from "@/turn-steps/input-payload";
+import { turnGroupKey } from "@/turn-inputs/group-key";
+import type { TurnInputPayload } from "@/turn-records/input-payload";
 import { emulatedModelClient } from "./ai-emulator";
 import { createInProcessQueue, type InProcessQueue } from "./in-process-queue";
 import {
@@ -63,10 +64,10 @@ import {
 import { buildJuniorSqlThread, createJuniorSqlFixture } from "./sql";
 import {
   engineLogger,
-  turnEndRecorder,
   type HostEngineContext,
-} from "@/turn-steps/engine-context";
-import { engineTracer } from "@/turn-steps/tracer";
+} from "@/turn-records/scheduling";
+import { turnEndRecorder } from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-records/tracer";
 
 type SlackLocation = Extract<Location, { provider: "slack" }>;
 
@@ -79,7 +80,7 @@ export function hostTurnTools(appContext: AppContext): TestToolsBuilder {
   const app = appContext;
   return createTurnTools(
     {
-      createTools,
+      createTools: createToolsFor(app),
       executor: appContext.sql,
       app,
       deliverSlackSignIn,
@@ -173,6 +174,16 @@ export type TurnHarness = {
   holdNextSend: () => { started: Promise<void>; release: () => void };
   close: () => Promise<void>;
 };
+
+export async function storeActorTimezone(app: AppContext): Promise<void> {
+  await upsertIdentity(app, app.sql, {
+    kind: "user",
+    provider: "slack",
+    providerSubjectId: ACTOR.userId,
+    providerTenantId: ACTOR.teamId,
+  });
+  await saveSlackTimezone(app.sql.db(), ACTOR, "America/Los_Angeles");
+}
 
 export async function createTurnHarness(
   app: AppContext,
@@ -386,7 +397,7 @@ export async function createTurnHarness(
   }
 
   function withAppQueue(app: AppContext): AppContext {
-    return { ...app, queue };
+    return withFeatures({ ...app, queue });
   }
 
   async function runWake() {
