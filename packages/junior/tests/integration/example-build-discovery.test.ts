@@ -136,7 +136,7 @@ function clearVercelEnv(): void {
   }
 }
 
-describe.sequential("example build discovery integration", () => {
+describe("example build discovery integration", { concurrent: false }, () => {
   beforeAll(() => {
     buildJuniorPackage();
   }, 60_000);
