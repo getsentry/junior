@@ -42,16 +42,15 @@ export async function refreshConnection(
     },
     body: JSON.stringify({ jsonrpc: "2.0", method: ACP_REFRESH_METHOD }),
   });
-  const body = await response.text();
+  const body: unknown = await response.json().catch(() => undefined);
   if (response.status === 401 || response.status === 404) return;
   if (!response.ok)
     throw new Error(`ACP refresh returned HTTP ${response.status}`);
-  return {
-    ...rotatedConnection(stored, response),
-    ...(body && {
-      initializeResult: initializeResultSchema.parse(JSON.parse(body)),
-    }),
-  };
+  const rotated = rotatedConnection(stored, response);
+  const initializeResult = initializeResultSchema.safeParse(body);
+  return initializeResult.success
+    ? { ...rotated, initializeResult: initializeResult.data }
+    : rotated;
 }
 
 export function rotatedConnection(

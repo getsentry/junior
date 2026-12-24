@@ -759,9 +759,20 @@ describe("ACP stdio bridge", () => {
       await newSession(context);
       const latest = await store.load();
       if (!latest) throw new Error("Missing latest sign-in");
-      expect(await refresh({ ...latest, initializeResult: {} })).toMatchObject({
-        initializeResult: first.initializeResult,
-      });
+      const updated = await refresh({ ...latest, initializeResult: {} });
+      if (!updated) throw new Error("Missing updated sign-in");
+      expect(updated.initializeResult).toEqual(first.initializeResult);
+      const unreadable = await refreshConnection(
+        ACP_TEST_URL,
+        updated,
+        async (input, init) => {
+          const { headers, status } = await fetch(input, init);
+          return new Response("{", { headers, status });
+        },
+        new AbortController().signal,
+      );
+      expect(unreadable?.initializeResult).toEqual(first.initializeResult);
+      expect(unreadable?.refreshToken).not.toBe(updated.refreshToken);
     });
   });
 

@@ -21,8 +21,7 @@ import { ACP_REFRESH_IDLE_MS } from "./connection";
 import { promptTurn } from "./prompt-turn";
 import { listAcpSessions, type AcpSessionPage } from "./session-list";
 import { setThreadTitle } from "@/threads/sql/title";
-import { juniorThreads } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { readThreadTitle } from "@/chat/notifications/thread-title";
 
 const EVENT_PAGE_SIZE = 50;
 
@@ -148,10 +147,12 @@ export function createAcpThreads(
   options: ThreadOptions,
 ): AcpThreads {
   async function canUseSession(threadId: string, user: User) {
-    return (
-      (await hasThreadAccess(options.sql.db(), threadId, user)) ||
-      (await ownsUnpromptedSession(options.state, threadId, user))
-    );
+    const access = (
+      await readThreadAccessFromSql(options.sql.db(), [threadId], user)
+    ).get(threadId);
+    return access
+      ? access.isParticipant
+      : await ownsUnpromptedSession(options.state, threadId, user);
   }
 
   return {
@@ -222,12 +223,7 @@ export function createAcpThreads(
     },
 
     async readTitle(threadId) {
-      const [row] = await options.sql
-        .db()
-        .select({ title: juniorThreads.title })
-        .from(juniorThreads)
-        .where(eq(juniorThreads.threadId, threadId));
-      return row?.title ?? undefined;
+      return await readThreadTitle(options.sql.db(), threadId);
     },
 
     async rename({ threadId, title, user }) {

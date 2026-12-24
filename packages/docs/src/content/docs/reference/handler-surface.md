@@ -45,7 +45,7 @@ Production Redis state supports requests from different app instances. Live
 SSE requests still end at the deployment request limit. Clients must reconnect
 and call `session/load` or `session/resume` after that limit. `session/load`
 replays the messages, and `session/resume` does not.
-`session/list` returns the active Threads that the user started through ACP.
+`session/list` returns the user's active Threads that started through ACP.
 Junior does not use the client's working directory, so a `cwd` filter does not
 remove Threads from the list.
 

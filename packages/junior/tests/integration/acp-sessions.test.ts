@@ -59,6 +59,52 @@ async function acpFixture(
   return { fixture, client: { app, email: VIEWER, state: fixture.state } };
 }
 
+async function openRawSession(
+  client: Awaited<ReturnType<typeof acpFixture>>["client"],
+  sessionId: string,
+) {
+  const { connectionId, cookie } = await openAuthenticatedAcpConnection(
+    testApp(),
+    client,
+  );
+  const headers = {
+    "Acp-Connection-Id": connectionId,
+    "Acp-Session-Id": sessionId,
+    Cookie: cookie,
+  };
+  return {
+    openStream: async () => {
+      const stream = await client.app.fetch(
+        new Request(ACP_TEST_URL, {
+          headers: { ...headers, Accept: "text/event-stream" },
+        }),
+      );
+      const reader = stream.body?.getReader();
+      if (!reader) throw new Error("ACP session stream returned no body");
+      const buffer = { value: "" };
+      return {
+        cut: () => reader.cancel(),
+        read: () => readAcpSseMessage(reader, buffer),
+      };
+    },
+    post: async (method: string, params: Record<string, unknown>) => {
+      const response = await client.app.fetch(
+        new Request(ACP_TEST_URL, {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: method,
+            method,
+            params: { ...params, sessionId },
+          }),
+        }),
+      );
+      expect(response.status).toBe(202);
+    },
+  };
+}
+
 async function bridgeStream(
   fetch: typeof globalThis.fetch,
 ): Promise<acp.Stream> {
@@ -288,9 +334,18 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
           });
           expect(updates).toEqual([]);
           const listed = await context.request(list, { cwd: "/work" });
-          await expect(
-            context.request(list, { cursor: "invalid" }),
-          ).rejects.toMatchObject({ code: -32602 });
+          const noSuchDay = JSON.stringify({
+            at: "2026-02-31T00:00:00.000000Z",
+            threadId: sessionId,
+          });
+          for (const cursor of [
+            "invalid",
+            Buffer.from(noSuchDay).toString("base64url"),
+          ]) {
+            await expect(
+              context.request(list, { cursor }),
+            ).rejects.toMatchObject({ code: -32602 });
+          }
           await expect(
             context.request(setTitle, { sessionId, title: " " }),
           ).rejects.toMatchObject({ code: -32602 });
@@ -340,6 +395,67 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
           }
         },
       });
+    });
+
+    it("sends the generated title after a reconnect when the stream was cut before it", async () => {
+      const { fixture, client } = await acpFixture();
+      const step = heldReply("ACP-DONE");
+      fixture.model.reply(step);
+      const sessionId = await withAcpClient(testApp(), {
+        ...client,
+        run: openSession,
+      });
+      const { openStream, post } = await openRawSession(client, sessionId);
+      const cut = await openStream();
+      await post(acp.methods.agent.session.prompt, {
+        prompt: [{ type: "text", text: "ACP-PROMPT" }],
+      });
+      await step.requested;
+      await cut.cut();
+      step.release();
+      await fixture.drain();
+
+      const reopened = await openStream();
+      const messages: acp.AnyMessage[] = [];
+      do {
+        messages.push(await reopened.read());
+      } while (!JSON.stringify(messages).includes("session_info_update"));
+      await reopened.cut();
+    });
+
+    it("ends a former participant's access to a private session", async () => {
+      const { fixture, client } = await acpFixture();
+      const step = heldReply("ACP-DONE");
+      fixture.model.reply(step);
+      let sessionId = "";
+      const run = withAcpClient(testApp(), {
+        ...client,
+        run: async (context) => {
+          await promptInNewSession(context, (id) => {
+            sessionId = id;
+          });
+          await fixture.dashboardRequest(
+            VIEWER,
+            `/api/threads/${encodeURIComponent(sessionId)}/participants/me`,
+            { method: "DELETE" },
+          );
+          const { list, load, resume, setTitle } = acp.methods.agent.session;
+          await expect(context.request(list, {})).resolves.toEqual({
+            sessions: [],
+          });
+          for (const denied of [
+            context.request(load, { ...newSession, sessionId }),
+            context.request(resume, { ...newSession, sessionId }),
+            context.request(setTitle, { sessionId, title: "Taken" }),
+          ]) {
+            await expect(denied).rejects.toMatchObject({ code: -32002 });
+          }
+        },
+      });
+      await step.requested;
+      step.release();
+      await fixture.drain();
+      await run;
     });
 
     it("pages through more sessions than one page holds", async () => {
@@ -413,54 +529,26 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
           return sessionId;
         },
       });
-      const { connectionId, cookie } = await openAuthenticatedAcpConnection(
-        testApp(),
-        client,
-      );
-      const headers = {
-        "Acp-Connection-Id": connectionId,
-        "Acp-Session-Id": sessionId,
-        Cookie: cookie,
-      };
-      const openStream = async () => {
-        const stream = await client.app.fetch(
-          new Request(ACP_TEST_URL, {
-            headers: { ...headers, Accept: "text/event-stream" },
-          }),
-        );
-        const reader = stream.body?.getReader();
-        if (!reader) throw new Error("ACP session stream returned no body");
-        return { buffer: { value: "" }, reader };
-      };
-      await client.app.fetch(
-        new Request(ACP_TEST_URL, {
-          method: "POST",
-          headers: { ...headers, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            jsonrpc: "2.0",
-            id: "load",
-            method: acp.methods.agent.session.load,
-            params: { ...newSession, sessionId },
-          }),
-        }),
-      );
+      const { openStream, post } = await openRawSession(client, sessionId);
+      const load = acp.methods.agent.session.load;
+      await post(load, newSession);
 
       const messages: acp.AnyMessage[] = [];
       const first = await openStream();
       for (let count = 0; count < read; count += 1) {
-        messages.push(await readAcpSseMessage(first.reader, first.buffer));
+        messages.push(await first.read());
       }
       await sleep(NEXT_MESSAGE_QUEUED_MS);
-      await first.reader.cancel();
+      await first.cut();
       const second = await openStream();
       let last: acp.AnyMessage;
       do {
-        last = await readAcpSseMessage(second.reader, second.buffer);
+        last = await second.read();
         messages.push(last);
       } while ("method" in last);
-      await second.reader.cancel();
+      await second.cut();
 
-      expect(last).toMatchObject({ id: "load", result: {} });
+      expect(last).toMatchObject({ id: load, result: {} });
       const replayed = messages.flatMap((message) =>
         "method" in message
           ? (replayedChunkSchema.parse(message.params).update.content?.text ??

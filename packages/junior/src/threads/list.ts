@@ -83,6 +83,8 @@ import {
 } from "./feed-cursor";
 import { isPublicThread } from "@/threads/sql/privacy";
 import {
+  threadActivityCursor,
+  threadAfterFeedCursor,
   threadCodeRepositoryFilter,
   threadFeedMembershipFilter,
   threadSpaceFilter,
@@ -147,9 +149,7 @@ async function threadRows(
         ? threadPinnedForUser(pinnedForUserId.userId)
         : not(threadPinnedForUser(pinnedForUserId.userId))
       : undefined,
-    cursor
-      ? sql<boolean>`(${juniorThreads.lastActivityAt} < ${cursor.at}::timestamptz or (${juniorThreads.lastActivityAt} = ${cursor.at}::timestamptz and ${juniorThreads.threadId} > ${cursor.threadId}))`
-      : undefined,
+    threadAfterFeedCursor(cursor),
     codeRepository
       ? threadCodeRepositoryFilter(
           codeRepository.id,
@@ -160,7 +160,7 @@ async function threadRows(
   const rows = db
     .select({
       ...threadRecordColumns(),
-      activityCursor: sql<string>`to_char(${juniorThreads.lastActivityAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      activityCursor: threadActivityCursor,
       lastMessageAt:
         sql<Date | null>`coalesce(${juniorThreads.lastMessageAt}, ${lastMessageAtSql(db)})`.mapWith(
           juniorThreads.lastMessageAt,

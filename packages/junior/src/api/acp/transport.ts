@@ -886,7 +886,8 @@ function createSseBody(args: {
               }
               const awaitsTitle =
                 item.output.kind === "prompt" &&
-                !(await args.conversations.readTitle(sessionId));
+                (resumed !== undefined ||
+                  !(await args.conversations.readTitle(sessionId)));
               delivered =
                 item.output.kind === "replay"
                   ? await streamSessionReplay({
@@ -946,7 +947,7 @@ function createSseBody(args: {
 
       void pump()
         .catch((error: unknown) => {
-          if (!cleaned && !args.requestSignal.aborted) fail(error);
+          if (!abort.signal.aborted) fail(error);
         })
         // oxlint-disable-next-line typescript/no-misused-promises -- finally waits for the returned promise.
         .finally(cleanup);
