@@ -20,6 +20,7 @@ PRESERVE DETAILS THAT MATTER TO THE CURRENT CONVERSATION:
 - Record each debugging theory and the evidence that rejected it. Do not claim a tool action or verification that the record does not show.
 - Note failed tools and pending work. Do not copy large tool output when a precise result will do.
 - Keep early fixes and decisions when they still matter. Do not discard them only because they are old.
+- When the source marks text or an image as not read, say so and keep its seq.
 - Omit secrets, credentials, raw image data, and data that a user asked to forget.
 
 AUTHORITY:

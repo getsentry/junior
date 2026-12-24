@@ -37,13 +37,13 @@ function resultText(parts: ToolResultPart[]): string {
     .join("\n");
 }
 
-function pointer(seq: number): string {
+export function threadEventPointer(seq: number): string {
   return `readThreadEvent({ seq: ${seq} })`;
 }
 
 function clearedText(toolName: string, text: string, seq: number): string {
   return [
-    `[Tool result cleared to save context: ${toolName}, ${text.length.toLocaleString("en-US")} chars. Full result: ${pointer(seq)}`,
+    `[Tool result cleared to save context: ${toolName}, ${text.length.toLocaleString("en-US")} chars. Full result: ${threadEventPointer(seq)}`,
     "First 500 chars:",
     text.slice(0, EDGE_CHARS),
     "Last 500 chars:",
