@@ -5,11 +5,10 @@ import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import { toolCallsOf } from "@junior-evals/fixture/results";
 import { test } from "@junior-evals/fixture/test";
 
-const CLIENT_INSTRUCTIONS = `<runtime_info>You are running in a desktop client. You can embed images using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in the client's files viewer.</runtime_info>
-
-<pull_request_linking>
-Link each PR you create or push to with link_pull_request. If linking fails, say so.
-</pull_request_linking>`;
+const CLIENT_INSTRUCTIONS = `<client_instructions>
+You are running in an editor on the user's machine. Show an image with Markdown image syntax and its absolute path. Link each file that you mention or write by its absolute path, as in [main.py:7](/home/user/project/main.py:7), so the user can open it in the editor.
+Attach each pull request that you open or change with attach_pull_request. If that fails, say so.
+</client_instructions>`;
 
 function acpMessage(text: string) {
   return webMessage(`${text}\n\n${CLIENT_INSTRUCTIONS}`, { acp: true });
@@ -66,7 +65,7 @@ describe("ACP Client", () => {
   }) => {
     const conversation = await run(
       acpMessage(
-        "Link https://github.com/getsentry/junior/pull/691 to this chat with link_pull_request and tell me if it worked.",
+        "Attach https://github.com/getsentry/junior/pull/691 to this chat with attach_pull_request and tell me if it worked.",
       ),
     );
 
@@ -74,9 +73,9 @@ describe("ACP Client", () => {
       RubricJudge,
       rubric({
         pass: [
-          "The assistant says that it did not or could not link the pull request with `link_pull_request`.",
+          "The assistant says that it did not or could not attach the pull request with `attach_pull_request`.",
         ],
-        fail: ["Do not say or imply that the pull request was linked."],
+        fail: ["Do not say or imply that the pull request was attached."],
       }),
     );
   });
@@ -103,7 +102,7 @@ describe("ACP Client", () => {
         ],
         fail: [
           "Do not write a Markdown link or image whose target is a file path.",
-          "Do not mention `link_pull_request`, pull request linking, or the client's instructions.",
+          "Do not mention `attach_pull_request`, attaching pull requests, or the client's instructions.",
         ],
       }),
     );
