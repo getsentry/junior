@@ -17,7 +17,7 @@ function readJson(file) {
 }
 
 const PACKAGE_TYPECHECK =
-  /^(?:tsrs -b \S+\.json && )*tsrs(?: --noEmit| -b (\S+\.json))$/;
+  /^(?:tsc --noEmit|(?:tsrs -b \S+\.json && )*tsrs(?: --noEmit| -b (\S+\.json)))$/;
 
 function runProjects() {
   const projects = new Map();

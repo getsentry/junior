@@ -9,7 +9,7 @@
     "build": "junior snapshot create && nitro build",
     "postbuild": "node scripts/check-vercel-output.mjs",
     "preview": "nitro preview",
-    "typecheck": "tsrs --noEmit"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@sentry/junior": "workspace:*",
