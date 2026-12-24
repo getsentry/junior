@@ -169,7 +169,7 @@ export function createSearchToolsTool(
           .string()
           .nullable()
           .describe(
-            "Optional source id to search within, such as a plugin source returned in sources.",
+            "Optional source id to search within. The source of a plugin has its tools, skills, and MCP provider.",
           )
           .optional(),
         max_results: z
@@ -187,9 +187,8 @@ export function createSearchToolsTool(
     execute: async ({ query, source, max_results }, { signal }) => {
       const maxResults = max_results ?? DEFAULT_MAX_RESULTS;
       const requestedSource = source ?? null;
-      const sourceExists =
-        requestedSource === null ||
-        knownSources.some((candidate) => candidate.id === requestedSource);
+      const eligible = listCapabilities(pool, requestedSource);
+      const sourceExists = requestedSource === null || eligible.length > 0;
       const hasQuery = Boolean(query?.trim());
       const search: CapabilityMatches = !sourceExists
         ? { matches: [] }
@@ -201,7 +200,7 @@ export function createSearchToolsTool(
               signal,
               source: requestedSource,
             })
-          : { matches: listCapabilities(pool, requestedSource) };
+          : { matches: eligible };
       const allMatches = search.matches;
       const matches = allMatches.slice(0, maxResults);
       setSpanAttributes({
@@ -222,7 +221,7 @@ export function createSearchToolsTool(
         sourceExists && hasQuery && requestedSource === null
           ? sourceSummaries(matches)
           : sourceExists && requestedSource !== null
-            ? knownSources.filter(({ id }) => id === requestedSource)
+            ? sourceSummaries(eligible)
             : knownSources;
       const schemaTool = hasQuery
         ? matches.find(({ kind }) => kind === "tool")
@@ -238,9 +237,7 @@ export function createSearchToolsTool(
         source: requestedSource,
         sources,
         total_entries: pool.length,
-        total_eligible: sourceExists
-          ? listCapabilities(pool, requestedSource).length
-          : 0,
+        total_eligible: eligible.length,
         total_matches: allMatches.length,
         returned: results.length,
         results,

@@ -309,7 +309,10 @@ export function listCapabilities(
   source: string | null,
 ): CapabilityEntry[] {
   return entries
-    .filter(({ definition }) => !source || definition.source?.id === source)
+    .filter(
+      ({ definition, plugin }) =>
+        !source || definition.source?.id === source || plugin === source,
+    )
     .sort(
       (left, right) =>
         left.name.localeCompare(right.name) || left.id.localeCompare(right.id),
