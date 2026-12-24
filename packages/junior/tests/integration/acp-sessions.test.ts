@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import * as z from "zod";
+import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { heldReply, messageTexts } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { createAcpBridge } from "@/cli/acp-bridge/bridge";
@@ -790,6 +791,120 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       expect(
         messageTexts(prompt).filter((text) => text.includes("- acp.client:")),
       ).toHaveLength(1);
+    });
+
+    it("sends a Turn's open questions as messages, live and on load, and takes the next prompt as the answer", async () => {
+      const { fixture, client } = await acpFixture();
+      const ask = heldReply({
+        text: "",
+        toolCalls: [
+          {
+            name: "askUserQuestion",
+            arguments: {
+              questions: [
+                {
+                  question: "Which database?",
+                  header: "Database",
+                  options: [
+                    {
+                      label: "Postgres (Recommended)",
+                      description: "Already runs here.",
+                    },
+                    { label: "MySQL", description: "Needs a new server." },
+                  ],
+                },
+                {
+                  question: "Which regions?",
+                  header: "Regions",
+                  multiSelect: true,
+                  options: [
+                    { label: "US", description: "Most users." },
+                    { label: "EU", description: "Data stays in the EU." },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      });
+      const answer = heldReply("ANSWER-DONE");
+      fixture.model.reply(
+        ask,
+        { text: "", toolCalls: [{ name: "noReply", arguments: {} }] },
+        answer,
+      );
+      const match = fixture.model.decideHeld({ item_0: "answers" });
+      const question = [
+        "Which database?",
+        "",
+        "- Postgres (recommended): Already runs here.",
+        "- MySQL: Needs a new server.",
+        "",
+        "Which regions? (Choose one or more.)",
+        "",
+        "- US: Most users.",
+        "- EU: Data stays in the EU.",
+      ].join("\n");
+      const texts: string[] = [];
+      const asked = deferred<string[]>();
+      const answerNow = deferred<void>();
+      const answered = deferred<string[]>();
+      const run = withAcpClient(testApp(), {
+        ...client,
+        onUpdate: (update) => {
+          if (
+            (update.sessionUpdate === "agent_message_chunk" ||
+              update.sessionUpdate === "user_message_chunk") &&
+            update.content.type === "text"
+          )
+            texts.push(update.content.text);
+        },
+        run: async (context) => {
+          let sessionId = "";
+          await promptInNewSession(context, (id) => {
+            sessionId = id;
+          });
+          asked.resolve(texts.splice(0));
+          await answerNow.promise;
+          await context.request(acp.methods.agent.session.prompt, {
+            sessionId,
+            prompt: [{ type: "text", text: "Postgres, in the US" }],
+          });
+          answered.resolve(texts.splice(0));
+          await context.request(acp.methods.agent.session.load, {
+            ...newSession,
+            sessionId,
+          });
+          await vi.waitFor(() => {
+            expect(texts).toContain("ANSWER-DONE");
+          });
+          return texts;
+        },
+      });
+      await ask.requested;
+      ask.release();
+      await fixture.drain();
+      expect(await asked.promise).toEqual([question]);
+      answerNow.resolve();
+      await match.requested;
+      await answer.requested;
+      answer.release();
+      expect(await answered.promise).toEqual(["ANSWER-DONE"]);
+      match.release();
+      await fixture.drain();
+
+      expect(await run).toEqual([
+        "ACP-PROMPT",
+        question,
+        "Postgres, in the US",
+        "ANSWER-DONE",
+      ]);
+      expect(
+        await testApp()
+          .sql.db()
+          .select({ status: juniorInboxItems.status })
+          .from(juniorInboxItems),
+      ).toEqual([{ status: "done" }]);
     });
 
     it("ends a prompt whose Turn fails with one protocol error", async () => {

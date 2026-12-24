@@ -1,6 +1,8 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createAcpConnection } from "@/api/acp/connection-state";
+import { promptTurn } from "@/api/acp/prompt-turn";
 import type { AcpState } from "@/api/acp/state";
 import { createAcpThreads } from "@/api/acp/threads";
 import { completeAcpRequest, openAcpSse } from "@/api/acp/transport";
@@ -16,8 +18,11 @@ import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import type { Delivery } from "@/delivery/deliver";
+import { insertInboxItem } from "@/inbox-items/store";
+import { questionSubject } from "@/inbox-items/access";
 import { patchConfig } from "../fixtures/config";
 import { createThreadFixture } from "../fixtures/thread";
+import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { fakeModelClient } from "../fixtures/model-stream";
 import { staticTools, withStepClient } from "../fixtures/turn-engine";
 import { signedInViewer } from "../fixtures/user";
@@ -28,6 +33,8 @@ const NO_DESTINATION: Delivery = {
     throw new Error("An ACP Turn has no Destination");
   },
 };
+
+const NEXT_MESSAGE_QUEUED_MS = 500;
 
 const testApp = useAppContext();
 
@@ -56,7 +63,7 @@ describe("ACP prompts on the core Turn engine", () => {
     await queueServer.close();
   });
 
-  it("finds a prompt's Turn by its input once placement gives it one and resumes its stream after the last sent message", async () => {
+  it("finds a prompt's Turn by its input once placement gives it one and resumes its stream after the last message the client took", async () => {
     const configured = patchConfig(testApp(), {
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
@@ -67,6 +74,7 @@ describe("ACP prompts on the core Turn engine", () => {
       coreTurns: createEngineContext(configured),
       eventStore: configured.stores.events,
       state,
+      waitUntil: createWaitUntilCollector().fn,
     });
     const send = vi.spyOn(configured.queue, "send");
     const threadId = `local:acp:${"2".repeat(32)}`;
@@ -190,12 +198,37 @@ describe("ACP prompts on the core Turn engine", () => {
       });
     }
 
+    const turn = await promptTurn(engineCtx, {
+      threadId,
+      messageId: prompt.messageId,
+    });
+    if (turn.kind !== "turn") throw new Error(`ACP Turn was ${turn.kind}`);
+    await insertInboxItem(configured, configured.sql.db(), {
+      addedByTurnId: turn.turnId,
+      assignedToEveryone: false,
+      assigneeUserIds: [user.id],
+      body: "Deploy it now?",
+      kind: "action",
+      nowMs: Date.now(),
+      owner: { id: threadId, kind: "conversation" },
+      subject: questionSubject("deploy-question"),
+      threadIds: [threadId],
+      title: "Deploy",
+    });
+
     await expect(readTurn()).resolves.toMatchObject({
-      messages: [{ role: "assistant", text: "The deploy is green." }],
+      messages: [
+        { role: "assistant", text: "The deploy is green." },
+        { role: "assistant", text: "Deploy it now?" },
+      ],
       terminal: { outcome: "completed", status: "completed" },
     });
+    const dropped = await openSessionStream();
+    await readSseUntil(dropped, "The deploy is green.");
+    await sleep(NEXT_MESSAGE_QUEUED_MS);
+    await dropped.cancel();
     const resumed = await openSessionStream(false);
-    await readSseUntil(resumed, "The deploy is green.");
+    await readSseUntil(resumed, "Deploy it now?");
     const readsAfterMessage = turnReads;
     await vi.waitFor(() => {
       expect(turnReads).toBeGreaterThan(readsAfterMessage);
@@ -212,8 +245,10 @@ describe("ACP prompts on the core Turn engine", () => {
     const resent = await readSseUntil(replaced, '"stopReason"');
     await replaced.cancel();
     expect(streamed).not.toContain("The deploy is green.");
+    expect(streamed).not.toContain("Deploy it now?");
     expect(streamed).toContain('"id":"prompt"');
     expect(resent).not.toContain("The deploy is green.");
+    expect(resent).not.toContain("Deploy it now?");
     expect(resent).toContain('"id":"prompt"');
   });
 
@@ -228,6 +263,7 @@ describe("ACP prompts on the core Turn engine", () => {
       coreTurns: createEngineContext(configured),
       eventStore: configured.stores.events,
       state,
+      waitUntil: createWaitUntilCollector().fn,
     });
     const threadId = `local:acp:${"3".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
@@ -270,6 +306,7 @@ describe("ACP prompts on the core Turn engine", () => {
       coreTurns: engineCtx,
       eventStore: configured.stores.events,
       state,
+      waitUntil: createWaitUntilCollector().fn,
     });
     const threadId = `local:acp:${"4".repeat(32)}`;
     const user = await signedInViewer(configured, actor.email);
