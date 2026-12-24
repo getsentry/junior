@@ -322,7 +322,7 @@ export async function requestDistillation(
       progress.due &&
       (await app.state.setIfNotExists(
         distillationClaimKey(threadId),
-        true,
+        "running",
         DISTILLATION_CLAIM_MS,
       ))
     ) {
@@ -333,7 +333,10 @@ export async function requestDistillation(
         job: "distillation",
       });
     }
-    return progress.covers;
+    return (
+      progress.covers &&
+      (await app.state.get(distillationClaimKey(threadId))) !== "failed"
+    );
   } catch (error) {
     logWarn("context_distillation.request_failed", {
       "error.type": error instanceof Error ? error.name : typeof error,
@@ -354,7 +357,9 @@ async function distillHistory(
         AbortSignal.timeout(DISTILLATION_TIMEOUT_MS),
       ),
   );
-  if (finished) await app.state.delete(distillationClaimKey(threadId));
+  const claim = distillationClaimKey(threadId);
+  if (finished) await app.state.delete(claim);
+  else await app.state.set(claim, "failed", DISTILLATION_CLAIM_MS);
 }
 
 function failureLabel(error: unknown, signal: AbortSignal): string {

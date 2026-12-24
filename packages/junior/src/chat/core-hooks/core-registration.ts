@@ -113,7 +113,11 @@ export interface DistilledHistory {
 
 export interface HistoryDistillationHooks {
   observe(threadId: string, signal: AbortSignal): Promise<boolean>;
-  optedIn(threadId: string): Promise<boolean>;
+  mayReplaceOnIdle(input: {
+    modelId: string;
+    prefixTokens: number;
+    threadId: string;
+  }): Promise<boolean>;
   progress(
     history: DistillableHistory & { duringTurn: boolean; promptTokens: number },
   ): Promise<{ covers: boolean; due: boolean } | undefined>;

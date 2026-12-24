@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AppContext } from "@/app/context";
 import { processBackgroundCompaction } from "@/chat/compaction/background-compaction";
 import type { BackgroundCompactionMessage } from "@/chat/compaction/background-compaction-queue";
-import { getAgentIdleCompactionMarkTokens } from "@/chat/pi/context-budget";
+import {
+  getAgentBackgroundCompactionMarkTokens,
+  getAgentIdleCompactionMarkTokens,
+} from "@/chat/pi/context-budget";
 import { appendHistoryBase } from "@/core/history/base";
 import { loadAgentHistory } from "@/core/history/read";
 import type { ClaimedTurn } from "@/core/turn/state";
@@ -93,7 +96,11 @@ async function endLongTurn(app: AppContext, inputTokens = BELOW_IDLE_MARK) {
   return await endTurn(app, THREAD_ID, turnId);
 }
 
-async function endLaterTurn(app: AppContext, results: number) {
+async function endLaterTurn(
+  app: AppContext,
+  results: number,
+  inputTokens = BELOW_IDLE_MARK,
+) {
   const start = Date.now();
   const turnId = await commitTurn(engine.fixture.sql, THREAD_ID, [
     person("And build 7422?", start),
@@ -102,7 +109,7 @@ async function endLaterTurn(app: AppContext, results: number) {
       start,
     ),
     assistant([{ type: "text", text: "Still running." }], start + 100, {
-      input: BELOW_IDLE_MARK,
+      input: inputTokens,
       cacheRead: 0,
       cacheWrite: 0,
     }),
@@ -175,7 +182,11 @@ function claimedTurn(turnId: string): ClaimedTurn {
 }
 
 async function eventsOfType(
-  type: "compaction" | "compaction_prepared" | "tool_result",
+  type:
+    | "compaction"
+    | "compaction_prepared"
+    | "compaction_requested"
+    | "tool_result",
 ) {
   return await engine.fixture.sql
     .db()
@@ -199,11 +210,11 @@ const loadHistory = async () =>
 
 describe("context distillation", () => {
   it("stores segments during a long Turn, from the floor and 64k unread tokens", async () => {
-    const app = distillingApp(testApp());
+    const app = distillingApp(testApp(), SMALL_WINDOW);
     await optIn(app.sql, THREAD_ID);
     const gateway = await installGateway();
     observeWith(gateway, OBSERVATION);
-    const { contextWindowTokens } = app.config.bot;
+    const contextWindowTokens = SMALL_WINDOW;
     const start = Date.now() - 10_000;
     const sent: BackgroundCompactionMessage[] = [];
     const beforeModelCall = turnCompaction({
@@ -242,7 +253,44 @@ describe("context distillation", () => {
     expect(sources(gateway).join()).toContain("step 0 checksum");
     expect(await loadSegments(app, THREAD_ID)).not.toEqual([]);
     expect(await call(1, floor)).toEqual([]);
+
+    const mark = getAgentBackgroundCompactionMarkTokens(
+      MODEL.id,
+      contextWindowTokens,
+    );
+    const atMark = await call(1, mark);
+    expect(atMark).toEqual([expect.objectContaining({ job: "distillation" })]);
+    expect(await runJobs(app, atMark)).toEqual([]);
+    expect(await eventsOfType("compaction_requested")).toEqual([]);
     expect(await eventsOfType("compaction")).toEqual([]);
+  });
+
+  it("requests a normal summary when a replacement from segments would not fit", async () => {
+    const app = distillingApp(testApp(), SMALL_WINDOW);
+    await optIn(app.sql, THREAD_ID);
+    observeWith(await installGateway(), OBSERVATION);
+    const start = Date.now();
+    const ids = Array.from({ length: 8 }, (_, index) => `parallel ${index}`);
+    const pairs = toolPairs(ids, start);
+    const turnId = await commitTurn(engine.fixture.sql, THREAD_ID, [
+      ...longTurn(FIRST_ASK).slice(0, 5),
+      assistant(
+        ids.map((id) => ({
+          type: "toolCall",
+          id,
+          name: "bash",
+          arguments: {},
+        })),
+        start,
+        { input: SMALL_WINDOW * 0.8, cacheRead: 0, cacheWrite: 0 },
+      ),
+      ...pairs.filter(({ role }) => role === "toolResult"),
+    ]);
+
+    expect(await endTurn(app, THREAD_ID, turnId)).toEqual([
+      expect.objectContaining({ job: "distillation" }),
+      expect.not.objectContaining({ job: "distillation" }),
+    ]);
   });
 
   it("does nothing at the end of a Turn below the floor", async () => {
@@ -308,10 +356,11 @@ describe("context distillation", () => {
       app.config.bot.contextWindowTokens,
     );
 
-    expect(await runJobs(app, await endLongTurn(app, idleMark))).toHaveLength(
-      1,
-    );
+    expect(await runJobs(app, await endLongTurn(app, idleMark))).toEqual([]);
     expect(await loadSegments(app, THREAD_ID)).toHaveLength(1);
+    expect(
+      await runJobs(app, await endLaterTurn(app, 1, idleMark)),
+    ).toHaveLength(1);
     expect(await eventsOfType("compaction_prepared")).toEqual([
       expect.objectContaining({
         payload: expect.objectContaining({
@@ -348,14 +397,18 @@ describe("context distillation", () => {
     expect(swapped).not.toContain("late 0 checksum");
   });
 
-  async function fillBudget(app: AppContext, gateway: Gateway) {
-    for (let index = 0; index < 24; index += 1) {
+  async function fillBudget(app: AppContext, gateway: Gateway, merges = 1) {
+    for (let index = 0; index < 40; index += 1) {
       gateway.replyObject(
         index === 0 ? `${EARLY_RESULT} checksum` : "Extract NEW observations",
         { observations: `Fact ${index}. ${"detail ".repeat(1_500)}` },
       );
     }
-    gateway.replyObject("Merge the segments", { observations: MERGED });
+    for (let index = 0; index < merges; index += 1) {
+      gateway.replyObject("Merge the segments", {
+        observations: `Part ${index}. ${MERGED}`,
+      });
+    }
     await runJobs(app, await endLongTurn(app));
   }
 
@@ -390,6 +443,28 @@ describe("context distillation", () => {
     const second = await swapOnIdle(app);
     expect(factIn(second, relevant)).toBe(true);
     expect(second.split("The deploy of build 7421 is done.")).toHaveLength(2);
+  });
+
+  it("merges a large rest in several calls into one segment", async () => {
+    const app = distillingApp(testApp());
+    await optIn(app.sql, THREAD_ID);
+    const gateway = await installGateway();
+    await mockRetrievalModels({ rerank: () => undefined });
+    await commitTurn(engine.fixture.sql, THREAD_ID, longTurn(FIRST_ASK));
+    await fillBudget(app, gateway, 8);
+
+    const { generation, observations, replaces } = (
+      await loadSegments(app, THREAD_ID)
+    ).at(-1)!;
+    const calls = gateway
+      .objectRequests()
+      .filter((request) => request.includes("Merge the segments"));
+    expect(generation).toBe(1);
+    expect(calls.length).toBeGreaterThan(1);
+    expect(observations.match(/Part \d/g)).toHaveLength(calls.length);
+    for (const fact of replaces!.keys()) {
+      expect(calls.filter((call) => factIn(call, fact))).toHaveLength(1);
+    }
   });
 
   it("keeps the most recent segments when the reranker fails", async () => {

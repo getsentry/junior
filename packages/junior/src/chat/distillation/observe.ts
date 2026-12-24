@@ -2,13 +2,20 @@ import * as z from "zod";
 import type { BaseContext } from "@/base-context";
 import type { HistoryDistillationHooks } from "@/chat/core-hooks/core-registration";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
-import { getModelContextBudget } from "@/chat/pi/context-budget";
+import {
+  calculateContextCompactionTargetTokens,
+  getAgentBackgroundCompactionMarkTokens,
+  getAgentContextCompactionTriggerTokens,
+  getModelContextBudget,
+} from "@/chat/pi/context-budget";
 import { estimateModelTextTokens } from "@/chat/pi/token-estimate";
 import {
   createPluginModel,
   createPluginReranker,
+  type PluginModelCostRecorder,
 } from "@/chat/plugin-hooks/model";
 import { usdToMicroUsd } from "@/db/micro-usd";
+import { mapBounded } from "@/fan-out";
 import { compactionDetailsSchema } from "@/threads/compaction-event";
 import type { ThreadsContext } from "@/threads/context";
 import type { ThreadEvent } from "@/threads/history";
@@ -25,13 +32,15 @@ import {
   type SourceEntry,
 } from "./history";
 import {
-  COVERED_UNREAD_RATIO,
   DISTILLATION_FLOOR_RATIO,
   DISTILLED_CONTEXT_RATIO,
+  FILLED_BUDGET_RATIO,
   IN_TURN_UNREAD_TOKENS,
   KEPT_SEGMENTS_BUDGET_RATIO,
-  MAX_MERGED_OUTPUT_TOKENS,
+  MAX_MERGE_CALL_INPUT_TOKENS,
+  MAX_MERGE_CALL_OUTPUT_TOKENS,
   MAX_SEGMENT_OUTPUT_TOKENS,
+  MERGED_OUTPUT_RATIO,
   MIN_MERGED_OUTPUT_TOKENS,
   NEWEST_SEGMENTS_KEPT,
   RAW_TAIL_TOKENS,
@@ -65,13 +74,6 @@ function segmentOutputTokens(sourceTokens: number): number {
   return Math.min(
     Math.ceil(10 * Math.sqrt(sourceTokens)),
     MAX_SEGMENT_OUTPUT_TOKENS,
-  );
-}
-
-function mergedOutputTokens(sourceTokens: number): number {
-  return Math.max(
-    MIN_MERGED_OUTPUT_TOKENS,
-    Math.min(Math.ceil(sourceTokens * 0.25), MAX_MERGED_OUTPUT_TOKENS),
   );
 }
 
@@ -173,12 +175,16 @@ function summarySegment(
   };
 }
 
-function observer(app: ObserverApp, signal: AbortSignal) {
+function observer(
+  app: ObserverApp,
+  signal: AbortSignal,
+  onCost: PluginModelCostRecorder,
+) {
   const model = createPluginModel(
     app.config,
     DISTILLATION_REGISTRATION_NAME,
     {},
-    { signal },
+    { signal, onCost },
   );
   return async (system: string, prompt: string, maxTokens: number) => {
     try {
@@ -205,20 +211,23 @@ async function rankSegments(
   app: ObserverApp,
   segments: readonly Segment[],
   query: string,
-): Promise<{ costUsd?: number; scores: number[] }> {
+  onCost: PluginModelCostRecorder,
+): Promise<number[]> {
   try {
-    return await createPluginReranker(
+    const { scores } = await createPluginReranker(
       app.config,
       DISTILLATION_REGISTRATION_NAME,
+      { onCost },
     ).rerank({
       query,
       documents: segments.map(({ observations }) => observations),
     });
+    return scores;
   } catch (error) {
     logWarn("context_distillation.rank_failed", {
       "error.type": error instanceof Error ? error.name : typeof error,
     });
-    return { scores: segments.map(({ lastSeq }) => lastSeq) };
+    return segments.map(({ lastSeq }) => lastSeq);
   }
 }
 
@@ -238,11 +247,58 @@ function segmentsToMerge(
   return older.filter((segment) => merged.has(segment));
 }
 
+async function mergeSegments(
+  observe: ReturnType<typeof observer>,
+  segments: readonly Segment[],
+  tokensLeft: number,
+): Promise<{ costUsd: number; observations: string } | undefined> {
+  const inputTokens = segmentTokens(segments);
+  const outputTokens = Math.max(
+    MIN_MERGED_OUTPUT_TOKENS,
+    Math.min(Math.ceil(inputTokens * MERGED_OUTPUT_RATIO), tokensLeft),
+  );
+  const calls = Math.ceil(
+    Math.max(
+      inputTokens / MAX_MERGE_CALL_INPUT_TOKENS,
+      outputTokens / MAX_MERGE_CALL_OUTPUT_TOKENS,
+    ),
+  );
+  const parts = Array.from({ length: calls }, (): string[] => []);
+  let readTokens = 0;
+  for (const { observations, tokens } of segments) {
+    parts[Math.floor((readTokens * calls) / inputTokens)]!.push(observations);
+    readTokens += tokens;
+  }
+  const results = await mapBounded(
+    parts.filter((part) => part.length > 0),
+    async (part) =>
+      await observe(
+        CONSOLIDATION_SYSTEM,
+        consolidationUser(part),
+        Math.ceil(outputTokens / calls),
+      ),
+  );
+  const merged = results.flatMap((result) => result ?? []);
+  if (merged.length < results.length) return undefined;
+  return {
+    costUsd: merged.reduce((sum, { costUsd = 0 }) => sum + costUsd, 0),
+    observations: merged.map(({ observations }) => observations).join("\n\n"),
+  };
+}
+
 export function historyDistillation(
   app: ObserverApp,
 ): HistoryDistillationHooks {
+  const aboveFloor = (modelId: string, promptTokens: number) =>
+    promptTokens >=
+    windowTokens(
+      modelId,
+      app.config.bot.contextWindowTokens,
+      DISTILLATION_FLOOR_RATIO,
+    );
   return {
-    optedIn: async (threadId) => await threadOptedIn(app, threadId),
+    mayReplaceOnIdle: async ({ modelId, prefixTokens, threadId }) =>
+      aboveFloor(modelId, prefixTokens) && (await threadOptedIn(app, threadId)),
 
     async progress({
       duringTurn,
@@ -253,33 +309,52 @@ export function historyDistillation(
     }) {
       if (!(await threadOptedIn(app, threadId))) return undefined;
       const { current } = liveSegments(await loadSegments(app, threadId));
-      const unread = unreadEntries(
-        sourceEntries(history),
-        replacementSeq,
-        current,
-      );
+      const { modelId } = history;
+      const { contextWindowTokens } = app.config.bot;
+      const entries = sourceEntries(history);
+      const unread = unreadEntries(entries, replacementSeq, current);
       const unreadTokens = totalTokens(unread);
-      const ofWindow = (ratio: number) =>
-        windowTokens(
-          history.modelId,
-          app.config.bot.contextWindowTokens,
-          ratio,
-        );
+      const pending = pendingSegments(unread);
+      const rawTokens = Math.max(
+        RAW_TAIL_TOKENS,
+        unreadTokens - totalTokens(pending.flat()),
+      );
+      const overheadTokens = Math.max(0, promptTokens - totalTokens(entries));
+      const targetTokens = calculateContextCompactionTargetTokens(
+        getAgentContextCompactionTriggerTokens(modelId, contextWindowTokens),
+      );
       return {
         due:
-          promptTokens >= ofWindow(DISTILLATION_FLOOR_RATIO) &&
-          (!duringTurn || unreadTokens >= IN_TURN_UNREAD_TOKENS) &&
-          pendingSegments(unread).length > 0,
+          pending.length > 0 &&
+          aboveFloor(modelId, promptTokens) &&
+          (!duringTurn ||
+            unreadTokens >= IN_TURN_UNREAD_TOKENS ||
+            promptTokens >=
+              getAgentBackgroundCompactionMarkTokens(
+                modelId,
+                contextWindowTokens,
+              )),
         covers:
-          current.length > 0 && unreadTokens <= ofWindow(COVERED_UNREAD_RATIO),
+          current.length + pending.length > 0 &&
+          overheadTokens +
+            windowTokens(
+              modelId,
+              contextWindowTokens,
+              DISTILLED_CONTEXT_RATIO,
+            ) +
+            rawTokens <=
+            targetTokens,
       };
     },
 
     async observe(threadId, signal) {
-      const observe = observer(app, signal);
       let written = 0;
       let merged = 0;
       let workerUsd = 0;
+      const onCost: PluginModelCostRecorder = async ({ costUsd }) => {
+        workerUsd += costUsd;
+      };
+      const observe = observer(app, signal, onCost);
       const finish = (outcome: "written" | "failed") => {
         setSpanAttributes({
           "app.distillation.outcome": outcome,
@@ -297,7 +372,6 @@ export function historyDistillation(
           "firstSeq" | "generation" | "lastSeq" | "replaces"
         >,
       ) => {
-        workerUsd += result.costUsd ?? 0;
         await storeSegment(app, threadId, {
           ...segment,
           ...result,
@@ -347,18 +421,18 @@ export function historyDistillation(
         ...segments.filter(({ summarySeq }) => summarySeq !== undefined),
         ...originals.slice(-NEWEST_SEGMENTS_KEPT),
       ];
-      const ranking = await rankSegments(app, older, query);
-      workerUsd += ranking.costUsd ?? 0;
       const rest = segmentsToMerge(
         older,
-        ranking.scores,
+        await rankSegments(app, older, query, onCost),
         budgetTokens * KEPT_SEGMENTS_BUDGET_RATIO - segmentTokens(alwaysKept),
       );
       if (rest.length === 0) return finish("written");
-      const result = await observe(
-        CONSOLIDATION_SYSTEM,
-        consolidationUser(rest.map(({ observations }) => observations)),
-        mergedOutputTokens(segmentTokens(rest)),
+      const keptTokens =
+        segmentTokens([...alwaysKept, ...older]) - segmentTokens(rest);
+      const result = await mergeSegments(
+        observe,
+        rest,
+        Math.floor(budgetTokens * FILLED_BUDGET_RATIO) - keptTokens,
       );
       if (!result) return finish("failed");
       await store(modelId, result, {

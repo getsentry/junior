@@ -58,7 +58,7 @@ export async function mayCompactOnIdle(
       getAgentIdleCompactionMarkTokens(
         input.modelId,
         app.config.bot.contextWindowTokens,
-      ) || (await distillationHooks(app)?.optedIn(input.threadId)) === true
+      ) || (await distillationHooks(app)?.mayReplaceOnIdle(input)) === true
   );
 }
 

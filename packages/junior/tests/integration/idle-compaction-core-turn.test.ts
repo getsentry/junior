@@ -123,8 +123,9 @@ async function recordIdle(
   threadId: string,
   app: QueuedApp,
   prefixTokens = markTokens(),
+  gaps = 20,
 ) {
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < gaps; i++) {
     await app.state.appendToList(GAPS_KEY, 30 * 60_000);
   }
   onTestFinished(() => app.state.delete(GAPS_KEY));
@@ -213,7 +214,11 @@ const OBSERVATION = "(10:00) 🔴 The deploy checksum of build 7421 is 9f3a.";
 describe.skipIf(!hasJuniorPostgresTestDatabase())(
   "idle compaction with context distillation",
   () => {
-    async function idleLongThread(optedIn: boolean, prefixTokens: number) {
+    async function idleLongThread(
+      optedIn: boolean,
+      prefixTokens: number,
+      gaps?: number,
+    ) {
       const app: QueuedApp = { ...distillingApp(testApp()), queue: queue() };
       const threadId = await startHarness();
       if (optedIn) await optIn(app.sql, threadId);
@@ -238,10 +243,11 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
           streamFn: model.streamFn,
         });
       }
-      await recordIdle(threadId, app, prefixTokens);
-      await runWarmup(threadId, app);
-      expect(gateway.objectRequests().length > 0).toBe(optedIn);
+      await recordIdle(threadId, app, prefixTokens, gaps);
+      const { requests } = await runWarmup(threadId, app);
       return {
+        observed: gateway.objectRequests().length > 0,
+        warmups: requests.length,
         summaryRequests: model.requests,
         text: await historyText(threadId),
       };
@@ -257,6 +263,20 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
       expect(text).toContain(OBSERVATION);
       expect(text).not.toContain(`${EARLY_RESULT} checksum`);
     });
+
+    it.each([true, false])(
+      "keeps raw history below the floor with too few gaps (opted in: %s)",
+      async (optedIn) => {
+        const idle = await idleLongThread(optedIn, markTokens() / 2 - 1, 0);
+
+        expect(idle).toMatchObject({
+          observed: false,
+          summaryRequests: [],
+          warmups: 0,
+        });
+        expect(idle.text).toContain(`${EARLY_RESULT} checksum`);
+      },
+    );
 
     it("keeps raw history below the idle mark when the person did not opt in", async () => {
       const below = await idleLongThread(false, markTokens() / 2);
