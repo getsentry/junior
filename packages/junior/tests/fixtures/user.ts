@@ -1,6 +1,6 @@
 import { type AppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 
 export function testViewer(email: string): User {
   return { email, id: `test:${email.trim().toLowerCase()}`, identities: [] };

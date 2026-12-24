@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readSlackActionToken } from "@/chat/slack/action-token";
+import { readSlackActionToken } from "@/chat/slack-format/action-token";
 import { createSlackPublicSearchTool } from "@/chat/slack/tools/public-search";
 import {
   getCapturedSlackApiCalls,

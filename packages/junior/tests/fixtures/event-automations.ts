@@ -8,8 +8,8 @@ import { automationToolContext } from "@/automations/tool-access";
 import { createSlackSource, type SlackActor } from "@sentry/junior-plugin-api";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { upsertIdentity } from "@/chat/identities/sql";
-import { readActorIdentity } from "@/chat/plugins/viewer";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { readActorIdentity } from "@/chat/identities/viewer";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { createTestApp } from "./test-app";
 
 export const teamId = `TEVENT${Date.now()}`;
@@ -30,7 +30,7 @@ export function context(
     : "private",
   threadTs?: string,
   workspaceTeamId = teamId,
-): ToolRuntimeContext {
+): ToolRuntimeContext<AppContext> {
   const destination = {
     platform: "slack" as const,
     teamId: workspaceTeamId,
@@ -67,7 +67,7 @@ export function context(
       hasParent: false,
       personInput: true,
     }).tools,
-  } as ToolRuntimeContext;
+  } as ToolRuntimeContext<AppContext>;
 }
 
 export async function execute<TInput>(

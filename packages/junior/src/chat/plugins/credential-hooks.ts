@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import { createPluginCache } from "@/chat/plugins/cache";
 import {
   pluginAuthorizationSchema,
@@ -70,12 +71,12 @@ function parseGrant(value: unknown, pluginName: string): PluginGrant {
   );
 }
 
-function pluginFor(app: Pick<AppContext, "plugins">, provider: string) {
+function pluginFor(app: Pick<PluginsContext, "plugins">, provider: string) {
   return app.plugins.find((candidate) => candidate.manifest.name === provider);
 }
 
 function basePluginContext(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   plugin: NonNullable<ReturnType<typeof pluginFor>>,
 ) {
   const pluginName = plugin.manifest.name;
@@ -120,7 +121,8 @@ export interface EgressGrantInput {
 }
 
 export async function selectPluginGrant(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   input: EgressGrantInput,
 ): Promise<PluginGrant | undefined> {
   const plugin = pluginFor(app, input.provider);
@@ -169,7 +171,8 @@ export interface EgressResponseEffects {
 }
 
 export async function onPluginEgressResponse(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   input: EgressResponseInput,
 ): Promise<EgressResponseEffects> {
   const plugin = pluginFor(app, input.provider);
@@ -202,7 +205,7 @@ export async function onPluginEgressResponse(
 }
 
 export function hasEgressCredentialHooks(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   provider: string,
 ): boolean {
   const hooks = pluginFor(app, provider)?.hooks;
@@ -221,7 +224,7 @@ export interface IssueCredentialInput {
 }
 
 export function getOAuthAccountProviders(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
 ): string[] {
   return app.plugins
     .filter((plugin) => Boolean(plugin.hooks?.resolveOAuthAccount))
@@ -229,7 +232,8 @@ export function getOAuthAccountProviders(
 }
 
 export async function resolvePluginOAuthAccount(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   input: {
     provider: string;
     tokenResponse: Record<string, unknown>;
@@ -256,7 +260,8 @@ export async function resolvePluginOAuthAccount(
 }
 
 export async function issuePluginCredential(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   input: IssueCredentialInput,
 ): Promise<PluginCredentialResult> {
   const plugin = pluginFor(app, input.provider);

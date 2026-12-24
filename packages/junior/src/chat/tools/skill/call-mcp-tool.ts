@@ -11,12 +11,12 @@ import type {
 import type { McpResultFile } from "@/chat/mcp/tool-result-content";
 import { parseMcpProviderFromToolName } from "@/chat/mcp/tool-name";
 import { SANDBOX_SCRATCH_ROOT } from "@/chat/sandbox/paths";
-import { mcpAuthRequired } from "@/chat/services/auth-pause";
+import { mcpAuthRequired } from "@/chat/credentials/auth-pause";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import * as z from "zod";
 import { nestedArgumentsErrorMap } from "@/chat/tool-support/dispatcher-envelope";
-import { mcpSchemaDisclosureKey } from "@/chat/tool-support/skill/mcp-tool-summary";
-import type { ToolState } from "@/chat/tool-support/types";
+import { mcpSchemaDisclosureKey } from "@/chat/tool-runtime/mcp-tool-summary";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
 const MISSING_TOOL_NAME_ERROR = "callMcpTool requires an MCP tool_name";

@@ -5,7 +5,7 @@ import { createHttpStream } from "@agentclientprotocol/sdk/experimental/http-cli
 import type { StateAdapter } from "chat";
 import type { Hono } from "hono";
 import { completeAcpAuthorization } from "@/api/acp/auth";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { createTestApp } from "./test-app";
 import { createTestBuild } from "./test-build";
 

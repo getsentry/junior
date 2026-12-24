@@ -1,26 +1,26 @@
-import type { AppContext } from "@/app/context-types";
-import { inboxItemOwnedByThread } from "@/inbox/owner";
+import type { PluginsContext } from "@/chat/plugins/context";
+import { inboxItemOwnedByThread } from "@/inbox-items/owner";
 import { and, eq, inArray } from "drizzle-orm";
 import { threadAccessFromRows, readThreadAccessRows } from "@/threads/access";
 import { threadIdsWithParticipantUser } from "@/threads/membership";
 import {
   clearInboxItemDeliveries,
   deleteInboxItemDeliveries,
-} from "@/inbox/deliveries";
+} from "@/inbox-items/deliveries";
 import {
   insertInboxItem,
   updateInboxItemContent,
   type InboxItemContent,
-} from "@/inbox/store";
-import { closeInboxItem } from "@/inbox/close";
-import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
+} from "@/inbox-items/store";
+import { closeInboxItem } from "@/inbox-items/close";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorInboxItemAssignees,
   juniorInboxItems,
   juniorTodos,
 } from "@/db/schema";
-import { isOpenTodoStatus } from "./types";
+import { isOpenTodoStatus } from "@/db/schema/todo-status";
 
 function todoSubjectId(threadId: string, todoId: number): string {
   return `${threadId}:${todoId}`;
@@ -39,7 +39,7 @@ function closeReason(todo: TodoRow | undefined): string | undefined {
 }
 
 export async function syncTodoInboxItems(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   args: { threadId: string; nowMs: number },
 ): Promise<string[]> {

@@ -15,10 +15,10 @@ import {
   isPublicSlackChannel,
   type SlackChannelInfo,
 } from "@/chat/slack/channel";
-import { SlackActionError } from "@/chat/slack/client";
-import { parseSlackTeamId, type SlackTeamId } from "@/chat/slack/ids";
-import { renderSlackPlainText } from "@/chat/slack/message/content";
-import { slackMentionedUserIds } from "@/chat/identities/slack-mention";
+import { SlackActionError } from "@/chat/slack-format/action-error";
+import { parseSlackTeamId, type SlackTeamId } from "@/chat/slack-format/ids";
+import { renderSlackPlainText } from "@/chat/slack-format/message/content";
+import { slackMentionedUserIds } from "@/chat/slack-format/mention";
 import { resolveSlackTeamDomain } from "@/chat/slack/team-domain";
 import {
   parseSlackMessageReference,
@@ -115,10 +115,7 @@ async function readMessageCard(
 }
 
 export async function resolveSlackMessageLink(
-  app: Pick<
-    AppContext,
-    "config" | "slackAdapter" | "slackTeamDomains" | "slackUsers" | "state"
-  >,
+  app: Pick<AppContext, "config" | "slackAdapter" | "slackUsers" | "state">,
   viewer: User,
   url: URL,
 ): Promise<ObjectAnnotation | undefined> {

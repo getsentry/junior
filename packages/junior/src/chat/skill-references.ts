@@ -1,5 +1,5 @@
 import { markdownNodes, parseMarkdown } from "@sentry/junior-plugin-api";
-import type { SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 
 function isCommonEnvironmentVariable(name: string): boolean {
   return [

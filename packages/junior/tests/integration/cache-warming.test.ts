@@ -10,7 +10,7 @@ import { WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import { KEY_PREFIX } from "@/chat/cache-warming/request";
 import { segmentGapsKey } from "@/chat/cache-warming/warmup";
 import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
-import { getAgentIdleCompactionMarkTokens } from "@/chat/services/context-budget";
+import { getAgentIdleCompactionMarkTokens } from "@/chat/pi/context-budget";
 import { AGENT_MODEL, heldReply, messageTexts } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
 

@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   createMcpHandler,
   isLegacyRequest,
@@ -15,7 +16,10 @@ import { registerGetAutomationTool } from "./tools/get-automation";
 import { registerSearchThreadsTool } from "./tools/search-threads";
 import { registerSendMessageTool } from "./tools/send-message";
 
-type RegisterTool = (server: McpServer, context: McpToolContext) => void;
+type RegisterTool = (
+  server: McpServer,
+  context: McpToolContext<AppContext>,
+) => void;
 
 const TOOLS_BY_SCOPE: Record<McpScope, readonly RegisterTool[]> = {
   "conversations:read": [registerSearchThreadsTool],
@@ -39,7 +43,7 @@ function writeInstructions(agentName: string, events: boolean): string {
 }
 
 function createMcpServer(
-  context: McpToolContext,
+  context: McpToolContext<AppContext>,
   scopes: readonly McpScope[],
   legacy: boolean,
 ): McpServer {
@@ -85,7 +89,7 @@ async function handleLegacyRequest(
 
 export async function handleMcpServerRequest(
   request: Request,
-  args: McpToolContext & { scopes: readonly McpScope[] },
+  args: McpToolContext<AppContext> & { scopes: readonly McpScope[] },
 ): Promise<Response> {
   const { scopes, ...context } = args;
   return (await isLegacyRequest(request))

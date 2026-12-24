@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { purgeThread } from "@/threads/retention";
+import { purgeThread } from "@/threads/actions/retention";
 import { migrateSchema } from "@/threads/sql/migrations";
-import { purgeThreadTree, selectExpiredRoots } from "@/threads/sql/purge";
+import { purgeThreadTree, selectExpiredRoots } from "@/threads/actions/purge";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import {
   BASE_MS,
@@ -87,7 +87,7 @@ describe("retention purge of a fork's source", () => {
         createdAt: new Date(nowMs - DAY_MS),
       });
     const select = () =>
-      selectExpiredRoots(fixture.sql, { nowMs, ...retention, limit: 10 });
+      selectExpiredRoots(purgeApp(), { nowMs, ...retention, limit: 10 });
 
     await expect(select()).resolves.toEqual([]);
     await expect(

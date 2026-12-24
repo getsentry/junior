@@ -129,7 +129,7 @@ export default async function setup(
       },
       verifyOidc: async (token) => {
         const { verifyVercelSandboxOidcToken } =
-          await import("@/chat/sandbox/egress/oidc");
+          await import("@/chat/egress/oidc");
         return await verifyVercelSandboxOidcToken(token, {
           currentDate: new Date(evalClock.realNow()),
         });

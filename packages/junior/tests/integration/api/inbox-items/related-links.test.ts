@@ -7,7 +7,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { defineJuniorPlugins } from "@/app";
-import { insertInboxItem } from "@/inbox/store";
+import { insertInboxItem } from "@/inbox-items/store";
 import { recordCodeChange } from "@/chat/code/store";
 import { sql } from "drizzle-orm";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { threadFeedSchema } from "@/api/schema";
-import { purgeThread } from "@/threads/retention";
+import { purgeThread } from "@/threads/actions/retention";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";

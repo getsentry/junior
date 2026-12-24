@@ -1,9 +1,10 @@
-import type {
-  PluginRegistration,
-  PromptMessage,
-} from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
-import { findSlackMentionedUserId } from "@/chat/slack/inbox-item-tools";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
+import type { PromptMessage } from "@sentry/junior-plugin-api";
+import type { CoreRegistration } from "@/chat/core-hooks/core-registration";
+import { INBOX_SUBJECT_KINDS, subjectTodo } from "@/inbox-items/subjects";
+import { findSlackMentionedUserId } from "@/chat/identities/slack-mentioned-user";
 import { parentTodosField } from "./parent-agent";
 import {
   latestSeenTodosVersion,
@@ -11,7 +12,7 @@ import {
   renderTodosReview,
   renderTodosSnapshot,
 } from "./prompt";
-import { deleteTodos, listTodos, todosDb } from "./store";
+import { deleteTodos, listTodos, setTodoStatusByUser, todosDb } from "./store";
 import { TODOS_REGISTRATION_NAME } from "./types";
 import { createUpdateTodosTool } from "./tools/update";
 
@@ -38,16 +39,36 @@ function promptMessages(text: string | null): PromptMessage[] | undefined {
 }
 
 export function todosRegistration(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
-  >,
-): PluginRegistration {
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
+): CoreRegistration {
   return {
     manifest: {
       name: TODOS_REGISTRATION_NAME,
       displayName: "To-dos",
       description: "Durable work that outlives a Turn",
+    },
+    coreHooks: {
+      inboxItems: {
+        subject: {
+          kind: INBOX_SUBJECT_KINDS.todo,
+          async close({ nowMs, status, subjectId, userId }) {
+            const todo = subjectTodo({
+              id: subjectId,
+              kind: INBOX_SUBJECT_KINDS.todo,
+            });
+            if (!todo) return;
+            await setTodoStatusByUser(app, app.sql, {
+              ...todo,
+              assignedOnly: true,
+              nowMs,
+              status: status === "done" ? "done" : "dropped",
+              userId,
+            });
+          },
+        },
+      },
     },
     hooks: {
       tools: () => ({

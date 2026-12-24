@@ -1,11 +1,14 @@
-import type { AppContext } from "@/app/context-types";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import {
   subscribableResourceSchema,
   type PluginEmbedder,
 } from "@sentry/junior-plugin-api";
-import { readThreadAutomationRun } from "@/automations/thread-run";
-import { listAgentRelatives } from "@/chat/child-agents/list";
+import { readThreadAutomationRun } from "@/threads/automation-run";
+import { listAgentRelatives } from "@/threads/sql/child-agents";
 import {
   searchThreads,
   type ThreadSearchChannelPort,
@@ -13,22 +16,20 @@ import {
 } from "@/threads/search";
 import { resolveAnnotationFilter } from "@/threads/sql/annotation-filter";
 import { threadReportStatusSchema } from "@/threads/schema/status";
-import { agentWatch } from "@/threads/watch-events";
+import { agentWatch } from "@/chat/events/agent-events";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { JuniorDatabase } from "@/db/db";
 import { mapBounded } from "@/fan-out";
 import {
   loadParentAgentFields,
   parentAgentFields,
-} from "@/chat/plugins/parent-agent-fields";
+} from "@/chat/plugin-hooks/parent-agent-fields";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
-import {
-  agentNameSchema,
-  CHILD_AGENT_KINDS,
-  type ChildAgent,
-} from "@/chat/child-agents/types";
+import { agentNameSchema } from "@/chat/child-agents/types";
+import type { ChildAgent } from "@/threads/sql/child-agents";
+import { CHILD_AGENT_KINDS } from "@/threads/sql/child-agents";
 import { CHILD_AGENT_RESULTS } from "@/threads/schema/child-agents";
 import { AGENTS_TOOL_SOURCE } from "@/chat/child-agents/tool-source";
 
@@ -149,7 +150,7 @@ const listedAgentFields = z
 type ListedAgent = z.output<typeof listedAgentFields>;
 
 function listedChildAgent(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   relation: AgentRelation,
   agent: ChildAgent,
 ): ListedAgent {
@@ -180,7 +181,7 @@ function listedChildAgent(
 }
 
 function listedMatch(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   match: ThreadSearchResult,
 ): ListedAgent {
   const url = getDashboardThreadLink(app, match.threadId);
@@ -302,7 +303,9 @@ function listAgentsInputSchema(
 }
 
 export function listAgentsToolDefinition(
-  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins" | "stores">,
+  app: Pick<BaseContext, "config"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   channels?: Pick<ThreadSearchChannelPort, "channelFilterSchema">,
 ) {
   const fields = [...parentAgentFields(app)];
@@ -338,10 +341,10 @@ export function listAgentsToolDefinition(
 type ListAgentsInput = z.output<ReturnType<typeof listAgentsInputSchema>>;
 
 export function createListAgentsTool(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   context: TeamContext & {
     channels?: ThreadSearchChannelPort;
     embedder?: PluginEmbedder;
@@ -433,10 +436,10 @@ type TeamContext = {
 };
 
 async function listTeamWithRuns(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   context: TeamContext,
   db: JuniorDatabase,
 ): Promise<{
@@ -471,10 +474,9 @@ async function listTeamWithRuns(
 }
 
 async function listTeam(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   context: TeamContext,
 ): Promise<Array<ListedAgent & Record<string, unknown>>> {
   const { children, parent, self, siblings } = await listAgentRelatives(

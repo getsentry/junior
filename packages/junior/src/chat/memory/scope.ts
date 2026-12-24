@@ -1,8 +1,6 @@
-import type {
-  MemoryRuntimeContext,
-  MemoryScope,
-  MemorySubjectType,
-} from "./types";
+import type { MemoryRuntimeContext } from "./types";
+import type { MemorySubjectType } from "@/db/memory";
+import type { MemoryScope } from "@/db/memory";
 
 const PUBLIC_SCOPE_KEY = "public";
 

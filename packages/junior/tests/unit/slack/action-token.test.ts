@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readSlackActionToken } from "@/chat/slack/action-token";
+import { readSlackActionToken } from "@/chat/slack-format/action-token";
 
 describe("readSlackActionToken", () => {
   it("parses and trims an action token from a Slack message envelope", () => {

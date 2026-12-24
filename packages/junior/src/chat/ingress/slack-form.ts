@@ -35,6 +35,8 @@ function installationFromInteractive(
 export async function handleSlackForm(
   app: Pick<
     AppContext,
+    | "pluginServices"
+    | "coreRegistrations"
     | "apns"
     | "catalog"
     | "config"
@@ -42,8 +44,7 @@ export async function handleSlackForm(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
-    | "slackUsers"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

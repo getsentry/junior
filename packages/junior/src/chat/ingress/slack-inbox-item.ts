@@ -1,26 +1,24 @@
+import { inboxItemInput } from "@/inbox/prompt-input";
 import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { User } from "@sentry/junior-plugin-api";
 import type { Message, StateAdapter } from "chat";
 import { logException } from "@/chat/logging";
-import { canAnswerInboxItem, isPluginInboxItem } from "@/inbox/access";
+import { canAnswerInboxItem, isPluginInboxItem } from "@/inbox-items/access";
 import {
   actOnInboxItem,
   readInboxItemForUser,
-  InboxItemActionError,
   reviewItemChange,
   type InboxItemAction,
 } from "@/inbox/actions";
+import { InboxItemActionError } from "@/inbox-items/action-error";
 import {
   deliverInboxItemChange,
   type InboxItemDelivery,
 } from "@/inbox/changes";
-import {
-  renderInboxItemMessage,
-  inboxItemChangeRecord,
-} from "@/inbox/messages";
-import type { InboxItem } from "@/inbox/store";
-import { parseSlackChannelId } from "@/chat/slack/ids";
+import { renderInboxItemMessage } from "@/inbox/messages";
+import type { InboxItem } from "@/inbox-items/store";
+import { parseSlackChannelId } from "@/chat/slack-format/ids";
 import {
   openSlackModal,
   postSlackEphemeralMessage,
@@ -30,7 +28,7 @@ import {
   parseSlackInboxItemFormTarget,
   type SlackInboxItemClick,
 } from "@/chat/slack/inbox-item-card";
-import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
+import { createInboxItemShow } from "@/chat/slack/inbox-item-show";
 import {
   resolveSlackInboxItemCardThreadId,
   syncInboxItemSlackCards,
@@ -39,7 +37,7 @@ import {
   parseSlackMessageTs,
   slackMessageTsFromMs,
   type SlackMessageTs,
-} from "@/chat/slack/timestamp";
+} from "@/chat/slack-format/timestamp";
 import { parseSlackUserInputSubmission } from "@/chat/slack/user-input";
 import {
   buttonUserInputField,
@@ -119,6 +117,8 @@ async function refreshCards(
 async function act(
   app: Pick<
     AppContext,
+    | "pluginServices"
+    | "coreRegistrations"
     | "apns"
     | "catalog"
     | "config"
@@ -126,8 +126,7 @@ async function act(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
-    | "slackUsers"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"
@@ -205,7 +204,7 @@ async function act(
         threadTs: target.threadTs,
         userId: actor.slackUserId,
       }),
-      { reviewItemChange: inboxItemChangeRecord(item, change) },
+      inboxItemInput(item, change),
     );
   } catch (error) {
     logException(error, "inbox_item.slack_input.persist.failed", {
@@ -282,6 +281,8 @@ async function openAnswerForm(
 export async function handleSlackInboxItemClick(
   app: Pick<
     AppContext,
+    | "pluginServices"
+    | "coreRegistrations"
     | "apns"
     | "catalog"
     | "config"
@@ -289,8 +290,7 @@ export async function handleSlackInboxItemClick(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
-    | "slackUsers"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"
@@ -353,6 +353,8 @@ export async function handleSlackInboxItemClick(
 export async function handleSlackInboxItemSubmission(
   app: Pick<
     AppContext,
+    | "pluginServices"
+    | "coreRegistrations"
     | "apns"
     | "catalog"
     | "config"
@@ -360,8 +362,7 @@ export async function handleSlackInboxItemSubmission(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
-    | "slackUsers"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

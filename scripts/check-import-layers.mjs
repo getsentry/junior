@@ -1,40 +1,57 @@
 import fs from "node:fs";
 import path from "node:path";
-import { checkCrossings, readImports, SRC } from "./lib/import-closure.mjs";
+import { readImports, SRC } from "./lib/import-closure.mjs";
 
-const BASELINE_PATH = "scripts/import-layers-baseline.json";
 const ADVICE =
   "this import breaks the layers in policies/import-layers.md. Move the shared code to a lower layer, or reach the feature through a plugin hook.";
 
+const BASE = "base";
+const ENGINE = "engine";
 const FEATURES = "features";
+const SHARED_SERVICES = "shared services";
 const LAYERS = {
-  base: [
+  [BASE]: [
+    "base-context.ts",
+    "chat/coerce.ts",
+    "chat/emoji.ts",
     "chat/encryption",
+    "chat/identity-email.ts",
+    "chat/log-context.ts",
+    "chat/log-event-name.ts",
+    "chat/logging.ts",
+    "chat/pi/gateway-models.ts",
+    "chat/reasoning-level.ts",
+    "chat/secret-redaction.ts",
+    "chat/sentry.ts",
     "chat/state",
     "config",
     "core",
     "db",
+    "deployment.ts",
     "env",
+    "fan-out.ts",
     "net",
     "questions",
     "queue",
+    "records",
     "search",
     "thread-events",
+    "time-zone.ts",
+    "usage-schema.ts",
+    "usage.ts",
+    "version.ts",
   ],
-  "shared services": [
-    "chat/agent",
-    "chat/agent-dispatch",
+  [SHARED_SERVICES]: [
     "chat/attachments",
-    "chat/cache-warming",
     "chat/capabilities",
-    "chat/codemode",
+    "chat/code",
     "chat/configuration",
     "chat/credentials",
+    "chat/dispatches",
     "chat/egress",
     "chat/events",
     "chat/files",
     "chat/gateway-providers",
-    "chat/guardian",
     "chat/identities",
     "chat/images",
     "chat/mcp",
@@ -44,12 +61,38 @@ const LAYERS = {
     "chat/queue",
     "chat/runtime",
     "chat/sandbox",
-    "chat/services",
+    "chat/slack-format",
     "chat/tool-support",
-    "chat/tools",
+    "inbox-items",
     "operations",
     "reporting",
     "threads",
+  ],
+  [ENGINE]: [
+    "chat/agent",
+    "chat/agent-dispatch",
+    "chat/cache-warming",
+    "chat/child-agents",
+    "chat/codemode",
+    "chat/compaction",
+    "chat/core-hooks",
+    "chat/events/delivery",
+    "chat/guardian",
+    "chat/html-pages",
+    "chat/plugin-hooks",
+    "chat/prompt.ts",
+    "chat/system-prompt-table.ts",
+    "chat/system-prompt.ts",
+    "chat/tool-runtime",
+    "chat/tools",
+    "delivery",
+    "operations/operation.ts",
+    "threads/actions",
+    "threads/operations",
+    "threads/operations.ts",
+    "threads/routes.ts",
+    "turn-inputs",
+    "turn-records",
     "turn-steps",
   ],
   [FEATURES]: [
@@ -57,19 +100,14 @@ const LAYERS = {
     "automations",
     "chat/bash-waits",
     "chat/catch-up",
-    "chat/child-agents",
-    "chat/code",
-    "chat/html-pages",
     "chat/memory",
     "chat/mentioned-people",
     "chat/notifications",
-    "chat/omni-search",
     "chat/related-threads",
     "chat/sign-in",
     "chat/todos",
     "connections",
     "inbox",
-    "live-activities",
     "people",
     "personal-tokens",
     "spaces",
@@ -91,7 +129,6 @@ const LAYERS = {
     "cli",
     "dashboard-options.ts",
     "dashboard-routes.ts",
-    "delivery",
     "handlers",
     "instrumentation.ts",
     "mcp-gateway",
@@ -99,11 +136,11 @@ const LAYERS = {
     "reporting.ts",
     "vercel.ts",
     "virtual-module.ts",
+    "virtual-modules.d.ts",
   ],
 };
 const LAYER_ORDER = Object.keys(LAYERS);
-// TODO: Remove when each layer has a context type of its own.
-const ANY_LAYER_MAY_IMPORT = new Set(["app/context-types.ts"]);
+const LAYERS_WITHOUT_LOOPS = [BASE, ENGINE, SHARED_SERVICES];
 
 const ENTRIES = Object.entries(LAYERS)
   .flatMap(([layer, entries]) => entries.map((entry) => ({ entry, layer })))
@@ -116,12 +153,11 @@ export function findLayer(file) {
   );
   if (found) return found;
   return LOOSE_FILE.test(file)
-    ? { entry: file, layer: "shared services" }
+    ? { entry: file, layer: SHARED_SERVICES }
     : undefined;
 }
 
 function breaksLayers(file, target) {
-  if (ANY_LAYER_MAY_IMPORT.has(target)) return false;
   const from = findLayer(file);
   const to = findLayer(target);
   if (!from || !to) return false;
@@ -141,6 +177,42 @@ export function findLayerCrossings(imports) {
     }
   }
   return [...crossings].sort();
+}
+
+export function findLayerLoop(imports, layer) {
+  const targetsOf = new Map();
+  for (const [file, targets] of imports) {
+    const from = findLayer(file);
+    if (from?.layer !== layer) continue;
+    for (const target of targets) {
+      const to = findLayer(target);
+      if (to?.layer !== layer || to.entry === from.entry) continue;
+      const links = targetsOf.get(from.entry) ?? new Map();
+      if (!links.has(to.entry)) links.set(to.entry, { file, target });
+      targetsOf.set(from.entry, links);
+    }
+  }
+  const done = new Set();
+  const visit = (entry, trail) => {
+    const start = trail.findIndex((step) => step.entry === entry);
+    if (start !== -1) return trail.slice(start);
+    if (done.has(entry)) return undefined;
+    for (const [next, link] of targetsOf.get(entry) ?? []) {
+      const loop = visit(next, [...trail, { entry, link }]);
+      if (loop) return loop;
+    }
+    done.add(entry);
+    return undefined;
+  };
+  for (const entry of targetsOf.keys()) {
+    const loop = visit(entry, []);
+    if (loop) {
+      return loop.map(
+        ({ link }) => `${SRC}/${link.file} -> ${SRC}/${link.target}`,
+      );
+    }
+  }
+  return [];
 }
 
 export function findUnplacedFolders(files) {
@@ -167,11 +239,16 @@ export async function run({ root, files }) {
     ),
   ];
   if (errors.length > 0) return errors;
-  const baseline = JSON.parse(
-    fs.readFileSync(path.join(root, BASELINE_PATH), "utf8"),
-  );
-  return checkCrossings(findLayerCrossings(await readImports(root)), baseline, {
-    advice: ADVICE,
-    baselinePath: BASELINE_PATH,
-  });
+  const imports = await readImports(root);
+  return [
+    ...findLayerCrossings(imports).map((crossing) => `${crossing}: ${ADVICE}`),
+    ...LAYERS_WITHOUT_LOOPS.flatMap((layer) => {
+      const loop = findLayerLoop(imports, layer);
+      return loop.length > 0
+        ? [
+            `${layer}: folders import each other in a loop. Remove one of these imports: move the shared code to the lower folder, or pass a function in.\n  ${loop.join("\n  ")}`,
+          ]
+        : [];
+    }),
+  ];
 }

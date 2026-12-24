@@ -1,0 +1,127 @@
+import type { ThreadsContext } from "@/threads/context";
+import type { Destination, SlackDestination } from "@sentry/junior-plugin-api";
+import type { Thread, ThreadStore } from "@/threads/store";
+import type { Location } from "@/records/location";
+import type { SessionSource } from "@/records/session-source";
+
+/*
+ * TODO(dcramer): Remove TurnSessionRouting and this module after every resume
+ * reads Source from its Turn and Location from its Thread, and no caller uses
+ * Destination as the Thread place.
+ */
+export interface TurnSessionRouting {
+  destination: Destination;
+  location?: Location;
+  source?: SessionSource;
+}
+
+export type RequiredTurnSessionRouting = TurnSessionRouting & {
+  source: SessionSource;
+};
+
+async function loadThreadChain(
+  threadId: string,
+  threadStore: ThreadStore,
+): Promise<Thread[]> {
+  const chain: Thread[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined = threadId;
+  /* oxlint-disable no-await-in-loop -- Each step reads the parent of the Thread before. */
+  while (cursor && !seen.has(cursor)) {
+    seen.add(cursor);
+    const thread = await threadStore.get({
+      threadId: cursor,
+    });
+    if (!thread) {
+      break;
+    }
+    chain.push(thread);
+    cursor = thread.parentThreadId;
+  }
+  /* oxlint-enable no-await-in-loop */
+  return chain;
+}
+
+function slackSourceForDestination(args: {
+  destination: SlackDestination;
+  source?: SessionSource | undefined;
+}): SessionSource | undefined {
+  if (
+    args.source?.kind !== "slack" ||
+    args.source.channelId !== args.destination.channelId
+  ) {
+    return undefined;
+  }
+
+  const threadTs = args.source.threadTs?.trim();
+  return {
+    kind: "slack",
+    visibility: args.source.visibility ?? "public",
+    teamId: args.source.teamId?.trim() || args.destination.teamId,
+    channelId: args.source.channelId,
+    ...(threadTs ? { threadTs } : undefined),
+  };
+}
+
+export async function resolveThreadRouting(
+  app: Pick<ThreadsContext, "stores">,
+  args: {
+    threadId: string;
+    threadStore?: ThreadStore | undefined;
+  },
+): Promise<TurnSessionRouting | undefined> {
+  const threadStore = args.threadStore ?? app.stores.threads;
+  const chain = await loadThreadChain(args.threadId, threadStore);
+
+  let destination: Destination | undefined;
+  let source: SessionSource | undefined;
+  let location: Thread["location"];
+
+  for (const thread of chain) {
+    destination ??= thread.destination;
+    source ??= thread.sessionSource;
+    location ??= thread.location;
+    if (destination && source) {
+      break;
+    }
+  }
+
+  if (!destination) {
+    return undefined;
+  }
+
+  if (destination.platform === "slack") {
+    const slackSource = slackSourceForDestination({ destination, source });
+    return {
+      destination,
+      ...(location ? { location } : undefined),
+      ...(slackSource ? { source: slackSource } : undefined),
+    };
+  }
+
+  return {
+    destination,
+    ...(location ? { location } : undefined),
+    ...(source ? { source } : undefined),
+  };
+}
+
+export async function resolveTurnSessionRouting(
+  app: Pick<ThreadsContext, "stores">,
+  args: {
+    threadId: string;
+    threadStore?: ThreadStore | undefined;
+  },
+): Promise<RequiredTurnSessionRouting> {
+  const routing = await resolveThreadRouting(app, args);
+  if (!routing?.destination || !routing.source) {
+    throw new Error(
+      `Thread ${args.threadId} is missing durable routing metadata`,
+    );
+  }
+  return {
+    destination: routing.destination,
+    ...(routing.location ? { location: routing.location } : undefined),
+    source: routing.source,
+  };
+}

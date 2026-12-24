@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readSlackTeamDomains } from "@/chat/identities/slack-team-domain";
 import {
   SLACK_BOT_USER_ID,
   createSlackAdapterFixture,
@@ -58,6 +59,9 @@ describe("Slack webhook persistence contract", () => {
       });
       expect(redelivered.status).toBe(200);
       expect(await turnInputs(testApp())).toHaveLength(1);
+      expect(await readSlackTeamDomains(testApp(), ["T123"])).toEqual(
+        new Map([["T123", "example"]]),
+      );
     },
   );
 });

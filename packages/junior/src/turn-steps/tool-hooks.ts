@@ -1,11 +1,11 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import { recordToolExecutionStarted } from "@/threads/projection";
 import { logException } from "@/chat/logging";
 import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
-import { capToolResult } from "@/chat/tool-support/result-cap";
-import { toolErrorSpanAttributes } from "@/chat/tool-support/tool-error-handler";
+import { capToolResult } from "@/chat/tool-runtime/result-cap";
+import { toolErrorSpanAttributes } from "@/chat/tool-runtime/tool-error-handler";
 import { projectTimedOutToolResult } from "@/chat/tool-support/timed-out-tool-result";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
@@ -14,7 +14,7 @@ import {
   isPiMissingToolResult,
   missingToolText,
   type ToolCallRoutes,
-} from "@/chat/tool-support/missing-tool-result";
+} from "@/chat/tool-runtime/missing-tool-result";
 import type { EngineContext } from "@/core/engine-context";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ToolCall } from "@earendil-works/pi-ai";
@@ -167,7 +167,7 @@ function timedOutResult(): ToolResult {
 }
 
 export async function recordToolStart(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   turn: { threadId: string; turnId: string },
   call: Pick<ToolCall, "id" | "name">,
 ): Promise<void> {

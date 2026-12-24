@@ -1,20 +1,17 @@
-import { SlackActionError } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import { setSpanAttributes } from "@/chat/logging";
 import { captureSlackPostWarning } from "./post-warning";
 import type { KnownBlock, ModalView } from "@slack/types";
 import { slackEntitySchema, type SlackEntity } from "./work-object";
 
-import {
-  getSlackClient,
-  normalizeSlackChannelId,
-  withSlackRetries,
-} from "@/chat/slack/client";
+import { getSlackClient, withSlackRetries } from "@/chat/slack/client";
+import { normalizeSlackChannelId } from "@/chat/slack-format/ids";
 import { normalizeEmojiName } from "@/chat/emoji";
-import { parseSlackUserId, type SlackChannelId } from "@/chat/slack/ids";
+import { parseSlackUserId, type SlackChannelId } from "@/chat/slack-format/ids";
 import {
   parseSlackMessageTs,
   type SlackMessageTs,
-} from "@/chat/slack/timestamp";
+} from "@/chat/slack-format/timestamp";
 import type { AppContext } from "@/app/context-types";
 
 const MAX_SLACK_MESSAGE_TEXT_CHARS = 40_000;

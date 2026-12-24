@@ -1,28 +1,30 @@
-import type { AppContext } from "@/app/context-types";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import {
   attachmentContentParts,
   type UserContentPart,
 } from "@/chat/agent/prompt";
-import type { AgentAttachment } from "@/chat/agent/types";
+import type { AgentAttachment } from "@/chat/attachments/agent-attachment";
 import {
   loadInputAttachments,
   type ModelImageCount,
 } from "@/chat/attachments/model-input";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
-import { rehydrateAttachmentFetchers } from "@/chat/slack/attachment-fetchers";
 import {
   canReadImages,
   countPotentialImageAttachments,
   createVisionContextService,
   hasPotentialImageAttachment,
-} from "@/chat/slack/vision-context";
+} from "@/turn-steps/vision-context";
 import type { EventTaskFacts } from "@/chat/events/watch-creator";
 import type { EngineContext } from "@/core/engine-context";
 import { loader, type Loader } from "@/core/prompt/layout";
 import type { UnreadInput } from "@/core/turn/inbox";
-import { turnInputPayloadSchema, type SlackFile } from "./input-payload";
-import { inputSource } from "./input-source";
+import {
+  turnInputPayloadSchema,
+  type SlackFile,
+} from "@/turn-records/input-payload";
+import { inputSource } from "@/turn-records/input-source";
 import { loadInvokedSkills } from "./skills";
 import { readsSteeredInputs } from "./steered-inputs";
 import { findStepToolPlan } from "./tool-plan";
@@ -40,7 +42,7 @@ export type StepInputs = {
 
 export function stepInputsLoader(
   deps: Pick<EngineContext, "executor"> & {
-    app: AppContext;
+    app: EngineAppContext;
     attachmentStorage?: AttachmentStorage | undefined;
   },
 ): Loader<StepInputs> {
@@ -118,9 +120,8 @@ export function stepInputsLoader(
     },
   ): Promise<UserContentPart[]> {
     const attachments = slackFiles.map((file) =>
-      app.slackAdapter().rehydrateAttachment(file),
+      app.slackFileSource.restore(file),
     );
-    rehydrateAttachmentFetchers(app, { attachments });
     const source = inputSource(input.source);
     const slack = source.kind === "slack" ? source : undefined;
     const userAttachments: AgentAttachment[] = (

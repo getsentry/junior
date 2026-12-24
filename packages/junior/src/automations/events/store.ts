@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { syncAutomationAlert } from "@/automations/alert-items";
 import { requireAutomationRevision } from "@/automations/revision";
 import { automationDestinationId } from "@/automations/destination-id";
@@ -26,7 +27,7 @@ import {
   eventAutomationSchema,
   type EventAutomation,
   type EventAutomationStatus,
-} from "./types";
+} from "@/db/event-automation";
 
 type AutomationRow = typeof juniorAutomations.$inferSelect;
 
@@ -133,7 +134,7 @@ export async function getEventAutomation(
 }
 
 export async function createEventAutomation(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<BaseContext, "config" | "state"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   task: EventAutomation,
 ): Promise<StoredEventAutomation> {
@@ -193,7 +194,7 @@ export async function createEventAutomation(
 }
 
 export async function saveEventAutomation(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   task: EventAutomation,
   expectedRevision?: string,
@@ -223,7 +224,7 @@ export async function saveEventAutomation(
 }
 
 export async function deleteEventAutomation(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   id: string,
 ): Promise<StoredEventAutomation | undefined> {
@@ -429,7 +430,7 @@ export async function findMatchingEventAutomations(
 }
 
 export async function setEventAutomationStatus(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<BaseContext, "config" | "state"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   id: string,
   status: "active" | "paused",
@@ -472,7 +473,7 @@ export async function setEventAutomationStatus(
 }
 
 export async function blockEventAutomation(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   id: string,
   reason: string,

@@ -18,7 +18,8 @@ import {
 } from "drizzle-orm";
 import type { EngineContext } from "@/core/engine-context";
 import type { JuniorDatabase } from "@/db/db";
-import type { MailboxDelivery, WaitingInput } from "@/core/turn/place";
+import type { WaitingInput } from "@/core/turn/place";
+import type { MailboxDelivery } from "@/db/schema/turn-inbox";
 import type { Turn } from "@/core/turn/state";
 import { juniorTurns } from "@/db/schema/turns";
 import { juniorTurnInbox } from "@/db/schema/turn-inbox";

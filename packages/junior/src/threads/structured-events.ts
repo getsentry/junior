@@ -1,3 +1,4 @@
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
 import {
   threadEventPresentationSchema,
   defineThreadEvent,
@@ -5,8 +6,6 @@ import {
   type PluginThreadEventDefinition,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-
-export const JUNIOR_NATIVE_EVENT_NAMESPACE = "junior" as const;
 
 const authenticationEventContentSchema = z
   .object({

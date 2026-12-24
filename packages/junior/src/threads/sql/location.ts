@@ -2,8 +2,8 @@ import { destinationVisibility } from "./destination-upsert";
 import { fillMissingTreeVisibility } from "./privacy";
 import type { Destination } from "@sentry/junior-plugin-api";
 import { and, eq, isNull, ne, notExists, sql } from "drizzle-orm";
-import { locationSchema, type Location } from "@/threads/location";
-import type { SessionSource } from "@/chat/source";
+import { locationSchema, type Location } from "@/records/location";
+import type { SessionSource } from "@/records/session-source";
 import type { JuniorSqlDatabase } from "@/db/db";
 import {
   juniorDestinations,
@@ -14,7 +14,7 @@ import {
   WHOLE_CHANNEL_THREAD_ID,
   type ProviderThreadBinding,
 } from "./bindings";
-import { nextDetailVersion } from "./detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 
 type LocationRow = typeof juniorDestinations.$inferSelect;
 

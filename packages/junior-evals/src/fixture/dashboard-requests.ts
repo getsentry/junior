@@ -8,7 +8,7 @@ import {
   threadDetailReportSchema,
   spaceSchema,
 } from "@/api/schema";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { WEB_VIEWER_EMAIL } from "./history";
 import type { FileInput, WebMessageInput } from "./inputs";
 import { VIEWER_HEADER } from "./results";

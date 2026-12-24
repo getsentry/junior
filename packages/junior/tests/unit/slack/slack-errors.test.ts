@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SlackActionError } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import { isRetryableSlackPostError } from "@/chat/slack/errors";
 
 describe("isRetryableSlackPostError", () => {

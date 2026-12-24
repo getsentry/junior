@@ -2,7 +2,7 @@ import { defineOperation, readAnnotations } from "@/operations/operation";
 import {
   codePersonReportSchema,
   personCodeQuerySchema,
-} from "@/api/schema/code";
+} from "@/chat/code/schema";
 import { personEmailFields } from "../schema/person";
 import { readPeopleCode } from "../code";
 

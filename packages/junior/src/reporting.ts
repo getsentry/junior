@@ -128,7 +128,7 @@ export async function readPluginOperationalReportFeed(
 ): Promise<PluginOperationalReportFeed> {
   const nowMs = Date.now();
   const { getPluginOperationalReports } =
-    await import("@/chat/plugins/hooks/reports");
+    await import("@/chat/plugin-hooks/reports");
   return pluginOperationalReportFeedSchema.parse({
     source: "plugins",
     generatedAt: new Date(nowMs).toISOString(),

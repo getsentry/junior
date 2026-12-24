@@ -6,7 +6,7 @@ import { searchThreads } from "@/threads/search";
 import { resolveAnnotationFilter } from "@/threads/sql/annotation-filter";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";
-import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import { createPluginAnnotations } from "@/threads/annotations";
 import { juniorThreads } from "@/db/schema";
 import { readThreadMetadata } from "@/threads/metadata/store";
 import { storeThreadMetadataFixture } from "../../fixtures/thread-metadata";

@@ -8,7 +8,7 @@ import {
   loadSkillsByName,
   parseSkillInvocations,
 } from "@/chat/skills";
-import type { SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import { loadableSkills } from "@/chat/agent/skills";
 import { skillBodyReferences } from "@/chat/skill-references";
 import { renderTaskInput } from "@/chat/task-input";

@@ -3,10 +3,10 @@ import { Hono } from "hono";
 import {
   finishServiceAccountSignIn,
   startServiceAccountSignIn,
-} from "@/chat/credentials/service-account";
+} from "@/connections/service-accounts";
 import { logInfo } from "@/chat/logging";
 import { escapeHtml } from "@/html-page";
-import { htmlCallbackResponse } from "@/handlers/oauth-html";
+import { htmlCallbackResponse } from "@/callback-page";
 import { jsonResponse } from "@/operations/http";
 import type { OperationServices } from "@/operations/operation";
 import type { JuniorApiEnv } from "@/operations/route-env";

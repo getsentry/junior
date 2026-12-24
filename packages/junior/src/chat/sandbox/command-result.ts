@@ -1,7 +1,7 @@
 import type {
   SandboxEgressAuthRequiredSignal,
   SandboxEgressPermissionDeniedSignal,
-} from "@/chat/sandbox/egress/session";
+} from "@/chat/egress/session";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 
 export interface SandboxCommandOutcome {

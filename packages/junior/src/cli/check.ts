@@ -8,7 +8,7 @@ import { FAN_OUT_CONCURRENCY, mapBounded } from "@/fan-out";
 import type { ParsedSkillFile } from "@/chat/skills";
 import { parseSkillFile } from "@/chat/skills";
 import { skillLoadResult } from "@/chat/skill-load";
-import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-cap";
+import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-limit";
 import {
   JUNIOR_HEARTBEAT_ROUTE,
   LEGACY_JUNIOR_THREAD_WORK_FUNCTION,

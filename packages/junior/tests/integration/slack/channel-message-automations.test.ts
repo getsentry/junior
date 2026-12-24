@@ -3,7 +3,7 @@ import { createUpdateAutomationTool } from "@/automations/tools/update";
 import { automationToolContext } from "@/automations/tool-access";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
-import { getDispatchRecord } from "@/chat/agent-dispatch/store";
+import { getDispatchRecord } from "@/chat/dispatches/store";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { getEventAutomation } from "@/automations/events/store";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";

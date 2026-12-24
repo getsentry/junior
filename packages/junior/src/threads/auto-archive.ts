@@ -15,18 +15,16 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import { logInfo } from "@/chat/logging";
-import {
-  isThreadWorkDone,
-  listThreadWork,
-} from "@/chat/plugins/unfinished-work";
+import { isThreadWorkDone, listThreadWork } from "@/threads/unfinished-work";
 import { setArchivedAt } from "@/threads/sql/thread-tree";
 import type { ArchiveThreadsResponse } from "./schema/archive";
-import { resolveRootThreadId } from "@/threads/sql/participants";
-import { isSpaceRoot } from "@/spaces/tree-space";
-import { OPEN_TODO_STATUSES } from "@/chat/todos/types";
+import { resolveRootThreadId } from "@/db/thread-participants";
+import { isSpaceRoot } from "@/threads/sql/space-root";
+import { OPEN_TODO_STATUSES } from "@/db/schema/todo-status";
 import {
   juniorThreadParticipants,
   juniorThreads,
@@ -194,7 +192,8 @@ async function selectCandidateRoots(
 }
 
 async function selectDoneRoots(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "pluginServices" | "plugins">,
   db: JuniorDatabase,
   rootIds: string[],
   cutoffMs: number,
@@ -253,7 +252,8 @@ async function archiveRoots(
 }
 
 async function archiveUserDoneThreads(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "pluginServices" | "plugins">,
   db: JuniorDatabase,
   run: ArchiveRun,
 ): Promise<{ archived: string[]; scanned: number }> {
@@ -308,7 +308,8 @@ async function selectAutoArchiveUsers(db: JuniorDatabase) {
 }
 
 export async function runAutoArchiveSweep(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "pluginServices" | "plugins">,
   args: { nowMs: number },
 ): Promise<{ archived: number; scanned: number }> {
   const db = app.sql.db();
@@ -334,7 +335,8 @@ export async function runAutoArchiveSweep(
 }
 
 export async function archiveViewerDoneThreads(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "pluginServices" | "plugins">,
   viewer: User,
 ): Promise<ArchiveThreadsResponse> {
   const settings = await readUserSettings(app, viewer.id);
@@ -356,7 +358,7 @@ export async function archiveViewerDoneThreads(
 }
 
 export async function setThreadAutoArchive(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: User,
   threadId: string,
   autoArchive: boolean,

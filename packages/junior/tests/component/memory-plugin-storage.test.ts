@@ -5,14 +5,17 @@ import { describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
 import { defineJuniorPlugins } from "@/plugins";
-import { getPluginTools } from "@/chat/plugins/hooks/tools";
+import { getPluginTools } from "@/chat/plugin-hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { webActorFromUser } from "@/chat/actor";
-import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
-import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
-import { readPluginUserPage } from "@/chat/plugins/user-pages";
+import {
+  createThreadId,
+  recordWebThreadActivity,
+} from "@/threads/actions/web-input";
+import { readActorIdentity, resolveViewerUser } from "@/chat/identities/viewer";
+import { readPluginUserPage } from "@/chat/plugin-hooks/user-pages";
 import { migratePluginsToSql } from "@/cli/upgrade/migrations/plugin-sql";
 import { runUpgrade } from "@/cli/upgrade";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";

@@ -1,5 +1,9 @@
-import type { AppContext } from "@/app/context-types";
-import type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
+import type { BaseContext } from "@/base-context";
+import type {
+  OwnedObjectAnnotation,
+  PluginMcpConfig,
+  PluginRegistration,
+} from "@sentry/junior-plugin-api";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import {
@@ -16,16 +20,12 @@ import {
   setSpanAttributes,
   withSpan,
 } from "@/chat/logging";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import { toGenAiPayloadMetadata } from "@/chat/thread-privacy";
 import {
-  serviceAccountAllows,
   serviceAccountOnly,
-} from "@/chat/credentials/service-account";
-import type {
-  PluginMcpConfig,
-  PluginRegistration,
-} from "@sentry/junior-plugin-api";
+  serviceAccountAllows,
+} from "@/chat/plugins/service-account-rules";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { unlistedGuardianTools } from "@/chat/plugins/guardian-tools";
 import { toolErrorReason } from "@/chat/tool-support/tool-input-error";
@@ -227,11 +227,11 @@ export class McpToolManager {
   private readonly toolsByProvider = new Map<string, ManagedMcpTool[]>();
   private readonly forgottenClients: PluginMcpClient[] = [];
 
-  private readonly app: Pick<AppContext, "config" | "sql" | "state">;
+  private readonly app: Pick<BaseContext, "config" | "sql" | "state">;
   private readonly options: McpToolManagerOptions;
 
   constructor(
-    app: Pick<AppContext, "config" | "sql" | "state">,
+    app: Pick<BaseContext, "config" | "sql" | "state">,
     plugins: PluginDefinition[],
     options: McpToolManagerOptions = {},
   ) {

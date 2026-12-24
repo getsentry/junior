@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { ATTACHMENT_DIR } from "@/chat/sandbox/paths";
 import path from "node:path";
 import * as z from "zod";
@@ -11,8 +12,8 @@ import {
   findToolAttachment,
   storeToolAttachment,
   type ToolAttachments,
-} from "@/chat/tool-support/attachments";
-import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-cap";
+} from "@/chat/tool-runtime/attachments";
+import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-limit";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { logWarn } from "@/chat/logging";
@@ -90,7 +91,7 @@ function leadingLines(
 
 /** @runBuilt transcribeAudio */
 export function createTranscribeAudioTool(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   args: ToolAttachments & {
     modelCost: ThreadModelCost;
     modelId: string;

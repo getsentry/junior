@@ -1,10 +1,8 @@
 import * as z from "zod";
 import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
-import {
-  actorIdentitySchema,
-  threadSummaryReportSchema,
-} from "@/threads/schema/thread";
-import { codeChangeSummaryReportSchema } from "@/api/schema/code";
+import { threadSummaryReportSchema } from "@/threads/schema/thread";
+import { actorIdentitySchema } from "@/chat/identities/schema/actor-identity";
+import { codeChangeSummaryReportSchema } from "@/chat/code/schema";
 import { threadStatsItemSchema } from "@/threads/schema/stats";
 
 export const personEmailFields = { email: z.string().trim().min(1) };

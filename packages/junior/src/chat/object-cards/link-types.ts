@@ -7,17 +7,18 @@ import {
   type ObjectType,
   type User,
 } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { BatchedReads } from "@/chat/state/batched-reads";
 
-export type ObjectLinkApp = Pick<
-  AppContext,
-  "catalog" | "config" | "coreRegistrations" | "plugins" | "sql" | "state"
->;
+export type ObjectLinkApp = Pick<BaseContext, "config" | "sql" | "state"> &
+  ObjectCardsContext &
+  PluginsContext;
 
 export type LinkTypesApp = Pick<
   ObjectLinkApp,
-  "config" | "coreRegistrations" | "plugins"
+  "config" | "coreRegistrations" | "plugins" | "threadLinkTypes"
 >;
 
 export interface ObjectLinkRead {

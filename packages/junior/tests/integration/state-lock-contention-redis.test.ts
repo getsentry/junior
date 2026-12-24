@@ -5,7 +5,7 @@ import {
   createWatch,
   listWatches,
 } from "@/chat/events/store";
-import { createPluginState } from "@/chat/plugins/state";
+import { createPluginState } from "@/chat/plugin-hooks/state";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
