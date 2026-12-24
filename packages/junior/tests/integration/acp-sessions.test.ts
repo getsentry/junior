@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import * as acp from "@agentclientprotocol/sdk";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -23,8 +24,11 @@ import {
   OTHER_WEB_VIEWER_EMAIL,
 } from "../fixtures/engine";
 import { evalOAuthPlugin } from "../fixtures/eval-oauth-plugin";
-import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import {
+  juniorThreadParticipants,
+  juniorThreads,
+  juniorUsers,
+} from "@/db/schema";
 import { deferred } from "../fixtures/thread-work";
 
 const testApp = useAppContext();
@@ -460,36 +464,39 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
 
     it("pages through more sessions than one page holds", async () => {
       const { client } = await acpFixture();
-      const user = await resolveViewerUser(testApp(), VIEWER);
-      if (!user) throw new Error("The ACP viewer has no User");
       const threadIds = Array.from(
         { length: 51 },
         (_, index) => `local:acp:${index.toString(16).padStart(32, "0")}`,
       );
       const at = new Date("2026-01-01T00:00:00.123Z");
       const db = testApp().sql.db();
-      await db.insert(juniorThreads).values(
-        threadIds.map((threadId) => ({
-          createdAt: at,
-          kind: "thread" as const,
-          lastActivityAt: at,
-          rootThreadId: threadId,
-          threadId,
-          updatedAt: at,
-          visibility: "private" as const,
-        })),
-      );
-      await db.insert(juniorThreadParticipants).values(
-        threadIds.map((rootThreadId) => ({
-          lastMessageAt: at,
-          rootThreadId,
-          userId: user.id,
-        })),
-      );
       const pages = await withAcpClient(testApp(), {
         ...client,
         run: async (context) => {
           await openSession(context);
+          const [user] = await db
+            .select({ id: juniorUsers.id })
+            .from(juniorUsers)
+            .where(eq(juniorUsers.primaryEmail, VIEWER));
+          if (!user) throw new Error("The ACP viewer has no User");
+          await db.insert(juniorThreads).values(
+            threadIds.map((threadId) => ({
+              createdAt: at,
+              kind: "thread" as const,
+              lastActivityAt: at,
+              rootThreadId: threadId,
+              threadId,
+              updatedAt: at,
+              visibility: "private" as const,
+            })),
+          );
+          await db.insert(juniorThreadParticipants).values(
+            threadIds.map((rootThreadId) => ({
+              lastMessageAt: at,
+              rootThreadId,
+              userId: user.id,
+            })),
+          );
           const list = acp.methods.agent.session.list;
           const first = await context.request(list, {});
           const second = await context.request(list, {
