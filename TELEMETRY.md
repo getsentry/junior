@@ -337,7 +337,9 @@ sort=-timestamp
 It is not set for an exact tool name or ID
 (`app.tool_search.query.exact_tool_name`) or a list without a query.
 `app.tool_search.rerank.candidate.count` is the number of tools, skills, and
-MCP providers that the model chose from. The `*tool_name*` attributes hold the
+MCP providers that the model chose from.
+`app.tool_search.rerank.candidate.trimmed_count` is how many of them had their
+text cut to fit the token limit of the model. The `*tool_name*` attributes hold the
 name of a tool, or the ID of a skill (`skill:<name>`) or MCP provider
 (`mcp:<provider>`).
 
