@@ -1,5 +1,6 @@
 import * as acp from "@agentclientprotocol/sdk";
 import * as z from "zod";
+import { threadTitleSchema } from "../../threads/schema/title";
 
 const ACP_SESSION_ID_PATTERN = /^local:acp:[a-f0-9]{32}$/;
 const metaSchema = z.record(z.string(), z.unknown()).nullable();
@@ -13,6 +14,7 @@ export const SESSION_HEADER_METHODS = new Set<string>([
   acp.methods.agent.session.resume,
   acp.methods.agent.session.setConfigOption,
   acp.methods.agent.session.setMode,
+  acp.methods.agent.session.setTitle,
 ]);
 
 export const acpConnectionIdSchema = z.string().uuid();
@@ -106,6 +108,25 @@ export const newSessionParamsSchema = z
 
 export const loadSessionParamsSchema = newSessionParamsSchema.extend({
   sessionId: acpSessionIdSchema,
+});
+
+export const resumeSessionParamsSchema = loadSessionParamsSchema.partial({
+  mcpServers: true,
+});
+
+export const listSessionsParamsSchema = z.strictObject({
+  _meta: metaSchema.optional(),
+  cursor: z.string().nullable().optional(),
+  cwd: z.string().min(1).nullable().optional(),
+});
+
+export const setTitleParamsSchema = z.strictObject({
+  _meta: metaSchema.optional(),
+  sessionId: acpSessionIdSchema,
+  title: z
+    .string()
+    .transform((title) => title.replace(/\s+/g, " "))
+    .pipe(threadTitleSchema),
 });
 
 export const ACP_MODEL_ID = "junior";

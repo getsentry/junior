@@ -23,6 +23,12 @@ const CONNECTION_HEADER = "Acp-Connection-Id";
 const SESSION_HEADER = "Acp-Session-Id";
 const DEFAULT_AUTH_METHOD_ID = "junior";
 const AUTH_REQUIRED_CODE = acp.RequestError.authRequired().code;
+const SESSION_SETUP_METHODS = new Set<string>([
+  acp.methods.agent.session.list,
+  acp.methods.agent.session.load,
+  acp.methods.agent.session.new,
+  acp.methods.agent.session.resume,
+]);
 const REMOTE_EXPIRED = "AcpRemoteExpired";
 const STREAM_IDLE_MS = 45_000;
 const REFRESH_WINDOW_MS = 5 * 60 * 1000;
@@ -830,8 +836,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       return response;
     if (
       client.handlesUrlElicitation &&
-      (message.method === acp.methods.agent.session.new ||
-        message.method === acp.methods.agent.session.load)
+      SESSION_SETUP_METHODS.has(message.method)
     )
       return response;
     const signedIn = await authenticate(origin);
@@ -843,7 +848,9 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     message: acp.AnyRequest,
   ): Promise<void> {
     const sessionId = sessionIdOf(message.params);
-    if (sessionId) sessionOwners.set(sessionId, client);
+    if (sessionId && message.method !== acp.methods.agent.session.setTitle) {
+      sessionOwners.set(sessionId, client);
+    }
     let response: acp.AnyResponse;
     try {
       response =

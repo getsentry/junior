@@ -43,7 +43,11 @@ The bridge can [renew access and sign out](/reference/config-and-env/#connection
 ACP stores transport records and refresh token hashes in the configured `StateAdapter`.
 Production Redis state supports requests from different app instances. Live
 SSE requests still end at the deployment request limit. Clients must reconnect
-and call `session/load` after that limit.
+and call `session/load` or `session/resume` after that limit. `session/load`
+replays the messages, and `session/resume` does not.
+`session/list` returns the active Threads that the user started through ACP.
+Junior does not use the client's working directory, so a `cwd` filter does not
+remove Threads from the list.
 
 When the dashboard requires Google sign-in, Junior also exposes a
 remote MCP server. `POST /api/mcp` serves stateless MCP Streamable HTTP.

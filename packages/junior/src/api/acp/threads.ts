@@ -19,6 +19,10 @@ import type { WebAuthorizationCard } from "@/threads/web-authorization";
 import type { EngineContext } from "@/core/engine-context";
 import { ACP_REFRESH_IDLE_MS } from "./connection";
 import { promptTurn } from "./prompt-turn";
+import { listAcpSessions, type AcpSessionPage } from "./session-list";
+import { setThreadTitle } from "@/threads/sql/title";
+import { juniorThreads } from "@/db/schema";
+import { eq } from "drizzle-orm";
 
 const EVENT_PAGE_SIZE = 50;
 
@@ -62,7 +66,17 @@ export type AcpThreads = {
     text: string;
     user: User;
   }): Promise<PromptResult>;
+  list(args: {
+    cursor?: string | undefined;
+    user: User;
+  }): Promise<AcpSessionPage>;
   readMessages(threadId: string): Promise<ThreadMessage[]>;
+  readTitle(threadId: string): Promise<string | undefined>;
+  rename(args: {
+    threadId: string;
+    title: string;
+    user: User;
+  }): Promise<string | undefined>;
   readTurn(args: {
     afterCursor: number;
     threadId: string;
@@ -198,6 +212,29 @@ export function createAcpThreads(
         status: "accepted",
         turnId: threadTurnIdForMessage(result.messageId),
       };
+    },
+
+    async list({ cursor, user }) {
+      return await listAcpSessions(options.sql.db(), {
+        cursor,
+        userId: user.id,
+      });
+    },
+
+    async readTitle(threadId) {
+      const [row] = await options.sql
+        .db()
+        .select({ title: juniorThreads.title })
+        .from(juniorThreads)
+        .where(eq(juniorThreads.threadId, threadId));
+      return row?.title ?? undefined;
+    },
+
+    async rename({ threadId, title, user }) {
+      if (!(await hasThreadAccess(options.sql.db(), threadId, user))) {
+        return undefined;
+      }
+      return await setThreadTitle(app.sql, threadId, title);
     },
 
     async readMessages(threadId) {

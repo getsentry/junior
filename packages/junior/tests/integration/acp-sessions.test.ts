@@ -23,6 +23,8 @@ import {
   OTHER_WEB_VIEWER_EMAIL,
 } from "../fixtures/engine";
 import { evalOAuthPlugin } from "../fixtures/eval-oauth-plugin";
+import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
+import { resolveViewerUser } from "@/chat/plugins/viewer";
 import { deferred } from "../fixtures/thread-work";
 
 const testApp = useAppContext();
@@ -31,7 +33,9 @@ const ORIGIN = new URL(ACP_TEST_URL).origin;
 const NEXT_MESSAGE_QUEUED_MS = 500;
 
 const replayedChunkSchema = z.object({
-  update: z.object({ content: z.object({ text: z.string() }) }),
+  update: z.object({
+    content: z.object({ text: z.string() }).optional(),
+  }),
 });
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
@@ -249,7 +253,146 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       ).rejects.toThrow("returned 404");
     });
 
-    it.each([2, 5])("finishes a replay cut after %i of 6", async (read) => {
+    it("lists, renames and resumes a session, and keeps it from other people", async () => {
+      const { fixture, client } = await acpFixture();
+      const step = heldReply("ACP-DONE");
+      fixture.model.reply(step);
+      const updates: acp.SessionUpdate[] = [];
+      const titles = () =>
+        updates.flatMap((update) =>
+          update.sessionUpdate === "session_info_update" ? [update.title] : [],
+        );
+      const { list, resume, setTitle } = acp.methods.agent.session;
+      const run = withAcpClient(testApp(), {
+        ...client,
+        onUpdate: (update) => updates.push(update),
+        run: async (context) => {
+          const sessionId = await openSession(context);
+          await context.request(acp.methods.agent.session.prompt, {
+            sessionId,
+            prompt: [{ type: "text", text: "ACP-PROMPT" }],
+          });
+          await fixture.drain();
+          await vi.waitFor(() => expect(titles()).toHaveLength(1), {
+            timeout: 10_000,
+          });
+          const generated = await context.request(list, {});
+          const renamed = await context.request(setTitle, {
+            sessionId,
+            title: "  Fix the \n login ",
+          });
+          updates.length = 0;
+          const resumed = await context.request(resume, {
+            cwd: "/client/workspace",
+            sessionId,
+          });
+          expect(updates).toEqual([]);
+          const listed = await context.request(list, { cwd: "/work" });
+          await expect(
+            context.request(list, { cursor: "invalid" }),
+          ).rejects.toMatchObject({ code: -32602 });
+          await expect(
+            context.request(setTitle, { sessionId, title: " " }),
+          ).rejects.toMatchObject({ code: -32602 });
+          return { generated, listed, renamed, resumed, sessionId };
+        },
+      });
+      await step.requested;
+      step.release();
+      await fixture.drain();
+      const result = await run;
+
+      expect(result.generated.sessions).toEqual([
+        {
+          cwd: "/",
+          sessionId: result.sessionId,
+          title: expect.any(String),
+          updatedAt: expect.any(String),
+        },
+      ]);
+      expect(result.renamed).toEqual({ title: "Fix the login" });
+      expect(result.resumed).toMatchObject({
+        configOptions: [{ id: "model" }],
+      });
+      expect(result.listed.sessions).toMatchObject([
+        { cwd: "/work", sessionId: result.sessionId, title: "Fix the login" },
+      ]);
+
+      await withAcpClient(testApp(), {
+        ...client,
+        email: OTHER_WEB_VIEWER_EMAIL,
+        run: async (context) => {
+          await openSession(context);
+          await expect(context.request(list, {})).resolves.toEqual({
+            sessions: [],
+          });
+          for (const denied of [
+            context.request(resume, {
+              cwd: "/client/workspace",
+              sessionId: result.sessionId,
+            }),
+            context.request(setTitle, {
+              sessionId: result.sessionId,
+              title: "Taken",
+            }),
+          ]) {
+            await expect(denied).rejects.toMatchObject({ code: -32002 });
+          }
+        },
+      });
+    });
+
+    it("pages through more sessions than one page holds", async () => {
+      const { client } = await acpFixture();
+      const user = await resolveViewerUser(testApp(), VIEWER);
+      if (!user) throw new Error("The ACP viewer has no User");
+      const threadIds = Array.from(
+        { length: 51 },
+        (_, index) => `local:acp:${index.toString(16).padStart(32, "0")}`,
+      );
+      const at = new Date("2026-01-01T00:00:00.123Z");
+      const db = testApp().sql.db();
+      await db.insert(juniorThreads).values(
+        threadIds.map((threadId) => ({
+          createdAt: at,
+          kind: "thread" as const,
+          lastActivityAt: at,
+          rootThreadId: threadId,
+          threadId,
+          updatedAt: at,
+          visibility: "private" as const,
+        })),
+      );
+      await db.insert(juniorThreadParticipants).values(
+        threadIds.map((rootThreadId) => ({
+          lastMessageAt: at,
+          rootThreadId,
+          userId: user.id,
+        })),
+      );
+      const pages = await withAcpClient(testApp(), {
+        ...client,
+        run: async (context) => {
+          await openSession(context);
+          const list = acp.methods.agent.session.list;
+          const first = await context.request(list, {});
+          const second = await context.request(list, {
+            cursor: first.nextCursor ?? null,
+          });
+          return [first, second];
+        },
+      });
+
+      expect(pages.map(({ sessions }) => sessions.length)).toEqual([50, 1]);
+      expect(pages[1]?.nextCursor).toBeUndefined();
+      expect(
+        pages.flatMap(({ sessions }) =>
+          sessions.map(({ sessionId }) => sessionId),
+        ),
+      ).toEqual(threadIds);
+    });
+
+    it.each([2, 6])("finishes a replay cut after %i of 7", async (read) => {
       const { fixture, client } = await acpFixture();
       const sessionId = await withAcpClient(testApp(), {
         ...client,
@@ -320,7 +463,8 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       expect(last).toMatchObject({ id: "load", result: {} });
       const replayed = messages.flatMap((message) =>
         "method" in message
-          ? [replayedChunkSchema.parse(message.params).update.content.text]
+          ? (replayedChunkSchema.parse(message.params).update.content?.text ??
+            [])
           : [],
       );
       expect([...new Set(replayed)]).toEqual([
@@ -508,7 +652,11 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       let ended = false;
       const run = withAcpClient(testApp(), {
         ...client,
-        onUpdate: (update) => updates.push(update),
+        onUpdate: (update) => {
+          if (update.sessionUpdate !== "session_info_update") {
+            updates.push(update);
+          }
+        },
         run: async (context) => {
           let sessionId = "";
           await promptInNewSession(context, (id) => {

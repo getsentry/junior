@@ -5,7 +5,10 @@ import {
   ACP_REFRESH_COOKIE,
   ACP_REFRESH_METHOD,
 } from "../../api/acp/connection";
+import * as z from "zod";
 import type { StoredAcpConnection } from "./connection-store";
+
+const initializeResultSchema = z.record(z.string(), z.unknown());
 
 export function accessCookie(response: Response) {
   const cookies = response.headers.getSetCookie();
@@ -39,11 +42,16 @@ export async function refreshConnection(
     },
     body: JSON.stringify({ jsonrpc: "2.0", method: ACP_REFRESH_METHOD }),
   });
-  await response.body?.cancel();
+  const body = await response.text();
   if (response.status === 401 || response.status === 404) return;
   if (!response.ok)
     throw new Error(`ACP refresh returned HTTP ${response.status}`);
-  return rotatedConnection(stored, response);
+  return {
+    ...rotatedConnection(stored, response),
+    ...(body && {
+      initializeResult: initializeResultSchema.parse(JSON.parse(body)),
+    }),
+  };
 }
 
 export function rotatedConnection(

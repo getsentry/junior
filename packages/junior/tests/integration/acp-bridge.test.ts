@@ -756,6 +756,12 @@ describe("ACP stdio bridge", () => {
       await context.request("_junior/acp/logout", {});
       expect(await store.load()).toBeUndefined();
       expect(await refresh(current)).toBeUndefined();
+      await newSession(context);
+      const latest = await store.load();
+      if (!latest) throw new Error("Missing latest sign-in");
+      expect(await refresh({ ...latest, initializeResult: {} })).toMatchObject({
+        initializeResult: first.initializeResult,
+      });
     });
   });
 
