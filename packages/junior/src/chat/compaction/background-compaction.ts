@@ -304,10 +304,18 @@ function distillationClaimKey(threadId: string): string {
 export async function requestDistillation(
   app: Pick<BaseContext, "state"> & CoreHooksContext,
   queue: BackgroundCompactionQueue,
-  history: DistillableHistory & { historyVersion: number },
+  history: DistillableHistory & {
+    duringTurn: boolean;
+    historyVersion: number;
+  },
 ): Promise<boolean> {
   try {
-    const progress = await distillationHooks(app)?.progress(history);
+    const progress = await distillationHooks(app)?.progress({
+      ...history,
+      promptTokens:
+        lastRequestInputSize(history.entries.map(({ message }) => message)) ??
+        0,
+    });
     if (!progress) return false;
     const { historyVersion, threadId } = history;
     if (

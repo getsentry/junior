@@ -110,6 +110,29 @@ describe("distillation segments", () => {
     expect(segments).toContain("late-0");
   });
 
+  it("ends segments at Turn ends, joins short Turns and splits long ones", () => {
+    const turn = (name: string, chars: number, results = 1): PiMessage[] => [
+      { role: "user", content: [text(`ask ${name}`)], timestamp: 0 },
+      ...Array.from({ length: results }, (_, index) => [
+        call(`${name}-${index}`),
+        result(`${name}-${index}`, [text("x".repeat(chars))]),
+      ]).flat(),
+      Object.assign(call(), { content: [text(`done ${name}`)] }),
+    ];
+    const ends = observed([
+      ...turn("one", 12_000),
+      ...turn("two", 30_000),
+      ...turn("three", 50_000),
+      ...turn("four", 30_000, 6),
+      ...turn("five", 3_000),
+    ]).map((segment) => segment.split("\n\n").at(-1)!);
+
+    expect(ends[0]).toContain("done two");
+    expect(ends[1]).toContain("done three");
+    expect(ends[2]).toContain("tool result (bash, call four-");
+    expect(ends.at(-1)).toContain("done four");
+  });
+
   it("stops before content that it cannot name", () => {
     const unknown = JSON.parse(
       JSON.stringify(result("odd", [text("odd")])).replace(

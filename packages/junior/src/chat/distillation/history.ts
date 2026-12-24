@@ -8,10 +8,15 @@ import {
   estimateMessagesTokens,
   textCharsForTokens,
 } from "@/chat/pi/token-estimate";
+import {
+  MAX_SEGMENT_TOKENS,
+  MIN_SEGMENT_TOKENS,
+  RANKING_INSTRUCTION_CHARS,
+  RANKING_INSTRUCTIONS,
+} from "./limits";
 import type { Segment } from "./segments";
 
-const SEGMENT_TOKENS = 16_000;
-const MAX_ENTRY_CHARS = textCharsForTokens(SEGMENT_TOKENS);
+const MAX_ENTRY_CHARS = textCharsForTokens(MAX_SEGMENT_TOKENS);
 
 export interface SourceEntry {
   message: PiMessage;
@@ -125,14 +130,18 @@ function cutMiddle(text: string, seq: number): string {
 
 function safeBoundary(entries: readonly SourceEntry[], index: number): boolean {
   const message = entries[index]?.message;
-  if (message?.role === "assistant") {
-    return !message.content.some((part) => part.type === "toolCall");
-  }
   if (message?.role === "toolResult") {
     const next = entries[index + 1];
     return next !== undefined && next.message.role !== "toolResult";
   }
-  return false;
+  return message !== undefined && endsTurn(entries[index]!);
+}
+
+function endsTurn({ message }: SourceEntry): boolean {
+  return (
+    message.role === "assistant" &&
+    !message.content.some((part) => part.type === "toolCall")
+  );
 }
 
 export function pendingSegments(
@@ -147,24 +156,40 @@ export function pendingSegments(
   );
   const segments: SourceEntry[][] = [];
   let start = 0;
-  while (totalTokens(eligible.slice(start)) >= SEGMENT_TOKENS) {
-    let tokens = 0;
-    let split = start;
-    for (let index = start; index < eligible.length; index += 1) {
-      tokens += eligible[index]!.tokens;
-      if (tokens > SEGMENT_TOKENS && split > start) break;
-      if (
-        safeBoundary(entries, index) &&
-        lastIndexes.get(eligible[index]!.seq) === index
-      ) {
-        split = index + 1;
-      }
-    }
-    if (split === start) break;
+  let split = 0;
+  const close = () => {
     segments.push(eligible.slice(start, split));
     start = split;
+  };
+  for (const [index, entry] of eligible.entries()) {
+    if (
+      split > start &&
+      totalTokens(eligible.slice(start, index + 1)) > MAX_SEGMENT_TOKENS
+    ) {
+      close();
+    }
+    if (!safeBoundary(entries, index) || lastIndexes.get(entry.seq) !== index) {
+      continue;
+    }
+    split = index + 1;
+    if (
+      endsTurn(entry) &&
+      totalTokens(eligible.slice(start, split)) >= MIN_SEGMENT_TOKENS
+    ) {
+      close();
+    }
   }
   return segments;
+}
+
+export function latestInstructions(entries: readonly SourceEntry[]): string {
+  return entries
+    .filter(({ authority }) => authority === "instruction")
+    .slice(-RANKING_INSTRUCTIONS)
+    .map((entry) =>
+      (entryText(entry) ?? "").slice(0, RANKING_INSTRUCTION_CHARS),
+    )
+    .join("\n");
 }
 
 function roleLabel(entry: SourceEntry): string {

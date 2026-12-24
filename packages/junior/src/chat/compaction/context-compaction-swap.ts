@@ -64,7 +64,7 @@ type PreparedCompaction =
       >,
       "markSeq" | "summary"
     >
-  | Pick<DistilledHistory, "coveredSeq" | "summary">;
+  | Pick<DistilledHistory, "coveredSeq" | "spanAttributes" | "summary">;
 
 type DiscardReason =
   | "conflict"
@@ -364,6 +364,7 @@ async function applyPreparedSummary(
     "app.compaction.outcome": "applied",
     "app.compaction.reason": compactionReason(prepared),
     "app.compaction.summary_chars": prepared.summary.length,
+    ...("coveredSeq" in prepared ? prepared.spanAttributes : undefined),
   });
   return result;
 }

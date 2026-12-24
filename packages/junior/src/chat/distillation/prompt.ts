@@ -72,7 +72,7 @@ Events in time order. Keep exact dates and statement times; retain details from 
 
 End each line with the seqs of every observation that it came from, as [seq 12] or [seq 12, 15]. Copy the seqs exactly. When an input line has none, add none.
 
-Merge duplicates and keep corrected values. When a later summary gives an approximate number, keep the original exact number. When the first segment is already a working context, update it with the later segments and keep its details that are still true. Keep early fixes and decisions when they still matter. Keep secrets and forgotten material out. Do not claim work succeeded without evidence. Keep the result smaller than the observations.`;
+Merge duplicates and keep corrected values. When a later summary gives an approximate number, keep the original exact number. Keep early fixes and decisions when they still matter. Keep secrets and forgotten material out. Do not claim work succeeded without evidence. Keep the result smaller than the observations.`;
 
 export function consolidationUser(segments: readonly string[]): string {
   return [

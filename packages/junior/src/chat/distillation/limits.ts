@@ -1,0 +1,16 @@
+export const DISTILLATION_FLOOR_RATIO = 0.25;
+export const IN_TURN_UNREAD_TOKENS = 64_000;
+export const MIN_SEGMENT_TOKENS = 8_000;
+export const MAX_SEGMENT_TOKENS = 24_000;
+export const MAX_SEGMENT_OUTPUT_TOKENS = 4_096;
+
+export const DISTILLED_CONTEXT_RATIO = 0.25;
+export const KEPT_SEGMENTS_BUDGET_RATIO = 0.75;
+export const NEWEST_SEGMENTS_KEPT = 5;
+export const MIN_MERGED_OUTPUT_TOKENS = 1_024;
+export const MAX_MERGED_OUTPUT_TOKENS = 8_192;
+export const RANKING_INSTRUCTIONS = 3;
+export const RANKING_INSTRUCTION_CHARS = 1_000;
+
+export const RAW_TAIL_TOKENS = 20_000;
+export const COVERED_UNREAD_RATIO = 0.25;

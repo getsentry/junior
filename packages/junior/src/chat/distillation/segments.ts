@@ -67,11 +67,31 @@ export async function loadSegments(
   ];
 }
 
-export function currentSegments(segments: readonly Segment[]): Segment[] {
-  const replaced = new Set(segments.flatMap(({ replaces = [] }) => replaces));
-  return segments
-    .filter(({ seq }) => !replaced.has(seq))
-    .sort((left, right) => left.lastSeq - right.lastSeq);
+export function liveSegments(stored: readonly Segment[]): {
+  current: Segment[];
+  originals: Segment[];
+} {
+  const summary = stored
+    .filter(({ summarySeq }) => summarySeq !== undefined)
+    .at(-1);
+  const afterSummary = stored.filter(
+    ({ lastSeq, summarySeq }) =>
+      summarySeq === undefined && lastSeq > (summary?.lastSeq ?? -1),
+  );
+  const originals = afterSummary.filter(({ generation }) => generation === 0);
+  const merged = afterSummary
+    .filter(
+      ({ generation, seq }) => generation > 0 && seq > (summary?.seq ?? -1),
+    )
+    .at(-1);
+  return {
+    originals,
+    current: [
+      ...(summary ? [summary] : []),
+      ...(merged ? [merged] : []),
+      ...originals.filter(({ seq }) => !merged?.replaces?.includes(seq)),
+    ].sort((left, right) => left.firstSeq - right.firstSeq),
+  };
 }
 
 export async function storeSegment(

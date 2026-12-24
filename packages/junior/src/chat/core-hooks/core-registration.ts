@@ -107,6 +107,7 @@ export interface DistillableHistory {
 export interface DistilledHistory {
   coveredSeq: number;
   historyVersion: number;
+  spanAttributes: Record<string, number>;
   summary: string;
 }
 
@@ -114,7 +115,7 @@ export interface HistoryDistillationHooks {
   observe(threadId: string, signal: AbortSignal): Promise<boolean>;
   optedIn(threadId: string): Promise<boolean>;
   progress(
-    history: DistillableHistory,
+    history: DistillableHistory & { duringTurn: boolean; promptTokens: number },
   ): Promise<{ covers: boolean; due: boolean } | undefined>;
   replacement(input: {
     contextWindowTokens: number;

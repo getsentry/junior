@@ -32,6 +32,7 @@ import {
   toolPairs,
 } from "../fixtures/distillation";
 import { createAssistantMessage } from "../fixtures/model-stream";
+import { mockRetrievalModels } from "../fixtures/retrieval-models";
 import { buildJuniorSqlThread } from "../fixtures/sql";
 import {
   MODEL,
@@ -197,26 +198,13 @@ const loadHistory = async () =>
   );
 
 describe("context distillation", () => {
-  it("stores segments during a long Turn, well below the idle mark", async () => {
+  it("stores segments during a long Turn, from the floor and 64k unread tokens", async () => {
     const app = distillingApp(testApp());
-    const { sql } = engine.fixture;
     await optIn(app.sql, THREAD_ID);
     const gateway = await installGateway();
     observeWith(gateway, OBSERVATION);
     const { contextWindowTokens } = app.config.bot;
     const start = Date.now() - 10_000;
-    const inputTokens = 45_000;
-    expect(inputTokens).toBeLessThan(
-      getAgentIdleCompactionMarkTokens(MODEL.id, contextWindowTokens),
-    );
-    const turnId = await commitTurn(sql, THREAD_ID, [
-      person(ASK, start),
-      ...toolPairs(["step 0", "step 1", "step 2"], start, {
-        input: inputTokens,
-        cacheRead: 0,
-        cacheWrite: 0,
-      }),
-    ]);
     const sent: BackgroundCompactionMessage[] = [];
     const beforeModelCall = turnCompaction({
       app,
@@ -226,27 +214,44 @@ describe("context distillation", () => {
         send: async (message) => void sent.push(message),
       },
     });
-    const call = async () =>
+    const call = async (results: number, inputTokens: number) => {
+      const turnId = await commitTurn(engine.fixture.sql, THREAD_ID, [
+        person(ASK, Date.now()),
+        ...toolPairs(
+          Array.from({ length: results }, (_, index) => `step ${index}`),
+          start,
+          { input: inputTokens, cacheRead: 0, cacheWrite: 0 },
+        ),
+      ]);
       await beforeModelCall(
         claimedTurn(turnId),
         modelCallRequest(await loadHistory()),
         AbortSignal.timeout(30_000),
       );
+      return sent.splice(0);
+    };
+    const floor = contextWindowTokens / 4;
 
-    expect(await call()).toBeUndefined();
-    expect(await call()).toBeUndefined();
-    expect(sent).toHaveLength(1);
-    expect(await runJobs(app, sent.splice(0))).toEqual([]);
+    expect(await call(3, floor)).toEqual([]);
+    expect(await call(2, floor - 1)).toEqual([]);
+    const requested = await call(1, floor);
+    expect(requested).toHaveLength(1);
+    expect(await call(1, floor)).toEqual([]);
+
+    expect(await runJobs(app, requested)).toEqual([]);
     expect(sources(gateway).join()).toContain("step 0 checksum");
-    expect(
-      (await loadSegments(app, THREAD_ID)).map(({ observations }) =>
-        observations.split("\n").at(-1),
-      ),
-    ).toEqual([OBSERVATION, OBSERVATION]);
-
-    expect(await call()).toBeUndefined();
-    expect(sent).toEqual([]);
+    expect(await loadSegments(app, THREAD_ID)).not.toEqual([]);
+    expect(await call(1, floor)).toEqual([]);
     expect(await eventsOfType("compaction")).toEqual([]);
+  });
+
+  it("does nothing at the end of a Turn below the floor", async () => {
+    const app = distillingApp(testApp());
+    await optIn(app.sql, THREAD_ID);
+
+    expect(
+      await endLongTurn(app, app.config.bot.contextWindowTokens / 4 - 1),
+    ).toEqual([]);
   });
 
   it("swaps segments in with no summary call and never reads history twice", async () => {
@@ -343,26 +348,66 @@ describe("context distillation", () => {
     expect(swapped).not.toContain("late 0 checksum");
   });
 
-  it("merges the oldest segments over the budget and keeps the newest five", async () => {
+  async function fillBudget(app: AppContext, gateway: Gateway) {
+    for (let index = 0; index < 24; index += 1) {
+      gateway.replyObject(
+        index === 0 ? `${EARLY_RESULT} checksum` : "Extract NEW observations",
+        { observations: `Fact ${index}. ${"detail ".repeat(1_500)}` },
+      );
+    }
+    gateway.replyObject("Merge the segments", { observations: MERGED });
+    await runJobs(app, await endLongTurn(app));
+  }
+
+  const factIn = (text: string, fact: number) => text.includes(`Fact ${fact}.`);
+
+  it("keeps the most relevant and the newest segments over the budget, and ranks merged ones again", async () => {
     const app = distillingApp(testApp(), SMALL_WINDOW);
     await optIn(app.sql, THREAD_ID);
     const gateway = await installGateway();
-    const long = `${OBSERVATION} ${"detail ".repeat(1_500)}`;
-    observeWith(gateway, long);
-    gateway.replyObject("Merge the segments", { observations: MERGED });
-
-    await runJobs(app, await endLongTurn(app));
-
-    const stored = await loadSegments(app, THREAD_ID);
-    const merged = stored.at(-1)!;
-    expect(merged).toMatchObject({
-      generation: 1,
-      observations: MERGED,
-      replaces: stored.slice(0, -6).map(({ seq }) => seq),
+    let relevant = 0;
+    const ranked = await mockRetrievalModels({
+      rerank: (_query, document) => (factIn(document, relevant) ? 1 : 0),
     });
-    const swapped = await swapOnIdle(app);
-    expect(swapped).toContain("The deploy of build 7421 is done.");
-    expect(swapped).not.toContain(`${EARLY_RESULT} checksum`);
+    await fillBudget(app, gateway);
+
+    expect(ranked.at(-1)!.query).toContain(FIRST_ASK);
+    const first = await swapOnIdle(app);
+    expect(factIn(first, 0)).toBe(true);
+    expect(first).toContain("The deploy of build 7421 is done.");
+    const stored = await loadSegments(app, THREAD_ID);
+    const originals = stored.filter(({ generation }) => generation === 0);
+    const merged = stored.at(-1)!;
+    expect(merged.generation).toBe(1);
+    for (const { seq } of originals.slice(-5)) {
+      expect(merged.replaces).not.toContain(seq);
+    }
+    relevant = originals.findIndex(({ seq }) => merged.replaces!.includes(seq));
+    expect(factIn(first, relevant)).toBe(false);
+
+    gateway.replyObject("Merge the segments", { observations: MERGED });
+    await runJobs(app, await endLaterTurn(app, 8));
+    const second = await swapOnIdle(app);
+    expect(factIn(second, relevant)).toBe(true);
+    expect(second.split("The deploy of build 7421 is done.")).toHaveLength(2);
+  });
+
+  it("keeps the most recent segments when the reranker fails", async () => {
+    const app = distillingApp(testApp(), SMALL_WINDOW);
+    await optIn(app.sql, THREAD_ID);
+    const gateway = await installGateway();
+    await mockRetrievalModels({ rerank: () => undefined });
+    await fillBudget(app, gateway);
+
+    const { replaces = [] } = (await loadSegments(app, THREAD_ID)).at(-1)!;
+    const originals = (await loadSegments(app, THREAD_ID)).filter(
+      ({ generation }) => generation === 0,
+    );
+    expect(replaces.length).toBeGreaterThan(0);
+    expect(replaces).toEqual(
+      originals.slice(0, replaces.length).map(({ seq }) => seq),
+    );
+    expect(originals.length - replaces.length).toBeGreaterThan(5);
   });
 
   it("uses the segments of the Thread that a child forked", async () => {

@@ -106,6 +106,7 @@ export async function requestBeforeModelCall(
   const { historyVersion, replacementSeq } = request;
   if (
     await requestDistillation(deps.app, deps.queue, {
+      duringTurn: true,
       entries: request.history,
       historyVersion,
       modelId: prefix.modelId,
@@ -180,6 +181,7 @@ export async function requestAfterTurnEnded(
   if (
     await requestDistillation(deps.app, deps.queue, {
       ...agentHistory,
+      duringTurn: false,
       modelId: reply.model,
       threadId,
     })
