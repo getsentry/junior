@@ -2,13 +2,13 @@ import type { AppContext } from "@/app/context-types";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
 import { completeDecision, type ThreadModelCost } from "@/chat/core-model";
 import { ProviderError } from "@/chat/services/provider-error";
+import type { CapabilityEntry } from "@/chat/tool-support/capability-pool";
 import {
-  listCatalogTools,
-  searchCatalogTools,
+  listCapabilities,
+  searchCapabilities,
 } from "@/chat/tool-support/catalog-search";
-import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 
-const MAX_PICKED_TOOLS = 3;
+const MAX_PICKED = 3;
 const DECISION_TIMEOUT_MS = 5_000;
 const MAX_CHOICE_OPTIONS = 255;
 const NONE_OPTION = "none";
@@ -20,37 +20,45 @@ const SOURCE_PREFERENCE =
 
 type DecisionOutcome = "picked" | "none" | "keyword_lead" | "fallback";
 
-export interface CatalogToolMatches {
-  matches: string[];
-  exactToolName?: string;
+export interface CapabilityMatches {
+  matches: CapabilityEntry[];
+  exactMatch?: CapabilityEntry;
   decision?: DecisionOutcome;
 }
 
-interface CatalogToolQuery {
+interface CapabilityQuery {
   cost: ThreadModelCost;
+  pool: CapabilityEntry[];
   query: string;
   signal?: AbortSignal | undefined;
   source: string | null;
-  tools: Record<string, AnyToolDefinition>;
 }
 
-function toolCriterion(name: string, definition: AnyToolDefinition): string {
-  const source = definition.source ? ` (source: ${definition.source.id})` : "";
-  return `${name}${source}: ${definition.description.replace(/\s+/g, " ").trim()}`;
+export function capabilityLabel({ id, kind, name }: CapabilityEntry): string {
+  return kind === "tool" ? name : id;
 }
 
-async function decideTools(
+function capabilityCriterion(entry: CapabilityEntry): string {
+  const { kind, definition } = entry;
+  const source =
+    kind === "tool" && definition.source
+      ? ` (source: ${definition.source.id})`
+      : "";
+  return `${capabilityLabel(entry)}${source}: ${definition.description.replace(/\s+/g, " ").trim()}`;
+}
+
+async function decideCapabilities(
   app: Pick<AppContext, "config" | "stores">,
-  { cost, query, signal, source, tools }: CatalogToolQuery,
-  candidates: string[],
-): Promise<string[] | undefined> {
+  { cost, query, signal, source }: CapabilityQuery,
+  candidates: CapabilityEntry[],
+): Promise<CapabilityEntry[] | undefined> {
   const modelId = app.config.bot.decisionModelId;
   const options = new Map(
-    candidates.map((name, index) => [`tool_${index}`, name]),
+    candidates.map((entry, index) => [`tool_${index}`, entry]),
   );
   const criteria: Record<string, string> = {};
-  for (const [option, name] of options) {
-    criteria[option] = toolCriterion(name, tools[name]!);
+  for (const [option, entry] of options) {
+    criteria[option] = capabilityCriterion(entry);
   }
   criteria[NONE_OPTION] = NONE_CRITERION;
   const timeout = AbortSignal.timeout(DECISION_TIMEOUT_MS);
@@ -83,7 +91,7 @@ async function decideTools(
       .filter((option) => option !== choice && probabilityOf(option) > 0)
       .sort((left, right) => probabilityOf(right) - probabilityOf(left));
     return [choice, ...others]
-      .slice(0, MAX_PICKED_TOOLS)
+      .slice(0, MAX_PICKED)
       .map((option) => options.get(option)!);
   } catch (error) {
     if (
@@ -103,35 +111,39 @@ async function decideTools(
   }
 }
 
-export async function findCatalogTools(
+export async function findCapabilities(
   app: Pick<AppContext, "config" | "stores">,
-  args: CatalogToolQuery,
-): Promise<CatalogToolMatches> {
-  const { matches, ranked, clearLead, exactToolName } = searchCatalogTools(
-    args.tools,
-    args.query,
-    args.source,
-  );
-  if (exactToolName) return { matches, exactToolName };
-  const eligible = listCatalogTools(args.tools, args.source);
+  args: CapabilityQuery,
+): Promise<CapabilityMatches> {
+  const entryById = new Map(args.pool.map((entry) => [entry.id, entry]));
+  const entriesOf = (ids: string[]) => ids.map((id) => entryById.get(id)!);
+  const search = searchCapabilities(args.pool, args.query, args.source);
+  const matches = entriesOf(search.matches);
+  if (search.exactMatch) {
+    return { matches, exactMatch: entryById.get(search.exactMatch)! };
+  }
+  const eligible = listCapabilities(args.pool, args.source);
   const candidates =
     eligible.length < MAX_CHOICE_OPTIONS
       ? eligible
-      : ranked.slice(0, MAX_CHOICE_OPTIONS - 1);
+      : entriesOf(search.ranked.slice(0, MAX_CHOICE_OPTIONS - 1));
   if (candidates.length === 0) return { matches: [] };
   const startedAt = Date.now();
-  const picked = await decideTools(app, args, candidates);
-  const [decision, found]: [DecisionOutcome, string[]] =
+  const picked = await decideCapabilities(app, args, candidates);
+  const clearLead = search.clearLead && entryById.get(search.clearLead);
+  const [decision, found]: [DecisionOutcome, CapabilityEntry[]] =
     picked === undefined
       ? ["fallback", matches]
       : picked.length > 0
         ? ["picked", picked]
-        : clearLead !== undefined
+        : clearLead
           ? ["keyword_lead", [clearLead]]
           : ["none", []];
+  const [keywordFirst] = entriesOf(search.ranked.slice(0, 1));
   setSpanAttributes({
-    "app.tool_search.keyword.first_tool_name": ranked[0],
-    "app.tool_search.keyword.clear": clearLead !== undefined,
+    "app.tool_search.keyword.first_tool_name":
+      keywordFirst && capabilityLabel(keywordFirst),
+    "app.tool_search.keyword.clear": Boolean(clearLead),
     "app.tool_search.rerank.candidate.count": candidates.length,
     "app.tool_search.rerank.outcome": decision,
     "app.tool_search.rerank_ms": Date.now() - startedAt,
