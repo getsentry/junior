@@ -2,19 +2,23 @@ import { describeEval } from "vitest-evals";
 import { toolSearchEvals } from "../../src/tool-search-harness";
 
 describeEval("Tool Search", toolSearchEvals, (it) => {
-  it("when no GitHub tool lists issues, it says that none fits", async ({
+  it("when no GitHub tool lists issues, it picks the issue skill", async ({
     run,
   }) => {
-    await run({ query: "list issues", source: "github", expected: null });
+    await run({
+      query: "list issues",
+      source: "github",
+      expected: "skill:github-issues",
+    });
   });
 
-  it("when no GitHub tool merges a pull request, it says that none fits", async ({
+  it("when no GitHub tool merges a pull request, it picks the code skill", async ({
     run,
   }) => {
     await run({
       query: "merge a pull request",
       source: "github",
-      expected: null,
+      expected: "skill:github-code",
     });
   });
 
@@ -28,10 +32,14 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
     });
   });
 
-  it("when no GitHub tool deletes a branch, it says that none fits", async ({
+  it("when no GitHub tool deletes a branch, it picks the code skill", async ({
     run,
   }) => {
-    await run({ query: "delete a branch", source: "github", expected: null });
+    await run({
+      query: "delete a branch",
+      source: "github",
+      expected: "skill:github-code",
+    });
   });
 
   it("when the agent tool is not in the catalog, it says that none fits", async ({
@@ -50,10 +58,14 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
     });
   });
 
-  it("when one tool has the action and another the object, it says that none fits", async ({
+  it("when one tool has the action and another the object, it picks the skill", async ({
     run,
   }) => {
-    await run({ query: "create repository", source: "github", expected: null });
+    await run({
+      query: "create repository",
+      source: "github",
+      expected: "skill:github-code",
+    });
   });
 
   it("when the query names the provider, it picks that provider's tool", async ({
@@ -128,14 +140,14 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
     });
   });
 
-  it("when none of several actions has a tool, it says that none fits", async ({
+  it("when none of several actions has a tool, it picks the skill", async ({
     run,
   }) => {
     await run({
       query:
         "GitHub read file contents at ref, search code, list commits by author",
       source: "github",
-      expected: null,
+      expected: "skill:github-code",
     });
   });
 
