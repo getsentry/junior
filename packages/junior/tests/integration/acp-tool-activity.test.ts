@@ -2,10 +2,14 @@ import * as acp from "@agentclientprotocol/sdk";
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { createAcpThreads } from "@/api/acp/threads";
+import { createEngineContext } from "@/turn-steps/engine-context";
 import { ACP_TEST_URL, withAcpClient } from "../fixtures/acp-http";
 import { heldReply } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
+import { patchConfig } from "../fixtures/config";
 import { createEngineFixture } from "../fixtures/engine";
+import { createWaitUntilCollector } from "../fixtures/wait-until";
 
 const testApp = useAppContext();
 const ORIGIN = new URL(ACP_TEST_URL).origin;
@@ -37,6 +41,56 @@ async function openSession(context: acp.ClientContext): Promise<string> {
     .object({ sessionId: z.string() })
     .parse(await context.request(acp.methods.agent.session.new, newSession))
     .sessionId;
+}
+
+function toolStatus(status: acp.ToolCallStatus): acp.SessionUpdate {
+  return {
+    sessionUpdate: "tool_call_update",
+    toolCallId: "cancelled-call",
+    status,
+  };
+}
+
+async function promptMessageIds(
+  { events }: Pick<Awaited<ReturnType<typeof createEngineFixture>>, "events">,
+  threadId: string,
+): Promise<string[]> {
+  return (await events(threadId))
+    .filter(({ type }) => type === "turn_started")
+    .flatMap(
+      ({ payload }) =>
+        z.object({ inputMessageIds: z.array(z.string()) }).parse(payload)
+          .inputMessageIds,
+    );
+}
+
+async function replayPrompt(
+  threadId: string,
+  messageId: string | undefined,
+): Promise<acp.SessionUpdate[]> {
+  if (!messageId) throw new Error("The Turn has no prompt");
+  const app = patchConfig(testApp(), { dashboard: { baseURL: ORIGIN } });
+  const threads = createAcpThreads(app, {
+    sql: app.sql,
+    coreTurns: createEngineContext(app),
+    eventStore: app.stores.events,
+    state: app.state,
+    waitUntil: createWaitUntilCollector().fn,
+  });
+  const updates: acp.SessionUpdate[] = [];
+  let afterCursor = 0;
+  for (let read = 0; read < 10; read += 1) {
+    const page = await threads.readTurn({
+      afterCursor,
+      threadId,
+      messageId,
+      turnId: messageId,
+    });
+    updates.push(...page.updates);
+    if (page.terminal) return updates;
+    afterCursor = page.cursor;
+  }
+  throw new Error("The replayed prompt did not end");
 }
 
 describe("ACP tool activity", { timeout: 60_000 }, () => {
@@ -138,37 +192,110 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
     ]);
   });
 
-  it("ends a running tool call when the client cancels the prompt", async () => {
+  it("ends a cancelled tool call once, and keeps each Turn's activity apart", async () => {
     const { client, fixture } = await acpFixture();
     const first = heldReply({
       text: "",
-      toolCalls: [{ name: "bash", arguments: { command: "sleep 20" } }],
+      toolCalls: [
+        {
+          name: "bash",
+          arguments: { command: "sleep 20" },
+          id: "cancelled-call",
+        },
+      ],
     });
-    fixture.model.reply(first);
-    const statuses: unknown[] = [];
+    const second = heldReply({
+      text: "",
+      toolCalls: [
+        {
+          name: "bash",
+          arguments: { command: "printf 'a,b' > next.csv" },
+          id: "write-call",
+        },
+      ],
+    });
+    fixture.model.reply(
+      first,
+      second,
+      {
+        text: "",
+        toolCalls: [
+          {
+            name: "sendFiles",
+            arguments: { files: [{ path: "next.csv" }] },
+            id: "send-call",
+          },
+        ],
+      },
+      "NEXT-DONE",
+    );
+    const updates: acp.SessionUpdate[] = [];
+    let sessionId = "";
     const run = withAcpClient(testApp(), {
       ...client,
       onUpdate: (update) => {
-        if ("status" in update) statuses.push(update.status);
+        if (update.sessionUpdate !== "session_info_update") {
+          updates.push(update);
+        }
       },
       run: async (context) => {
-        const sessionId = await openSession(context);
-        const prompt = context.request(acp.methods.agent.session.prompt, {
+        sessionId = await openSession(context);
+        const cancelled = context.request(acp.methods.agent.session.prompt, {
           sessionId,
           prompt: [{ type: "text", text: "Wait." }],
         });
-        await vi.waitFor(() => expect(statuses).toContain("in_progress"), {
-          timeout: 15_000,
-        });
+        await vi.waitFor(
+          () => expect(updates).toContainEqual(toolStatus("in_progress")),
+          { timeout: 15_000 },
+        );
         await context.notify(acp.methods.agent.session.cancel, { sessionId });
-        return await prompt;
+        await expect(cancelled).resolves.toEqual({ stopReason: "cancelled" });
+        const cancelledUpdates = updates.splice(0);
+        await context.request(acp.methods.agent.session.prompt, {
+          sessionId,
+          prompt: [{ type: "text", text: "Send me the next report." }],
+        });
+        return { cancelledUpdates, nextUpdates: updates.splice(0) };
       },
     });
     await first.requested;
     first.release();
+    await second.requested;
+    second.release();
     await fixture.drain();
 
-    await expect(run).resolves.toEqual({ stopReason: "cancelled" });
-    expect(statuses).toEqual(["pending", "in_progress", "failed"]);
+    const { cancelledUpdates, nextUpdates } = await run;
+    expect(cancelledUpdates).toEqual([
+      {
+        sessionUpdate: "tool_call",
+        toolCallId: "cancelled-call",
+        title: "bash: sleep 20",
+        kind: "execute",
+        status: "pending",
+      },
+      toolStatus("in_progress"),
+      toolStatus("failed"),
+    ]);
+    expect(nextUpdates).toMatchObject([
+      { toolCallId: "write-call", status: "pending" },
+      { toolCallId: "write-call", status: "in_progress" },
+      { toolCallId: "write-call", status: "completed" },
+      { toolCallId: "send-call", status: "pending" },
+      { toolCallId: "send-call", status: "in_progress" },
+      { sessionUpdate: "agent_message_chunk" },
+      { toolCallId: "send-call", status: "completed" },
+      { content: { text: "NEXT-DONE" } },
+    ]);
+
+    const [cancelledTurn, nextTurn] = await promptMessageIds(
+      fixture,
+      sessionId,
+    );
+    await expect(replayPrompt(sessionId, cancelledTurn)).resolves.toEqual(
+      cancelledUpdates,
+    );
+    await expect(replayPrompt(sessionId, nextTurn)).resolves.toEqual(
+      nextUpdates,
+    );
   });
 });

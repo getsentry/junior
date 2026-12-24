@@ -28,7 +28,11 @@ import { setThreadTitle } from "@/threads/sql/title";
 import { readThreadTitle } from "@/chat/notifications/thread-title";
 import { fileMessages } from "./files";
 import { placeByTime, readQuestionMessages } from "./questions";
-import { toolUpdates, unfinishedToolUpdates } from "./tool-activity";
+import {
+  toolUpdates,
+  unfinishedToolUpdates,
+  withoutEarlierToolResults,
+} from "./tool-activity";
 import { loadTurnStart, turnTerminalKey } from "@/threads/turn-lifecycle";
 
 const EVENT_PAGE_SIZE = 50;
@@ -296,13 +300,30 @@ export function createAcpThreads(
           "turn_failed",
         ],
       });
-      const cursor = page.events.at(-1)?.seq ?? afterCursor;
-      const turnStart = page.events.some(
-        ({ data }) => data.type === "attachments_delivered",
-      )
-        ? await loadTurnStart(app, threadId, turnId)
-        : undefined;
-      const updates = page.events.flatMap((event): acp.SessionUpdate[] => {
+      const [turnStart, terminalEvent] = await Promise.all([
+        page.events.length > 0
+          ? loadTurnStart(app, threadId, turnId)
+          : undefined,
+        options.eventStore.loadByIdempotencyKey(
+          threadId,
+          turnTerminalKey(turnId),
+        ),
+      ]);
+      const cursor = Math.max(
+        page.events.at(-1)?.seq ?? afterCursor,
+        turnStart?.seq ?? 0,
+      );
+      const events = await withoutEarlierToolResults(options.sql.db(), {
+        events: turnStart
+          ? page.events.filter(
+              ({ seq }) =>
+                seq > turnStart.seq && seq <= (terminalEvent?.seq ?? Infinity),
+            )
+          : [],
+        threadId,
+        turnId,
+      });
+      const updates = events.flatMap((event): acp.SessionUpdate[] => {
         const { data } = event;
         if (data.type === "message") {
           return isTurnReplyMessage(event, turnId)
@@ -316,18 +337,12 @@ export function createAcpThreads(
             : [];
         }
         if (data.type === "attachments_delivered") {
-          return turnStart && event.seq > turnStart.seq
-            ? fileMessages(app, threadId, event).map(messageUpdate)
-            : [];
+          return fileMessages(app, threadId, event).map(messageUpdate);
         }
         return toolUpdates(event, turnId);
       });
 
       let terminal: TurnTerminal | undefined;
-      const terminalEvent = await options.eventStore.loadByIdempotencyKey(
-        threadId,
-        turnTerminalKey(turnId),
-      );
       if (terminalEvent && terminalEvent.seq <= cursor) {
         const data = terminalEvent.data;
         if (data.type === "turn_completed" && data.turnId === turnId) {
