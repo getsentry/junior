@@ -128,6 +128,34 @@ if (!Sentry.getClient()) {
 
 let testThreadId: string | undefined;
 
+export interface ModelCall {
+  model: string;
+  promptName: string | undefined;
+  startMs: number;
+  endMs: number;
+  inputTokens: number;
+  cachedTokens: number;
+  outputTokens: number;
+  costUsd: number;
+}
+
+export function testModelCalls(): ModelCall[] {
+  const text = (span: SpanJSON, key: string) => {
+    const value = span.attributes?.[key];
+    return typeof value === "string" ? value : undefined;
+  };
+  return (callsByThread.get(testThreadId ?? "") ?? []).map((span) => ({
+    model: text(span, "gen_ai.request.model") ?? "unknown",
+    promptName: text(span, "gen_ai.prompt.name"),
+    startMs: span.start_timestamp * 1000,
+    endMs: (span.end_timestamp ?? span.start_timestamp) * 1000,
+    inputTokens: number(span, "gen_ai.usage.input_tokens"),
+    cachedTokens: number(span, "gen_ai.usage.cache_read.input_tokens"),
+    outputTokens: number(span, "gen_ai.usage.output_tokens"),
+    costUsd: costUsd(span),
+  }));
+}
+
 aroundEach(async (runTest) => {
   const threadId = randomUUID();
   testThreadId = threadId;

@@ -76,10 +76,11 @@ import {
   SLACK_TEAM_ID,
 } from "./slack";
 
-const IDLE_TIMEOUT_MS = 60_000;
+const DEFAULT_IDLE_TIMEOUT_MS = 60_000;
 const INPUT_SETTLE_MS = 1_500;
 
 export interface FixtureTestContext {
+  idleTimeoutMs?: number | undefined;
   task: {
     fullName: string;
     meta: {
@@ -102,6 +103,7 @@ export interface FixtureAgent {
   close(): Promise<void>;
   redeploy(options: JuniorAppOptions): Promise<void>;
   run: RunAgent;
+  optInToContextDistillation(): Promise<void>;
   createOtherSpace(name: string): Promise<{ id: string }>;
   readThreadSpace(
     threadId: string,
@@ -112,6 +114,7 @@ export async function createFixtureAgent(
   options: JuniorAppOptions,
   context: FixtureTestContext,
 ): Promise<FixtureAgent> {
+  const idleTimeoutMs = context.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
   const background = new Set<Promise<unknown>>();
   const backgroundErrors: unknown[] = [];
   const track = (task: Promise<unknown>) => {
@@ -199,7 +202,7 @@ export async function createFixtureAgent(
     const startedAtMs = Date.now();
     for (;;) {
       const deadline =
-        Math.max(startedAtMs, coreQueue.dueAtMs() ?? 0) + IDLE_TIMEOUT_MS;
+        Math.max(startedAtMs, coreQueue.dueAtMs() ?? 0) + idleTimeoutMs;
       const running = [...background];
       if (running.length === 0) {
         // oxlint-disable-next-line no-await-in-loop -- Wait for idle: each round checks the work that the round before started.
@@ -221,7 +224,7 @@ export async function createFixtureAgent(
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
         throw new Error(
-          `The agent was not idle within ${IDLE_TIMEOUT_MS / 1000} seconds`,
+          `The agent was not idle within ${idleTimeoutMs / 1000} seconds`,
         );
       }
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -839,10 +842,23 @@ export async function createFixtureAgent(
   const createOtherSpace = (name: string) =>
     createSpace(api, OTHER_WEB_VIEWER_EMAIL, name);
 
+  const optInToContextDistillation = async () => {
+    const response = await api.request("/api/context-distillation", {
+      ...jsonRequest(WEB_VIEWER_EMAIL, { enabled: true }),
+      method: "PUT",
+    });
+    if (response.status !== 200) {
+      throw new Error(
+        `Context distillation returned ${response.status}: ${await response.text()}`,
+      );
+    }
+  };
+
   return {
     run,
     close,
     redeploy,
+    optInToContextDistillation,
     createOtherSpace,
     readThreadSpace: (threadId) =>
       readThreadSpace(api, WEB_VIEWER_EMAIL, threadId),

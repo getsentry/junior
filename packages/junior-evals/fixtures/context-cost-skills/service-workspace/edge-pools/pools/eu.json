@@ -1,0 +1,6 @@
+{
+  "region": "eu",
+  "origins": [
+    { "name": "edge-cache-a", "port": 8080, "weight": 100, "ttlSeconds": 120 }
+  ]
+}

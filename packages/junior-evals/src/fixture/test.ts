@@ -14,12 +14,14 @@ export type { Reply, ToolCall, Turn, TurnStatus } from "./results";
 declare module "vitest" {
   export interface ProvidedContext {
     agentOptionsModule?: string;
+    idleTimeoutMs?: number;
   }
 }
 
 interface TestAgent {
   run: RunAgent;
   redeploy: (options?: JuniorAppOptions) => Promise<void>;
+  optInToContextDistillation: () => Promise<void>;
   createOtherSpace: (name: string) => Promise<{ id: string }>;
   readThreadSpace: (
     threadId: string,
@@ -30,18 +32,20 @@ interface AgentFixtures {
   app: AppContext;
   agent: (options?: JuniorAppOptions) => Promise<TestAgent>;
   agentOptionsModule: string | undefined;
+  idleTimeoutMs: number | undefined;
   run: RunAgent;
 }
 
 export const test = baseTest.extend<AgentFixtures>({
   agentOptionsModule: [undefined, { injected: true }],
+  idleTimeoutMs: [undefined, { injected: true }],
   // oxlint-disable-next-line no-empty-pattern -- Vitest reads the fixtures that a fixture uses from this pattern.
   app: async ({}, use) => {
     await use(
       createTestAppContext({ options: { limits: { eventWaitMs: 0 } } }),
     );
   },
-  agent: async ({ agentOptionsModule, task }, use) => {
+  agent: async ({ agentOptionsModule, idleTimeoutMs, task }, use) => {
     let created: FixtureAgent | undefined;
     await use(async (options = {}) => {
       if (created) {
@@ -51,13 +55,18 @@ export const test = baseTest.extend<AgentFixtures>({
         ? ((await import(agentOptionsModule)) as { default: JuniorAppOptions })
             .default
         : {};
-      created = await createFixtureAgent({ ...defaults, ...options }, { task });
+      created = await createFixtureAgent(
+        { ...defaults, ...options },
+        { idleTimeoutMs, task },
+      );
       const agent = created;
       return {
         run: (input, callOptions) =>
           runEvalWork(() => agent.run(input, callOptions)),
         redeploy: (next = {}) =>
           runEvalWork(() => agent.redeploy({ ...defaults, ...next })),
+        optInToContextDistillation: () =>
+          runEvalWork(() => agent.optInToContextDistillation()),
         createOtherSpace: (name) =>
           runEvalWork(() => agent.createOtherSpace(name)),
         readThreadSpace: (threadId) =>

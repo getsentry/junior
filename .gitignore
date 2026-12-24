@@ -20,6 +20,8 @@ packages/junior-evals/behavioral-results*.json
 packages/junior-evals/integration-results*.json
 packages/junior-evals/guardian-results*.json
 packages/junior-evals/classifiers-results*.json
+packages/junior-evals/context-cost-results*.jsonl
+packages/junior-evals/segment-ranking-results*.json
 packages/junior-evals/eval-results/
 .env*
 test-results/

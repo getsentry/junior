@@ -1,0 +1,596 @@
+[
+  {
+    "name": "platform",
+    "workstreams": [
+      {
+        "id": "upload-retries",
+        "start": 0,
+        "gapAfter": 9,
+        "episodes": [
+          "Large file uploads fail for customers on slow links. The agent finds that upload/client.ts restarts the whole file when one 8 MB part times out after 20 seconds.",
+          "The person decides that uploads resume from the last finished part. The agent adds partIndex to the upload session row and keeps the part size at 8 MB.",
+          "The agent tries a longer timeout of 60 seconds for parts. The failure rate stays at 11 percent, so the timeout is not the cause and the change is reverted.",
+          "The agent finds that the storage proxy closes idle connections after 15 seconds. It sets keepAliveMs to 10000 in upload/transport.ts and the failure rate drops to 2 percent.",
+          "The person asks for at most 5 attempts for each part with exponential backoff that starts at 400 ms. The agent adds this in upload/retry.ts with a test for the sixth attempt.",
+          "The integration test for resumed uploads fails with ETAG_MISMATCH because the test bucket returns weak ETags. The agent strips the W/ prefix in compareEtag().",
+          "The agent opens PR 812 for resumed uploads. The reviewer asks for a metric upload.part.resumed and for removal of the old restartUpload() function.",
+          "The metric is added. The removal of restartUpload() stays open, because the desktop client 4.2 still calls it until its next release."
+        ]
+      },
+      {
+        "id": "webhook-delivery",
+        "start": 3,
+        "gapAfter": 14,
+        "episodes": [
+          "Partner webhooks arrive twice. The agent sees that the dispatcher in hooks/dispatch.ts sends again when the partner answers after more than 5 seconds.",
+          "The person decides that each webhook carries an X-Delivery-Id header, so partners can drop repeats. The payload stays the same.",
+          "The agent compares fixed and exponential retry delays for webhooks. The person picks fixed delays of 1, 5, and 30 minutes, because partners asked for a known schedule.",
+          "After three failed deliveries a webhook goes to the dead letter table hooks_failed. The agent writes migration 0117 for it.",
+          "One partner, Northwind, returns 302 redirects. The person says not to follow redirects, for security reasons, and to mark the delivery as failed.",
+          "The agent adds a replay command, hooks replay --since, and tests it with 40 failed deliveries. All 40 go through.",
+          "Load test of the dispatcher: 900 deliveries per second with 6 workers. The queue table lock is the limit, not the network.",
+          "The person asks for an alert when hooks_failed grows by more than 50 rows in an hour. The agent proposes a monitor, and it waits for a channel name."
+        ]
+      },
+      {
+        "id": "search-index",
+        "start": 8,
+        "gapAfter": 6,
+        "episodes": [
+          "Search misses documents that were edited in the last hour. The agent finds that the index job reads updated_at in local time, while the database stores UTC.",
+          "The agent fixes the time zone in search/indexer.py and runs a backfill for two days. 18,204 documents are indexed again.",
+          "The person wants typo tolerance. The agent compares trigram matching and an edit distance of 1. Trigram matching wins on speed, 35 ms against 140 ms.",
+          "The full rebuild of the search index takes 6 hours. The agent splits it into 32 ranges by document id, and it finishes in 50 minutes.",
+          "During the rebuild, searches read a half-built index. The person decides on two indexes, blue and green, with a switch at the end by the alias docs_live.",
+          "The switch to the green index fails because the alias has a write lock. The agent adds a 30 second lock timeout and one retry.",
+          "Search ranking puts archived documents first. The agent adds a penalty of 0.4 for archived documents after a test with 60 queries.",
+          "The person asks to delete the old blue index after 7 days, not at once, so that a rollback stays possible. The cleanup job is not written yet."
+        ]
+      },
+      {
+        "id": "login-sessions",
+        "start": 12,
+        "gapAfter": 20,
+        "episodes": [
+          "People are signed out at random. The agent finds two auth servers with different signing keys, because server auth-3 missed the last key rotation.",
+          "The agent writes a runbook step to compare the key id on all auth servers with authctl keys list after each rotation.",
+          "The person decides that sessions last 14 days, and that an idle session ends after 72 hours. The old values were 30 days and no idle limit.",
+          "The change of the session length signs out 3 percent of people at once. The agent adds a grace period, so old sessions keep their first end date.",
+          "Safari drops the session cookie on the redirect from the identity provider. SameSite=Lax fixes it, SameSite=None was rejected because of tracking prevention.",
+          "The agent adds the device name to the session list page. The person wants the city left out for privacy.",
+          "A test for the idle limit is flaky, because it uses the real clock. The agent moves it to a fake clock and runs it 200 times.",
+          "The person asks for a button that ends all other sessions. The API route DELETE /sessions/others exists, but the button in the settings page is still open."
+        ]
+      },
+      {
+        "id": "invoice-export",
+        "start": 20,
+        "gapAfter": 8,
+        "episodes": [
+          "Finance needs a monthly CSV export of invoices. The person wants one row for each invoice line, with the tax rate as a separate column.",
+          "The totals of the export differ from the ledger by 0.01 on 37 invoices. The agent finds that the export rounds each line, and the ledger rounds only the total.",
+          "The person decides to follow the ledger: keep four decimals for each line, and round the total half to even.",
+          "The export runs out of memory at 90,000 invoices. The agent streams the rows with a cursor of 1,000 and the memory stays under 200 MB.",
+          "Finance opens the CSV in a German Excel, which needs a semicolon and a decimal comma. The agent adds the option --locale de.",
+          "Credit notes are missing in the export. The person says they belong in it as negative amounts, with type credit_note.",
+          "The export goes to the bucket finance-exports with the name invoices-YYYY-MM.csv. The person wants it on the second working day of each month, at 06:00 UTC.",
+          "The first scheduled export worked. Still open: finance has to confirm the numbers for February before the old manual report is switched off."
+        ]
+      },
+      {
+        "id": "audit-log-export",
+        "start": 27,
+        "gapAfter": 11,
+        "episodes": [
+          "A customer needs the audit log export for a compliance review. The agent finds that the export has only the last 30 days, because older rows are in cold storage.",
+          "The agent adds a restore step from cold storage. A restore of 12 months takes about 4 hours, so the export becomes a background job with an email at the end.",
+          "The person decides that the audit export is JSON Lines, not CSV, because the detail field is nested.",
+          "The export must leave out internal staff actions. The agent filters actor_type = staff, except for impersonation events, which the customer may see.",
+          "The signed download link lasts 24 hours. The person says one hour is too short for the customer's review process.",
+          "The checksum file of the audit export uses SHA-256. The customer's tool needs lower case hex with two spaces before the file name.",
+          "The agent finds that restored rows stay in the hot table and make it slow. It adds a cleanup that removes restored rows after 3 days.",
+          "The customer asks for a schedule of audit exports each quarter. The person says no schedule for now, a manual request is enough."
+        ]
+      },
+      {
+        "id": "database-indexes",
+        "start": 33,
+        "gapAfter": 10,
+        "episodes": [
+          "The orders page takes 9 seconds for large accounts. The agent finds a sequential scan on orders, because the filter on account_id and status has no index.",
+          "The agent adds the index orders_account_status_idx with CREATE INDEX CONCURRENTLY. The query goes from 9 seconds to 40 ms.",
+          "The index build fails once, because a long report query holds a snapshot. The agent drops the invalid index and builds it again at night.",
+          "The person asks which indexes are unused. The agent lists 14 with zero scans in 60 days, together 85 GB.",
+          "The person approves the removal of 11 of the 14 indexes. The three on the payments table stay, because the yearly report uses them.",
+          "After the removal, writes to orders are 18 percent faster. The disk use of the primary falls to 61 percent.",
+          "Autovacuum can't keep up on the table order_events. The agent sets autovacuum_vacuum_scale_factor to 0.02 for that table only.",
+          "The person wants a monthly check for unused indexes. The query is ready, but nobody decided where the report goes."
+        ]
+      },
+      {
+        "id": "build-times",
+        "start": 40,
+        "gapAfter": 5,
+        "episodes": [
+          "The CI build takes 31 minutes. The agent measures the steps: 14 minutes are the browser tests, and 7 minutes are the install of dependencies.",
+          "The agent caches the package store with a key from the lock file. The install step falls to 50 seconds.",
+          "The browser tests are split into 4 shards. The slowest shard takes 5 minutes, because checkout.spec.ts alone takes 4.",
+          "The person asks not to use larger runners, because of the budget. The agent splits checkout.spec.ts into three files instead.",
+          "A remote build cache gives wrong results, because the Node version is not in the cache key. The agent adds it, and clears the cache once.",
+          "The type check runs twice, in the build and in the lint job. The agent removes it from the lint job.",
+          "The build is at 11 minutes. The person's target is 10 minutes. The next step is the Docker image, which copies the test fixtures.",
+          "The agent adds a .dockerignore for the fixtures. The image is 480 MB smaller, and the build is at 9 minutes and 40 seconds."
+        ]
+      },
+      {
+        "id": "gdpr-deletion",
+        "start": 47,
+        "gapAfter": 7,
+        "episodes": [
+          "A deletion request must remove all data of a person in 30 days. The agent lists 23 tables with a person_id column, and 4 more that keep the email as text.",
+          "The person decides that comments stay, but the author becomes Deleted user. Files and profile data go away completely.",
+          "The agent writes the job erase_person with a dry run. The dry run for a test account finds 1,482 rows.",
+          "The analytics warehouse keeps events with the person id. The person wants the id hashed with a salt that is deleted after the job, not the events removed.",
+          "Backups keep deleted data for 35 days. The privacy policy already says this, so the agent changes nothing there.",
+          "The job fails on the table support_tickets because of a foreign key. The agent sets the key to null first, and then deletes.",
+          "Legal wants a proof for each deletion. The agent stores the date, the number of rows, and a request id, but no email.",
+          "The job is ready behind the flag erasure-v1. Legal has to approve the text of the confirmation mail before it is turned on."
+        ]
+      },
+      {
+        "id": "status-page",
+        "start": 55,
+        "gapAfter": 3,
+        "episodes": [
+          "The status page shows green while the API is down, because it checks only the load balancer. The agent adds a check of GET /v1/ping with a real database read.",
+          "The person wants three states: operational, degraded, and down. Degraded means more than 2 percent errors for 5 minutes.",
+          "The status page is hosted on the same cluster as the API. The agent moves it to a static host in another region.",
+          "The agent adds email subscriptions for status changes. The person asks for one mail per incident, not one for each state change.",
+          "The history of the status page keeps 90 days. Older incidents go to an archive page by year.",
+          "The uptime number on the page counts planned maintenance as downtime. The person decides that it does not count when it was announced 72 hours before.",
+          "The page fails an accessibility check, because the states differ only by color. The agent adds an icon and a text for each state.",
+          "The domain status.example.net needs a new certificate. The agent orders it, and the DNS record waits for the network team."
+        ]
+      }
+    ],
+    "queries": [
+      {
+        "kind": "named",
+        "relevant": "upload-retries",
+        "key": 7,
+        "instructions": [
+          "Is the icon for the degraded state done?",
+          "Good. And the archive page for old incidents?",
+          "Back to the resumable uploads: can we remove restartUpload() now, or does something still use it?"
+        ]
+      },
+      {
+        "kind": "paraphrase",
+        "relevant": "upload-retries",
+        "key": 3,
+        "instructions": [
+          "Thanks, the status page looks good.",
+          "Close that part.",
+          "A customer on hotel wifi says sending a 2 GB video breaks off again and again. What did we find out about that, and what did we change?"
+        ]
+      },
+      {
+        "kind": "named",
+        "relevant": "webhook-delivery",
+        "key": 7,
+        "instructions": [
+          "Did the network team answer about the DNS record?",
+          "OK, wait for them.",
+          "For the alert on failed webhooks, use the channel #partner-alerts. Set up the monitor as I described it."
+        ]
+      },
+      {
+        "kind": "paraphrase",
+        "relevant": "webhook-delivery",
+        "key": 4,
+        "instructions": [
+          "Did the network team answer about the DNS record?",
+          "OK, wait for them.",
+          "Northwind complains that our calls to their endpoint show as failed on our side. Is that something we chose?"
+        ]
+      },
+      {
+        "kind": "named",
+        "relevant": "search-index",
+        "key": 7,
+        "instructions": [
+          "Is the erasure job still behind its flag?",
+          "Legal answers tomorrow.",
+          "Write the cleanup job for the old blue search index, with the waiting time that we agreed on."
+        ]
+      },
+      {
+        "kind": "paraphrase",
+        "relevant": "login-sessions",
+        "key": 2,
+        "instructions": [
+          "Is the erasure job still behind its flag?",
+          "Legal answers tomorrow.",
+          "Someone complains that they had to enter their password again after a long weekend. Is that expected?"
+        ]
+      },
+      {
+        "kind": "same topic",
+        "relevant": "login-sessions",
+        "key": 7,
+        "instructions": [
+          "Let's go on with the session list in the settings.",
+          "Which route ends the other sessions?",
+          "Add the button for it."
+        ]
+      },
+      {
+        "kind": "near neighbour",
+        "relevant": "invoice-export",
+        "key": 6,
+        "instructions": [
+          "What is left on the status page?",
+          "Fine.",
+          "Finance wants their export one day later each month. Which day and hour is it now, and where does the file go?"
+        ]
+      },
+      {
+        "kind": "near neighbour",
+        "relevant": "audit-log-export",
+        "key": 3,
+        "instructions": [
+          "What is left on the status page?",
+          "Fine.",
+          "The compliance customer asks why some actions of our support people are in their export. What is in there, and why?"
+        ]
+      },
+      {
+        "kind": "near neighbour",
+        "relevant": "database-indexes",
+        "key": 4,
+        "instructions": [
+          "What is left on the status page?",
+          "Fine.",
+          "Someone wants to drop the remaining unused indexes on payments. Why did we keep those?"
+        ]
+      },
+      {
+        "kind": "paraphrase",
+        "relevant": "build-times",
+        "key": 3,
+        "instructions": [
+          "Is the mail for subscribers done?",
+          "Good.",
+          "Pull requests wait too long for green checks again. Go on where we stopped, and remember what I said about money."
+        ]
+      },
+      {
+        "kind": "same topic",
+        "relevant": "gdpr-deletion",
+        "key": 7,
+        "instructions": [
+          "Legal approved the text of the confirmation mail.",
+          "What does the job keep as a proof?",
+          "OK, turn it on."
+        ]
+      },
+      {
+        "kind": "vague",
+        "relevant": "webhook-delivery",
+        "key": 2,
+        "instructions": [
+          "Is the mail for subscribers done?",
+          "Good.",
+          "Remind me why we went for the fixed schedule and not the doubling one."
+        ]
+      },
+      {
+        "kind": "vague",
+        "relevant": "invoice-export",
+        "key": 2,
+        "instructions": [
+          "What is left on the status page?",
+          "Fine.",
+          "The numbers are off by a cent again. What was the rule we picked?"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "shop",
+    "workstreams": [
+      {
+        "id": "checkout-latency",
+        "start": 0,
+        "gapAfter": 12,
+        "episodes": [
+          "The checkout takes 4.8 seconds at the 95th percentile. The trace shows 11 calls to the price service, one for each cart line.",
+          "The agent adds a batch endpoint POST /prices/batch and the checkout goes to 2.1 seconds. The limit is 100 lines in one call.",
+          "The person asks to try a cache for shipping rates. The agent caches them for 15 minutes with the postal code and the weight class as key.",
+          "The cache returns wrong rates for island addresses, because the first digits of the postal code are not enough. The agent uses the full postal code.",
+          "Loading the payment widget early was tried and rejected. It saved 200 ms, but it sent customer data to the provider before consent.",
+          "The fraud check runs before the order is stored and takes 700 ms. The person allows it to run after the order for carts under 50 euros.",
+          "The checkout is at 1.4 seconds. The person's goal is 1.2 seconds before the spring sale on April 20.",
+          "The agent finds a second query for the customer's address book in checkout/summary.rb. The fix is ready on the branch summary-one-query and has no review yet."
+        ]
+      },
+      {
+        "id": "gift-cards",
+        "start": 4,
+        "gapAfter": 16,
+        "episodes": [
+          "The shop gets gift cards. The person decides on fixed values of 25, 50, and 100 euros, with no free amount in the first version.",
+          "Gift cards expire after 3 years, at the end of the year, because of the law in Germany. The agent adds expires_on and a test for December 31.",
+          "A gift card code has 16 characters without 0, O, 1, and I. The agent stores only a hash, and shows the last 4 characters in the admin.",
+          "A customer can pay with several gift cards in one order. The person limits this to 5 cards.",
+          "The refund of an order that was paid with a gift card goes back to the same card, not to the bank account. If the card has expired, support creates a new one.",
+          "The agent finds a race: two orders at the same moment can use the same balance. It locks the card row with SELECT FOR UPDATE.",
+          "The balance page can be used to guess codes. The agent limits it to 10 tries an hour for each address, and adds a captcha after 3.",
+          "The gift card mail needs a design. Marketing promised it, and the launch waits for that mail."
+        ]
+      },
+      {
+        "id": "returns-portal",
+        "start": 10,
+        "gapAfter": 9,
+        "episodes": [
+          "Customers print return labels from a PDF that support sends by hand. The person wants a portal where they create the label on their own.",
+          "The return window is 30 days from the delivery, not from the order. The agent reads the delivery date from the carrier events.",
+          "Some carriers send no delivery event. The person decides to use the shipping date plus 5 days in that case.",
+          "The label API of the carrier Posta fails with error 4012 when the street has more than 35 characters. The agent splits the street into two lines.",
+          "The person wants a reason for each return, with 6 choices. Damaged goods need a photo, all other reasons don't.",
+          "Returns from Switzerland need a customs form CN23. The agent adds it to the PDF, and leaves the value in francs.",
+          "The refund starts when the carrier scans the parcel, not when the warehouse gets it. Finance agreed to this for orders under 200 euros.",
+          "The portal is live for 10 percent of the customers. The person wants 50 percent after a week without label errors."
+        ]
+      },
+      {
+        "id": "stock-sync",
+        "start": 15,
+        "gapAfter": 18,
+        "episodes": [
+          "The shop sold 14 items that were not in stock. The agent finds that the sync with the warehouse runs each hour, and a sale empties the stock between two runs.",
+          "The agent moves the stock sync to events on the topic stock.changed. The delay goes from one hour to about 3 seconds.",
+          "Events arrive in the wrong order when the warehouse restarts. The agent adds a version number to each item, and drops older versions.",
+          "The person decides on a reserve of 2 items for each product, which the shop never sells, because the warehouse count is sometimes wrong.",
+          "A reservation holds an item for 20 minutes during the checkout. The person rejected 60 minutes, because bots emptied the stock with full carts.",
+          "The nightly full comparison stays as a safety net. It found 9 differences in the first week, all from manual corrections in the warehouse.",
+          "Bundles show the wrong stock, because they count each part alone. The agent sets the bundle stock to the lowest part.",
+          "The warehouse team wants a daily list of the differences by mail at 07:00. The agent has the query, and waits for the address of the list."
+        ]
+      },
+      {
+        "id": "product-images",
+        "start": 22,
+        "gapAfter": 6,
+        "episodes": [
+          "Product pages load 6 MB of images. The agent converts the images to AVIF with a WebP fallback, and the page goes to 1.3 MB.",
+          "The colors of red fabrics look dull in AVIF. The person accepts quality 70 for clothes, and quality 50 for all other products.",
+          "The image service runs out of CPU on the first view of each size. The agent creates the five common sizes at upload time.",
+          "The sizes are 160, 320, 640, 1024, and 1600 pixels. The person removed 2048, because fewer than 1 percent of the visitors need it.",
+          "Images of deleted products stay in the bucket. The agent finds 212 GB, and sets a rule that removes them after 180 days.",
+          "Alt texts are missing on 40 percent of the images. The person wants generated texts as a draft, and an editor must confirm each of them.",
+          "The zoom on the phone shows a blurry image. The agent loads the 1600 size when the zoom starts.",
+          "The CDN bill went up, because each query string makes a new cache entry. The agent drops all parameters except w and q."
+        ]
+      },
+      {
+        "id": "newsletter-consent",
+        "start": 29,
+        "gapAfter": 9,
+        "episodes": [
+          "The newsletter sign-up needs a double opt-in. The agent adds a confirmation mail with a link that works for 48 hours.",
+          "Old subscribers have no proof of consent. The person decides to ask them once, and to remove everybody who does not answer in 4 weeks.",
+          "12,400 of 31,000 old subscribers confirmed. The agent exports the others as a suppression list, and deletes their profiles.",
+          "The unsubscribe link needed a login. The agent makes it work with one click and adds the List-Unsubscribe header.",
+          "The mail provider changed its API key format, and the sync of the segments failed for two days. The agent adds an alert for a sync without changes in 24 hours.",
+          "The person wants to send the newsletter at 10:00 in the time zone of each customer. The provider can do that only for lists over 1,000 people.",
+          "The open rate is not reliable since the mail apps load images on their own. The person decides to report clicks only.",
+          "The spring newsletter is written, and the person has to pick the subject line. The two drafts are in the shared document."
+        ]
+      },
+      {
+        "id": "payment-refunds",
+        "start": 35,
+        "gapAfter": 11,
+        "episodes": [
+          "Refunds by card fail for orders older than 180 days. The payment provider rejects them with the code charge_expired.",
+          "The person decides that support pays these refunds by bank transfer. The agent adds a form for the IBAN, which only the finance role can read.",
+          "A refund can start twice when support clicks two times. The agent adds an idempotency key from the order id and the amount.",
+          "Partial refunds did not give back the discount in the right share. The agent splits the discount by the price of each line, and rounds the last line.",
+          "The person sets a limit: refunds over 500 euros need a second person. The approver can't be the one who created the refund.",
+          "The refund mail said 3 days, but banks need up to 10. The agent changes the text to 5 to 10 working days.",
+          "The report for finance shows refunds on the day of the request. Finance wants the day of the payout, so the agent adds paid_out_at.",
+          "PayPal refunds stay in the state pending. The agent finds that the webhook refund.updated is not enabled in the PayPal account. The person has to turn it on."
+        ]
+      },
+      {
+        "id": "store-search",
+        "start": 42,
+        "gapAfter": 6,
+        "episodes": [
+          "The search of the shop finds nothing for plural words in German. The agent adds a stemmer, and the share of searches without a result goes from 17 to 9 percent.",
+          "The person wants synonyms such as sneaker and trainer. The list is kept in a table, so the shop team can change it without a release.",
+          "Sold out products were first in the results. The agent moves them to the end, but keeps them, because people ask for the restock date.",
+          "The filter for sizes mixed EU and UK sizes. The person decides to show EU sizes, with the UK size in brackets.",
+          "The search suggestions showed brand names that the shop no longer sells. The agent builds them only from products with stock in the last 30 days.",
+          "A test with 5 percent of the visitors shows more sales with bigger pictures in the results. The person wants them for all visitors.",
+          "The search service had no limit for the length of a query. A query with 9,000 characters blocked a worker, so the agent cuts at 200.",
+          "The shop team asks for a report of the searches without a result, each Monday. The query exists, and the mail is not set up yet."
+        ]
+      },
+      {
+        "id": "app-crashes",
+        "start": 48,
+        "gapAfter": 5,
+        "episodes": [
+          "The Android app crashes at the start on version 8.3. The agent finds a missing keep rule for the class PriceFormatter in the release build.",
+          "The fix goes out as 8.3.1. The share of sessions without a crash goes from 97.1 to 99.6 percent.",
+          "The iPhone app freezes when the cart has more than 60 lines. The layout is measured again for each line. The agent caches the row heights.",
+          "The person decides to drop support for Android 8, because it is under 1 percent of the customers and blocks the new camera library.",
+          "Push messages don't arrive on some phones after an update of the app. The agent registers the token again on each start.",
+          "The app opens links from mails in the browser. The agent adds the file assetlinks.json, and the links open in the app on Android.",
+          "The crash reports have no symbols for the native library. The agent uploads them in the release job with the build id.",
+          "Version 8.4 is ready for the stores. The person wants to wait until after the sale, and only release it to testers now."
+        ]
+      },
+      {
+        "id": "price-labels",
+        "start": 56,
+        "gapAfter": 3,
+        "episodes": [
+          "The law asks for the lowest price of the last 30 days next to each discount. The agent finds that the shop does not store old prices.",
+          "The agent adds the table price_history with one row for each change. The first 30 days are filled from the nightly backups.",
+          "The person decides that coupon prices don't count for the lowest price, because not everybody can use them.",
+          "The label shows the old price in grey under the new one. The person asks for the words lowest price in the last 30 days, not a star with a footnote.",
+          "Products that are new have no 30 days of prices. The agent shows no discount label for them.",
+          "The price feed for comparison sites has another format for the old price. The agent adds the field sale_price_effective_date.",
+          "Rounding made a discount of 19.6 percent look like 20. The person wants discounts rounded down.",
+          "The label is live in Germany and Austria. France needs a different text, and the translation is ordered."
+        ]
+      }
+    ],
+    "queries": [
+      {
+        "kind": "named",
+        "relevant": "checkout-latency",
+        "key": 7,
+        "instructions": [
+          "Is the label live in France?",
+          "Tell me when the translation is there.",
+          "How far are we with the checkout time? Get the open branch reviewed and tell me what is left to the goal."
+        ]
+      },
+      {
+        "kind": "paraphrase",
+        "relevant": "checkout-latency",
+        "key": 4,
+        "instructions": [
+          "Is the label live in France?",
+          "Tell me when the translation is there.",
+          "Marketing suggests to load the card form before the visitor gets to the last step, to make it faster. Didn't we look at that?"
+        ]
+      },
+      {
+        "kind": "named",
+        "relevant": "gift-cards",
+        "key": 7,
+        "instructions": [
+          "Did discounts get rounded down everywhere?",
+          "Good.",
+          "The design for the gift card mail is here. What else blocks the launch, and what are the rules for the cards?"
+        ]
+      },
+      {
+        "kind": "paraphrase",
+        "relevant": "gift-cards",
+        "key": 1,
+        "instructions": [
+          "Did discounts get rounded down everywhere?",
+          "Good.",
+          "A customer found a voucher from two years ago in a drawer. Can they still use it?"
+        ]
+      },
+      {
+        "kind": "named",
+        "relevant": "returns-portal",
+        "key": 7,
+        "instructions": [
+          "Is 8.4 with the testers?",
+          "Good.",
+          "The returns portal had no label errors for a week. Take the next step as planned."
+        ]
+      },
+      {
+        "kind": "near neighbour",
+        "relevant": "returns-portal",
+        "key": 6,
+        "instructions": [
+          "Is 8.4 with the testers?",
+          "Good.",
+          "Somebody sent a parcel back and asks when their money comes. When does that start with us?"
+        ]
+      },
+      {
+        "kind": "near neighbour",
+        "relevant": "payment-refunds",
+        "key": 7,
+        "instructions": [
+          "Is 8.4 with the testers?",
+          "Good.",
+          "I turned on the webhook in the PayPal account. Check whether the stuck refunds move now."
+        ]
+      },
+      {
+        "kind": "named",
+        "relevant": "stock-sync",
+        "key": 7,
+        "instructions": [
+          "Is the old price in the feed?",
+          "Good.",
+          "The list of stock differences goes to lager@example.com. Set up the daily mail."
+        ]
+      },
+      {
+        "kind": "paraphrase",
+        "relevant": "stock-sync",
+        "key": 4,
+        "instructions": [
+          "Is the old price in the feed?",
+          "Good.",
+          "A customer says the shoes went out of their cart while they looked for their card. How long do we hold them?"
+        ]
+      },
+      {
+        "kind": "same topic",
+        "relevant": "product-images",
+        "key": 1,
+        "instructions": [
+          "Let's look at the pictures on the product pages again.",
+          "Which formats do we use?",
+          "The red dresses look pale. Which quality did we set for them?"
+        ]
+      },
+      {
+        "kind": "paraphrase",
+        "relevant": "newsletter-consent",
+        "key": 1,
+        "instructions": [
+          "Is the old price in the feed?",
+          "Good.",
+          "Someone asks why they no longer get our mails since last year. What did we do with people like them?"
+        ]
+      },
+      {
+        "kind": "near neighbour",
+        "relevant": "store-search",
+        "key": 7,
+        "instructions": [
+          "Is 8.4 with the testers?",
+          "Good.",
+          "Set up the Monday mail for the shop team, about what people looked for and didn't find."
+        ]
+      },
+      {
+        "kind": "vague",
+        "relevant": "app-crashes",
+        "key": 7,
+        "instructions": [
+          "Did the shop team get the new synonyms?",
+          "Good.",
+          "The sale is over, so go ahead with what we held back."
+        ]
+      },
+      {
+        "kind": "vague",
+        "relevant": "payment-refunds",
+        "key": 4,
+        "instructions": [
+          "Is the label live in France?",
+          "Tell me when the translation is there.",
+          "Who has to sign off when it's more than the limit?"
+        ]
+      }
+    ]
+  }
+]

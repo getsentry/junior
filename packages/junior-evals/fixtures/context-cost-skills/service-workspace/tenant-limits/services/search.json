@@ -1,0 +1,6 @@
+{
+  "service": "search",
+  "replicas": 6,
+  "timeoutMs": 2500,
+  "limits": []
+}
