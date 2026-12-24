@@ -1,15 +1,16 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import type {
   ManagedMcpToolDescriptor,
   McpAuthorizationContext,
 } from "@/chat/mcp/tool-manager";
-import { mcpAuthRequired } from "@/chat/services/auth-pause";
+import { mcpAuthRequired } from "@/chat/credentials/auth-pause";
 import {
   type CapabilityEntry,
   type McpProviderSummary,
   mcpSourceId,
   mcpToolEntries,
-} from "@/chat/tool-support/capability-pool";
+} from "@/chat/tool-runtime/capability-pool";
 import * as z from "zod";
 import { setSpanAttributes } from "@/chat/logging";
 import {
@@ -17,16 +18,16 @@ import {
   listCapabilities,
   PARAMS_PREVIEW_HINT,
   summarizeModelVisibleDescription,
-} from "@/chat/tool-support/catalog-search";
+} from "@/chat/tool-runtime/catalog-search";
 import {
   capabilityLabel,
   type CapabilityMatches,
   findCapabilities,
-} from "@/chat/tool-support/catalog-search-decision";
+} from "@/chat/tool-runtime/catalog-search-decision";
 import type { ThreadModelCost } from "@/chat/core-model";
-import { mcpSchemaDisclosureKey } from "@/chat/tool-support/skill/mcp-tool-summary";
+import { mcpSchemaDisclosureKey } from "@/chat/tool-runtime/mcp-tool-summary";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
-import type { ToolState } from "@/chat/tool-support/types";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
 const DEFAULT_MAX_RESULTS = 5;
@@ -193,7 +194,7 @@ async function providerEntries(
 
 /** @runBuilt searchTools */
 export function createSearchToolsTool(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   pool: CapabilityEntry[],
   cost: ThreadModelCost,
   mcp?: McpSearch,

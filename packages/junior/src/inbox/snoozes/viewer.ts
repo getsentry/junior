@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { ObjectLinkApp } from "@/chat/object-cards/link-types";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
@@ -11,13 +12,13 @@ import {
   inboxItemReaderForUser,
   inboxItemReaderForUserInThread,
   inboxItemVisibleTo,
-} from "@/inbox/access";
-import { joinInboxItemOwner } from "@/inbox/owner";
-import { getInboxItem, ownerThreadId } from "@/inbox/store";
+} from "@/inbox-items/access";
+import { joinInboxItemOwner } from "@/inbox-items/owner";
+import { getInboxItem, ownerThreadId } from "@/inbox-items/store";
 import { readSubjectLinks, subjectKey } from "@/chat/plugins/subject-links";
-import { questionLinks } from "@/inbox/subjects";
+import { questionLinks } from "@/inbox-items/subjects";
 import { juniorThreads } from "@/db/schema/threads";
-import { inboxItemRequest, itemQuestion } from "@/inbox/question-content";
+import { inboxItemRequest, itemQuestion } from "@/inbox-items/question-content";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { juniorQuestions } from "@/db/schema/questions";
 import {
@@ -29,7 +30,7 @@ import {
   snoozeTimerTrigger,
   unsnoozeInboxRow,
   type InboxSnoozeTriggerInput,
-} from "./store";
+} from "@/inbox-items/snoozes";
 import {
   snoozeSubjectResource,
   viewerSnoozeResource,
@@ -189,7 +190,7 @@ async function namedResources(
 }
 
 function itemTriggers(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   item: RowItem,
   triggers: readonly ViewerSnoozeTrigger[],
   named: ReadonlyMap<string, SnoozeResource>,
@@ -220,7 +221,7 @@ function itemTriggers(
 }
 
 function itemsWithTriggers(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   items: readonly RowItem[],
   triggers: readonly ViewerSnoozeTrigger[],
   named: ReadonlyMap<string, SnoozeResource>,

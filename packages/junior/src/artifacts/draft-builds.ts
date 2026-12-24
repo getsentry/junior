@@ -1,8 +1,10 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, lt, or } from "drizzle-orm";
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
-import type { AgentSandbox } from "@/chat/agent/sandbox";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { TurnStep } from "@/chat/core-hooks/core-registration";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { logException, type SetSpanAttributes, withSpan } from "@/chat/logging";
 import { SANDBOX_SCRATCH_ROOT } from "@/chat/sandbox/paths";
@@ -12,7 +14,7 @@ import { readBuildOutput } from "./build-output";
 import { runArtifactStep } from "./checkout";
 import { commentsDashboardOrigin } from "./preview-server";
 import { artifactToolConfig, GIT_TIMEOUT_MS } from "./tool-support";
-import type { ArtifactManifest } from "./types";
+import type { ArtifactManifest } from "@/db/artifact";
 import { uploadArtifactFiles } from "./upload";
 
 const BUILD_TIMEOUT_MS = 2 * 60_000;
@@ -29,8 +31,9 @@ const packageScriptsSchema = z.object({
   scripts: z.record(z.string(), z.unknown()).optional(),
 });
 
-type DraftBuildApp = Pick<AppContext, "coreRegistrations" | "config" | "sql">;
-type DraftBuildSandbox = Pick<AgentSandbox, "sandboxRef" | "workspace">;
+type DraftBuildApp = Pick<BaseContext, "config" | "sql"> &
+  Pick<PluginsContext, "coreRegistrations">;
+type DraftBuildSandbox = Pick<TurnStep["sandbox"], "sandboxRef" | "workspace">;
 type Workspace = Pick<SandboxWorkspace, "readFileToBuffer" | "runCommand">;
 
 type DraftBuildOutcome =
@@ -47,7 +50,7 @@ export interface ArtifactDraftBuilds {
 }
 
 export function createArtifactDraftBuilds(
-  app: DraftBuildApp,
+  app: ObjectCardsContext & DraftBuildApp,
   args: {
     sandbox: DraftBuildSandbox;
     storage: Pick<AttachmentStorage, "put">;

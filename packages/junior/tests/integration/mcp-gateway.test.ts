@@ -15,7 +15,7 @@ import {
 import {
   resolveViewerUser,
   updateViewerDisplayName,
-} from "@/chat/plugins/viewer";
+} from "@/chat/identities/viewer";
 import { startConnection } from "@/connections/accounts";
 import { handleGatewayRequest } from "@/mcp-gateway/route";
 import { webActorFromUser } from "@/chat/actor";

@@ -12,7 +12,7 @@ import { SLACK_PASSIVE_ROUTE_TOPIC } from "@/chat/ingress/slack-passive-route-to
 import { queueCallbackRoutes } from "@/build/queue-routes";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
-import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
+import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/chat/slack/assistant-thread/title-topic";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import {
   JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE,

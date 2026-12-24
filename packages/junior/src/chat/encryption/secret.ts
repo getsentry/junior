@@ -3,7 +3,7 @@ import {
   createEncryptionKeyring,
   type EncryptionKeyring,
 } from "@/chat/encryption/keyring";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 const ENVELOPE_PREFIX = "jenc:v1:";
 const ALGORITHM = "aes-256-gcm";
@@ -38,7 +38,7 @@ export function isEncryptedSecret(value: unknown): value is string {
 }
 
 export function encryptSecret(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   plaintext: string,
   context: string,
   keyring: EncryptionKeyring = createEncryptionKeyring(app.config.encryption),
@@ -60,7 +60,7 @@ export function encryptSecret(
 }
 
 export function decryptSecret(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   envelope: string,
   context: string,
   keyring: EncryptionKeyring = createEncryptionKeyring(app.config.encryption),

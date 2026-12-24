@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { ThreadReportStatus } from "@/threads/schema/status";
@@ -88,7 +88,7 @@ export function rollUpNeedsPerson(
 }
 
 export async function readThreadTreeStates(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   db: JuniorDatabase,
   scope: ThreadSubtreeScope,
 ): Promise<Map<string, ThreadTreeRead>> {

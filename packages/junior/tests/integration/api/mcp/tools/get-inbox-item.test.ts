@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/operations/route-env";
-import { snoozeInboxItems } from "@/inbox/snoozes/store";
+import { snoozeInboxItems } from "@/inbox-items/snoozes";
 import {
   connectMcpTools,
   MCP_TEST_OTHER_VIEWER,

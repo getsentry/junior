@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { createSearchInboxItemsTool } from "@/inbox/tools/search";
 import { activateAutomationVersionOperation } from "@/automations/operations/activate-automation-version";
 import { deleteAutomationOperation } from "@/automations/operations/delete-automation";
@@ -19,16 +20,16 @@ import {
 import { getStatsOperation } from "@/api/system/operations";
 import { getThreadStatsOperation } from "@/threads/operations/get-thread-stats";
 import { createAgentOperationTool } from "@/chat/tools/operation";
-import { resolveChannelCapabilities } from "@/chat/slack/tool-support/channel-capabilities";
+import { resolveChannelCapabilities } from "@/chat/slack-format/channel-capabilities";
 import { isEventEmbeddingsEnabled } from "@/threads/event-embedding-config";
 import { createThreadEmbedder } from "@/threads/embedding";
 import { createBashTool } from "@/chat/tools/sandbox/bash";
 import { createCreatePreviewTool } from "@/chat/tools/sandbox/create-preview";
-import { recordPreviewOrigin } from "@/personal-tokens/preview-origins";
+import { recordPreviewOrigin } from "@/chat/sandbox/preview-origins";
 import { runBestEffort } from "@/chat/logging";
 import { createEditFileTool } from "@/chat/tools/sandbox/edit-file";
 import { readSandboxFileUpload } from "@/chat/sandbox/file-uploads";
-import type { SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import { createImageGenerateTool } from "@/chat/tools/web/image-generate";
 import { createTranscribeAudioTool } from "@/chat/tools/transcribe-audio";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
@@ -63,14 +64,14 @@ import {
   getSlackToolContext,
   type SlackPostTarget,
   type SlackToolContext,
-} from "@/chat/slack/tool-support/context";
-import type { ToolAttachments } from "@/chat/tool-support/attachments";
+} from "@/chat/tool-runtime/slack-context";
+import type { ToolAttachments } from "@/chat/tool-runtime/attachments";
 import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
 import { slackReactionRenderer } from "@/chat/slack/reactions";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
 import { createSendFilesTool } from "@/chat/tools/send-files";
-import { createShowHtmlPageTool } from "@/chat/tools/show-html-page";
+import { createShowHtmlPageTool } from "@/chat/html-pages/tools/show";
 import { slackFileDelivery } from "@/chat/slack/tool-support/file-delivery";
 import { createAddReactionTool } from "@/chat/tools/add-reaction";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
@@ -129,10 +130,11 @@ import { createSearchThreadEventsTool } from "@/chat/tools/search-thread-events"
 import type {
   CreateToolsOptions,
   ToolHooks,
+  CreateTools,
   ToolRuntimeContext,
   ToolState,
-} from "@/chat/tool-support/types";
-import { getPluginTools } from "@/chat/plugins/hooks/tools";
+} from "@/chat/tool-runtime/types";
+import { getPluginTools } from "@/chat/plugin-hooks/tools";
 import { createWebFetchTool } from "@/chat/tools/web/fetch-tool";
 import { systemHostnameLookup } from "@/chat/tool-support/web/network";
 import { createWebSearchTool } from "@/chat/tools/web/search";
@@ -146,10 +148,12 @@ import { createUpdateWorkspaceTool } from "@/workspaces/tools/update";
 
 type ModelCost = { threadId: string; turnId?: string };
 
+type AppToolContext = ToolRuntimeContext<AppContext>;
+
 interface ToolRun {
   availableSkills: SkillMetadata[];
   hooks: ToolHooks;
-  context: ToolRuntimeContext;
+  context: AppToolContext;
   listedTools: TurnBehavior["tools"];
   options: CreateToolsOptions;
   state: ToolState;
@@ -804,10 +808,15 @@ function once<T>(build: () => T): () => T {
   return () => (value ??= { current: build() }).current;
 }
 
+export function createToolsFor(app: AppContext): CreateTools {
+  return (skills, hooks, context, options) =>
+    createTools(skills, hooks, { ...context, app }, options);
+}
+
 export function createTools(
   availableSkills: SkillMetadata[],
   hooks: ToolHooks = {},
-  context: ToolRuntimeContext,
+  context: AppToolContext,
   options: CreateToolsOptions,
 ) {
   const slack = getSlackToolContext(context);

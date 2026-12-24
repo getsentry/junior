@@ -1,4 +1,4 @@
-import { omniSearch } from "@/chat/omni-search/search";
+import { omniSearch } from "@/api/search/search";
 import {
   defineOperation,
   type SignedInOperation,

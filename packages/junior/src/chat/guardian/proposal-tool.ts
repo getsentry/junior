@@ -1,8 +1,8 @@
 import type {
-  ActionDescription,
   AnyToolDefinition,
   ToolApprovalResolution,
 } from "@/chat/tool-support/definition";
+import type { ActionDescription } from "@/chat/tool-support/action-description";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 
 export function describedProposal(

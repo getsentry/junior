@@ -5,7 +5,7 @@ import { juniorThreads } from "@/db/schema";
 import type { WebActor } from "@/chat/actor";
 import { projectThreadMessages } from "@/threads/message-projection";
 import type { ThreadStore } from "@/threads/store";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { testViewer } from "./user";
 
 const WEB_TEST_EMAIL = "alice@example.com";

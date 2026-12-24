@@ -13,7 +13,7 @@ import {
 } from "@/chat/sandbox/docker/exec";
 import { DOCKER_SANDBOX_LABEL } from "@/chat/sandbox/docker/settings";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 const BASE_IMAGE = { name: "ubuntu", tag: "26.04" };
 const RUNTIME_REPOSITORY = "junior-sandbox-runtime";
@@ -81,7 +81,7 @@ function runtimeTag(runtime: string): string {
 }
 
 async function imageExists(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   reference: string,
 ): Promise<boolean> {
   try {
@@ -98,7 +98,7 @@ async function imageExists(
 }
 
 async function pullBaseImage(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   signal?: AbortSignal,
 ): Promise<void> {
   const stream = await dockerOkStream(app, {
@@ -116,7 +116,7 @@ async function pullBaseImage(
 }
 
 export async function ensureRuntimeImage(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   runtime: string,
   signal?: AbortSignal,
 ): Promise<string> {

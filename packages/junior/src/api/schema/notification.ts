@@ -1,14 +1,14 @@
 import * as z from "zod";
 import { apnsTokenSchema } from "@/chat/apns-token";
-import { isPushServiceEndpoint } from "../../chat/notifications/push-endpoint";
-import { notificationScheduleSchema } from "../../chat/notifications/schedule";
+import { isPushServiceEndpoint } from "@/net/push-service";
+import { notificationScheduleSchema } from "../../db/notification-schedule";
 
 export { notificationScheduleSchema };
 export {
   DEFAULT_NOTIFICATION_SCHEDULE,
   isWithinNotificationSchedule,
 } from "../../chat/notifications/schedule";
-export type { NotificationSchedule } from "../../chat/notifications/schedule";
+export type { NotificationSchedule } from "../../db/notification-schedule";
 
 const notificationTimezoneSourceSchema = z.enum([
   "manual",

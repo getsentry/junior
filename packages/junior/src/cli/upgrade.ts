@@ -2,7 +2,7 @@ import { migrateSchema } from "@/threads/sql/migrations";
 import {
   buildInboxItemHeads,
   emptyInboxItemHeads,
-} from "@/inbox/subject-heads";
+} from "@/inbox-items/subject-heads";
 import { resolveAppPaths } from "@/chat/discovery";
 import { createJiti } from "jiti";
 import { loadAppPluginSet } from "@/plugin-module";

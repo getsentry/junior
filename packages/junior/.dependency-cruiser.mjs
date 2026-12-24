@@ -49,11 +49,11 @@ export default {
       },
     },
     {
-      name: "no-chat-services-to-runtime",
-      comment: "Service modules must not depend on runtime orchestration.",
+      name: "no-compaction-to-runtime",
+      comment: "Compaction must not depend on runtime orchestration.",
       severity: "error",
       from: {
-        path: "^src/chat/services/",
+        path: "^src/chat/compaction/",
       },
       to: {
         path: "^src/chat/runtime/",
@@ -91,7 +91,7 @@ export default {
       severity: "error",
       from: {
         path: "^src/",
-        pathNot: "^src/chat/(pi/|core-model\\.ts$|plugins/model\\.ts$)",
+        pathNot: "^src/chat/(pi/|core-model\\.ts$|plugin-hooks/model\\.ts$)",
       },
       to: {
         path: "^src/chat/pi/client\\.ts$",

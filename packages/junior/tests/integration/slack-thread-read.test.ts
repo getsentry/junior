@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSlackThreadReadTool } from "@/chat/slack/tools/thread-read";
-import type { SlackToolContext } from "@/chat/slack/tool-support/context";
-import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
+import type { SlackToolContext } from "@/chat/tool-runtime/slack-context";
+import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack-format/ids";
 import {
   authTestOk,
   threadsInfoOk,

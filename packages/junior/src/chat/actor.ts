@@ -1,25 +1,9 @@
 import type { User } from "@sentry/junior-plugin-api";
-import * as z from "zod";
-import { parseSlackTeamId } from "@/chat/slack/ids";
+import type { StoredSlackActor } from "@/records/slack-actor";
+import { parseSlackTeamId } from "@/chat/slack-format/ids";
 
 const SLACK_USER_ID_DISPLAY_PATTERN = /^[UW][A-Z0-9]{5,}$/;
 const EMAIL_PATTERN = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
-
-const exactStoredStringSchema = z
-  .string()
-  .min(1)
-  .refine((value) => value === value.trim());
-
-export const storedSlackActorSchema = z
-  .object({
-    email: exactStoredStringSchema.optional(),
-    fullName: exactStoredStringSchema.optional(),
-    platform: z.literal("slack").optional(),
-    slackUserId: exactStoredStringSchema.optional(),
-    slackUserName: exactStoredStringSchema.optional(),
-    teamId: exactStoredStringSchema.optional(),
-  })
-  .strict();
 
 interface BaseActor {
   email?: string | undefined;
@@ -54,8 +38,6 @@ export interface SlackActorProfile {
   fullName?: string | undefined;
   userName?: string | undefined;
 }
-
-export type StoredSlackActor = z.output<typeof storedSlackActorSchema>;
 
 export function isUserActor(actor: Actor | undefined): actor is UserActor {
   return Boolean(actor && "userId" in actor);

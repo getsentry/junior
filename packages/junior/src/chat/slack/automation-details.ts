@@ -9,7 +9,7 @@ import {
   getDashboardThreadLink,
   getDashboardTaskLink,
 } from "@/chat/dashboard-link";
-import { readActorIdentity } from "@/chat/plugins/viewer";
+import { readActorIdentity } from "@/chat/identities/viewer";
 import {
   slackEntitySchema,
   slackExternalRefIdSchema,

@@ -11,7 +11,7 @@ import {
   createWatch,
   takeDueTimerWatches,
 } from "@/chat/events/store";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { juniorThreadParticipants } from "@/db/schema";
 import {
   parentThreadId,

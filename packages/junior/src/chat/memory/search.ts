@@ -1,9 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createHash } from "node:crypto";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { runBestEffort } from "@/chat/logging";
-import { createPluginEmbedder } from "@/chat/plugins/model";
+import { createPluginEmbedder } from "@/chat/plugin-hooks/model";
 import { usdToMicroUsdUnbiased } from "@/db/micro-usd";
 import { addStats } from "@/stats";
 import { memoryDb, searchTypedMemories } from "./store";
@@ -41,7 +41,7 @@ function queryEmbeddingKey(
 }
 
 async function recordEmbeddingCost(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   model: string,
   costUsd: number,
 ): Promise<void> {
@@ -59,7 +59,7 @@ async function recordEmbeddingCost(
 }
 
 function cachedQueryEmbedder(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
 ): {
   embedder: PluginEmbedder;
   settled: () => Promise<void>;
@@ -94,7 +94,7 @@ function cachedQueryEmbedder(
 }
 
 export async function searchPublicMemories(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   text: string,
   limit: number,
 ): Promise<MemorySearchMatch[]> {

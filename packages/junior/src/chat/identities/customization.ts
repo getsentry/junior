@@ -1,10 +1,10 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { eq } from "drizzle-orm";
 import { userCustomizationTextSchema } from "./schema/customization";
 import { juniorUsers } from "@/db/schema";
 
 export async function readUserCustomization(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   userId: string,
 ): Promise<string | undefined> {
   const rows = await app.sql
@@ -17,7 +17,7 @@ export async function readUserCustomization(
 }
 
 export async function saveUserCustomization(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   userId: string,
   customization: string,
 ): Promise<boolean> {

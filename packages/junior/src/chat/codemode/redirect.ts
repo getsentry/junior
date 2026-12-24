@@ -1,9 +1,9 @@
-import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
-import { parseMcpProviderFromToolName } from "@/chat/mcp/tool-name";
+import { SEARCH_TOOLS_NAME } from "@/chat/tool-runtime/catalog-search";
 import {
   CALL_MCP_TOOL_NAME,
-  EXECUTE_TOOL_NAME,
-} from "@/chat/tool-support/catalog-tool-call";
+  parseMcpProviderFromToolName,
+} from "@/chat/mcp/tool-name";
+import { EXECUTE_TOOL_NAME } from "@/chat/tool-runtime/catalog-tool-call";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 
 function executeToolRedirect(

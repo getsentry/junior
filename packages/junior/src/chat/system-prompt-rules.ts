@@ -1,7 +1,7 @@
 import { renderTag, type Platform } from "@sentry/junior-plugin-api";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/blocked-report";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
-import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-cap";
+import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-limit";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 
 export type PromptMode =

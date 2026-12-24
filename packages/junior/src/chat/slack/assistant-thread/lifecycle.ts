@@ -1,5 +1,5 @@
 import type { SlackAdapter } from "@chat-adapter/slack";
-import { normalizeSlackChannelId } from "@/chat/slack/client";
+import { normalizeSlackChannelId } from "@/chat/slack-format/ids";
 
 interface AssistantThreadLifecycleEvent {
   channelId: string;

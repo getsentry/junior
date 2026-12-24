@@ -12,13 +12,13 @@ import {
   VERSIONS_THREAD_LIMIT,
   versionsSchema,
 } from "@/api/schema";
-import { setThreadArchive } from "@/threads/archive";
+import { setThreadArchive } from "@/threads/actions/archive";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { setThreadTitle } from "@/threads/sql/title";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { juniorThreadEvents, juniorThreads, juniorTurns } from "@/db/schema";
-import { insertInboxItem, takeInboxItem } from "@/inbox/store";
-import { closeInboxItem } from "@/inbox/close";
+import { insertInboxItem, takeInboxItem } from "@/inbox-items/store";
+import { closeInboxItem } from "@/inbox-items/close";
 import {
   appendVisibleHistory,
   createChild,

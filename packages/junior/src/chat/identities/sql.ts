@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import { recordStartedThreadParticipants } from "@/threads/sql/participants";
+import { recordStartedThreadParticipants } from "@/db/thread-participants";
 import {
   clearCachedIdentityUser,
   clearCachedLinkedHandles,
@@ -12,10 +12,10 @@ import {
 } from "./user-cache";
 import {
   GOOGLE_IDENTITY_PROVIDER,
-  normalizeIdentityEmail,
   type IdentityUpsert,
   type StoredIdentity,
-} from "./identity";
+} from "@/records/identity";
+import { normalizeIdentityEmail } from "@/chat/identity-email";
 
 type IdentityRow = typeof juniorIdentities.$inferSelect;
 
@@ -251,6 +251,42 @@ async function upsertIdentityRecord(
     id: row.id,
     ...(row.userId ? { userId: row.userId } : undefined),
   };
+}
+
+function isSlackIdentity(slack: { teamId: string; userId: string }) {
+  return and(
+    eq(juniorIdentities.provider, "slack"),
+    eq(juniorIdentities.providerTenantId, slack.teamId),
+    eq(juniorIdentities.providerSubjectId, slack.userId),
+  );
+}
+
+export async function readSlackTimezone(
+  db: JuniorDatabase,
+  slack: { teamId: string; userId: string },
+): Promise<string | undefined> {
+  const rows = await db
+    .select({ timezone: juniorIdentities.timezone })
+    .from(juniorIdentities)
+    .where(isSlackIdentity(slack))
+    .limit(1);
+  return rows[0]?.timezone ?? undefined;
+}
+
+export async function saveSlackTimezone(
+  db: JuniorDatabase,
+  slack: { teamId: string; userId: string },
+  timezone: string,
+): Promise<void> {
+  await db
+    .update(juniorIdentities)
+    .set({ timezone })
+    .where(
+      and(
+        isSlackIdentity(slack),
+        sql`${juniorIdentities.timezone} is distinct from ${timezone}`,
+      ),
+    );
 }
 
 export async function readUserTimezone(

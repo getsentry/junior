@@ -2,15 +2,15 @@ import type { AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { EVENT_MAX_WAIT_MS } from "@/turn-steps/mailbox-turn";
+import { EVENT_MAX_WAIT_MS } from "@/turn-inputs/mailbox-turn";
 import { createTimerWatch } from "@/chat/events/store";
-import { runTimerWatchHeartbeat } from "@/chat/events/timers";
+import { runTimerWatchHeartbeat } from "@/chat/events/delivery/timers";
 import type { WatchCreator } from "@/chat/events/watch-creator";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { juniorThreads, juniorTurnInbox } from "@/db/schema";
 import { turnToolHooks } from "@/turn-steps/tool-hooks";
-import { findTurnRequester } from "@/turn-steps/requester";
+import { findTurnRequester } from "@/turn-records/requester";
 import { createTurnToolReview } from "@/turn-steps/tool-review";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import {

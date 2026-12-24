@@ -8,10 +8,10 @@ import {
   findToolAttachment,
   storeToolAttachment,
   type ToolAttachments,
-} from "@/chat/tool-support/attachments";
+} from "@/chat/tool-runtime/attachments";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ViewImageToolDeps } from "@/chat/tool-support/types";
+import type { ViewImageToolDeps } from "@/chat/tool-runtime/types";
 import { readSandboxImage } from "@/chat/sandbox/image-files";
 import {
   fitModelImage,

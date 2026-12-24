@@ -1,6 +1,6 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, asc, eq, sql } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { loadThreadSlackTenantIds } from "@/threads/sql/event-actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { juniorThreadEvents } from "@/db/schema";
@@ -21,7 +21,7 @@ const legacyAgentInvocationIdSql = sql<
 >`${payload}->'meta'->>'agentInvocationId'`;
 
 export async function readThreadOutline(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
   options: { viewer?: User } = {},
 ): Promise<ThreadOutline | undefined> {

@@ -2,25 +2,22 @@ import { randomUUID } from "node:crypto";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import type { AssistantMessage, Context, Tool } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  contextProvenance,
-  instructionProvenanceFor,
-} from "@/threads/provenance";
+import { contextProvenance, instructionProvenanceFor } from "@/chat/provenance";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { processBackgroundCompaction } from "@/chat/services/background-compaction";
+import { processBackgroundCompaction } from "@/chat/compaction/background-compaction";
 import {
   backgroundCompactionId,
   type BackgroundCompactionMessage,
-} from "@/chat/services/background-compaction-queue";
+} from "@/chat/compaction/background-compaction-queue";
 import {
   getAgentBackgroundCompactionMarkTokens,
   getAgentContextCompactionTriggerTokens,
   getAgentContextInputLimitTokens,
-} from "@/chat/services/context-budget";
+} from "@/chat/pi/context-budget";
 import {
   estimateMessagesTokens,
   estimateRequestOverheadTokens,
-} from "@/chat/services/token-estimate";
+} from "@/chat/pi/token-estimate";
 import { appendHistoryBase } from "@/core/history/base";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { loadAgentHistory } from "@/core/history/read";
@@ -34,7 +31,7 @@ import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { juniorThreadEvents, juniorIdentities, juniorTurns } from "@/db/schema";
 import { requestAfterTurnEnded } from "@/turn-steps/background-compaction";
 import { turnCompaction } from "@/turn-steps/compaction";
-import { turnGroupKey } from "@/turn-steps/group-key";
+import { turnGroupKey } from "@/turn-inputs/group-key";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import { useAppContext } from "../fixtures/app-context";

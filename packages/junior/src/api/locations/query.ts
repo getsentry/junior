@@ -30,7 +30,7 @@ import {
   threadAggregateColumns,
   threadRangeColumns,
 } from "@/threads/aggregate";
-import type { ActorIdentity } from "@/threads/schema/thread";
+import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { readFirstHumanMessageTexts } from "@/threads/first-message";
 import { threadStatusColumn } from "@/threads/sql/stored-status";

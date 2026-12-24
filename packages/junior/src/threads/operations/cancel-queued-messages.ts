@@ -3,7 +3,7 @@ import {
   cancelThreadPendingMessagesBodySchema,
   cancelThreadPendingMessagesResponseSchema,
 } from "../schema/pending-messages";
-import { cancelThreadPendingMessagesForViewer } from "../cancel-pending-messages";
+import { cancelThreadPendingMessagesForViewer } from "@/threads/actions/cancel-pending-messages";
 import { threadIdInput } from "./inputs";
 
 export const cancelQueuedMessagesOperation = defineOperation({

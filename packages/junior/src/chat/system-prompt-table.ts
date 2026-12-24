@@ -1,6 +1,6 @@
 import type { BotNames } from "@/chat/bot-name";
 import type { Platform, PluginRegistration } from "@sentry/junior-plugin-api";
-import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt-hook";
+import { getPluginSystemPromptContributions } from "@/chat/plugin-hooks/system-prompt-hook";
 import {
   buildCoreSystemPromptSections,
   buildPluginSystemPromptContributions,

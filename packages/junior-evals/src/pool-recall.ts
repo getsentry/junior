@@ -8,19 +8,19 @@ import { renderScriptTools } from "@/chat/codemode/script-tools";
 import {
   createPluginEmbedder,
   createPluginReranker,
-} from "@/chat/plugins/model";
+} from "@/chat/plugin-hooks/model";
 import { buildCapabilitySections } from "@/chat/prompt";
 import {
   estimateModelTextTokens,
   estimateTextTokens,
-} from "@/chat/services/token-estimate";
-import { summarizeModelVisibleDescription } from "@/chat/tool-support/catalog-search";
-import { findCapabilities } from "@/chat/tool-support/catalog-search-decision";
+} from "@/chat/pi/token-estimate";
+import { summarizeModelVisibleDescription } from "@/chat/tool-runtime/catalog-search";
+import { findCapabilities } from "@/chat/tool-runtime/catalog-search-decision";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
 import {
   capabilityEntry,
   type CapabilityEntry,
-} from "@/chat/tool-support/capability-pool";
+} from "@/chat/tool-runtime/capability-pool";
 import {
   buildCapabilityPool,
   createCapabilityRanker,

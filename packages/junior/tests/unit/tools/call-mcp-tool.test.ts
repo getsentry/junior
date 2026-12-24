@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { ManagedMcpTool } from "@/chat/mcp/tool-manager";
 import { withSpan } from "@/chat/logging";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
-import { mcpSchemaDisclosureKey } from "@/chat/tool-support/skill/mcp-tool-summary";
+import { mcpSchemaDisclosureKey } from "@/chat/tool-runtime/mcp-tool-summary";
 import { useSentryCapture } from "../../fixtures/sentry";
-import { createToolState } from "@/chat/tool-support/tool-state";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 
 function fakeManager(tools: ManagedMcpTool[]) {
   return {

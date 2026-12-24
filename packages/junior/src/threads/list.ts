@@ -1,3 +1,6 @@
+import type { BaseContext } from "@/base-context";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { User } from "@sentry/junior-plugin-api";
 import {
   and,
@@ -13,11 +16,10 @@ import {
   type SQLWrapper,
 } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
-import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import { listedThread } from "@/threads/sql/listed";
 import { threadAncestorsOrSelf } from "@/threads/sql/subtree";
-import { isSpaceRoot } from "@/spaces/tree-space";
+import { isSpaceRoot } from "@/threads/sql/space-root";
 import { isSpaceRootThread } from "@/threads/kind-behavior";
 import {
   juniorThreadAnnotations,
@@ -25,12 +27,9 @@ import {
   juniorThreads,
   juniorDestinations,
   juniorIdentities,
-  juniorInboxItems,
   juniorUsers,
 } from "@/db/schema";
-import { inboxItemNeedsInput } from "@/inbox/access";
-import { inboxItemOwnedByThread } from "@/inbox/owner";
-import { resolveSlackTeamDomains } from "@/chat/slack/team-domain";
+import { readSlackTeamDomains } from "@/chat/identities/slack-team-domain";
 import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import { threadSummaryFromStoredThread } from "./summary";
 import { threadAccessFromRows, readThreadAccessRows } from "./access";
@@ -49,14 +48,14 @@ import {
 } from "./schema/feed";
 import { childAgentTotalsReport, readThreadTreeMetricsFromSql } from "./usage";
 import { readThreadAuxiliaryCostsFromSql } from "./auxiliary-costs";
-import { listThreadAnnotationsById } from "@/chat/plugins/annotations";
+import { listThreadAnnotationsById } from "@/threads/annotations";
 import { readLiveAnnotationsById } from "@/chat/object-cards/live-annotations";
-import { listThreadSidebarAnnotations } from "@/chat/plugins/thread-sidebar";
-import { listThreadWork } from "@/chat/plugins/unfinished-work";
+import { listThreadSidebarAnnotations } from "@/threads/plugin-sidebar";
+import { listThreadWork } from "@/threads/unfinished-work";
 import { readThreadTrees } from "@/threads/sql/thread-tree";
 import { lastMessageAtSql } from "@/threads/sql/last-message";
 import { isThreadPriority } from "./priority";
-import { readSpaceRefs } from "@/spaces/threads";
+import { readSpaceRefs } from "@/threads/sql/thread-space";
 import { readLastUserMessageAtByThread } from "./user-message-activity";
 import {
   latestMessageSeqQuery,
@@ -276,18 +275,17 @@ function shownActivityMinute(active: SQLWrapper, lastActivityAt: SQLWrapper) {
 const feedTree = alias(juniorThreads, "feed_tree");
 const feedAnnotated = alias(juniorThreads, "feed_annotated");
 
-export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
+export function threadFeedVersionQuery(
+  db: JuniorDatabase,
+  userId: string,
+  waitingItemsVersion: (threadId: AnyPgColumn) => SQL,
+) {
   const pin = juniorThreadParticipants;
   const threadId = juniorThreads.threadId;
-  const ownedItemsVersion = (thread: AnyPgColumn) =>
-    sql`(select concat(count(*), '/', max(${juniorInboxItems.updatedAt})) from ${juniorInboxItems} where ${and(
-      inboxItemOwnedByThread(thread),
-      inboxItemNeedsInput(),
-    )})`;
   const rowState = (row: typeof juniorThreads) =>
     sql`case
       when ${threadIsActiveSql(row)}
-      then concat('active:', ${row.status}, ':', ${ownedItemsVersion(row.threadId)})
+      then concat('active:', ${row.status}, ':', ${waitingItemsVersion(row.threadId)})
       else ${row.detailVersion}::text
     end`;
   const feedRowTreeRoot = sql`coalesce(${juniorThreads.rootThreadId}, ${threadId})`;
@@ -299,7 +297,7 @@ export function threadFeedVersionQuery(db: JuniorDatabase, userId: string) {
         count(*),
         sum(${feedTree.detailVersion}) filter (where ${child} and not ${active}),
         count(*) filter (where ${child} and ${active}),
-        md5(string_agg(${ownedItemsVersion(feedTree.threadId)}, ',' order by ${feedTree.threadId}) filter (
+        md5(string_agg(${waitingItemsVersion(feedTree.threadId)}, ',' order by ${feedTree.threadId}) filter (
           where ${child} and ${active}
         )),
         count(*) filter (where ${child} and ${active} and ${feedTree.archivedAt} is not null),
@@ -424,16 +422,9 @@ function threadFeedFilter(options: {
 }
 
 export async function readThreadFeedFromSql(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "coreRegistrations"
-    | "plugins"
-    | "slackTeamDomains"
-    | "sql"
-    | "state"
-  >,
+  app: PluginsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    ObjectCardsContext,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;
@@ -573,7 +564,7 @@ export async function readThreadFeedFromSql(
     readThreadAuxiliaryCostsFromSql(app, db, threadIds),
     readThreadTreeMetricsFromSql(db, threadIds),
     readThreadParticipants(db, threadIds),
-    resolveSlackTeamDomains(
+    readSlackTeamDomains(
       app,
       threads.flatMap((thread) =>
         thread.location?.provider === "slack" ? [thread.location.teamId] : [],
@@ -757,16 +748,9 @@ export async function readThreadFeedFromSql(
 }
 
 export async function readThreadFeed(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "coreRegistrations"
-    | "plugins"
-    | "slackTeamDomains"
-    | "sql"
-    | "state"
-  >,
+  app: PluginsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    ObjectCardsContext,
   options: {
     actorEmail?: string;
     codeRepositoryId?: string;

@@ -29,7 +29,7 @@ import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { hasEventCatalogEntries } from "@/chat/events/catalog";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
-import { getStaticPluginToolDefinitions } from "@/chat/plugins/hooks/tools";
+import { getStaticPluginToolDefinitions } from "@/chat/plugin-hooks/tools";
 import { slackCanvasEditToolDefinition } from "@/chat/slack/tools/canvas/edit";
 import { slackCanvasReadToolDefinition } from "@/chat/slack/tools/canvas/read";
 import { slackCanvasWriteToolDefinition } from "@/chat/slack/tools/canvas/write";
@@ -51,7 +51,7 @@ import {
 } from "@/chat/tool-support/zod-tool";
 import { setConfigurationToolDefinition } from "@/chat/tools/set-configuration";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
-import type { ToolDefinitionsKey } from "@/chat/tool-support/types";
+import type { ToolDefinitionsKey } from "@/chat/tool-runtime/types";
 import { listWatchesToolDefinition } from "@/chat/tools/list-watches";
 import { runOperatorSqlToolDefinition } from "@/chat/tools/operator-sql";
 import { readThreadEventToolDefinition } from "@/chat/tools/read-thread-event";

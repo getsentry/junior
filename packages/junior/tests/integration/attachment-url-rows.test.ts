@@ -8,7 +8,7 @@ import {
   requestAttachmentDeletion,
   storeAttachment,
 } from "@/chat/attachments/store";
-import { matchSlackAttachments } from "@/chat/slack/attachments";
+import { matchSlackAttachments } from "@/chat/attachments/slack-records";
 import { urlAttachmentId } from "@/threads/message-links";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";

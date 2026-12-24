@@ -1,14 +1,14 @@
 import { Type } from "@sinclair/typebox";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { capabilityPool } from "@/chat/tool-support/capability-pool";
+import { capabilityPool } from "@/chat/tool-runtime/capability-pool";
 import {
   listCapabilities,
   searchCapabilities,
-} from "@/chat/tool-support/catalog-search";
+} from "@/chat/tool-runtime/catalog-search";
 import { tool } from "@/chat/tool-support/definition";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
-import { mcpSchemaDisclosureKey } from "@/chat/tool-support/skill/mcp-tool-summary";
-import { createToolState } from "@/chat/tool-support/tool-state";
+import { mcpSchemaDisclosureKey } from "@/chat/tool-runtime/mcp-tool-summary";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 import { useAppContext } from "../../fixtures/app-context";
 import { installGateway } from "../../fixtures/ai-gateway";
 

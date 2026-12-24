@@ -8,7 +8,10 @@ import { createTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
-import { watchDestination, watchDestinationKey } from "@/delivery/destination";
+import {
+  watchDestination,
+  watchDestinationKey,
+} from "@/chat/child-agents/update-destination";
 import {
   juniorThreadBindings,
   juniorThreads,

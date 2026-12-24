@@ -2,11 +2,9 @@ import {
   PARAMS_PREVIEW_HINT,
   SEARCH_TOOLS_NAME,
   summarizeModelVisibleDescription,
-} from "@/chat/tool-support/catalog-search";
-import {
-  CALL_MCP_TOOL_NAME,
-  EXECUTE_TOOL_NAME,
-} from "@/chat/tool-support/catalog-tool-call";
+} from "@/chat/tool-runtime/catalog-search";
+import { CALL_MCP_TOOL_NAME } from "@/chat/mcp/tool-name";
+import { EXECUTE_TOOL_NAME } from "@/chat/tool-runtime/catalog-tool-call";
 import {
   renderToolSignature,
   type CodemodeJsonSchema,
@@ -14,7 +12,7 @@ import {
 import { effectiveToolExposure } from "@/chat/tool-exposure";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
-import { estimateTextTokens } from "@/chat/services/token-estimate";
+import { estimateTextTokens } from "@/chat/pi/token-estimate";
 
 const DECLARATION_BUDGET_TOKENS = 3_500;
 

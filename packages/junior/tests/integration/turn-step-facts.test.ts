@@ -6,7 +6,7 @@ import { STEP_DEADLINE_BUFFER_MS } from "@/core/turn/advance";
 import { appendInput } from "@/core/turn/schedule";
 import { markEndWorkDone } from "@/core/turn/state";
 import { juniorIdentities, juniorTurns } from "@/db/schema";
-import { turnGroupKey } from "@/turn-steps/group-key";
+import { turnGroupKey } from "@/turn-inputs/group-key";
 import {
   createAssistantMessage,
   fakeModelClient,

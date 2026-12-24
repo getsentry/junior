@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createHash } from "node:crypto";
 import * as z from "zod";
 import {
@@ -43,7 +43,7 @@ function jobId(message: WorkspaceSnapshotJobMessage): string {
 }
 
 export function signWorkspaceSnapshotJobMessage(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   message: WorkspaceSnapshotJobMessage,
   nowMs = Date.now(),
 ) {
@@ -56,7 +56,7 @@ export function signWorkspaceSnapshotJobMessage(
 }
 
 export function verifyWorkspaceSnapshotJobMessage(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   value: unknown,
   nowMs = Date.now(),
 ) {
@@ -69,7 +69,7 @@ export function verifyWorkspaceSnapshotJobMessage(
 }
 
 async function send(
-  app: Pick<AppContext, "config" | "queue">,
+  app: Pick<BaseContext, "config" | "queue">,
   message: WorkspaceSnapshotJobMessage,
   idempotencyKey?: string,
 ): Promise<void> {
@@ -85,14 +85,14 @@ async function send(
 }
 
 export async function sendWorkspaceSnapshotJob(
-  app: Pick<AppContext, "config" | "queue">,
+  app: Pick<BaseContext, "config" | "queue">,
   message: WorkspaceSnapshotJobMessage,
 ): Promise<void> {
   await send(app, message, jobId(message));
 }
 
 export async function sendNextWorkspaceSnapshotJob(
-  app: Pick<AppContext, "config" | "queue">,
+  app: Pick<BaseContext, "config" | "queue">,
   message: WorkspaceSnapshotJobMessage,
 ): Promise<void> {
   await send(app, message);

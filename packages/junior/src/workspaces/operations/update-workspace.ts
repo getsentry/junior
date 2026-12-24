@@ -6,7 +6,7 @@ import {
   workspaceIdFields,
   workspaceSchema,
 } from "../schema/workspace";
-import { updateWorkspace } from "../store";
+import { updateWorkspace } from "@/chat/sandbox/workspaces/store";
 
 export const updateWorkspaceOperation = defineOperation({
   name: "updateWorkspace",

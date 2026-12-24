@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import {
   embedText,
@@ -36,7 +37,7 @@ export function embeddedText(text: string): string {
 }
 
 export function createThreadEmbedder(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   args: {
     cost: ThreadModelCost;
     modelId: string;

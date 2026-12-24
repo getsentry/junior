@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GATED_TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
+import { GATED_TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/tool-runtime/turn-limit";
 import { toolResults } from "../fixtures/agent-teams";
 import { createEngineFixture } from "../fixtures/engine";
 import { TEST_CHANNEL_ID } from "../fixtures/slack/factories/ids";

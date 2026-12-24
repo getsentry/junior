@@ -3,7 +3,7 @@ import {
   validateDispatchOptions,
   verifyDispatchCredentialSubjectAccess,
 } from "@/chat/agent-dispatch/validation";
-import { parseDispatchRecord } from "@/chat/agent-dispatch/store";
+import { parseDispatchRecord } from "@/chat/dispatches/store";
 import {
   bindEventAutomationCredentialSubject,
   bindScheduledAutomationCredentialSubject,

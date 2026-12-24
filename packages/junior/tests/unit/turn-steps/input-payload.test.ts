@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   turnInputPayloadSchema,
   turnInputPayloadWriteSchema,
-} from "@/turn-steps/input-payload";
+} from "@/turn-records/input-payload";
 
 const payload = {
   text: "Check the deploy.",

@@ -4,7 +4,7 @@ import { afterAll, describe, expect, test, vi } from "vitest";
 import { readThreadFeedFromSql } from "@/threads/list";
 import { defineJuniorPlugins } from "@/app";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
-import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import { createPluginAnnotations } from "@/threads/annotations";
 import { juniorThreadParticipants } from "@/db/schema";
 import {
   GITHUB_API,
