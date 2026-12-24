@@ -845,6 +845,35 @@ describe("check cli", () => {
     );
   });
 
+  it("fails only for the skill that is too long to load whole", async () => {
+    const repoRoot = makeTempDir("junior-validate-skill-length-");
+    writeAppFiles(repoRoot);
+    for (const [name, bodyChars] of [
+      ["fits-whole", 15_000],
+      ["too-long", 16_000],
+    ] as const) {
+      writeFile(
+        path.join(repoRoot, "app", "skills", name, "SKILL.md"),
+        `---\nname: ${name}\ndescription: Help with tasks.\n---\n\n${"a".repeat(bodyChars)}\n`,
+      );
+    }
+
+    const errors: string[] = [];
+    await expect(
+      runCheck(repoRoot, {
+        info: () => undefined,
+        warn: () => undefined,
+        error: (line) => errors.push(line),
+      }),
+    ).rejects.toThrow("Validation failed (1 error");
+
+    expect(errors).toEqual([
+      expect.stringMatching(
+        /too-long\/SKILL\.md: .* over the 16,000-character tool result cap/,
+      ),
+    ]);
+  });
+
   it("fails when skill instructions reference harness tool mechanics", async () => {
     const repoRoot = makeTempDir("junior-validate-use-tool-");
     writeAppFiles(repoRoot);
