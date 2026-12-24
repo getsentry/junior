@@ -409,7 +409,9 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
         text: "",
         toolCalls: [{ name: "systemTime", arguments: {} }],
       });
-      const secondAnswer = heldReply("SECOND-DONE");
+      const secondAnswer = heldReply(
+        "SECOND-DONE: ![](/tmp/plot.png) and [`sum.sh`](/vercel/sandbox/sum.sh), not `[a](/tmp/a)` or [cart.ts](/Users/ana/cart.ts)",
+      );
       fixture.model.reply("FIRST-DONE", second, secondAnswer);
       const updates: acp.SessionUpdate[] = [];
       let ended = false;
@@ -441,7 +443,10 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       expect(updates).toEqual([
         expect.objectContaining({
           sessionUpdate: "agent_message_chunk",
-          content: { type: "text", text: "SECOND-DONE" },
+          content: {
+            type: "text",
+            text: "SECOND-DONE: plot.png and `sum.sh`, not `[a](/tmp/a)` or [cart.ts](/Users/ana/cart.ts)",
+          },
         }),
       ]);
       const prompt = fixture.model.agentPrompts().at(-1);
