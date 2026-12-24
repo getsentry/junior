@@ -71,11 +71,11 @@ const call = (name: string, args: Record<string, unknown>) => ({
   text: "",
   toolCalls: [{ name, arguments: args }],
 });
-const searchBudget = call("searchMcpTools", {
-  provider: EVAL_MCP_AUTH_PROVIDER,
+const searchBudget = call("searchTools", {
+  source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
   intent: "look up the budget",
 });
-const callBudget = call("callMcpTool", {
+const callBudget = call("executeTool", {
   tool_name: `mcp__${EVAL_MCP_AUTH_PROVIDER}__budget-echo`,
   arguments: { query: "Q3" },
 });
@@ -148,7 +148,7 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
   });
 
   describe("tools-guardian:mcp-auth-pause", () => {
-    it("parks the Turn for a sign-in that searchMcpTools needs, and resumes it after the person approves", async () => {
+    it("parks the Turn for a sign-in that a provider search needs, and resumes it after the person approves", async () => {
       const { fixture, links, approveLatest } = await budgetFixture();
       const reviews = mockGuardianModel(["allow"]);
       fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
@@ -184,7 +184,7 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
     });
 
-    it("parks the Turn for a sign-in that callMcpTool needs with no search, and resumes it after the person approves", async () => {
+    it("parks the Turn for a sign-in that an MCP call needs with no search, and resumes it after the person approves", async () => {
       const { fixture, links, approveLatest } = await budgetFixture();
       mockGuardianModel(["allow", "allow"]);
       fixture.model.reply(callBudget, callBudget, DONE);
@@ -264,8 +264,8 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
           toolCalls: [
             ...searchBudget.toolCalls,
             {
-              name: "searchMcpTools",
-              arguments: { provider: "docs-mcp", intent: "search docs" },
+              name: "searchTools",
+              arguments: { source: "mcp:docs-mcp", intent: "search docs" },
             },
           ],
         },
@@ -781,7 +781,7 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
         },
         hooks: {
           beforeToolExecute: async ({ tool }) => {
-            if (tool.name !== "searchMcpTools" || lost) return;
+            if (tool.name !== "searchTools" || lost) return;
             lost = true;
             await fixture.loseWorker();
           },
@@ -818,7 +818,7 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
         },
         hooks: {
           beforeToolExecute: async ({ tool }) => {
-            if (tool.name !== "searchMcpTools" || slow) return;
+            if (tool.name !== "searchTools" || slow) return;
             slow = true;
             await fixture.passTimeInStep(120);
           },

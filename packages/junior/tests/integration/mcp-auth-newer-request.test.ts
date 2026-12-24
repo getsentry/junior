@@ -38,8 +38,8 @@ const call = (name: string, args: Record<string, unknown>) => ({
   text: "",
   toolCalls: [{ name, arguments: args }],
 });
-const searchBudget = call("searchMcpTools", {
-  provider: EVAL_MCP_AUTH_PROVIDER,
+const searchBudget = call("searchTools", {
+  source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
   intent: "look up the budget",
 });
 const listIssues = call("evalOauth_issues", {});

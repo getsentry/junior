@@ -50,7 +50,10 @@ import {
   type ToolActionRejectionCounts,
 } from "@/chat/guardian/rejection-counts";
 import { sandboxFacts } from "@/chat/guardian/sandbox-facts";
-import { parseMcpProviderFromToolName } from "@/chat/mcp/tool-name";
+import {
+  CALL_MCP_TOOL_NAME,
+  parseMcpProviderFromToolName,
+} from "@/chat/mcp/tool-name";
 import {
   mcpCallGuardian,
   type GuardianPlugins,
@@ -325,7 +328,7 @@ export async function undescribedAction(
   input: Record<string, unknown>,
   context: Pick<ToolActionReviewContext, "app" | "threadIds" | "plugins">,
 ): Promise<ActionDescription> {
-  if (toolName !== "callMcpTool") return {};
+  if (toolName !== CALL_MCP_TOOL_NAME) return {};
   const mcpToolName = String(input["tool_name"] ?? "");
   const provider = parseMcpProviderFromToolName(mcpToolName);
   return provider
@@ -358,7 +361,7 @@ async function callContext(
 ): Promise<Pick<Action, "context">> {
   if (!context.workspaceRepos) return {};
   const call =
-    action.toolName === "callMcpTool"
+    action.toolName === CALL_MCP_TOOL_NAME
       ? {
           tool: String(action.input["tool_name"] ?? tool),
           input: z

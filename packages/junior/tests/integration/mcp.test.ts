@@ -186,15 +186,15 @@ const call = (name: string, args: Record<string, unknown>) => ({
   text: "",
   toolCalls: [{ name, arguments: args }],
 });
-const callPipelines = call("callMcpTool", {
+const callPipelines = call("executeTool", {
   tool_name: "mcp__ci__pipelines",
   arguments: {},
 });
-const searchCi = call("searchMcpTools", {
-  provider: "ci",
+const searchCi = call("searchTools", {
+  source: "mcp:ci",
   intent: "rerun a pipeline",
 });
-const callRerun = call("callMcpTool", {
+const callRerun = call("executeTool", {
   tool_name: "mcp__ci__rerun",
   arguments: { pipeline: "filestore" },
 });
@@ -209,8 +209,8 @@ const budgetPlugin = defineJuniorPlugin({
     mcp: { transport: "http", url: EVAL_MCP_SERVER_URL },
   },
 });
-const searchBudget = call("searchMcpTools", {
-  provider: EVAL_MCP_AUTH_PROVIDER,
+const searchBudget = call("searchTools", {
+  source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
   intent: "look up the budget",
 });
 const TIMEOUT = { status: 408, message: "Request timed out" };
@@ -241,7 +241,7 @@ describe("MCP", { timeout: 30_000 }, () => {
       serveCiMcp();
       const fixture = await createEngineFixture({ plugins: [ciPlugin] });
       fixture.model.reply(
-        call("searchMcpTools", { provider: "ci", intent: "list pipelines" }),
+        call("searchTools", { source: "mcp:ci", intent: "list pipelines" }),
         DONE,
       );
 
@@ -259,7 +259,7 @@ describe("MCP", { timeout: 30_000 }, () => {
       serveCiMcp();
       const fixture = await createEngineFixture({ plugins: [ciPlugin] });
       fixture.model.reply(
-        call("searchMcpTools", { provider: "ci", intent: "list pipelines" }),
+        call("searchTools", { source: "mcp:ci", intent: "list pipelines" }),
         callPipelines,
         DONE,
       );
@@ -276,7 +276,7 @@ describe("MCP", { timeout: 30_000 }, () => {
       serveCiMcp();
       const fixture = await createEngineFixture({ plugins: [ciPlugin] });
       fixture.model.reply(
-        call("callMcpTool", { tool_name: "mcp__ci__report", arguments: {} }),
+        call("executeTool", { tool_name: "mcp__ci__report", arguments: {} }),
         DONE,
       );
 
@@ -295,7 +295,7 @@ describe("MCP", { timeout: 30_000 }, () => {
       serveCiMcp();
       const fixture = await createEngineFixture({ plugins: [ciPlugin] });
       fixture.model.reply(
-        call("searchMcpTools", { provider: "ci", intent: "list pipelines" }),
+        call("searchTools", { source: "mcp:ci", intent: "list pipelines" }),
         DONE,
         DONE,
       );
@@ -364,7 +364,7 @@ describe("MCP", { timeout: 30_000 }, () => {
       const fixture = await createEngineFixture({ plugins: [ciPlugin] });
       mockGuardianModel(["allow"]);
       fixture.model.reply(
-        call("callMcpTool", { tool_name: "mcp__ci__deploy", arguments: {} }),
+        call("executeTool", { tool_name: "mcp__ci__deploy", arguments: {} }),
         DONE,
       );
 
@@ -376,12 +376,30 @@ describe("MCP", { timeout: 30_000 }, () => {
       );
     });
 
+    it("tells a Thread with an older prompt how to make a call to a retired MCP tool", async () => {
+      serveCiMcp();
+      const fixture = await createEngineFixture({ plugins: [ciPlugin] });
+      fixture.model.reply(
+        call("searchMcpTools", { provider: "ci", intent: "list pipelines" }),
+        call("callMcpTool", callPipelines.toolCalls[0]!.arguments),
+        DONE,
+      );
+
+      await fixture.mention({ text: "List the pipelines.", ts: THREAD_TS });
+      await fixture.drain();
+
+      const messages = JSON.stringify(
+        fixture.model.agentPrompts().at(-1)!.messages,
+      );
+      expect(messages).toContain("Call searchTools with source mcp:<provider>");
+      expect(messages).toContain("Call executeTool with the MCP tool name");
+    });
     it("gives the tool's input schema with an error result", async () => {
       const reruns = serveCiMcp();
       const fixture = await createEngineFixture({ plugins: [ciPlugin] });
       mockGuardianModel(["allow"]);
       fixture.model.reply(
-        call("callMcpTool", { tool_name: "mcp__ci__rerun", arguments: {} }),
+        call("executeTool", { tool_name: "mcp__ci__rerun", arguments: {} }),
         DONE,
       );
 
@@ -401,7 +419,7 @@ describe("MCP", { timeout: 30_000 }, () => {
       serveCiMcp();
       const fixture = await createEngineFixture({ plugins: [ciPlugin] });
       fixture.model.reply(
-        call("searchMcpTools", { provider: "cd", intent: "list deploys" }),
+        call("searchTools", { source: "mcp:cd", intent: "list deploys" }),
         DONE,
       );
 
@@ -613,42 +631,12 @@ describe("MCP", { timeout: 30_000 }, () => {
           content: [
             expect.objectContaining({
               type: "tool_result",
-              content: '{"aborted":true,"target":"callMcpTool"}',
+              content: '{"aborted":true,"target":"mcp__ci__rerun"}',
               is_error: false,
             }),
           ],
         }),
       );
-    });
-    it("names an executeTool call's catalog tool as its target", async () => {
-      const reruns = serveCiMcp();
-      const fixture = await createEngineFixture({ plugins: [ciPlugin] });
-      mockGuardianModel(["unavailable"]);
-      const rerun = callRerun.toolCalls[0]!;
-      fixture.model.reply(searchCi, {
-        text: "",
-        toolCalls: [
-          {
-            name: "executeTool",
-            arguments: { tool_name: rerun.name, arguments: rerun.arguments },
-          },
-        ],
-      });
-
-      await fixture.mention({ text: RERUN_ASK, ts: THREAD_TS });
-      await fixture.drain();
-      fixture.model.reply(DONE);
-      await fixture.mention({
-        text: "Did it rerun?",
-        ts: NEXT_TS,
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-
-      expect(reruns).toEqual([]);
-      expect(
-        JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages),
-      ).toContain(JSON.stringify(`{"aborted":true,"target":"${rerun.name}"}`));
     });
     it("runs no call of its step", async () => {
       const reruns = serveCiMcp();
@@ -672,7 +660,7 @@ describe("MCP", { timeout: 30_000 }, () => {
 
       expect(reruns).toEqual([]);
       const aborted = expect.objectContaining({
-        content: '{"aborted":true,"target":"callMcpTool"}',
+        content: '{"aborted":true,"target":"mcp__ci__rerun"}',
         is_error: false,
       });
       const next = fixture.model.agentPrompts().at(-1)!.messages;
@@ -719,7 +707,7 @@ describe("MCP", { timeout: 30_000 }, () => {
               is_error: false,
             }),
             expect.objectContaining({
-              content: '{"aborted":true,"target":"callMcpTool"}',
+              content: '{"aborted":true,"target":"mcp__ci__rerun"}',
               is_error: false,
             }),
           ],
@@ -763,8 +751,8 @@ describe("MCP", { timeout: 30_000 }, () => {
       useServiceAccountMcpServer();
       const fixture = await createEngineFixture({ plugins: [docsPlugin] });
       const searchDocs = [
-        call("searchMcpTools", { provider: "docs-mcp", intent: "search docs" }),
-        call("callMcpTool", { tool_name: "mcp__docs-mcp__search" }),
+        call("searchTools", { source: "mcp:docs-mcp", intent: "search docs" }),
+        call("executeTool", { tool_name: "mcp__docs-mcp__search" }),
       ];
       fixture.model.reply(...searchDocs, DONE, ...searchDocs, DONE);
 
@@ -803,7 +791,7 @@ describe("MCP", { timeout: 30_000 }, () => {
         ],
       });
       fixture.model.reply(
-        call("searchMcpTools", { provider: "ci", intent: "rerun" }),
+        call("searchTools", { source: "mcp:ci", intent: "rerun" }),
         DONE,
       );
 
@@ -828,7 +816,7 @@ describe("MCP", { timeout: 30_000 }, () => {
         ],
       });
       fixture.model.reply(
-        call("searchMcpTools", { provider: "ci", intent: "rerun" }),
+        call("searchTools", { source: "mcp:ci", intent: "rerun" }),
         DONE,
       );
 
@@ -855,7 +843,7 @@ describe("MCP", { timeout: 30_000 }, () => {
           ],
         });
         fixture.model.reply(
-          call("searchMcpTools", { provider: "ci", intent: "rerun" }),
+          call("searchTools", { source: "mcp:ci", intent: "rerun" }),
           callRerun,
           DONE,
         );

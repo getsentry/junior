@@ -124,7 +124,7 @@ attributes. Nested logs and spans inherit them.
 | Skill or plugin missing              | `startup.discovery.completed`, `plugin.*`, `skill.*`, span `plugin.hook`                             | `chat/plugins/`                                                 |
 | Memory recall slow, empty, or noisy  | `app.memory.recall.*` on `plugin.hook` (`userPrompt`), span `gen_ai.rerank`                          | `chat/memory/`                                                  |
 | Prompt history read slow             | span `plugin.prompt_history.load`, `app.prompt_history.{row,context}.count`                          | `chat/plugin-hooks/prompt-history.ts`                                |
-| MCP tool called from a `params` preview | `app.mcp.call.schema_missing` (`1`: no search in the Turn returned its full schema; `avg` is the share) on `gen_ai.execute_tool` (`callMcpTool`) | `chat/tools/skill/call-mcp-tool.ts` |
+| MCP tool called from a `params` preview | `app.mcp.call.schema_missing` (`1`: no search in the Turn returned its full schema; `avg` is the share) on `gen_ai.execute_tool` (`callMcpTool`, the name in telemetry of an `executeTool` call to an MCP tool) | `chat/tools/skill/call-mcp-tool.ts` |
 | Call or tool list of the MCP gateway failed | `mcp_gateway.request.failed` (exception; `app.mcp.client_id`) | `mcp-gateway/route.ts` |
 | Attachment or web search failure     | `attachment.*`, `image.attachment.*`, `gen_ai.execute_tool` (`webSearch`)    | `turn-steps/vision-context.ts`                                  |
 | Slow first use of a large Slack file | span `attachment.store` (`file.size`, `app.attachment.source.provider`)                              | `chat/attachments/download.ts`                                  |
@@ -337,7 +337,9 @@ sort=-timestamp
 It is not set for an exact tool name or ID
 (`app.tool_search.query.exact_tool_name`) or a list without a query.
 `app.tool_search.rerank.candidate.count` is the number of tools, skills, and
-MCP providers that the model chose from. The `*tool_name*` attributes hold the
+MCP providers that the model chose from.
+`app.tool_search.rerank.candidate.trimmed_count` is how many of them had their
+text cut to fit the token limit of the model. The `*tool_name*` attributes hold the
 name of a tool, or the ID of a skill (`skill:<name>`) or MCP provider
 (`mcp:<provider>`).
 

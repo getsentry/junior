@@ -1,3 +1,5 @@
+export const CALL_MCP_TOOL_NAME = "callMcpTool";
+
 export function parseMcpProviderFromToolName(
   toolName: string,
 ): string | undefined {

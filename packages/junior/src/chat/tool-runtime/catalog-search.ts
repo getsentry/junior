@@ -310,8 +310,8 @@ export function listCapabilities(
 ): CapabilityEntry[] {
   return entries
     .filter(
-      ({ definition, plugin }) =>
-        !source || definition.source?.id === source || plugin === source,
+      ({ definition, kind, plugin }) =>
+        !source || [definition.source?.id, plugin, kind].includes(source),
     )
     .sort(
       (left, right) =>

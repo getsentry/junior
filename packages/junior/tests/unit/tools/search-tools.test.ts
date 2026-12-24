@@ -13,6 +13,7 @@ import {
   searchCapabilities,
   summarizeModelVisibleDescription,
 } from "@/chat/tool-runtime/catalog-search";
+import { decisionTexts } from "@/chat/tool-runtime/catalog-search-decision";
 import { capabilityPool } from "@/chat/tool-runtime/capability-pool";
 import { tool, type AnyToolDefinition } from "@/chat/tool-support/definition";
 
@@ -795,6 +796,32 @@ describe("searchTools", () => {
     ]);
     expect(await search("waterdog")).toEqual([]);
     expect(await modelCalls()).toHaveLength(2);
+  });
+
+  it("describes tools to the decision with the values that a parameter allows, and cuts only the longest texts to fit", () => {
+    const report = (description: string) =>
+      tool({
+        description,
+        exposure: "deferred",
+        inputSchema: Type.Object({
+          method: Type.Union([Type.Literal("get"), Type.Literal("get_diff")]),
+          id: Type.Number(),
+        }),
+      });
+    const { texts, trimmed } = decisionTexts(
+      toolPool({
+        reports_read: report("Read a report."),
+        reports_long: report("long ".repeat(20_000)),
+        reports_longer: report("longer ".repeat(20_000)),
+      }),
+    );
+
+    expect(texts[0]).toBe(
+      "reports_read: Read a report. Parameters: method (get, get_diff).",
+    );
+    expect(texts[1]).toHaveLength(texts[2]!.length);
+    expect(texts.join("").length).toBeLessThanOrEqual(90_000);
+    expect(trimmed).toBe(2);
   });
 
   it("drops weak matches that share only common words", () => {

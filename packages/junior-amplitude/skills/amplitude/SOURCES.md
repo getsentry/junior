@@ -14,7 +14,7 @@ Last updated: 2026-07-10
 ## Adaptation decisions
 
 - Preserve Amplitude's analytics coverage and live schema authority.
-- Replace upstream client-specific commands with Junior's `searchMcpTools` and `callMcpTool` bridge.
+- Replace upstream client-specific commands with Junior's `searchTools` and `executeTool` bridge.
 - Collapse many upstream workflow skills into one Slack-oriented read-only analytics skill for the initial release.
 - Allow only tool names that Amplitude's official MCP reference describes as search, retrieval, or query operations.
 - Include the standard server's documented search, retrieval, list, and query tools.

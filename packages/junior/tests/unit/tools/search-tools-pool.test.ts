@@ -1,5 +1,5 @@
 import { Type } from "@sinclair/typebox";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { capabilityPool } from "@/chat/tool-runtime/capability-pool";
 import {
   listCapabilities,
@@ -7,6 +7,8 @@ import {
 } from "@/chat/tool-runtime/catalog-search";
 import { tool } from "@/chat/tool-support/definition";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
+import { mcpSchemaDisclosureKey } from "@/chat/tool-runtime/mcp-tool-summary";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 import { useAppContext } from "../../fixtures/app-context";
 import { installGateway } from "../../fixtures/ai-gateway";
 
@@ -68,8 +70,8 @@ describe("searchTools over skills, tools, and MCP providers", () => {
       }),
       {
         id: "mcp:tracker",
-        execution_tool: "searchMcpTools",
-        provider: "tracker",
+        execution_tool: "searchTools",
+        source: "mcp:tracker",
         description: "Issue tracking",
       },
     ]);
@@ -146,5 +148,135 @@ describe("searchTools over skills, tools, and MCP providers", () => {
     expect(searchCapabilities(entries, "renewals", null).matches).not.toContain(
       "skill:customer-notes",
     );
+  });
+});
+
+describe("searchTools in an MCP provider", () => {
+  const testApp = useAppContext();
+  let model: Awaited<ReturnType<typeof installGateway>>;
+
+  beforeEach(async () => {
+    model = await installGateway();
+  });
+
+  const providers = [
+    { provider: "tracker", description: "Issue tracking" },
+    { provider: "wiki", description: "Team docs" },
+  ];
+  const longDescription = `Create an issue. ${"Write a short title. ".repeat(20)}`;
+
+  function trackerSearch({ signInPending = false } = {}) {
+    const connected = new Set<string>();
+    const manager = {
+      activateProvider: vi.fn(async (provider: string) => {
+        connected.add(provider);
+        return true;
+      }),
+      getActiveToolCatalog: () =>
+        connected.has("tracker")
+          ? [
+              {
+                name: "mcp__tracker__create_issue",
+                rawName: "create_issue",
+                provider: "tracker",
+                description: longDescription,
+                parameters: Type.Object({ title: Type.String() }),
+              },
+              {
+                name: "mcp__tracker__list_projects",
+                rawName: "list_projects",
+                provider: "tracker",
+                description: "List projects.",
+                parameters: Type.Object({}),
+              },
+            ]
+          : [],
+      getAvailableProviderCatalog: () => providers,
+      isAuthorizationPending: () => signInPending,
+    };
+    const state = createToolState();
+    const searchTools = createSearchToolsTool(
+      testApp(),
+      capabilityPool({
+        skills: [],
+        catalogTools: catalog(),
+        mcpProviders: providers,
+      }),
+      { owner: "none" },
+      { manager, state },
+    );
+    return { manager, searchTools, state };
+  }
+
+  it("connects the provider and returns its tools, the first with its full text and schema", async () => {
+    const { manager, searchTools, state } = trackerSearch();
+    model.decide({ tool: { tool_0: 0.8, tool_1: 0.2, none: 0 } });
+
+    const result = await searchTools.execute!(
+      { source: "mcp:tracker", query: "file a bug", intent: "file a bug" },
+      {},
+    );
+
+    expect(manager.activateProvider).toHaveBeenCalledWith("tracker", {
+      intent: "file a bug",
+    });
+    expect(result.results).toEqual([
+      expect.objectContaining({
+        id: "tool:mcp__tracker__create_issue",
+        execution_tool: "executeTool",
+        tool_name: "mcp__tracker__create_issue",
+        description: longDescription,
+        input_schema: expect.anything(),
+      }),
+      expect.objectContaining({
+        tool_name: "mcp__tracker__list_projects",
+        params: "No arguments.",
+      }),
+    ]);
+    expect(
+      state.getOperationResult(
+        mcpSchemaDisclosureKey("mcp__tracker__create_issue"),
+      ),
+    ).toBe(true);
+  });
+
+  it("connects no provider and lists no provider tools when the search has no source", async () => {
+    const { manager, searchTools } = trackerSearch();
+    await searchTools.execute!({ source: "mcp:tracker", intent: "bugs" }, {});
+    manager.activateProvider.mockClear();
+
+    const { results } = await searchTools.execute!({}, {});
+
+    expect(results.map(({ id }) => id)).toEqual([
+      "tool:github_updateIssue",
+      "mcp:tracker",
+      "mcp:wiki",
+    ]);
+
+    expect(results).toContainEqual({
+      id: "mcp:tracker",
+      execution_tool: "searchTools",
+      source: "mcp:tracker",
+      description: "Issue tracking",
+    });
+    expect(manager.activateProvider).not.toHaveBeenCalled();
+  });
+
+  it("waits for a sign-in that the provider needs", async () => {
+    const { searchTools } = trackerSearch({ signInPending: true });
+
+    await expect(
+      searchTools.execute!({ source: "mcp:tracker", intent: "file a bug" }, {}),
+    ).rejects.toMatchObject({
+      details: { mcp_auth_required: { provider: "tracker" } },
+    });
+  });
+
+  it("requires an intent with a provider", () => {
+    const { searchTools } = trackerSearch();
+
+    expect(() =>
+      searchTools.prepareArguments!({ source: "mcp:tracker" }),
+    ).toThrow("Pass intent with an mcp: source.");
   });
 });

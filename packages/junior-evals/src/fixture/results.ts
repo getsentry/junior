@@ -111,11 +111,13 @@ export function mcpToolCallsOf(
   toolName: string,
   ...results: Array<{ toolCalls: ToolCall[] }>
 ): ToolCall[] {
-  return toolCallsOf("callMcpTool", ...results).filter(
-    (call) =>
-      (call.input as { tool_name?: unknown } | undefined)?.tool_name ===
-      toolName,
-  );
+  return ["executeTool", "callMcpTool"]
+    .flatMap((name) => toolCallsOf(name, ...results))
+    .filter(
+      (call) =>
+        (call.input as { tool_name?: unknown } | undefined)?.tool_name ===
+        toolName,
+    );
 }
 
 export function completedMcpToolCalls(

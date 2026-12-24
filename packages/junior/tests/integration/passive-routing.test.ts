@@ -298,9 +298,9 @@ describe("passive routing", { timeout: 60_000 }, () => {
         text: "",
         toolCalls: [
           {
-            name: "searchMcpTools",
+            name: "searchTools",
             arguments: {
-              provider: EVAL_MCP_AUTH_PROVIDER,
+              source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
               intent: "look up the budget",
             },
           },

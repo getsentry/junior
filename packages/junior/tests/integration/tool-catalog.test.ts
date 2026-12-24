@@ -42,7 +42,7 @@ const searchResultSchema = z.object({
       execution_tool: z.string(),
       tool_name: z.string().optional(),
       skill_name: z.string().optional(),
-      provider: z.string().optional(),
+      source: z.string().optional(),
       input_schema: z.unknown().optional(),
       params: z.string().optional(),
     }),
@@ -183,7 +183,7 @@ describe("tool catalog", { timeout: 60_000 }, () => {
         [],
         call("searchTools", { query: "skill:handbook" }),
         call("searchTools", { source: "skill", max_results: 20 }),
-        call("searchTools", { source: "mcp" }),
+        call("searchTools", { query: "mcp:handbook" }),
         call("loadSkill", { skill_name: "handbook" }),
       );
 
@@ -194,15 +194,15 @@ describe("tool catalog", { timeout: 60_000 }, () => {
       };
       const provider = {
         id: "mcp:handbook",
-        execution_tool: "searchMcpTools",
-        provider: "handbook",
+        execution_tool: "searchTools",
+        source: "mcp:handbook",
       };
       expect(searched(ranked!).results[0]).toEqual(skill);
       expect(searched(skills!).results).toContainEqual(skill);
       expect(
         searched(skills!).results.map(({ skill_name }) => skill_name),
       ).not.toContain("manual-only");
-      expect(searched(providers!).results).toEqual([provider]);
+      expect(searched(providers!).results[0]).toEqual(provider);
       expect(loaded).toContain("Read the policy.");
     });
   });
