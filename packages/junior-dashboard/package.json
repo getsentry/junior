@@ -28,7 +28,7 @@
     "build:server": "tsdown --config tsdown.server.config.ts --config-loader unrun && tsdown --config tsdown.dts.config.ts",
     "prepack": "pnpm run build",
     "test": "vitest run -c vitest.config.ts",
-    "typecheck": "tsc -b ../junior/tsconfig.src.json && tsc -b ../junior/tsconfig.typecheck.json && tsc -b tsconfig.typecheck.json"
+    "typecheck": "tsrs -b ../junior/tsconfig.src.json && tsrs -b ../junior/tsconfig.typecheck.json && tsrs -b tsconfig.typecheck.json"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

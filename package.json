@@ -62,7 +62,7 @@
     "evals:guardian": "pnpm --filter @sentry/junior-evals evals:guardian",
     "evals:record": "pnpm --filter @sentry/junior-evals evals:record",
     "typecheck-coverage:check": "node scripts/check.mjs typecheck-coverage",
-    "typecheck": "pnpm -r run typecheck && tsc --noEmit -p tools/oxlint && tsc --noEmit -p tools/configs",
+    "typecheck": "pnpm -r run typecheck && tsrs --noEmit -p tools/oxlint && tsrs --noEmit -p tools/configs",
     "skills:check": "pnpm --filter @sentry/junior skills:check",
     "plugin-package-content:check": "node scripts/check.mjs plugin-package-content"
   },

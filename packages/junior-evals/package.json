@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -b ../junior/tsconfig.src.json && tsc -b ../junior/tsconfig.typecheck.json && tsc -b tsconfig.typecheck.json",
+    "typecheck": "tsrs -b ../junior/tsconfig.src.json && tsrs -b ../junior/tsconfig.typecheck.json && tsrs -b tsconfig.typecheck.json",
     "evals": "vitest run -c vitest.evals.behavioral.config.ts",
     "evals:behavioral": "vitest run -c vitest.evals.behavioral.config.ts",
     "evals:integration": "vitest run -c vitest.evals.integration.config.ts",
