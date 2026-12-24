@@ -75,6 +75,16 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
     });
   });
 
+  it("when the query closes an issue by its reference only, it picks the update tool", async ({
+    run,
+  }) => {
+    await run({
+      query: "close acme/storefront#204, it was fixed last week",
+      source: null,
+      expected: "tool:github_updateIssue",
+    });
+  });
+
   it("when the query asks which GitHub events can be watched, it picks the event type search", async ({
     run,
   }) => {
