@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { automationTaskText } from "@/db/automation-task";
 import {
   and,
@@ -12,7 +13,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { getNextRunAtMs } from "./cadence";
-import { getDispatchThreadId } from "@/chat/agent-dispatch/store";
+import { getDispatchThreadId } from "@/chat/dispatches/store";
 import {
   existingThreadId,
   refreshAutomationLastRun,
@@ -35,7 +36,7 @@ import {
   type ScheduledRun,
   type ScheduledAutomation,
   type ScheduledAutomationStatus,
-} from "./types";
+} from "@/db/scheduled-automation";
 
 const PENDING_CLAIM_STALE_MS = 60_000;
 const MISSED_RUN_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -83,7 +84,7 @@ async function readRun(
 }
 
 async function writeRun(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   run: ScheduledRun,
   automationVersion?: SQL,
@@ -239,7 +240,7 @@ function statusAfterTerminalOccurrence(args: {
 }
 
 async function skipMissedRun(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   args: {
     nowMs: number;
@@ -297,7 +298,7 @@ async function skipMissedRun(
 }
 
 export async function claimDueScheduledRun(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   args: { nowMs: number },
 ): Promise<ScheduledRun | undefined> {
@@ -409,7 +410,7 @@ export async function claimDueScheduledRun(
 }
 
 async function updateRun(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   runId: string,
   update: (run: ScheduledRun) => ScheduledRun | undefined,
@@ -437,7 +438,7 @@ function canFinishRun(
 }
 
 export async function markScheduledRunDispatched(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   args: {
     claimedAtMs: number;
@@ -465,7 +466,7 @@ export async function markScheduledRunDispatched(
 }
 
 export async function markScheduledRunCompleted(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   args: {
     completedAtMs: number;
@@ -487,7 +488,7 @@ export async function markScheduledRunCompleted(
 }
 
 export async function markScheduledRunFailed(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   args: {
     completedAtMs: number;
@@ -509,7 +510,7 @@ export async function markScheduledRunFailed(
 }
 
 export async function markScheduledRunBlocked(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   args: {
     completedAtMs: number;
@@ -531,7 +532,7 @@ export async function markScheduledRunBlocked(
 }
 
 export async function markScheduledRunSkipped(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   args: { completedAtMs: number; errorMessage: string; runId: string },
 ): Promise<ScheduledRun | undefined> {
@@ -548,7 +549,7 @@ export async function markScheduledRunSkipped(
 }
 
 export async function advanceScheduledAutomationAfterRun(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   args: {
     errorMessage?: string | undefined;

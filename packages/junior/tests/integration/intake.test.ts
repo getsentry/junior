@@ -384,6 +384,28 @@ describe("Intake", { timeout: 30_000 }, () => {
     });
   });
 
+  describe("intake:slack-timezone", () => {
+    it("tells the model the timezone from a person's Slack profile", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.reply(REPLY);
+      mswServer.use(
+        http.get("https://slack.com/api/users.info", () =>
+          HttpResponse.json(
+            usersInfoOk({ userId: "UTRAVELER", tz: "Asia/Kuala_Lumpur" }),
+          ),
+        ),
+      );
+
+      await mentionFrom(fixture, { user: "UTRAVELER", ts: THREAD_TS });
+
+      await fixture.drain();
+
+      expect(JSON.stringify(fixture.model.agentPrompts())).toContain(
+        "Asia/Kuala_Lumpur",
+      );
+    });
+  });
+
   describe("intake:slack-workspace-membership", () => {
     it("runs a member's mention and drops an outsider's with no trace", async () => {
       const fixture = await createEngineFixture();

@@ -12,7 +12,7 @@ import {
   readSubjectLinks,
   subjectKey,
 } from "@/chat/plugins/subject-links";
-import { countInboxItemsNeedingUserBySubject } from "@/inbox/waiting";
+import { countInboxItemsNeedingUserBySubject } from "@/inbox-items/waiting";
 import { countViewerSnoozes } from "@/inbox/snoozes/viewer";
 
 export const countInboxItemsOperation = defineOperation({

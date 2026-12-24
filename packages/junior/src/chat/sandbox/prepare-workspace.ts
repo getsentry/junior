@@ -4,7 +4,7 @@ import {
   SANDBOX_WORKSPACE_ROOT,
 } from "@/chat/sandbox/paths";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
-import type { Workspace } from "@/workspaces/types";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 
 const WORKSPACE_SETUP_FAILURE_OUTPUT_MAX_CHARS = 7_000;
 const WORKSPACE_SETUP_FAILURE_TRUNCATION_MARKER =

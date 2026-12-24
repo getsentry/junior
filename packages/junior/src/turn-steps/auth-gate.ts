@@ -13,6 +13,8 @@ import { createWebAuthorization } from "@/threads/web-authorization";
 import {
   authorizationId,
   type OAuthAuthorization,
+  type OAuthAuthorizationRequest,
+  type PrivateDeliveryResult,
 } from "@/chat/oauth-authorization";
 import {
   formatProviderLabel,
@@ -27,16 +29,15 @@ import {
   AUTH_WAIT_REASON_PREFIX,
   AuthorizationFlowDisabledError,
   mcpAuthRequiredProvider,
-} from "@/chat/services/auth-pause";
-import { buildAuthPauseResponse } from "@/chat/services/auth-pause-response";
+} from "@/chat/credentials/auth-pause";
+import { buildAuthPauseResponse } from "@/turn-steps/auth-pause-response";
 import {
   pluginAuthRequiredSignal,
   pluginAuthTarget,
-  PluginCredentialFailureError,
   privateLinkFailedMessage,
   unconfiguredOAuthFailure,
-} from "@/chat/services/plugin-auth-orchestration";
-import type { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
+} from "@/turn-steps/plugin-auth";
+import { PluginCredentialFailureError } from "@/chat/credentials/plugin-credential-failure";
 import { isToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
 import { findTurnPlace } from "@/core/turn/inbox";
@@ -45,7 +46,7 @@ import { juniorThreads } from "@/db/schema";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { writeSignInNotice } from "@/delivery/turn-notices";
 import type { TurnMcp } from "./mcp";
-import type { TurnRequester } from "./requester";
+import type { TurnRequester } from "@/turn-records/requester";
 import {
   readTurnDestination,
   requestText,
@@ -69,7 +70,15 @@ export type SignInWaiter = {
 type McpPendingSignIn = NonNullable<ReturnType<TurnMcp["pendingSignIn"]>>;
 
 export type SignInDeps = TurnContextDeps & {
-  deliverSlackSignIn: typeof deliverSlackSignIn;
+  deliverSlackSignIn: (
+    app: TurnContextDeps["app"],
+    request: OAuthAuthorizationRequest,
+    to: {
+      channelId?: string | undefined;
+      threadTs?: string | undefined;
+      userId: string;
+    },
+  ) => Promise<PrivateDeliveryResult>;
   localSignIn?: OAuthAuthorization | undefined;
 };
 

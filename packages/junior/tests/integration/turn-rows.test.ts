@@ -10,7 +10,7 @@ import { persistThreadMessageWindow } from "@/threads/messages";
 import {
   isTurnStarted,
   turnThreadContextCursor,
-} from "@/threads/thread-context";
+} from "@/threads/actions/thread-context";
 import {
   calls,
   delegate,

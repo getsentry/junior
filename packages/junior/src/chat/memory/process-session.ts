@@ -23,7 +23,8 @@ import {
   type ExtractedMemory,
   type MemoryExtractionResult,
 } from "./agent";
-import { MEMORY_KINDS, memoryRuntimeContextSchema } from "./types";
+import { memoryRuntimeContextSchema } from "./types";
+import { MEMORY_KINDS } from "@/db/memory";
 import {
   archivedMemory,
   capturedMemory,

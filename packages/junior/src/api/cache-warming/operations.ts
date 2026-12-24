@@ -16,7 +16,7 @@ import {
   cacheWarmingSavingsReportSchema,
   closeCacheWarmingBreakerResponseSchema,
 } from "../schema/cache-warming";
-import { agentSystemRead } from "@/chat/tool-support/system-tool";
+import { agentSystemRead } from "@/chat/tool-runtime/system-tool";
 import { assertAdmin } from "@/operations/viewer";
 import {
   agentCacheHealth,

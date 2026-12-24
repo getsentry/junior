@@ -6,13 +6,14 @@ export {
   MAX_INPUT_ATTACHMENTS,
   MAX_ATTACHMENT_BYTES,
 } from "../chat/attachments/input";
+export type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 export type { InputFile, MessageAttachment } from "../chat/attachments/input";
 export {
   AGENT_UPDATE_EVENT_TYPE,
   isAgentMessageEventType,
   isLegacyResultEventType,
   isAgentUpdateEventType,
-} from "@/threads/agent-event-type";
+} from "@/chat/events/agent-event-type";
 export { webMessageId } from "../threads/web-message-id";
 export {
   buttonUserInputField,
@@ -22,7 +23,7 @@ export {
   userInputQuestionText,
 } from "@/questions/user-input-request";
 export { ASK_TOOL_NAMES, inboxItemQuestion } from "@/questions/request";
-export type { ArtifactComments } from "../artifacts/comments";
+export type { ArtifactComments } from "@/threads/artifact-comments";
 export {
   ARTIFACT_SIGN_IN_BLOCKED_MESSAGE,
   artifactOpenPath,
@@ -42,7 +43,7 @@ export type {
   UserInputRequest,
 } from "@/questions/user-input-request";
 export type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
-export type { AutomationCard } from "../automations/card";
+export type { AutomationCard } from "@/threads/cards";
 export type { AutomationTask } from "@/db/automation-task";
 export {
   annotationCard,
@@ -51,12 +52,11 @@ export {
 } from "../threads/cards";
 export type { MessageCard } from "../threads/cards";
 export {
-  threadCardStatus,
-  threadObjectCard,
   messageObjectCard,
   personObjectCard,
   webPageObjectCard,
 } from "@/chat/object-cards/cards";
+export { threadCardStatus, threadObjectCard } from "@/threads/thread-card";
 export {
   MAX_OBJECT_LINKS,
   objectLinksQuerySchema,
@@ -81,7 +81,7 @@ export {
   codeRepositorySummarySchema,
   IDLE_CHANGE_DAYS,
   mentionableCodeChangeSchema,
-} from "./schema/code";
+} from "@/chat/code/schema";
 export type {
   CodeActivityDay,
   CodeChangeSearchReport,
@@ -92,7 +92,7 @@ export type {
   CodeRepositoryReport,
   CodeRepositorySummary,
   MentionableCodeChange,
-} from "./schema/code";
+} from "@/chat/code/schema";
 export {
   acceptedThreadMessageSchema,
   createThreadBodySchema,
@@ -174,22 +174,19 @@ export { stopThreadTurnResponseSchema } from "../threads/schema/stop";
 export {
   continueThreadInSlackBodySchema,
   continueThreadInSlackResponseSchema,
-} from "../threads/schema/continue-in-slack";
+} from "@/chat/slack/schema/continue-in-slack";
 export type {
   ContinueThreadInSlackBody,
   ContinueThreadInSlackResponse,
-} from "../threads/schema/continue-in-slack";
+} from "@/chat/slack/schema/continue-in-slack";
 export type { StopThreadTurnResponse } from "../threads/schema/stop";
 export { threadReadPositionSchema } from "../threads/schema/read-position";
 export type { ThreadReadPosition } from "../threads/schema/read-position";
 export {
   threadCatchUpBodySchema,
   threadCatchUpSchema,
-} from "../threads/schema/catch-up";
-export type {
-  ThreadCatchUp,
-  ThreadCatchUpBody,
-} from "../threads/schema/catch-up";
+} from "@/chat/catch-up/schema";
+export type { ThreadCatchUp, ThreadCatchUpBody } from "@/chat/catch-up/schema";
 export {
   pinThreadBodySchema,
   pinThreadResponseSchema,
@@ -229,7 +226,6 @@ export type {
   UpdateThreadResponse,
 } from "../threads/schema/update";
 export type {
-  ActorIdentity,
   AgentMessagePeer,
   ThreadActivityPreview,
   ThreadAgentTreeNode,
@@ -277,11 +273,8 @@ export {
   threadQuestionsQuerySchema,
   threadQuestionsReportSchema,
   THREAD_QUESTIONS_MAX_IDS,
-} from "../threads/schema/questions";
-export type {
-  ThreadQuestion,
-  ThreadQuestionsReport,
-} from "../threads/schema/questions";
+} from "@/inbox/schema";
+export type { ThreadQuestion, ThreadQuestionsReport } from "@/inbox/schema";
 export {
   threadTodoSchema,
   threadTodosReportSchema,
@@ -346,7 +339,7 @@ export {
   liveActivitySettingsBodySchema,
   liveActivitySettingsSchema,
   threadLiveActivitySchema,
-} from "../live-activities/schema";
+} from "@/chat/notifications/live-activities/schema";
 export {
   DEFAULT_NOTIFICATION_SCHEDULE,
   isWithinNotificationSchedule,
@@ -400,14 +393,12 @@ export {
   spaceListQuerySchema,
   spaceListSchema,
   spaceParamsSchema,
-  spaceRefSchema,
   spaceSchema,
   spaceVisibilitySchema,
   updateSpaceBodySchema,
 } from "../spaces/schema/space";
 export type {
   SpaceListReport,
-  SpaceRefReport,
   SpaceReport,
   SpaceKind,
   SpaceVisibilityReport,
@@ -559,3 +550,7 @@ export type {
 } from "./schema/search";
 export { VERSIONS_THREAD_LIMIT, versionsSchema } from "./schema/versions";
 export type { Versions } from "./schema/versions";
+export {
+  spaceRefSchema,
+  type SpaceRefReport,
+} from "../threads/schema/space-ref";

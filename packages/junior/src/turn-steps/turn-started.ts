@@ -6,8 +6,11 @@ import {
   type InputMessage,
 } from "@/core/turn/input-messages";
 import { mapBounded } from "@/fan-out";
-import type { HostEngineContext } from "./engine-context";
-import { legacyInputMessage, withMessageAuthor } from "./input-message";
+import type { HostEngineContext } from "@/turn-records/scheduling";
+import {
+  legacyInputMessage,
+  withMessageAuthor,
+} from "@/turn-records/input-message";
 
 export async function turnStartFacts(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,

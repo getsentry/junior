@@ -3,12 +3,12 @@ import {
   findOwnedWatch,
   listOwnedWatches,
   stopOwnedWatch,
-} from "@/chat/events/owned-watches";
+} from "@/threads/owned-watches";
 import { RESOURCE_WATCH_TOOL_SOURCE } from "@/chat/events/tool-support";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 
 const resultDataSchema = z
   .object({

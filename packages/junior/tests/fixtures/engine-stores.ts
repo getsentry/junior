@@ -2,7 +2,7 @@ import type { CodeChangeInput } from "@sentry/junior-plugin-api";
 import { recordCodeChange } from "@/chat/code/store";
 import { asc, eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
-import type { CompactionReplacement } from "@/chat/services/compaction-event";
+import type { CompactionReplacement } from "@/threads/compaction-event";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { readThreadMetadata } from "@/threads/metadata/store";
 import { juniorThreadEvents, juniorTurnInbox, juniorTurns } from "@/db/schema";

@@ -9,12 +9,8 @@ import {
   type ToolCall,
 } from "@earendil-works/pi-ai";
 import { logWarn } from "@/chat/logging";
+import type { ThreadPrivacy } from "@/records/thread-values";
 
-/*
- * TODO(dcramer): Rename ConversationPrivacy to ConversationVisibility after all
- * readers use Thread visibility instead of legacy Destination rows.
- */
-export type ThreadPrivacy = "public" | "private";
 type TraceAttributeValue = string | number | boolean | string[];
 const SAFE_METADATA_KEY_LIMIT = 20;
 const threadPrivacyStorage = new AsyncLocalStorage<ThreadPrivacy>();

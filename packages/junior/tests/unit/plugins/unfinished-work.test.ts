@@ -4,7 +4,7 @@ import {
   isThreadWorkDone,
   listThreadWork,
   listUnfinishedWork,
-} from "@/chat/plugins/unfinished-work";
+} from "@/threads/unfinished-work";
 import { createTestAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
 

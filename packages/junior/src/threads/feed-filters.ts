@@ -1,6 +1,6 @@
 import { and, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { threadAncestorsOrSelf } from "@/threads/sql/subtree";
-import { spaceRootIds } from "@/spaces/tree-space";
+import { spaceRootIds } from "@/threads/sql/space-root";
 import { juniorCodeChanges, juniorThreads } from "@/db/schema";
 import {
   threadIsMemberRoot,

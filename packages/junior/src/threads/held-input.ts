@@ -1,4 +1,4 @@
-import type { ThreadMessage } from "@/chat/state/thread";
+import type { ThreadMessage } from "@/threads/thread-state";
 import type { StoredMessageMeta } from "./message-meta";
 
 const HELD_INPUT_REASONS = {

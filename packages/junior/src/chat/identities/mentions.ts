@@ -8,10 +8,10 @@ import {
 import {
   labelSlackMentions,
   slackMentionedUserIds,
-} from "@/chat/identities/slack-mention";
+} from "@/chat/slack-format/mention";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import type { ActorIdentity } from "@/threads/schema/thread";
+import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 
 export type MentionSource = {
   tenantId?: string | undefined;

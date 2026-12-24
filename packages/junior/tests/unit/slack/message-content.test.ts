@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseMarkdown } from "chat";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
-import { parseContent } from "@/chat/slack/message/content";
+import { parseContent } from "@/chat/slack-format/message/content";
 
 const FULL_URL =
   "https://evals.sentry.dev/run/536be3d5-76e9-4d2c-b172-9756b5b4e6fc";

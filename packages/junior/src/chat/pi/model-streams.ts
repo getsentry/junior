@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import { createModels, createProvider } from "@earendil-works/pi-ai";
 import {
   stream as streamAnthropic,
@@ -24,7 +25,7 @@ function isMessagesModel(
 }
 
 export function tracedModelStreamFor(
-  app: Pick<AppContext, "state" | "gatewayProviderCopies">,
+  app: Pick<BaseContext, "state"> & GatewayProvidersContext,
 ): ModelStream {
   const models = createModels();
   models.setProvider(

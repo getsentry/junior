@@ -1,0 +1,151 @@
+import type { BaseContext } from "@/base-context";
+import { and, eq, inArray, isNull, not, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { ownLocalDestination } from "@/threads/destination";
+import type { Location } from "@/records/location";
+import { nextDetailVersion } from "@/db/thread-detail-version";
+import {
+  destinationUpsertFromDestination,
+  upsertDestination,
+} from "@/threads/sql/destination-upsert";
+import { withThreadMutationLock } from "@/threads/sql/store";
+import { threadSubtree, threadSubtreeColumns } from "@/threads/sql/subtree";
+import { isSpaceRoot, rootSpaceIdSql } from "@/threads/sql/space-root";
+import type { JuniorDatabase } from "@/db/db";
+import { juniorThreads } from "@/db/schema";
+
+const spaceParent = alias(juniorThreads, "space_parent");
+
+export interface SpaceRef {
+  id: string;
+  name: string;
+}
+
+export async function readSpaceRefs(
+  db: JuniorDatabase,
+  spaceIds: Iterable<string>,
+): Promise<Map<string, SpaceRef>> {
+  const ids = [...new Set(spaceIds)];
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({
+      id: juniorThreads.spaceId,
+      name: juniorThreads.title,
+    })
+    .from(juniorThreads)
+    .where(inArray(juniorThreads.spaceId, ids));
+  return new Map(
+    rows.flatMap(({ id, name }) =>
+      id ? [[id, { id, name: name ?? "" }]] : [],
+    ),
+  );
+}
+
+export type SpaceMoveRefusal =
+  | "not_found"
+  | "moved"
+  | "private"
+  | "private_space";
+
+export interface SpaceMoveTarget {
+  rootThreadId: string;
+  spaceId: string;
+}
+
+export async function setThreadSpace(
+  app: Pick<BaseContext, "sql">,
+  threadId: string,
+  target: SpaceMoveTarget | null,
+  fromSpaceId: string | null,
+): Promise<SpaceMoveRefusal | undefined> {
+  const executor = app.sql;
+  return await withThreadMutationLock(executor, threadId, async () => {
+    const db = executor.db();
+    const [moving] = await db
+      .select({
+        spaceId: rootSpaceIdSql(juniorThreads),
+        visibility: juniorThreads.visibility,
+      })
+      .from(juniorThreads)
+      .where(
+        and(
+          eq(juniorThreads.threadId, threadId),
+          eq(juniorThreads.kind, "thread"),
+          or(
+            and(
+              isNull(juniorThreads.parentThreadId),
+              not(isSpaceRoot(juniorThreads)),
+            ),
+            inArray(
+              juniorThreads.parentThreadId,
+              db
+                .select({ id: spaceParent.threadId })
+                .from(spaceParent)
+                .where(isSpaceRoot(spaceParent)),
+            ),
+          ),
+        ),
+      )
+      .limit(1);
+    if (!moving) return "not_found";
+    if (moving.spaceId !== fromSpaceId) return "moved";
+    if (moving.visibility !== "public") return "private";
+    let place: { destinationId: string | null; location: Location | null };
+    if (target) {
+      const [root] = await db
+        .select({
+          destinationId: juniorThreads.destinationId,
+          location: juniorThreads.location,
+          visibility: juniorThreads.visibility,
+        })
+        .from(juniorThreads)
+        .where(
+          and(
+            eq(juniorThreads.threadId, target.rootThreadId),
+            eq(juniorThreads.spaceId, target.spaceId),
+          ),
+        );
+      if (!root) return "not_found";
+      if (root.visibility !== "public") return "private_space";
+      place = root;
+    } else {
+      const own = await upsertDestination(
+        db,
+        destinationUpsertFromDestination({
+          threadId,
+          destination: ownLocalDestination(threadId),
+          visibility: "public",
+        }),
+        Date.now(),
+      );
+      place = { destinationId: own?.id ?? null, location: null };
+    }
+    await db
+      .update(juniorThreads)
+      .set({
+        rootThreadId: target?.rootThreadId ?? threadId,
+        destinationId: place.destinationId,
+        location: place.location,
+        detailVersion: nextDetailVersion,
+      })
+      .where(
+        inArray(
+          juniorThreads.threadId,
+          sql`(select ${threadSubtreeColumns.threadId} from ${threadSubtree([threadId])})`,
+        ),
+      );
+    await db
+      .update(juniorThreads)
+      .set({
+        parentThreadId: target?.rootThreadId ?? null,
+        ...(target
+          ? {
+              agentConfig: sql`coalesce(${juniorThreads.agentConfig}, '{}'::jsonb)`,
+            }
+          : undefined),
+        detailVersion: nextDetailVersion,
+      })
+      .where(eq(juniorThreads.threadId, threadId));
+    return undefined;
+  });
+}

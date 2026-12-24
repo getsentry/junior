@@ -1,9 +1,11 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
-import { deleteWorkspace } from "../store";
+import { deleteWorkspace } from "@/chat/sandbox/workspaces/store";
 import { workspaceWrite, WORKSPACES_TOOL_SOURCE } from "../tool-support";
 
 export const deleteWorkspaceToolDefinition = zodToolDefinition({
@@ -33,10 +35,9 @@ export const deleteWorkspaceToolDefinition = zodToolDefinition({
 });
 
 export function createDeleteWorkspaceTool(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
 ) {
   return zodTool({
     ...deleteWorkspaceToolDefinition,

@@ -1,16 +1,15 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { automationTaskDescription } from "@/db/automation-task";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import { getEventAutomation } from "@/automations/events/store";
 import { runBestEffort } from "@/chat/logging";
 import { readScheduledAutomation } from "@/automations/schedules/tasks";
-import { fallbackShortTitle } from "@/chat/services/short-title";
-import { escapeSlackMrkdwnText, formatSlackLink } from "@/chat/slack/mrkdwn";
+import { fallbackShortTitle } from "@/threads/short-title";
 import {
-  openSlackDirectMessage,
-  // ast-grep-ignore: no-raw-slack-turn-post -- DM to the Automation creator, not Turn output
-  postSlackMessage,
-} from "@/chat/slack/outbound";
+  escapeSlackMrkdwnText,
+  formatSlackLink,
+} from "@/chat/slack-format/mrkdwn";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 
 export interface BlockedAutomationRef {
   automationId: string;
@@ -18,7 +17,7 @@ export interface BlockedAutomationRef {
 }
 
 function buildBlockedNoticeText(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   automationId: string,
   title: string,
   reason: string,
@@ -34,7 +33,7 @@ function buildBlockedNoticeText(
 }
 
 export async function notifyAutomationBlocked(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & SlackWorkspaceContext,
   ref: BlockedAutomationRef & {
     dispatchId?: string;
     reason: string;
@@ -55,12 +54,8 @@ export async function notifyAutomationBlocked(
             ? "Scheduled automation"
             : "Event automation",
         );
-      // ast-grep-ignore: no-raw-slack-turn-post -- DM to the Automation creator, not Turn output
-      await postSlackMessage(app, {
-        channelId: await openSlackDirectMessage(
-          app,
-          task.createdBy.slackUserId,
-        ),
+      await app.slackWorkspace.sendDirectMessage({
+        userId: task.createdBy.slackUserId,
         text: buildBlockedNoticeText(app, ref.automationId, title, ref.reason),
       });
     },

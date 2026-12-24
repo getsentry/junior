@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FUNCTION_TIMEOUT_BUFFER_SECONDS } from "@/config/function-duration";
-import { runWithTurnRequestDeadline } from "@/chat/runtime/request-deadline";
+import { runWithTurnRequestDeadline } from "@/chat/queue/request-deadline";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { getCachedSnapshot } from "@/chat/sandbox/snapshot/resolve";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
@@ -13,7 +13,7 @@ import {
 } from "@/chat/sandbox/snapshot/store";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { resolveWorkspaceSnapshot } from "@/chat/sandbox/snapshot/workspace";
-import { createWorkspace } from "@/workspaces/store";
+import { createWorkspace } from "@/chat/sandbox/workspaces/store";
 import { juniorSnapshots } from "@/db/schema";
 import { useAppContext } from "../../../fixtures/app-context";
 import { useDatabase } from "../../../fixtures/sql";

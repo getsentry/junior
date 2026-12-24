@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { createDockerSandboxProvider } from "@/chat/sandbox/docker/provider";
 import {
   createVercelSandboxProvider,
@@ -7,9 +8,10 @@ import {
 import type { SandboxProvider } from "@/chat/sandbox/provider-types";
 
 export type SandboxProviderServices = Pick<
-  AppContext,
-  "catalog" | "config" | "plugins" | "sql" | "state"
->;
+  BaseContext,
+  "config" | "sql" | "state"
+> &
+  Pick<PluginsContext, "plugins" | "catalog">;
 
 export function createSandboxProvider(
   app: SandboxProviderServices,

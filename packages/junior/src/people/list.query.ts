@@ -14,7 +14,8 @@ import type {
   ActorWindowMetrics,
   PeopleActivityDayReport,
 } from "./schema/person";
-import { threadRootId, verifiedActorWhere } from "./person-report";
+import { threadRootId } from "./person-report";
+import { verifiedActorWhere } from "@/chat/identities/verified-user";
 import {
   DAY_MS,
   HOUR_MS,

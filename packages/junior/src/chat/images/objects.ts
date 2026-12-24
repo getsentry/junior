@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   encodeObjectImageRef,
   type LiveAnnotation,
@@ -12,7 +13,7 @@ const MAX_PREVIEW_IMAGES = 4;
 type ObjectPreviewImage = z.output<typeof objectPreviewImageSchema>;
 
 export function objectPreviewImages(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   annotation: LiveAnnotation,
 ): ObjectPreviewImage[] | undefined {
   if (annotation.kind !== "object") return undefined;

@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context";
 import { createVercelPluginTaskSender } from "@/chat/plugins/task-queue";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
-import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import {
+  defineJuniorPlugin,
   createWebSource,
   type Identity,
   type User,
@@ -19,11 +19,11 @@ import type { JuniorApiEnv } from "@/operations/route-env";
 import { createSlackActor } from "@/chat/actor";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
-import { createEventAppPublisher } from "@/chat/events/app-publisher";
+import { createEventAppPublisher } from "@/chat/events/delivery/app-publisher";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { actOnInboxItem } from "@/inbox/actions";
-import { upsertReplyNotice } from "@/inbox/reply-notice";
-import { getInboxItem } from "@/inbox/store";
+import { upsertReplyNotice } from "@/chat/notifications/reply-notice";
+import { getInboxItem } from "@/inbox-items/store";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { ask } from "../fixtures/questions";
 import { createUpdateInboxItemTool } from "@/inbox/tools/update";
@@ -35,7 +35,7 @@ import {
 import { setThreadTitle } from "@/threads/sql/title";
 import { recordCodeChange } from "@/chat/code/store";
 import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
+import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createUpdateTodosTool } from "@/chat/todos/tools/update";
 import {
@@ -81,7 +81,6 @@ const heartbeat = (context: AppContext) =>
     dispatchForIdentity: createIdentityDispatcher(context),
     events: createEventAppPublisher(context),
     nowMs: Date.now(),
-    showInboxItem: services(context).show,
   });
 
 async function execute(tool: any, input: unknown): Promise<any> {

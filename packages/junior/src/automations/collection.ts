@@ -1,10 +1,11 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import {
   automationEventCatalog,
   registeredEventTriggerProblems,
 } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
-import { eventAutomationTriggerSchema } from "@/automations/events/types";
+import { eventAutomationTriggerSchema } from "@/db/event-automation";
 import type { Viewer } from "@/operations/viewer";
 import {
   and,
@@ -30,7 +31,7 @@ import {
 } from "@/db/schema";
 
 export function viewerAutomationCollection(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: Viewer,
 ) {
   const db = app.sql.db();
@@ -129,7 +130,7 @@ function eventTriggerAvailable(
 }
 
 async function unavailableEventAutomationIds(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   collection: ReturnType<typeof viewerAutomationCollection>,
 ): Promise<string[]> {
   const catalog = automationEventCatalog(buildEventCatalog(app));
@@ -144,7 +145,7 @@ async function unavailableEventAutomationIds(
 }
 
 async function attentionFilters(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   collection: ReturnType<typeof viewerAutomationCollection>,
 ) {
   const unavailableIds = await unavailableEventAutomationIds(app, collection);
@@ -171,7 +172,7 @@ export type AutomationListSelection = {
 };
 
 export async function selectViewerAutomations(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   viewer: Viewer,
   input: AutomationListQuery,
 ): Promise<AutomationListSelection> {
@@ -208,7 +209,7 @@ export async function selectViewerAutomations(
 }
 
 export async function readAutomationActivityPage(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   { collection, where }: AutomationListSelection,
   pageSize: number,
   after?: AutomationActivityPosition,
@@ -273,7 +274,7 @@ export async function readAutomationActivityPage(
 }
 
 export async function readAutomationCollection(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   viewer: Viewer,
   input: AutomationListQuery,
 ) {
@@ -306,7 +307,7 @@ export async function readAutomationCollection(
 }
 
 export async function readAutomationFacets(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   { collection, where }: AutomationListSelection,
 ) {
   const db = app.sql.db();

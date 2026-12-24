@@ -474,7 +474,10 @@ test("rejects a Junior module mock in tests, test fixtures, and evals", () => {
         ),
         integrationTest('vi.mock("@/chat/db");', componentPath),
         integrationTest('vi.doMock("#junior/config");', fixturePath),
-        integrationTest('vi.mock("@/chat/events/notification");', evalsPath),
+        integrationTest(
+          'vi.mock("@/chat/events/delivery/notification");',
+          evalsPath,
+        ),
         integrationTest(
           [
             'vi.mock("../src/client/components/Drawer", () => ({}));',

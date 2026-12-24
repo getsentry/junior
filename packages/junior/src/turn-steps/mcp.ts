@@ -16,18 +16,18 @@ import {
   McpServiceAccountRequiredError,
 } from "@/chat/mcp/errors";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
-import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { PluginHookRunner } from "@/chat/plugin-hooks/runner";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import {
   createMcpAuthOrchestration,
   type McpSignInPause,
-} from "@/chat/services/mcp-auth-orchestration";
-import { toActiveMcpCatalogSummaries } from "@/chat/tool-support/skill/mcp-tool-summary";
+} from "@/turn-steps/mcp-auth";
+import { toActiveMcpCatalogSummaries } from "@/chat/tool-runtime/mcp-tool-summary";
 import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { SignInWaiter } from "./auth-gate";
 import type { McpSignIn } from "./mcp-sign-in";
-import type { TurnRequester } from "./requester";
+import type { TurnRequester } from "@/turn-records/requester";
 import { requestText, type TurnContextDeps } from "./turn-context";
 
 export type TurnMcp = {

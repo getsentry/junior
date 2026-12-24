@@ -6,7 +6,7 @@ import {
   prepareSlackParentThread,
   slackSpawnInput,
 } from "../fixtures/child-agents";
-import { coreTurnInbox } from "@/turn-steps/ingress";
+import { coreTurnInbox } from "@/turn-inputs/ingress";
 import { useAppContext } from "../fixtures/app-context";
 import { useAcceptingQueue } from "../fixtures/accepting-queue";
 

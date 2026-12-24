@@ -12,7 +12,7 @@ import {
   personalTokenParamsSchema,
   revokePersonalTokenResponseSchema,
 } from "../schema/personal-token";
-import { previewOriginBelongsTo } from "../../personal-tokens/preview-origins";
+import { previewOriginBelongsTo } from "@/chat/sandbox/preview-origins";
 import {
   createPersonalToken,
   listPersonalTokens,

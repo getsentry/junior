@@ -5,7 +5,7 @@ import * as acp from "@agentclientprotocol/sdk";
 import { expect, it, onTestFinished } from "vitest";
 import { handleAcpAuthorizationPage } from "@/api/acp/authorization-page";
 import { ACP_LOOPBACK_METHOD, acpExchangeSchema } from "@/api/acp/loopback";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { desktopNotification } from "@/cli/acp-bridge/loopback";
 import { createAcpBridge } from "@/cli/acp-bridge/bridge";
 import { refreshConnection, rotatedConnection } from "@/cli/acp-bridge/refresh";

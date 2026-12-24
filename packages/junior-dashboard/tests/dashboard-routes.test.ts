@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
 import { readUserSettings } from "@/chat/identities/user-settings";
 import { upsertIdentity } from "@/chat/identities/sql";
-import { findUserByEmail } from "@/chat/plugins/viewer";
+import { findUserByEmail } from "@/chat/identities/viewer";
 import { createDashboardApp } from "../src/app";
 import {
   DASHBOARD_BUILD_HEADER,

@@ -11,7 +11,7 @@ import { resolveObjectLinks } from "@/chat/object-cards/resolve";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import { objectLinksReportSchema } from "@/api/schema";
 import { putMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
-import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import { createPluginAnnotations } from "@/threads/annotations";
 import { juniorThreadAnnotations } from "@/db/schema";
 import { defineJuniorPlugins } from "@/plugins";
 import { BASE_MS, seedThread } from "../../fixtures/thread-retention";

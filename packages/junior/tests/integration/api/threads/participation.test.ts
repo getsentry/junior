@@ -11,10 +11,10 @@ import {
   threadFeedSchema,
 } from "@/api/schema";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { joinThreadOperation } from "@/threads/operations/join-thread";
 import { leaveThreadOperation } from "@/threads/operations/leave-thread";
 import { useAcceptingQueue } from "../../../fixtures/accepting-queue";

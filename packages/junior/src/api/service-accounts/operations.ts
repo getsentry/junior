@@ -5,7 +5,7 @@ import {
   disconnectServiceAccount,
   getServiceAccountStatus,
   serviceAccountPlugins,
-} from "@/chat/credentials/service-account";
+} from "@/connections/service-accounts";
 import { logInfo } from "@/chat/logging";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { throwApiError } from "@/operations/http";

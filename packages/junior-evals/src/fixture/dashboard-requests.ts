@@ -9,8 +9,8 @@ import {
   spaceSchema,
 } from "@/api/schema";
 import { webActorFromUser } from "@/chat/actor";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { appendAndEnqueueWebMessage } from "@/threads/web-input";
+import { resolveViewerUser } from "@/chat/identities/viewer";
+import { appendAndEnqueueWebMessage } from "@/threads/actions/web-input";
 import { WEB_VIEWER_EMAIL } from "./history";
 import type { FileInput, WebMessageInput } from "./inputs";
 import { VIEWER_HEADER } from "./results";

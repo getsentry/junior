@@ -4,11 +4,8 @@ import {
   resolveMentions,
   type MentionSource,
 } from "@/chat/identities/mentions";
-import type {
-  ActorIdentity,
-  ThreadActivityPreview,
-  ThreadReportEvent,
-} from "./schema/thread";
+import type { ThreadActivityPreview, ThreadReportEvent } from "./schema/thread";
+import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 
 function eventMentionTexts(
   data: ThreadReportEvent["data"],

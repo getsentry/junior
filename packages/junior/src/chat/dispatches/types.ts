@@ -1,0 +1,74 @@
+import type {
+  DispatchOptions,
+  DestinationVisibility,
+  EventAutomationSource,
+  PluginDispatchSource,
+  ReplyAttribution,
+  ScheduledAutomationSource,
+  Source,
+  SlackDestination,
+  TaskOutcome,
+} from "@sentry/junior-plugin-api";
+import type {
+  CredentialSubject,
+  CredentialSystemActor,
+} from "@/chat/credentials/context";
+
+export type DispatchStatus =
+  | "pending"
+  | "running"
+  | "awaiting_resume"
+  | "completed"
+  | "failed"
+  | "blocked";
+
+export type SlackDispatchOptions = Omit<DispatchOptions, "destination"> & {
+  destination: SlackDestination;
+  outcomes?: TaskOutcome[];
+  skill?: string;
+};
+
+export interface BoundDispatchOptions extends Omit<
+  SlackDispatchOptions,
+  "credentialSubject"
+> {
+  credentialSubject?: CredentialSubject;
+  source:
+    | EventAutomationSource
+    | PluginDispatchSource
+    | ScheduledAutomationSource;
+}
+
+export interface DispatchRecord {
+  actor: CredentialSystemActor;
+  createdAtMs: number;
+  credentialSubject?: CredentialSubject;
+  destination: SlackDestination;
+  destinationVisibility: DestinationVisibility;
+  errorMessage?: string | undefined;
+  id: string;
+  idempotencyKey: string;
+  input: string;
+  metadata?: Record<string, string>;
+  plugin: string;
+  replyAttribution?: ReplyAttribution;
+  resultMessageTs?: string;
+  source: Source;
+  outcomes?: TaskOutcome[];
+  skill?: string;
+  status: DispatchStatus;
+  title?: string;
+  updatedAtMs: number;
+}
+
+export interface DispatchProjection {
+  errorMessage?: string;
+  id: string;
+  resultMessageTs?: string;
+  status: DispatchStatus;
+}
+
+export interface DispatchCreateResult {
+  record: DispatchRecord;
+  status: "created" | "already_exists";
+}

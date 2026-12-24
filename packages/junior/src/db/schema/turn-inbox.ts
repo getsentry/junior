@@ -9,7 +9,6 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { MailboxDelivery } from "@/core/turn/place";
 import { juniorThreads } from "./threads";
 import { juniorIdentities } from "./identities";
 import { timestamptz } from "./timestamps";
@@ -20,6 +19,8 @@ export type TurnDestination = Record<string, unknown>;
 export type TurnSource = { kind: string; [field: string]: unknown };
 
 export type TurnInputTraceContext = { trace: string; baggage?: string };
+
+export type MailboxDelivery = "interrupt" | "steer" | "defer";
 
 export const juniorTurnInbox = pgTable(
   "junior_turn_inbox",

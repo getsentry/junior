@@ -1,11 +1,13 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
+import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import { getSandboxResources } from "@/chat/sandbox/resources";
 import * as install from "@/chat/sandbox/snapshot/install";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { trace } from "@/chat/sandbox/snapshot/span";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
-import type { Workspace } from "@/workspaces/types";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 import { sleep } from "@/chat/sleep";
 
 const SNAPSHOT_CACHE_PREFIX = "junior:sandbox_snapshot_profile:v2";
@@ -73,7 +75,7 @@ function profileLockKey(profileHash: string): string {
 }
 
 export async function getCachedSnapshot(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   profileHash: string,
 ): Promise<CachedSnapshot | null> {
   const state = app.state;
@@ -96,7 +98,7 @@ export async function getCachedSnapshot(
 }
 
 export async function setCachedSnapshot(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   entry: CachedSnapshot,
 ): Promise<void> {
   const state = app.state;
@@ -109,10 +111,9 @@ export async function setCachedSnapshot(
 }
 
 async function build(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   value: profile.Profile,
   runtime: string,
   timeoutMs: number,
@@ -165,7 +166,7 @@ async function build(
 }
 
 async function withBuildLock(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   profileHash: string,
   timeoutMs: number,
   callback: () => Promise<{
@@ -285,10 +286,9 @@ function getRebuildReason(params: {
 }
 
 export async function resolve(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   params: {
     runtime: string;
     timeoutMs: number;

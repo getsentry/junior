@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { getThreadStatsOperation } from "@/threads/operations/get-thread-stats";
 import { createAgentOperationTool } from "@/chat/tools/operation";
-import type { StoredSlackActor } from "@/chat/actor";
+import type { StoredSlackActor } from "@/records/slack-actor";
 import { recordCodeChange } from "@/chat/code/store";
 import { readThreadStatsFromSql } from "@/threads/stats.query";
 import { threadStatsReportSchema } from "@/api/schema";

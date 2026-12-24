@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { clearInboxWakeReasons } from "@/inbox/snoozes/store";
+import { clearInboxWakeReasons } from "@/inbox-items/snoozes";
 import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { inboxSnoozeWakesClearSchema } from "@/inbox/snoozes/schema";
 

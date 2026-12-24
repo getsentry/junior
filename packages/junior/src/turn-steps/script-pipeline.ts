@@ -1,6 +1,6 @@
 import type { ToolCall } from "@earendil-works/pi-ai";
 import * as z from "zod";
-import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
+import { CODEMODE_TOOL_NAME } from "@/chat/tool-runtime/codemode-result";
 import { ToolActionRejectedError } from "@/chat/guardian/errors";
 import {
   reviewToolActions,
@@ -9,19 +9,19 @@ import {
 } from "@/chat/guardian/gate";
 import { getToolActionRejectionMarker } from "@/chat/guardian/history";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
-import type { ToolResultNudge } from "@/chat/plugins/after-tool-hooks";
-import { prepareCatalogToolCall } from "@/chat/tool-support/catalog-tool-call";
+import type { ToolResultNudge } from "@/chat/tool-runtime/tool-result-nudge";
+import { prepareCatalogToolCall } from "@/chat/tool-runtime/catalog-tool-call";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type { normalizeToolResult } from "@/chat/tool-support/normalize-result";
 import type {
   ScriptToolCall,
   ScriptToolCallOutcome,
   ScriptToolPipeline,
-} from "@/chat/tool-support/script-tool-call";
-import { toolErrorSpanAttributes } from "@/chat/tool-support/tool-error-handler";
+} from "@/chat/tool-runtime/script-tool-call";
+import { toolErrorSpanAttributes } from "@/chat/tool-runtime/tool-error-handler";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { ToolDefinition, ToolResult } from "@/core/tool";
-import { withSpan } from "./tracer";
+import { withSpan } from "@/turn-records/tracer";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { PreparedCall } from "./tool-hooks";
 

@@ -1,14 +1,17 @@
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { BaseContext } from "@/base-context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import { isAcpThreadId } from "@/threads/acp-thread-id";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
-import { artifactCommentsText } from "@/artifacts/comments";
+import { artifactCommentsText } from "@/threads/artifact-comments";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { isUserActor } from "@/chat/actor";
 import {
   getDispatchIdForThread,
   getDispatchRecord,
-} from "@/chat/agent-dispatch/store";
+} from "@/chat/dispatches/store";
 import { toolInvocationDestination } from "@/chat/agent/types";
 import { buildDispatchRoutingContext } from "@/chat/agent-dispatch/work";
 import { listReferenceFiles } from "@/chat/discovery";
@@ -21,19 +24,19 @@ import {
 import { resolveThreadConfiguration } from "@/chat/configuration/thread";
 import { ownLocalDestination } from "@/threads/destination";
 import { loadTurnThreadNotes } from "@/threads/notes";
-import { locationSchema, type Location } from "@/threads/location";
-import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
+import { locationSchema, type Location } from "@/records/location";
+import { getPluginUserPromptContributions } from "@/chat/plugin-hooks/prompt";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
-import { pluginPromptHistoryMessages } from "@/chat/plugins/prompt-history-messages";
-import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
+import { pluginPromptHistoryMessages } from "@/chat/plugin-hooks/prompt-history-messages";
+import { readIdentityByIdFromSql } from "@/chat/identities/viewer";
 import { hasRuntimeTurnContext } from "@/chat/pi/transcript";
 import { buildTurnContextPrompt } from "@/chat/prompt";
-import { getLocationConfigurationService } from "@/chat/runtime/thread-state";
-import { readThreadSpace } from "@/spaces/configuration";
+import { getLocationConfigurationService } from "@/chat/configuration/location";
+import { readThreadSpace } from "@/threads/sql/spaces";
 import {
   resolveSlackChannelContext,
   type SlackChannelContext,
-} from "@/chat/slack/channel-context";
+} from "@/chat/slack-format/channel-context";
 import type { EngineContext } from "@/core/engine-context";
 import {
   fragment,
@@ -45,15 +48,15 @@ import { findTurnDestination, type UnreadInput } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { juniorThreads } from "@/db/schema";
 import type { TurnDestination } from "@/db/schema/turn-inbox";
-import { turnInputPayloadSchema } from "./input-payload";
+import { turnInputPayloadSchema } from "@/turn-records/input-payload";
 import { readsSteeredInputs } from "./steered-inputs";
-import { readTurnThread } from "./turn-behavior";
+import { readTurnThread } from "@/turn-records/turn-behavior";
 import {
   findTurnRequester,
   instructionText,
   type TurnRequester,
-} from "./requester";
-import { inputSource } from "./input-source";
+} from "@/turn-records/requester";
+import { inputSource } from "@/turn-records/input-source";
 import { promptContextEvents } from "./prompt-context-events";
 
 const TURN_CONTEXT_TIMEOUT_MS = 15_000;
@@ -100,7 +103,7 @@ export async function readTurnDestination(
 }
 
 export async function resolveTurnConfiguration(
-  app: AppContext,
+  app: EngineAppContext,
   threadId: string,
   destination: Destination,
 ): Promise<Record<string, unknown>> {
@@ -114,7 +117,7 @@ export async function resolveTurnConfiguration(
 }
 
 export type TurnContextDeps = Pick<EngineContext, "executor"> & {
-  app: AppContext;
+  app: EngineAppContext;
   attachmentStorage?: AttachmentStorage | undefined;
 };
 
@@ -165,7 +168,7 @@ async function promptHookContext(
 }
 
 function slackChannelContext(
-  app: Pick<AppContext, "slackAdapter">,
+  app: SlackWorkspaceContext,
   inputs: TurnRequester["inputs"],
   location: Location | undefined,
 ): SlackChannelContext | undefined {
@@ -175,7 +178,7 @@ function slackChannelContext(
     .filter((channel) => channel !== undefined)
     .at(-1);
   return resolveSlackChannelContext({
-    botUserId: facts?.botUserId ?? app.slackAdapter().botUserId,
+    botUserId: facts?.botUserId ?? app.slackWorkspace.botUserId(),
     channelId: location.channelId,
     channelName: facts?.name,
     channelTopic: facts?.topic,
@@ -185,7 +188,7 @@ function slackChannelContext(
 }
 
 async function loadNotes(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   { turn, inputs }: PromptBuildContext,
   turnInputs: TurnRequester["inputs"],
 ): Promise<string[] | undefined> {
@@ -270,7 +273,7 @@ async function loadTurnContext(
 }
 
 async function loadDispatch(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   threadId: string,
   { requester }: TurnRequester,
 ) {

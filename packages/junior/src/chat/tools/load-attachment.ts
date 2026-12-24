@@ -13,7 +13,7 @@ import {
   findToolAttachment,
   storeToolAttachment,
   type ToolAttachments,
-} from "@/chat/tool-support/attachments";
+} from "@/chat/tool-runtime/attachments";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

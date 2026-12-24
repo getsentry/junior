@@ -1,11 +1,11 @@
 import type { User } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { setThreadTitle } from "@/threads/sql/title";
 import { throwApiError } from "@/operations/http";
 import { readThreadAccessFromSql } from "./access";
 
 export async function renameThread(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: User,
   threadId: string,
   body: { title: string },

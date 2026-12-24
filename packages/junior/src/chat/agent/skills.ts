@@ -1,14 +1,14 @@
 import { recordSkillLoaded } from "@/threads/projection";
 import { logWarn } from "@/chat/logging";
-import {
-  discoverSkills,
-  logSkillDiscovery,
-  type SkillMetadata,
-} from "@/chat/skills";
+import { discoverSkills, logSkillDiscovery } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
 import { loadSkillResult, renderInvokedSkill } from "@/chat/skill-load";
 import { incrementStat } from "@/stats";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SkillsContext } from "@/chat/skills-context";
 
 let startupDiscoveryLogged = false;
 
@@ -36,7 +36,7 @@ export function loadableSkills(
 }
 
 export async function recordLoadedSkill(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   threadId: string,
   skill: SkillMetadata,
 ): Promise<void> {
@@ -63,7 +63,9 @@ export async function recordLoadedSkill(
 }
 
 export async function discoverRunSkills(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  app: Pick<BaseContext, "config" | "paths"> &
+    Pick<PluginsContext, "catalog"> &
+    SkillsContext,
   args: {
     skillDirs?: string[] | undefined;
   },
@@ -79,7 +81,9 @@ export async function discoverRunSkills(
 }
 
 export async function loadInvokedSkills(
-  app: Pick<AppContext, "catalog" | "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog">,
   args: {
     availableSkills: SkillMetadata[];
     threadId: string;

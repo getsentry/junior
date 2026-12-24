@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSlackListCreateTool } from "@/chat/slack/tools/list/create";
 import { createSlackListUpdateItemTool } from "@/chat/slack/tools/list/update-item";
-import type { ToolState } from "@/chat/tool-support/types";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import { slackListsCreateOk } from "../fixtures/slack/factories/api";
 import {
   getCapturedSlackApiCalls,
