@@ -1,5 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
+import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import type { CoreTurnLink } from "@/chat/oauth-flow";
@@ -88,6 +89,25 @@ export async function createMcpOAuthClientProvider(
   );
 }
 
+function keepingStoredTokens(
+  provider: OAuthClientProvider,
+): OAuthClientProvider {
+  const invalidateCredentials: OAuthClientProvider["invalidateCredentials"] =
+    async (scope) => {
+      if (scope === "tokens") return;
+      if (scope !== "all") {
+        await provider.invalidateCredentials?.(scope);
+        return;
+      }
+      await provider.invalidateCredentials?.("client");
+      await provider.invalidateCredentials?.("discovery");
+    };
+  return new Proxy(provider, {
+    get: (target, key: keyof OAuthClientProvider) =>
+      key === "invalidateCredentials" ? invalidateCredentials : target[key],
+  });
+}
+
 export async function finalizeMcpAuthorization(
   app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
   provider: string,
@@ -143,7 +163,7 @@ export async function finalizeMcpAuthorization(
   let providerStatus: number | undefined;
   const transport = new StreamableHTTPClientTransport(new URL(mcp.url), {
     ...(headers ? { requestInit: { headers } } : undefined),
-    authProvider,
+    authProvider: keepingStoredTokens(authProvider),
     fetch: fetchWithBoundedOAuthErrorBodies(undefined, (status) => {
       providerStatus = status;
     }),
