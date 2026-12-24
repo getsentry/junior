@@ -1,3 +1,5 @@
+import type { BaseContext } from "@/base-context";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { readAccessibleAttachment } from "@/threads/attachment-access";
 import {
   AttachmentDownloadError,
@@ -17,6 +19,17 @@ export interface ToolAttachments {
   db: JuniorSqlDatabase;
   readAttachmentSource?: ReadAttachmentSource;
   storage: AttachmentStorage;
+}
+
+export function toolAttachmentStore(
+  context: Pick<ToolRuntimeContext, "attachmentStorage" | "threadId"> & {
+    app: Pick<BaseContext, "sql">;
+  },
+) {
+  const storage = context.attachmentStorage;
+  return storage
+    ? { threadId: context.threadId, db: context.app.sql, storage }
+    : undefined;
 }
 
 export function attachmentToolError(error: unknown): unknown {
