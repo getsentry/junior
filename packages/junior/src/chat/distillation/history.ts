@@ -1,6 +1,7 @@
 import { escapeTagTextAndQuotes } from "@sentry/junior-plugin-api";
 import type { SummaryHistory } from "@/chat/core-hooks/core-registration";
 import type { PiMessage } from "@/core/model/pi-messages";
+import { isCompactionSummaryText } from "@/chat/pi/context-compaction-marker";
 import { stripRuntimeTurnContext } from "@/chat/pi/transcript";
 import { threadEventPointer } from "@/chat/compaction/tool-result-trimming";
 import {
@@ -88,6 +89,20 @@ function entryText({ message, seq }: SourceEntry): string | undefined {
   return parts.join("\n");
 }
 
+export function replacementSummaryEntry(
+  entries: readonly SourceEntry[],
+  replacementSeq: number | undefined,
+): { index: number; text: string } | undefined {
+  for (const [index, entry] of entries.entries()) {
+    if (entry.seq !== replacementSeq) continue;
+    const text = entryText(entry);
+    if (text !== undefined && isCompactionSummaryText(text)) {
+      return { index, text };
+    }
+  }
+  return undefined;
+}
+
 function cutMiddle(text: string, seq: number): string {
   const cutChars = text.length - MAX_ENTRY_CHARS;
   if (cutChars <= 0) return text;
@@ -166,7 +181,7 @@ export function renderSegment(entries: readonly SourceEntry[]): string {
       const text = escapeTagTextAndQuotes(
         cutMiddle(entryText(entry) ?? "", entry.seq),
       );
-      return `${time} ${roleLabel(entry)}: ${text}`;
+      return `${time} seq ${entry.seq} ${roleLabel(entry)}: ${text}`;
     })
     .join("\n\n");
 }

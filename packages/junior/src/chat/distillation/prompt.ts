@@ -13,6 +13,10 @@ ANCHOR EVENTS IN TIME:
 - Put a different referenced date at the end as (meaning DATE) only when it can be derived. Use (estimated DATE) for an estimate. Do not invent dates.
 - Split separate events into separate lines. Preserve the order of events.
 
+NAME THE SOURCE:
+- Each source message has its seq number after its time. End each observation with the seqs of the messages that it came from, after any date, as [seq 12] or [seq 12, 15].
+- Copy only seqs that are in the source history. Do not guess one.
+
 PRESERVE DETAILS THAT MATTER TO THE CURRENT CONVERSATION:
 - Keep exact file paths, symbols, commands, errors, numbers, tests, dates, source names, decisions, rejected options, reasons, and unfinished work.
 - For a code fix, record the bug, cause, change, and result. For a choice, record the options and why one was chosen.
@@ -65,6 +69,8 @@ Bugs, causes, fixes, file names, errors, tests, and verified outcomes. Preserve 
 
 ### Thread Timeline
 Events in time order. Keep exact dates and statement times; retain details from early Turns when they still matter.
+
+End each line with the seqs of every observation that it came from, as [seq 12] or [seq 12, 15]. Copy the seqs exactly. When an input line has none, add none.
 
 Merge duplicates and keep corrected values. When a later summary gives an approximate number, keep the original exact number. If a <previous-meta-summary> is present, update it with the new segments rather than restating unchanged sections. Keep early fixes and decisions when they still matter. Keep secrets and forgotten material out. Do not claim work succeeded without evidence. Keep the result smaller than the observations.`;
 

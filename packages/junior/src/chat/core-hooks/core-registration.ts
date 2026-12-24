@@ -99,8 +99,9 @@ export interface SummaryHistory {
     provenance?: ThreadMessageProvenance;
     seq: number;
   }[];
-  historyVersion: number;
   modelId: string;
+  replacementSeq?: number | undefined;
+  replacementSummary?: string | undefined;
   threadId: string;
 }
 

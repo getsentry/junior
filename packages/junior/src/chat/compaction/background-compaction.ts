@@ -142,19 +142,19 @@ export function historySummaryHooks(
   )?.coreHooks?.historySummary;
 }
 
-export async function loadPreparedCompactions(
+export async function loadDistilledCompactions(
   app: Pick<ThreadsContext, "stores">,
   threadId: string,
-  historyVersion: number,
 ) {
-  const events = await app.stores.events.loadEventsOfType(
-    threadId,
+  const events = await app.stores.events.loadCurrentEventsOfTypes(threadId, [
     "compaction_prepared",
-  );
-  return events.flatMap(({ data }) =>
+  ]);
+  return events.flatMap(({ data, historyVersion }) =>
     data.type === "compaction_prepared" &&
+    data.outcome === "ready" &&
+    data.coveredSeq !== undefined &&
     data.historyVersion === historyVersion
-      ? [data]
+      ? [{ ...data, coveredSeq: data.coveredSeq }]
       : [],
   );
 }
@@ -361,6 +361,16 @@ export async function processBackgroundCompaction(
   );
 }
 
+function replacementSummary(
+  events: ThreadEvent[],
+  replacementSeq: number | undefined,
+): string | undefined {
+  const data = events.find(({ seq }) => seq === replacementSeq)?.data;
+  return data?.type === "compaction" || data?.type === "handoff"
+    ? data.summary
+    : undefined;
+}
+
 async function prepareSummary(
   app: Pick<BaseContext, "config" | "state"> &
     Pick<ThreadsContext, "stores"> &
@@ -462,8 +472,12 @@ async function prepareSummary(
       ? await historySummaryHooks(app)?.summarize(
           {
             threadId: message.threadId,
-            historyVersion: message.historyVersion,
             modelId: snapshot.modelId,
+            replacementSeq: projection.replacementSeq,
+            replacementSummary: replacementSummary(
+              events,
+              projection.replacementSeq,
+            ),
             entries: projection.messages.map((entry, index) => ({
               message: entry,
               provenance: projection.provenance[index]!,

@@ -282,6 +282,7 @@ export async function installGateway(
     NonNullable<AgentStep["hold"]>
   >();
   const objects: Array<{ match: string; value: unknown }> = [];
+  const objectRequests: string[] = [];
   const prompts: AgentPrompt[] = [];
   let lastPromptAtMs = 0;
   const imageSummaries: string[] = [];
@@ -366,6 +367,7 @@ export async function installGateway(
         : -1;
       if (objectIndex >= 0) {
         const { value } = objects.splice(objectIndex, 1)[0]!;
+        objectRequests.push(bodyText);
         const answered = ruleLock.then(async () => {
           await setModelRules([
             { times: 1, reply: [{ type: "object", value }] },
@@ -526,6 +528,7 @@ export async function installGateway(
     replyObject(match: string, value: unknown): void {
       objects.push({ match, value });
     },
+    objectRequests: (): readonly string[] => objectRequests,
     describeImages(...summaries: string[]): void {
       imageSummaries.push(...summaries);
     },

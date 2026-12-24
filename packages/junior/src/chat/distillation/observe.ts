@@ -4,7 +4,7 @@ import type {
   HistorySummaryHooks,
   SummaryHistory,
 } from "@/chat/core-hooks/core-registration";
-import { loadPreparedCompactions } from "@/chat/compaction/background-compaction";
+import { loadDistilledCompactions } from "@/chat/compaction/background-compaction";
 import {
   expectedCalls,
   priceReplacement,
@@ -21,6 +21,7 @@ import {
   RAW_LIMIT_TOKENS,
   RAW_TAIL_TOKENS,
   renderSegment,
+  replacementSummaryEntry,
   SEGMENT_TOKENS,
   sourceEntries,
   totalTokens,
@@ -75,10 +76,8 @@ export function historySummary(app: ObserverApp): HistorySummaryHooks {
     },
     async summarize(history, signal) {
       if (!(await threadOptedIn(app, history.threadId))) return undefined;
-      const { coveredSeq, entries, previous, segments } = await readHistory(
-        app,
-        history,
-      );
+      const { coveredSeq, entries, prepared, priorSummary, segments } =
+        await readHistory(app, history);
       setSpanAttributes({
         "app.distillation.history_tokens": totalTokens(entries),
         "app.distillation.pending_segments": segments.length,
@@ -95,13 +94,16 @@ export function historySummary(app: ObserverApp): HistorySummaryHooks {
         return { costUsd, ...(ready && { ready }) };
       };
       if (coveredSeq === undefined) return finish("not_covered", 0);
-      if (previous && segments.length === 0) {
-        return finish("unchanged", 0, previous);
+      if (prepared && segments.length === 0) {
+        return finish("unchanged", 0, {
+          coveredSeq,
+          summary: prepared.summary,
+        });
       }
       const { costUsd, observations } = await observeSegments(
         app,
         segments,
-        previous?.summary,
+        priorSummary,
         signal,
       );
       if (observations === undefined) return finish("failed", costUsd);
@@ -118,26 +120,24 @@ export function historySummary(app: ObserverApp): HistorySummaryHooks {
 
 async function readHistory(app: ObserverApp, history: SummaryHistory) {
   const entries = sourceEntries(history);
-  const prepared = await loadPreparedCompactions(
-    app,
-    history.threadId,
-    history.historyVersion,
+  const prepared = (await loadDistilledCompactions(app, history.threadId)).at(
+    -1,
   );
-  const previous = prepared
-    .flatMap((data): Observations[] =>
-      data.outcome === "ready" && data.coveredSeq !== undefined
-        ? [{ coveredSeq: data.coveredSeq, summary: data.summary }]
-        : [],
-    )
-    .at(-1);
-  const segments = pendingSegments(entriesAfter(entries, previous?.coveredSeq));
-  const lastSeq = segments.at(-1)?.at(-1)?.seq ?? previous?.coveredSeq;
+  const replacement = replacementSummaryEntry(entries, history.replacementSeq);
+  const unread = prepared
+    ? entriesAfter(entries, prepared.coveredSeq)
+    : entries.slice((replacement?.index ?? -1) + 1);
+  const segments = pendingSegments(unread);
+  const lastSeq = segments.at(-1)?.at(-1)?.seq ?? prepared?.coveredSeq;
   const covers =
     totalTokens(entriesAfter(entries, lastSeq)) <= RAW_LIMIT_TOKENS;
   return {
     coveredSeq: covers ? lastSeq : undefined,
     entries,
-    previous,
+    prepared,
+    priorSummary:
+      prepared?.summary ??
+      (replacement && (history.replacementSummary ?? replacement.text)),
     segments,
   };
 }
