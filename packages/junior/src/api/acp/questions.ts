@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorQuestions } from "@/db/schema";
+import { removeUnopenableLinks } from "@/delivery/acp-links";
 import { inboxItemQuestion } from "@/questions/request";
 import type { UserInputField } from "@/questions/user-input-request";
 
@@ -49,11 +50,13 @@ export async function readQuestionMessages(
       createdAtMs: createdAt.getTime(),
       id,
       role: "assistant",
-      text: question
-        ? [question.question, ...question.fields.map(fieldText)]
-            .filter(Boolean)
-            .join("\n\n")
-        : body,
+      text: removeUnopenableLinks(
+        question
+          ? [question.question, ...question.fields.map(fieldText)]
+              .filter(Boolean)
+              .join("\n\n")
+          : body,
+      ),
     };
   });
 }
@@ -62,7 +65,7 @@ export function placeQuestions(
   messages: readonly TimedMessage[],
   questions: readonly TimedMessage[],
 ): TimedMessage[] {
-  const firstAtMs = messages[0]?.createdAtMs ?? 0;
+  const firstAtMs = messages[0]?.createdAtMs ?? Infinity;
   const rest = questions.filter(({ createdAtMs }) => createdAtMs >= firstAtMs);
   const placed: TimedMessage[] = [];
   for (const message of messages) {

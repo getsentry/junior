@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { staticToolDefinitions } from "@/app/tool-support/registry";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createAcpConnection } from "@/api/acp/connection-state";
 import { promptTurn } from "@/api/acp/prompt-turn";
@@ -18,8 +19,10 @@ import { createTurnPlacementRules } from "@/turn-steps/placement-rules";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import type { Delivery } from "@/delivery/deliver";
+import { juniorThreads } from "@/db/schema";
 import { insertInboxItem } from "@/inbox-items/store";
 import { questionSubject } from "@/inbox-items/access";
+import { purgeThread } from "@/threads/actions/retention";
 import { patchConfig } from "../fixtures/config";
 import { createThreadFixture } from "../fixtures/thread";
 import { createWaitUntilCollector } from "../fixtures/wait-until";
@@ -250,6 +253,14 @@ describe("ACP prompts on the core Turn engine", () => {
     expect(resent).not.toContain("The deploy is green.");
     expect(resent).not.toContain("Deploy it now?");
     expect(resent).toContain('"id":"prompt"');
+
+    await configured.sql
+      .db()
+      .update(juniorThreads)
+      .set({ visibility: "public" })
+      .where(eq(juniorThreads.threadId, threadId));
+    await purgeThread(configured, threadId, { nowMs: Date.now() });
+    await expect(threads.readMessages(threadId)).resolves.toEqual([]);
   });
 
   it("ends a prompt that a stop dropped before placement as cancelled", async () => {

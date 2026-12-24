@@ -16,10 +16,10 @@ function opensInClient(target: string): boolean {
   );
 }
 
-export function removeUnopenableLinks(text: string): string {
+function replaceWithLabels(text: string, type: "image" | "link"): string {
   let result = "";
   let cursor = 0;
-  for (const node of markdownNodes(parseMarkdown(text), ["link", "image"])) {
+  for (const node of markdownNodes(parseMarkdown(text), [type])) {
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
     if (start === undefined || end === undefined || opensInClient(node.url)) {
@@ -36,4 +36,8 @@ export function removeUnopenableLinks(text: string): string {
     cursor = end;
   }
   return result + text.slice(cursor);
+}
+
+export function removeUnopenableLinks(text: string): string {
+  return replaceWithLabels(replaceWithLabels(text, "image"), "link");
 }

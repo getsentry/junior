@@ -743,7 +743,7 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
         toolCalls: [{ name: "systemTime", arguments: {} }],
       });
       const secondAnswer = heldReply(
-        "SECOND-DONE: ![](/tmp/plot.png), [`sum.sh`](/vercel/sandbox/sum.sh), [out](file:///tmp/out), and [log](attachment:1), not `[a](/tmp/a)`, [cart.ts](/Users/ana/cart.ts), [win.ts](C:/ana/win.ts), or [docs](https://example.com/docs)",
+        "SECOND-DONE: ![](/tmp/plot.png), [![chart](/tmp/chart.png)](/tmp/chart.png), [![logo](/tmp/logo.png)](https://example.com), [`sum.sh`](/vercel/sandbox/sum.sh), [out](file:///tmp/out), and [log](attachment:1), not `[a](/tmp/a)`, [cart.ts](/Users/ana/cart.ts), [win.ts](C:/ana/win.ts), or [docs](https://example.com/docs)",
       );
       fixture.model.reply("FIRST-DONE", second, secondAnswer);
       const updates: acp.SessionUpdate[] = [];
@@ -782,7 +782,7 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
           sessionUpdate: "agent_message_chunk",
           content: {
             type: "text",
-            text: "SECOND-DONE: plot.png, `sum.sh`, out, and log, not `[a](/tmp/a)`, [cart.ts](/Users/ana/cart.ts), [win.ts](C:/ana/win.ts), or [docs](https://example.com/docs)",
+            text: "SECOND-DONE: plot.png, chart, [logo](https://example.com), `sum.sh`, out, and log, not `[a](/tmp/a)`, [cart.ts](/Users/ana/cart.ts), [win.ts](C:/ana/win.ts), or [docs](https://example.com/docs)",
           },
         }),
       ]);
@@ -808,7 +808,8 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
                   options: [
                     {
                       label: "Postgres (Recommended)",
-                      description: "Already runs here.",
+                      description:
+                        "Already runs here, see [the config](/vercel/sandbox/db.yml).",
                     },
                     { label: "MySQL", description: "Needs a new server." },
                   ],
@@ -837,7 +838,7 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       const question = [
         "Which database?",
         "",
-        "- Postgres (recommended): Already runs here.",
+        "- Postgres (recommended): Already runs here, see the config.",
         "- MySQL: Needs a new server.",
         "",
         "Which regions? (Choose one or more.)",
