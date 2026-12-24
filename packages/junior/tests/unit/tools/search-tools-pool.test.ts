@@ -85,14 +85,16 @@ describe("searchTools over skills, tools, and MCP providers", () => {
           mcpProviders: [{ provider: "wiki", description }],
         }),
         { owner: "none" },
-        history.map((text, index) => ({
-          role: "toolResult" as const,
-          toolCallId: `call_${index}`,
-          toolName: "searchTools",
-          content: [{ type: "text" as const, text }],
-          isError: false,
-          timestamp: 0,
-        })),
+        {
+          history: history.map((text, index) => ({
+            role: "toolResult" as const,
+            toolCallId: `call_${index}`,
+            toolName: "searchTools",
+            content: [{ type: "text" as const, text }],
+            isError: false,
+            timestamp: 0,
+          })),
+        },
       ).execute!({}, {});
     const shown = JSON.stringify(await wiki("Team docs"));
 
@@ -107,6 +109,55 @@ describe("searchTools over skills, tools, and MCP providers", () => {
         expect.objectContaining({ id: "mcp:wiki", description }),
       ]);
     }
+  });
+
+  it("finds the skills and the MCP provider of a plugin with its source", async () => {
+    const pool = capabilityPool({
+      skills: [
+        {
+          name: "issue-triage",
+          description: "Triage issues.",
+          skillPath: "/skills/issue-triage",
+          pluginProvider: "github",
+        },
+        {
+          name: "wiki-writing",
+          description: "Write a wiki page.",
+          skillPath: "/skills/wiki-writing",
+          pluginProvider: "wiki",
+        },
+        {
+          name: "house-style",
+          description: "Write in the house style.",
+          skillPath: "/skills/house-style",
+        },
+      ],
+      catalogTools: catalog(),
+      mcpProviders: [
+        { provider: "github", description: "GitHub code search" },
+        { provider: "wiki", description: "Team docs" },
+      ],
+    });
+    const searchTools = createSearchToolsTool(testApp(), pool, {
+      owner: "none",
+    });
+    const idsOf = async (source: string) => {
+      const result = await searchTools.execute!({ source }, {});
+      expect(result.total_eligible).toBe(result.results.length);
+      return result.results.map(({ id }) => id).sort();
+    };
+
+    expect(await idsOf("github")).toEqual([
+      "mcp:github",
+      "skill:issue-triage",
+      "tool:github_updateIssue",
+    ]);
+    expect(await idsOf("wiki")).toEqual(["mcp:wiki", "skill:wiki-writing"]);
+    expect(await idsOf("skill")).toEqual([
+      "skill:house-style",
+      "skill:issue-triage",
+      "skill:wiki-writing",
+    ]);
   });
 
   it("keeps a sentence that names a skill, and ignores one that names a tool", () => {

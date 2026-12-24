@@ -1,4 +1,4 @@
-export function stableSerialize(value: unknown): string {
+function stableSerialize(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map((entry) => stableSerialize(entry)).join(",")}]`;
   }

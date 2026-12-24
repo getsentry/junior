@@ -1,10 +1,10 @@
+import { isDeepStrictEqual } from "node:util";
 import * as z from "zod";
 import {
   isToolResultMessage,
   normalizeToolNameFromResult,
 } from "@/chat/pi/transcript";
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-runtime/catalog-search";
-import { stableSerialize } from "@/chat/tool-support/idempotency";
 import type { PiMessage } from "@/core/model/pi-messages";
 
 const shownResultsSchema = z.object({
@@ -19,23 +19,32 @@ function shownResults(text: string): Array<Record<string, unknown>> {
   }
 }
 
-function resultKey(result: Record<string, unknown>): string {
-  const { source: _source, ...entry } = result;
-  return stableSerialize(JSON.parse(JSON.stringify(entry)));
+function withoutSource({ source: _source, ...entry }: Record<string, unknown>) {
+  return entry;
 }
 
-export function shownSearchResults(
+export function isShownInContext(
   history: readonly PiMessage[],
-): (result: Record<string, unknown>) => boolean {
-  const shown = new Set(
-    history
-      .filter(isToolResultMessage)
-      .filter(
-        (message) => normalizeToolNameFromResult(message) === SEARCH_TOOLS_NAME,
-      )
-      .flatMap(({ content }) => content)
-      .flatMap((part) => (part.type === "text" ? shownResults(part.text) : []))
-      .map(resultKey),
+  id: string,
+  versions: Array<Record<string, unknown>>,
+): boolean {
+  const quotedId = JSON.stringify(id);
+  const wanted = versions.map((version) =>
+    withoutSource(JSON.parse(JSON.stringify(version))),
   );
-  return (result) => shown.has(resultKey(result));
+  return history.some(
+    (message) =>
+      isToolResultMessage(message) &&
+      normalizeToolNameFromResult(message) === SEARCH_TOOLS_NAME &&
+      message.content.some(
+        (part) =>
+          part.type === "text" &&
+          part.text.includes(quotedId) &&
+          shownResults(part.text).some((shown) =>
+            wanted.some((version) =>
+              isDeepStrictEqual(withoutSource(shown), version),
+            ),
+          ),
+      ),
+  );
 }
