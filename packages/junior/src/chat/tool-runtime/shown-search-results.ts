@@ -30,7 +30,9 @@ export function isShownInContext(
 ): boolean {
   const quotedId = JSON.stringify(id);
   const wanted = versions.map((version) =>
-    withoutSource(JSON.parse(JSON.stringify(version))),
+    withoutSource(
+      JSON.parse(JSON.stringify(version)) as Record<string, unknown>,
+    ),
   );
   return history.some(
     (message) =>
