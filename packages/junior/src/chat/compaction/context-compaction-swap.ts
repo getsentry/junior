@@ -41,6 +41,7 @@ import {
   estimateHistoryTokens,
   estimateReplacementTokens,
 } from "@/chat/compaction/context-compaction-tokens";
+import { findTurnStartSummary } from "@/chat/plugin-hooks/turn-start-summary";
 import { appendPluginCompactionContext } from "@/chat/plugin-hooks/compaction-context";
 import { withCompactionSpan } from "@/chat/compaction/context-compaction-telemetry";
 import { trimToolResults } from "@/chat/compaction/tool-result-trimming";
@@ -238,6 +239,42 @@ async function swapPreparedCompaction(
   });
 }
 
+async function findIdleSummary(args: {
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">;
+  threadId: string;
+  modelId: string;
+}): Promise<IdleSummary | undefined> {
+  const { app, threadId, modelId } = args;
+  const historyVersion =
+    await app.stores.events.loadCurrentHistoryVersion(threadId);
+  const offered = await findTurnStartSummary(app, { threadId, modelId });
+  if (offered && offered !== "pending") {
+    return {
+      summary: offered.summary,
+      markSeq: offered.throughSeq,
+      reason: "distillation",
+      historyVersion,
+      preparedVersion: historyVersion,
+    };
+  }
+  const latest = await loadLatestBackgroundCompaction(app, threadId);
+  const prepared = latest?.event.data;
+  return latest &&
+    prepared?.type === "compaction_prepared" &&
+    prepared.outcome === "ready"
+    ? {
+        summary: prepared.summary,
+        markSeq: prepared.markSeq,
+        reason: "capacity",
+        historyVersion: latest.historyVersion,
+        preparedVersion: prepared.historyVersion,
+        createdAtMs: latest.event.createdAtMs,
+      }
+    : undefined;
+}
+
 export async function swapPreparedCompactionOnIdle(args: {
   app: Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<ThreadsContext, "stores"> &
@@ -249,23 +286,20 @@ export async function swapPreparedCompactionOnIdle(args: {
   shouldReplace: (replacementTokens: number) => boolean;
   write: CompactionWrite;
 }): Promise<CompactContextResult> {
-  const latest = await loadLatestBackgroundCompaction(args.app, args.threadId);
-  const prepared = latest?.event.data;
-  if (
-    !latest ||
-    prepared?.type !== "compaction_prepared" ||
-    prepared.outcome !== "ready"
-  ) {
+  const prepared = await findIdleSummary(args);
+  if (!prepared) {
     return { compacted: false };
   }
   return await withCompactionSpan("idle", "swap", async () => {
-    setSpanAttributes({
-      "app.compaction.prepared.age_ms": Math.max(
-        0,
-        Date.now() - latest.event.createdAtMs,
-      ),
-    });
-    if (prepared.historyVersion !== latest.historyVersion) {
+    if (prepared.createdAtMs !== undefined) {
+      setSpanAttributes({
+        "app.compaction.prepared.age_ms": Math.max(
+          0,
+          Date.now() - prepared.createdAtMs,
+        ),
+      });
+    }
+    if (prepared.preparedVersion !== prepared.historyVersion) {
       return discard("history_version_changed");
     }
     const projection = await loadThreadProjection(args.app, {
@@ -289,8 +323,9 @@ export async function swapPreparedCompactionOnIdle(args: {
           args.modelId,
           args.requestOverheadTokens,
         ),
-        historyVersion: latest.historyVersion,
+        historyVersion: prepared.historyVersion,
         projection,
+        reason: prepared.reason,
         triggerTokens: getAgentContextCompactionTriggerTokens(
           args.modelId,
           args.contextWindowTokens,
@@ -312,6 +347,13 @@ export interface SwapBudget {
 
 type SwapSummary = Pick<PreparedCompaction, "markSeq" | "summary">;
 
+interface IdleSummary extends SwapSummary {
+  createdAtMs?: number;
+  historyVersion: number;
+  preparedVersion: number;
+  reason: CompactionDetails["reason"];
+}
+
 export async function applyPreparedSummary(
   args: ActiveContextCompactionArgs,
   prepared: SwapSummary,
@@ -327,6 +369,7 @@ export async function applyPreparedSummary(
   }
   setSpanAttributes({
     "app.compaction.outcome": "applied",
+    "app.compaction.reason": budget.reason ?? "capacity",
     "app.compaction.summary_chars": prepared.summary.length,
   });
   return result;

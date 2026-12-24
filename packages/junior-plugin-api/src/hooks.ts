@@ -97,7 +97,7 @@ export type TurnStartSummaryHookContext = Pick<
   "db" | "log" | "plugin"
 > & {
   threadId: string;
-  turnId: string;
+  turnId?: string;
   modelId: string;
 };
 
@@ -111,6 +111,8 @@ export interface TurnStartSummary {
   summary: string;
   shouldReplace(tokens: TurnStartSummaryTokens): boolean;
 }
+
+export type TurnStartSummaryOffer = TurnStartSummary | "pending";
 
 export type PurgeThreadsHookContext = Pick<
   PluginContext,
@@ -178,7 +180,10 @@ export interface PluginHooks {
   ): Promise<PromptMessage[] | undefined> | PromptMessage[] | undefined;
   turnStartSummary?(
     ctx: TurnStartSummaryHookContext,
-  ): Promise<TurnStartSummary | undefined> | TurnStartSummary | undefined;
+  ):
+    | Promise<TurnStartSummaryOffer | undefined>
+    | TurnStartSummaryOffer
+    | undefined;
   purgeThreads?(ctx: PurgeThreadsHookContext): Promise<void>;
   parentAgentField?(): ParentAgentField;
   heartbeat?(

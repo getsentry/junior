@@ -1,5 +1,5 @@
 import type {
-  TurnStartSummary,
+  TurnStartSummaryOffer,
   TurnStartSummaryHookContext,
 } from "@sentry/junior-plugin-api";
 import type { BaseContext } from "@/base-context";
@@ -11,7 +11,7 @@ export async function findTurnStartSummary(
   app: Pick<BaseContext, "config" | "sql" | "state"> &
     Pick<PluginsContext, "plugins" | "coreRegistrations">,
   turn: Pick<TurnStartSummaryHookContext, "modelId" | "threadId" | "turnId">,
-): Promise<TurnStartSummary | undefined> {
+): Promise<TurnStartSummaryOffer | undefined> {
   const outcomes = await runPluginHooksAtOnce(
     [...app.plugins, ...app.coreRegistrations],
     (plugin) => {

@@ -55,6 +55,8 @@ import {
   THREAD_METADATA_TASK,
   updateThreadMetadata,
 } from "@/turn-steps/thread-metadata-task";
+import { requestWhileSummaryPending } from "@/turn-steps/background-compaction";
+import type { BackgroundCompactionQueue } from "@/chat/compaction/background-compaction-queue";
 import { getRegistrations } from "@/chat/plugins/registrations";
 import type { AppEventPublisher } from "@/chat/plugin-hooks/routes";
 import {
@@ -77,6 +79,7 @@ const PLUGIN_TASK_LOCK_TTL_MS = 5 * 60 * 1000;
 
 interface ProcessPluginTaskOptions {
   app: EngineAppContext;
+  backgroundCompactionQueue?: BackgroundCompactionQueue | undefined;
   deliveryCount?: number | undefined;
   events?: AppEventPublisher | undefined;
   sendPluginTask?: SendPluginTask | undefined;
@@ -574,9 +577,22 @@ export async function processPluginTask(
             `Plugin task "${message.plugin}.${message.name}" is not registered`,
           );
         }
-        await resolved.task.run(
-          taskPluginContext(resolved.plugin, message, options),
-        );
+        try {
+          await resolved.task.run(
+            taskPluginContext(resolved.plugin, message, options),
+          );
+        } finally {
+          if (resolved.plugin.hooks?.turnStartSummary) {
+            await requestWhileSummaryPending(
+              {
+                app: options.app,
+                bot: options.app.config.bot,
+                queue: options.backgroundCompactionQueue,
+              },
+              { threadId: params.threadId, turnId: params.sessionId },
+            );
+          }
+        }
       }),
     {
       "app.ai.turn.session_id": params.sessionId,

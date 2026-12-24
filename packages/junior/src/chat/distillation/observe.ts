@@ -3,6 +3,11 @@ import * as z from "zod";
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import { setSpanAttributes } from "@/chat/logging";
+import {
+  idleCompactionRuns,
+  lastRequestInputSize,
+} from "@/chat/compaction/background-compaction";
+import { getAgentIdleCompactionMarkTokens } from "@/chat/pi/context-budget";
 import { findGatewayModel } from "@/chat/pi/gateway-models";
 import { loadAgentHistory } from "@/core/history/read";
 import { usdToMicroUsd } from "@/db/micro-usd";
@@ -105,7 +110,20 @@ async function observe(
   if (segments.length === 0) {
     return "no_segment";
   }
+  const requestTokens =
+    lastRequestInputSize(history.entries.map((entry) => entry.message)) ?? 0;
+  const mayCompactOnIdle =
+    idleCompactionRuns(app) &&
+    requestTokens >=
+      getAgentIdleCompactionMarkTokens(
+        modelId,
+        app.config.bot.contextWindowTokens,
+      );
+  setSpanAttributes({
+    "app.distillation.may_compact_on_idle": mayCompactOnIdle,
+  });
   if (
+    !mayCompactOnIdle &&
     !observerPays(app, {
       modelId,
       historyTokens,

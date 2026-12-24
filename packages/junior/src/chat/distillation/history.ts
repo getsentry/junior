@@ -10,7 +10,8 @@ import {
 
 const RAW_TAIL_TOKENS = 20_000;
 export const SEGMENT_TOKENS = 16_000;
-const MAX_SEGMENTS_PER_TURN = 12;
+export const RAW_LIMIT_TOKENS = RAW_TAIL_TOKENS + SEGMENT_TOKENS;
+const MAX_SEGMENTS_PER_TURN = 24;
 const MAX_ENTRY_CHARS = textCharsForTokens(SEGMENT_TOKENS);
 
 export interface SourceEntry {
@@ -22,7 +23,7 @@ export interface SourceEntry {
 
 export function sourceEntries(
   entries: readonly AgentHistoryEntry[],
-  turnId: string,
+  turnId: string | undefined,
   afterSeq: number,
   modelId: string,
 ): SourceEntry[] {
@@ -124,7 +125,7 @@ export function pendingSegments(
   );
   const eligible = unreadable < 0 ? entries : entries.slice(0, unreadable);
   const total = eligible.reduce((sum, entry) => sum + entry.tokens, 0);
-  if (total <= RAW_TAIL_TOKENS + SEGMENT_TOKENS) return [];
+  if (total <= RAW_LIMIT_TOKENS) return [];
 
   let tail = 0;
   let end = -1;

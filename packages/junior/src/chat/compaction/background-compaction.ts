@@ -63,7 +63,13 @@ function snapshotKey(message: BackgroundCompactionMessage): string {
   return `${backgroundCompactionId(message)}:snapshot`;
 }
 
-function lastRequestInputSize(messages: AgentMessage[]): number | undefined {
+export function idleCompactionRuns(app: Pick<BaseContext, "config">): boolean {
+  return app.config.cacheWarmingEnabled && app.config.idleCompactionEnabled;
+}
+
+export function lastRequestInputSize(
+  messages: AgentMessage[],
+): number | undefined {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]!;
     if (message.role === "assistant") {

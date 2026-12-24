@@ -423,6 +423,7 @@ async function mountApp({
   const pluginTaskQueue = options?.pluginTaskQueue?.((message, delivery) =>
     processPluginTask(message, {
       app: context,
+      backgroundCompactionQueue,
       deliveryCount: delivery?.deliveryCount,
       events,
       sendPluginTask: (task, sendOptions) => sendPluginTask(task, sendOptions),
@@ -683,6 +684,7 @@ async function mountApp({
       process: (message, { deliveryCount }) =>
         processPluginTask(message, {
           app: context,
+          backgroundCompactionQueue,
           deliveryCount,
           events,
           sendPluginTask,

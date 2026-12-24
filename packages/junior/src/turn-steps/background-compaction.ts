@@ -1,3 +1,4 @@
+import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
@@ -5,7 +6,11 @@ import type { BotConfig } from "@/chat/config";
 import type { ThreadPrivacy } from "@/records/thread-values";
 import { logWarn } from "@/chat/logging";
 import type { PiMessage } from "@/core/model/pi-messages";
+import { findTurnStartSummary } from "@/chat/plugin-hooks/turn-start-summary";
+import type { PluginsContext } from "@/chat/plugins/context";
+import { findOpenTurns } from "@/core/turn/state";
 import {
+  idleCompactionRuns,
   requestBackgroundCompaction,
   SNAPSHOT_TTL_MS,
   type BackgroundRequestPrefix,
@@ -30,7 +35,8 @@ export type TurnBackgroundCompactionDeps = {
 };
 
 export type TurnEndCompactionDeps = TurnBackgroundCompactionDeps & {
-  app: Pick<BaseContext, "config">;
+  app: Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">;
 };
 
 type TurnRequestPrefix = BackgroundRequestPrefix & {
@@ -116,22 +122,78 @@ function turnEndMarkTokens(
   { app, bot }: TurnEndCompactionDeps,
   modelId: string,
 ): number {
-  const { cacheWarmingEnabled, idleCompactionEnabled } = app.config;
-  const mark =
-    cacheWarmingEnabled && idleCompactionEnabled
-      ? getAgentIdleCompactionMarkTokens
-      : getAgentBackgroundCompactionMarkTokens;
+  const mark = idleCompactionRuns(app)
+    ? getAgentIdleCompactionMarkTokens
+    : getAgentBackgroundCompactionMarkTokens;
   return mark(modelId, bot.contextWindowTokens);
+}
+
+async function offeredSummary(
+  { app }: TurnEndCompactionDeps,
+  threadId: string,
+  modelId: string,
+) {
+  if (!idleCompactionRuns(app)) {
+    return undefined;
+  }
+  try {
+    return await findTurnStartSummary(app, { threadId, modelId });
+  } catch (error) {
+    logWarn("context_compaction.background.offer_failed", {
+      "error.type": error instanceof Error ? error.name : typeof error,
+    });
+    return undefined;
+  }
 }
 
 export async function requestAfterTurnEnded(
   deps: TurnEndCompactionDeps,
-  { executor }: Pick<EngineContext, "executor">,
-  { threadId, outcome, turnId }: TurnEndReport,
+  ctx: Pick<EngineContext, "executor">,
+  {
+    threadId,
+    outcome,
+    turnId,
+  }: Pick<TurnEndReport, "threadId" | "outcome" | "turnId">,
 ): Promise<void> {
   if (!deps.queue || outcome === "cancelled") {
     return;
   }
+  const reply = await findLastReply(ctx, threadId, turnId);
+  if (
+    !reply ||
+    (outcome === "completed" &&
+      (await offeredSummary(deps, threadId, reply.model)))
+  ) {
+    return;
+  }
+  await requestAfterReply(deps, { threadId, turnId }, reply);
+}
+
+export async function requestWhileSummaryPending(
+  deps: TurnEndCompactionDeps,
+  turn: { threadId: string; turnId: string },
+): Promise<void> {
+  const { threadId, turnId } = turn;
+  const ctx = { executor: deps.app.sql };
+  if (!deps.queue) {
+    return;
+  }
+  const reply = await findLastReply(ctx, threadId, turnId);
+  if (
+    !reply ||
+    (await offeredSummary(deps, threadId, reply.model)) !== "pending" ||
+    (await findOpenTurns(ctx, threadId)).length > 0
+  ) {
+    return;
+  }
+  await requestAfterReply(deps, turn, reply);
+}
+
+async function findLastReply(
+  { executor }: Pick<EngineContext, "executor">,
+  threadId: string,
+  turnId: string,
+): Promise<AssistantMessage | undefined> {
   const messages = (
     await loadAgentHistory(
       { executor },
@@ -147,7 +209,7 @@ export async function requestAfterTurnEnded(
   }
   const reply = messages[at];
   if (reply?.role !== "assistant") {
-    return;
+    return undefined;
   }
   const answered = new Set(
     messages
@@ -156,13 +218,18 @@ export async function requestAfterTurnEnded(
         message.role === "toolResult" ? [message.toolCallId] : [],
       ),
   );
-  if (
-    reply.content.some(
-      (block) => block.type === "toolCall" && !answered.has(block.id),
-    )
-  ) {
-    return;
-  }
+  return reply.content.some(
+    (block) => block.type === "toolCall" && !answered.has(block.id),
+  )
+    ? undefined
+    : reply;
+}
+
+async function requestAfterReply(
+  deps: TurnEndCompactionDeps,
+  { threadId, turnId }: { threadId: string; turnId: string },
+  reply: AssistantMessage,
+): Promise<void> {
   const saved = await deps.app.state.get<TurnRequestPrefix>(prefixKey(turnId));
   if (saved) {
     await requestWithPrefix(

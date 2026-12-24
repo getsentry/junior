@@ -11,6 +11,19 @@ import type { PiMessage } from "@/core/model/pi-messages";
 import { getAgentIdleCompactionMarkTokens } from "@/chat/pi/context-budget";
 import type { ToolDefinition } from "@/core/tool";
 import { findOpenTurns } from "@/core/turn/state";
+import type { BackgroundCompactionMessage } from "@/chat/compaction/background-compaction-queue";
+import { requestAfterTurnEnded } from "@/turn-steps/background-compaction";
+import { installGateway } from "../fixtures/ai-gateway";
+import {
+  assistant as assistantMessage,
+  commitTurn,
+  distillingApp,
+  EARLY_RESULT,
+  longTurn,
+  observe,
+  optIn,
+  person,
+} from "../fixtures/distillation";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { useAppContext } from "../fixtures/app-context";
 import {
@@ -85,10 +98,6 @@ async function startHarness(tools: ToolDefinition[] = []) {
 
 async function endIdleTurn(threadId: string) {
   const app = testApp();
-  for (let i = 0; i < 20; i++) {
-    await app.state.appendToList(GAPS_KEY, 30 * 60_000);
-  }
-  onTestFinished(() => app.state.delete(GAPS_KEY));
   const { messages } = await loadThreadProjection(app, {
     threadId,
   });
@@ -109,6 +118,14 @@ async function endIdleTurn(threadId: string) {
       },
     },
   ]);
+  await recordIdle(threadId, app);
+}
+
+async function recordIdle(threadId: string, app: QueuedApp) {
+  for (let i = 0; i < 20; i++) {
+    await app.state.appendToList(GAPS_KEY, 30 * 60_000);
+  }
+  onTestFinished(() => app.state.delete(GAPS_KEY));
   const recorder = createCacheWarmingRecorder(
     app,
     threadId,
@@ -142,8 +159,7 @@ async function endIdleTurn(threadId: string) {
   await recorder.record(reply);
 }
 
-async function runWarmup(threadId: string) {
-  const app = testApp();
+async function runWarmup(threadId: string, app = testApp()) {
   const requests: unknown[] = [];
   mockTitleModel("", {
     cacheReadTokens: markTokens(),
@@ -189,6 +205,123 @@ const historyText = async (threadId: string) =>
   JSON.stringify(
     (await loadThreadProjection(testApp(), { threadId })).messages,
   );
+
+const OBSERVATION = "(10:00) 🔴 The deploy checksum of build 7421 is 9f3a.";
+
+async function endLongThread(app: QueuedApp, threadId: string) {
+  await commitTurn(app.sql, threadId, longTurn("Find build 7421."));
+  const turnId = await commitTurn(app.sql, threadId, [
+    person("Thanks.", Date.now() - 1_000),
+    assistantMessage([{ type: "text", text: "Any time." }], Date.now(), {
+      input: markTokens(),
+      cacheRead: 0,
+      cacheWrite: 0,
+    }),
+  ]);
+  const summaryRequests: BackgroundCompactionMessage[] = [];
+  const queue = {
+    send: async (message: BackgroundCompactionMessage) =>
+      void summaryRequests.push(message),
+  };
+  await requestAfterTurnEnded(
+    { app, bot: app.config.bot, queue },
+    { executor: app.sql },
+    { threadId, turnId, outcome: "completed" },
+  );
+  return { queue, summaryRequests, turnId };
+}
+
+async function prepareSummary(
+  app: QueuedApp,
+  { threadId, historyVersion, markSeq }: BackgroundCompactionMessage,
+) {
+  await app.stores.events.append(threadId, [
+    {
+      createdAtMs: Date.now(),
+      data: {
+        type: "compaction_prepared",
+        markSeq,
+        historyVersion,
+        modelId: model.id,
+        outcome: "ready",
+        summary: SUMMARY,
+      },
+    },
+  ]);
+}
+
+describe.skipIf(!hasJuniorPostgresTestDatabase())(
+  "idle compaction with context distillation",
+  () => {
+    const distilling = (): QueuedApp => ({
+      ...distillingApp(testApp()),
+      queue: queue(),
+    });
+
+    it("swaps the observations in and asks for no summary when the person opted in", async () => {
+      const app = distilling();
+      const threadId = await startHarness();
+      await optIn(app.sql, threadId);
+      const gateway = await installGateway();
+      for (let index = 0; index < 20; index += 1) {
+        gateway.replyObject("Extract NEW observations", {
+          observations: OBSERVATION,
+        });
+      }
+
+      const ended = await endLongThread(app, threadId);
+      await observe(app, threadId, ended.turnId, ended.queue);
+      await recordIdle(threadId, app);
+      const { before, after, requests } = await runWarmup(threadId, app);
+
+      expect(ended.summaryRequests).toEqual([]);
+      expect(after).not.toBe(before);
+      const text = await historyText(threadId);
+      expect(text).toContain(OBSERVATION);
+      expect(text).not.toContain(EARLY_RESULT);
+      expect(requests).toEqual([]);
+    });
+
+    it("asks for the normal summary and swaps it in when the observer fails", async () => {
+      const app = distilling();
+      const threadId = await startHarness();
+      await optIn(app.sql, threadId);
+      const gateway = await installGateway();
+      gateway.replyObject("Extract NEW observations", { observations: "" });
+
+      const ended = await endLongThread(app, threadId);
+      expect(ended.summaryRequests).toEqual([]);
+      await expect(
+        observe(app, threadId, ended.turnId, ended.queue),
+      ).rejects.toThrow("invalid_response");
+      expect(ended.summaryRequests).toHaveLength(1);
+      await prepareSummary(app, ended.summaryRequests[0]!);
+      await recordIdle(threadId, app);
+      const { before, after } = await runWarmup(threadId, app);
+
+      expect(after).not.toBe(before);
+      const text = await historyText(threadId);
+      expect(text).toContain(SUMMARY);
+      expect(text).not.toContain(EARLY_RESULT);
+    });
+
+    it("asks for the normal summary when the Turn ends and the person did not opt in", async () => {
+      const app = distilling();
+      const threadId = await startHarness();
+      await installGateway();
+
+      const ended = await endLongThread(app, threadId);
+      expect(ended.summaryRequests).toHaveLength(1);
+      await observe(app, threadId, ended.turnId, ended.queue);
+      expect(ended.summaryRequests).toHaveLength(1);
+      await prepareSummary(app, ended.summaryRequests[0]!);
+      await recordIdle(threadId, app);
+      await runWarmup(threadId, app);
+
+      expect(await historyText(threadId)).toContain(SUMMARY);
+    });
+  },
+);
 
 describe.skipIf(!hasJuniorPostgresTestDatabase())(
   "idle compaction beside core Turns",

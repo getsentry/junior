@@ -1,5 +1,5 @@
 import type {
-  TurnStartSummary,
+  TurnStartSummaryOffer,
   TurnStartSummaryHookContext,
 } from "@sentry/junior-plugin-api";
 import type { BaseContext } from "@/base-context";
@@ -9,11 +9,12 @@ import { getAgentContextCompactionTriggerTokens } from "@/chat/pi/context-budget
 import { loadAgentHistory, type AgentHistoryEntry } from "@/core/history/read";
 import { expectedCalls, priceReplacement, replacementPays } from "./economics";
 import { lastModelId, loadObservations, turnModelCalls } from "./events";
+import { RAW_LIMIT_TOKENS, sourceEntries } from "./history";
 import { threadOptedIn } from "./preference";
 
 function previousTurnId(
   entries: readonly AgentHistoryEntry[],
-  turnId: string,
+  turnId: string | undefined,
 ): string | undefined {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entryTurnId = entries[index]!.turnId;
@@ -27,7 +28,7 @@ function previousTurnId(
 export async function distillationTurnStartSummary(
   app: Pick<BaseContext, "config" | "sql"> & Pick<ThreadsContext, "stores">,
   ctx: Pick<TurnStartSummaryHookContext, "modelId" | "threadId" | "turnId">,
-): Promise<TurnStartSummary | undefined> {
+): Promise<TurnStartSummaryOffer | undefined> {
   if (!(await threadOptedIn(app, ctx.threadId))) {
     return undefined;
   }
@@ -42,10 +43,19 @@ export async function distillationTurnStartSummary(
     ctx.threadId,
     history.historyVersion,
   );
+  const previous = previousTurnId(history.entries, ctx.turnId);
+  if (ctx.turnId === undefined) {
+    const rawTokens = sourceEntries(
+      history.entries,
+      previous,
+      recorded?.throughSeq ?? -1,
+      ctx.modelId,
+    ).reduce((sum, entry) => sum + entry.tokens, 0);
+    if (!recorded || rawTokens > RAW_LIMIT_TOKENS) return "pending";
+  }
   if (!recorded) {
     return undefined;
   }
-  const previous = previousTurnId(history.entries, ctx.turnId);
   const calls = expectedCalls(
     previous ? turnModelCalls(history.entries, previous) : 0,
   );

@@ -22,7 +22,7 @@ export async function compactWithTurnStartSummary(
     turnId,
     modelId: args.modelId,
   });
-  if (!offered) {
+  if (!offered || offered === "pending") {
     return { compacted: false };
   }
   return await withCompactionSpan(args.mode, "swap", async () => {
