@@ -26,24 +26,32 @@ import {
 } from "@/chat/tool-runtime/catalog-search-decision";
 import type { ThreadModelCost } from "@/chat/core-model";
 import { mcpSchemaDisclosureKey } from "@/chat/tool-runtime/mcp-tool-summary";
+import { isShownInContext } from "@/chat/tool-runtime/shown-search-results";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import type { ToolState } from "@/chat/tool-runtime/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
+import type { PiMessage } from "@/core/model/pi-messages";
 
 const DEFAULT_MAX_RESULTS = 5;
 const MAX_RESULTS = 20;
 
 const NO_MATCH_NOTE =
   "Nothing fits this query. Try other words, or search with only source to list what it has.";
-
 const CLOSEST_NOTE =
   "Nothing clearly fits this query. These results are the closest. Use one only if its description says that it does what you need. If none does, try other words, or search with only source to list what it has.";
+
+const IN_CONTEXT_NOTE =
+  "An earlier searchTools result in this conversation shows each in_context entry.";
 
 const searchToolsSourceSchema = z
   .object({
     id: z.string(),
     description: z.string(),
   })
+  .strict();
+
+const inContextResultSchema = z
+  .object({ id: z.string(), in_context: z.literal(true) })
   .strict();
 
 const searchToolsResultSchema = z.discriminatedUnion("execution_tool", [
@@ -86,7 +94,7 @@ const searchToolsOutputSchema = juniorToolOutputSchema
     total_eligible: z.number().int().nonnegative(),
     total_matches: z.number().int().nonnegative(),
     returned: z.number().int().nonnegative(),
-    results: z.array(searchToolsResultSchema),
+    results: z.array(z.union([inContextResultSchema, searchToolsResultSchema])),
     note: z.string().optional(),
   })
   .strict();
@@ -203,7 +211,10 @@ export function createSearchToolsTool(
   app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   pool: CapabilityEntry[],
   cost: ThreadModelCost,
-  mcp?: McpSearch,
+  {
+    history = [],
+    mcp,
+  }: { history?: readonly PiMessage[]; mcp?: McpSearch } = {},
 ) {
   const knownSources = sourceSummaries(pool);
   return zodTool({
@@ -310,12 +321,26 @@ export function createSearchToolsTool(
           true,
         );
       }
-      const results = matches.map((entry) =>
-        searchResult(entry, {
-          source: requestedSource === null,
+      const results = matches.map((entry) => {
+        const source = requestedSource === null;
+        const result = searchResult(entry, {
+          source,
           schema: entry === schemaTool,
-        }),
-      );
+        });
+        const full = searchResult(entry, { source, schema: true });
+        return isShownInContext(history, entry.id, [result, full])
+          ? { id: entry.id, in_context: true as const }
+          : result;
+      });
+      const notes = [
+        allMatches.length === 0 && hasQuery ? NO_MATCH_NOTE : undefined,
+        allMatches.length > 0 && search.decision === "none"
+          ? CLOSEST_NOTE
+          : undefined,
+        results.some((result) => "in_context" in result)
+          ? IN_CONTEXT_NOTE
+          : undefined,
+      ].filter((note) => note !== undefined);
       return {
         query: query ?? null,
         source: requestedSource,
@@ -325,11 +350,7 @@ export function createSearchToolsTool(
         total_matches: allMatches.length,
         returned: results.length,
         results,
-        ...(allMatches.length === 0 && hasQuery
-          ? { note: NO_MATCH_NOTE }
-          : search.decision === "none"
-            ? { note: CLOSEST_NOTE }
-            : undefined),
+        ...(notes.length > 0 ? { note: notes.join(" ") } : undefined),
       };
     },
   });
