@@ -1,6 +1,9 @@
 import * as acp from "@agentclientprotocol/sdk";
+import { and, eq, lt } from "drizzle-orm";
 import { toolInvocation } from "@/chat/tool-runtime/catalog-tool-call";
 import { isAnswerToolName } from "@/chat/turn-answer";
+import type { JuniorDatabase } from "@/db/db";
+import { juniorThreadEvents } from "@/db/schema";
 import {
   threadEventToolCalls,
   type ThreadEventToolCall,
@@ -81,6 +84,51 @@ export function toolUpdates(
   });
 }
 
+async function hasEarlierReply(
+  db: JuniorDatabase,
+  turn: { beforeSeq: number; threadId: string; turnId: string },
+): Promise<boolean> {
+  const rows = await db
+    .select({ seq: juniorThreadEvents.seq })
+    .from(juniorThreadEvents)
+    .where(
+      and(
+        eq(juniorThreadEvents.threadId, turn.threadId),
+        eq(juniorThreadEvents.turnId, turn.turnId),
+        eq(juniorThreadEvents.type, "assistant_message"),
+        lt(juniorThreadEvents.seq, turn.beforeSeq),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function withoutEarlierToolResults(
+  db: JuniorDatabase,
+  {
+    events,
+    threadId,
+    turnId,
+  }: { events: ThreadEvent[]; threadId: string; turnId: string },
+): Promise<ThreadEvent[]> {
+  const first = events.find(
+    ({ data }) =>
+      data.type === "assistant_message" || data.type === "tool_result",
+  );
+  if (
+    first?.data.type !== "tool_result" ||
+    (await hasEarlierReply(db, { beforeSeq: first.seq, threadId, turnId }))
+  ) {
+    return events;
+  }
+  const replySeq =
+    events.find(({ data }) => data.type === "assistant_message")?.seq ??
+    Infinity;
+  return events.filter(
+    ({ data, seq }) => data.type !== "tool_result" || seq > replySeq,
+  );
+}
+
 export async function unfinishedToolUpdates(
   eventStore: Pick<ThreadEventStore, "query">,
   threadId: string,
@@ -98,6 +146,7 @@ export async function unfinishedToolUpdates(
   if (!reply || calls.length === 0) return [];
   const { events } = await eventStore.query(threadId, {
     afterSeq: reply.seq,
+    beforeSeq: turn.terminalSeq,
     limit: threadEventToolCalls(reply.data).length,
     types: ["tool_result"],
   });
