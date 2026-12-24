@@ -21,12 +21,18 @@ const SKILLS: TestSkill[] = [
     name: "deploy-check",
     description: "Check a deploy.",
     body: "Run the deploy check. For rollbacks, see $secret-ops.",
+    exposure: "direct",
   },
   {
     name: "secret-ops",
     description: "Secret operations.",
     body: "Do the secret thing.",
     disableModelInvocation: true,
+  },
+  {
+    name: "release-notes",
+    description: "Write release notes.",
+    body: "Write them from the merged pull requests.",
   },
   {
     name: "other-manual",
@@ -77,6 +83,7 @@ const TRIAGE: TestSkill = {
   name: "triage",
   description: "Triage an issue.",
   body: "Triage it.",
+  exposure: "direct",
 };
 
 const sectionTags = (prompt: AgentPrompt) =>
@@ -114,7 +121,7 @@ async function deployBetweenTurns() {
 }
 
 const unknownSkill = (name: string) =>
-  `Unknown skill: ${name}. Available skills: deploy-check, design-automation-skill, jr-rpc, secret-ops`;
+  `Unknown skill: ${name}. Available skills: deploy-check, design-automation-skill, jr-rpc, release-notes, secret-ops`;
 
 describe("skills", { timeout: 60_000 }, () => {
   describe("tools-guardian:manual-only-hidden", () => {
@@ -131,8 +138,8 @@ describe("skills", { timeout: 60_000 }, () => {
     });
   });
 
-  describe("model-prompt:available-skills-model-invocable-only", () => {
-    it("lists each model-invocable skill with its description", async () => {
+  describe("model-prompt:available-skills-direct-only", () => {
+    it("lists each direct skill with its description, and no deferred skill", async () => {
       const { prompts } = await runTurns([
         { text: "Check the deploy.", steps: [] },
       ]);
@@ -141,7 +148,26 @@ describe("skills", { timeout: 60_000 }, () => {
       )?.[0];
 
       expect(listed).toContain("\n- deploy-check: Check a deploy.\n");
-      expect(listed).not.toMatch(/secret-ops|other-manual/);
+      expect(listed).not.toMatch(
+        /secret-ops|other-manual|release-notes|design-automation-skill/,
+      );
+    });
+  });
+
+  describe("tools-guardian:deferred-skill-loads-by-name", () => {
+    it("loads a skill that the prompt does not list, by its exact name", async () => {
+      const { results } = await runTurns([
+        { text: "Write the notes.", steps: [loadSkill("release-notes")] },
+      ]);
+
+      expect(results).toEqual([
+        {
+          content: expect.stringContaining(
+            "Write them from the merged pull requests.",
+          ),
+          isError: false,
+        },
+      ]);
     });
   });
 
@@ -382,7 +408,7 @@ describe("skills", { timeout: 60_000 }, () => {
         .object({ stdout: z.string() })
         .parse(JSON.parse(results[0]!.content));
       expect(stdout).toMatch(
-        /^deploy-check\ndesign-automation-skill\nindex\.json\njr-rpc\nother-manual\nsecret-ops\n/,
+        /^deploy-check\ndesign-automation-skill\nindex\.json\njr-rpc\nother-manual\nrelease-notes\nsecret-ops\n/,
       );
       expect(stdout).toContain("disable-model-invocation: true");
       expect(stdout).toContain("Do the secret thing.");

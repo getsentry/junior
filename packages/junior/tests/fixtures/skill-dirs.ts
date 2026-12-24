@@ -5,6 +5,7 @@ import { onTestFinished } from "vitest";
 import type { AppContext } from "@/app/context";
 import type { JuniorAppPaths } from "@/base-context";
 import { resolveAppContentPaths } from "@/chat/discovery";
+import type { SkillExposure } from "@/chat/skill-types";
 
 export type TestSkill = {
   name: string;
@@ -12,6 +13,7 @@ export type TestSkill = {
   body: string;
   disableModelInvocation?: boolean;
   tools?: string[];
+  exposure?: SkillExposure;
 };
 
 export async function writeTestSkill(
@@ -29,9 +31,9 @@ export async function writeTestSkill(
       ...(skill.disableModelInvocation
         ? ["disable-model-invocation: true"]
         : []),
-      ...(skill.tools
-        ? ["metadata:", `  tools: ${skill.tools.join(" ")}`]
-        : []),
+      ...(skill.tools || skill.exposure ? ["metadata:"] : []),
+      ...(skill.tools ? [`  tools: ${skill.tools.join(" ")}`] : []),
+      ...(skill.exposure ? [`  exposure: ${skill.exposure}`] : []),
       "---",
       "",
       skill.body,

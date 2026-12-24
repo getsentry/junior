@@ -32,7 +32,6 @@ import {
 } from "../fixtures/delivery-locks";
 import { messageTurnId, storedReply } from "../fixtures/turn-engine";
 import {
-  capabilitySections,
   createTurnHarness,
   instructionText,
   personText,
@@ -528,7 +527,6 @@ describe("Turn delivery", () => {
       { text: "None failed.", destination },
     ]);
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(first),

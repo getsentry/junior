@@ -24,6 +24,7 @@ description: Prepare release notes from local project context. Use when users as
 | `metadata`              | Optional object. Use only when runtime or UI code reads it.                                                                                              |
 | `metadata.tools`        | Optional space-separated string of at most 6 catalog tool names that the skill calls. `loadSkill` returns their schemas. It grants no tool.             |
 | `metadata.mcp-gateway`  | Optional boolean. `true` serves the skill to other agents. Use only when the skill works without the Sandbox, Threads, and Junior's own tools.           |
+| `metadata.exposure`     | Optional. `direct` lists the skill in every Turn. `deferred`, the default, leaves it to `searchTools`. Use `direct` only for a skill that most work needs. |
 | `compatibility`         | Optional string, maximum 500 chars.                                                                                                                      |
 | `license`               | Optional string.                                                                                                                                         |
 | `allowed-tools`         | Rare optional restriction. Omit by default; use only when the skill must hide otherwise available tools while active.                                    |
