@@ -7,12 +7,15 @@ import { githubPlugin } from "@sentry/junior-github";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { defineJuniorPlugins } from "@/app";
-import { insertInboxItem } from "@/inbox/store";
+import { insertInboxItem } from "@/inbox-items/store";
 import { recordCodeChange } from "@/chat/code/store";
 import { sql } from "drizzle-orm";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
-import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
+import type {
+  InboxItemNoticeRequest,
+  InboxItemRequest,
+} from "@/questions/request";
 import { actorAs, ask as questions } from "../../../fixtures/questions";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { createThreadFixture } from "../../../fixtures/thread";

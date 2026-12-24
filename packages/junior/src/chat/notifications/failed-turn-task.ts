@@ -1,6 +1,9 @@
 import type { PluginTaskContext } from "@sentry/junior-plugin-api";
 import { and, asc, eq, gte, isNotNull, sql } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { NotificationsContext } from "@/chat/notifications/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { ThreadsContext } from "@/threads/context";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { logInfo, setSpanAttributes } from "@/chat/logging";
 import type { JuniorDatabase } from "@/db/db";
@@ -71,10 +74,10 @@ function skip(
 }
 
 export async function notifyFailedTurn(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: NotificationsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    SlackWorkspaceContext &
+    Pick<ThreadsContext, "stores">,
   context: Pick<PluginTaskContext, "threadId" | "turnId">,
 ): Promise<void> {
   const config = readPushConfig(app);

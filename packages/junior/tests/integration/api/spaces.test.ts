@@ -1,7 +1,7 @@
 import type { Identity } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   threadDetailReportSchema,
   threadFeedSchema,

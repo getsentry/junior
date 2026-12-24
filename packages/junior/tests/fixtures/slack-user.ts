@@ -1,7 +1,7 @@
 import { type AppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
+import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
 import { juniorIdentities } from "@/db/schema";
 
 export async function linkSlackUser(

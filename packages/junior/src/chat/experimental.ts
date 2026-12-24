@@ -1,12 +1,12 @@
 import type { ExperimentalFeature } from "@/config/experimental";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 export type ExperimentalFeaturesConfig = Readonly<
   Partial<Record<ExperimentalFeature, boolean>>
 >;
 
 export function isExperimentalFeatureEnabled(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   feature: ExperimentalFeature,
 ): boolean {
   return app.config.experimental[feature] === true;

@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
+import { decodePageCursor, encodePageCursor } from "@/operations/page-cursor";
 
 const threadFeedCursorSchema = z
   .object({

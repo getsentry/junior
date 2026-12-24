@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { CredentialBroker } from "@/chat/credentials/broker";
-import { mintWorkloadIdentityToken } from "@/chat/credentials/workload-identity";
+import { mintWorkloadIdentityToken } from "@/chat/plugins/auth/workload-identity";
 import { resolvePluginCommandEnv } from "@/chat/plugins/command-env";
 import type { PluginEnvSource } from "@/chat/plugins/plugin-env";
 import { workloadIdentityHeader } from "../workload-identity-manifest";

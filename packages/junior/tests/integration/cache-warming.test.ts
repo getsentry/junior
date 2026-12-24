@@ -10,7 +10,7 @@ import { WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import { KEY_PREFIX } from "@/chat/cache-warming/request";
 import { segmentGapsKey } from "@/chat/cache-warming/warmup";
 import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
-import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
+import { getAgentIdleCompactionMarkTokens } from "@/chat/pi/context-budget";
 import { AGENT_MODEL, heldReply, messageTexts } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
 
@@ -263,8 +263,7 @@ describe("cache warming", { timeout: 60_000 }, () => {
       vi.stubEnv("AI_MODEL_CONTEXT_WINDOW_TOKENS", String(CONTEXT_WINDOW));
       const fixture = await createEngineFixture({
         cachedPrefixTokens:
-          getAgentBackgroundCompactionMarkTokens(AGENT_MODEL, CONTEXT_WINDOW) +
-          1_000,
+          getAgentIdleCompactionMarkTokens(AGENT_MODEL, CONTEXT_WINDOW) + 1_000,
       });
       await seedReturns(fixture, segmentGapsKey("user:1:none"), 3_000_000);
       fixture.model.reply("Deploy is green.", `<summary>${SUMMARY}</summary>`);

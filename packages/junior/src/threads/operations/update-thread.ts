@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import {
   updateThreadBodySchema,
@@ -7,7 +7,7 @@ import {
 } from "../schema/update";
 import { THREAD_TITLE_MAX_LENGTH, threadTitleSchema } from "../schema/title";
 import { THREADS_TOOL_SOURCE } from "../tool-source";
-import { updateThread } from "../update";
+import { updateThread } from "@/threads/actions/update";
 import { threadIdInput } from "./inputs";
 
 const agentInputSchema = z

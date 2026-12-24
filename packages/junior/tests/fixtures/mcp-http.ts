@@ -9,7 +9,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { Hono } from "hono";
 import type { JuniorApp, JuniorAppOptions } from "@/app";
 import { OAUTH_SERVERS, type OAuthServer } from "@/api/oauth/metadata";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import type { CreateDashboardApp } from "@/dashboard-routes";
 import { MCP_CLIENT_ID } from "../msw/handlers/mcp-client-metadata";
 import { createTestApp } from "./test-app";

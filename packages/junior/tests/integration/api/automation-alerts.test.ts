@@ -24,13 +24,13 @@ import {
   setEventAutomationStatus,
 } from "@/automations/events/store";
 import { automationRevision } from "@/automations/revision";
-import { createEventAppPublisher } from "@/chat/events/app-publisher";
+import { createEventAppPublisher } from "@/chat/events/delivery/app-publisher";
 import {
   blockScheduledAutomation,
   readScheduledAutomation,
   saveScheduledAutomation,
 } from "@/automations/schedules/tasks";
-import type { ScheduledAutomation } from "@/automations/schedules/types";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import { measureSql } from "../../fixtures/sql-budget";
 import { createThreadFixture } from "../../fixtures/thread";
 import {

@@ -1,4 +1,4 @@
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { personParamsSchema } from "../schema/person";
 import { pluginOperationalReportFeedSchema } from "@/reporting-schema";
 import { readPeoplePluginReports } from "../plugin-reports";

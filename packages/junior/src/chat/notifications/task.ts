@@ -1,6 +1,8 @@
+import type { NotificationsContext } from "@/chat/notifications/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import { isTurnReplyMessage } from "@/threads/turn-replies";
 import type {
-  PluginRegistration,
   PluginRunContext,
   PluginTaskContext,
 } from "@sentry/junior-plugin-api";
@@ -9,24 +11,36 @@ import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads, juniorIdentities } from "@/db/schema";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
-import type { AppContext } from "@/app/context-types";
+import type { CoreRegistration } from "@/chat/core-hooks/core-registration";
+import {
+  pushNewAutomationAlerts,
+  pushInboxSnoozeWakes,
+  pushThreadInboxItemsNow,
+  runInboxItemPushTimers,
+  syncInboxItemPush,
+} from "@/chat/notifications/inbox-item-push";
+import type { ThreadsContext } from "@/threads/context";
+import type { BaseContext } from "@/base-context";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import {
   clearInboxItemDeliveries,
   recordRepeatInboxItemPush,
-} from "@/inbox/deliveries";
+} from "@/inbox-items/deliveries";
 import {
+  closeHandledReplyNotices,
   closeReadReplyNotice,
   closeWaitingReplyNotice,
   hasReadLatestReply,
   upsertReplyNotice,
-} from "@/inbox/reply-notice";
-import { isInboxItemOpen } from "@/inbox/store";
-import { isThreadWaitingOnUser } from "@/inbox/waiting";
-import type { ThreadMessage } from "@/chat/state/thread";
-import { logInfo, setSpanAttributes } from "@/chat/logging";
-import { findUserByEmailFromSql } from "@/chat/plugins/viewer";
+} from "@/chat/notifications/reply-notice";
+import { isInboxItemOpen } from "@/inbox-items/store";
+import { isThreadWaitingOnUser } from "@/inbox-items/waiting";
+import type { ThreadMessage } from "@/threads/thread-state";
+import { logException, logInfo, setSpanAttributes } from "@/chat/logging";
+import { findUserByEmailFromSql } from "@/chat/identities/viewer";
+import { mapBounded } from "@/fan-out";
 import { notifyFailedTurn } from "./failed-turn-task";
+import { reloadWidgets } from "./widget-push";
 import { readNotificationPause } from "./pause";
 import { notificationPreview } from "./preview";
 import { readThreadTitle } from "./thread-title";
@@ -37,7 +51,7 @@ import {
 } from "./push";
 
 async function readTurnReply(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   run: PluginRunContext,
 ): Promise<ThreadMessage | undefined> {
   const history = await app.stores.events.loadMessageHistory(run.threadId);
@@ -54,7 +68,7 @@ async function readTurnReply(
 }
 
 async function starterUserId(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   db: JuniorDatabase,
   run: PluginRunContext,
 ): Promise<string | undefined> {
@@ -96,10 +110,11 @@ function skip(reason: SkipReason): void {
 }
 
 async function notifyReply(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "state" | "stores"
-  >,
+  app: NotificationsContext &
+    Pick<BaseContext, "config" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext &
+    Pick<ThreadsContext, "stores">,
   context: PluginTaskContext,
 ): Promise<void> {
   const run = await context.run.load();
@@ -187,30 +202,69 @@ async function notifyReply(
 
 export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
 
-export function notificationsTaskRegistration(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-): PluginRegistration {
+export function notificationsRegistration(
+  app: NotificationsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext &
+    Pick<ThreadsContext, "stores">,
+): CoreRegistration {
+  const hasPush = readPushConfig(app) !== undefined;
   return {
     manifest: {
       name: NOTIFICATIONS_REGISTRATION_NAME,
       displayName: "Notifications",
       description: "Push notifications for dashboard replies and failed Turns",
     },
-    tasks: {
-      notifyReply: {
-        async run(context) {
-          await notifyReply(app, context);
-        },
+    coreHooks: {
+      threadDeliveryChanged: async ({ thread }) =>
+        await pushThreadInboxItemsNow(app, thread.threadId),
+      automations: {
+        runEnded: async ({ creatorUserId }) =>
+          await reloadWidgets(app, [creatorUserId]),
       },
-      notifyFailedTurn: {
-        trigger: "turn_ended",
-        async run(context) {
-          await notifyFailedTurn(app, context);
+      inboxItems: {
+        async changed(itemIds) {
+          await mapBounded(itemIds, (itemId) => syncInboxItemPush(app, itemId));
         },
+        handled: async (handled) =>
+          await closeHandledReplyNotices(app.sql.db(), handled),
+        woken: async (wakes) => await pushInboxSnoozeWakes(app, wakes),
       },
+      threadRead: async (db, read) => await closeReadReplyNotice(db, read),
+      ...(hasPush
+        ? {
+            async heartbeat(nowMs: number) {
+              try {
+                await runInboxItemPushTimers(app, app.sql.db(), nowMs);
+              } catch (error) {
+                logException(error, "inbox_item_push.heartbeat.failed");
+              }
+              try {
+                await pushNewAutomationAlerts(app, nowMs);
+              } catch (error) {
+                logException(error, "automation_alert_push.heartbeat.failed");
+              }
+            },
+          }
+        : undefined),
     },
+    ...(hasPush
+      ? {
+          tasks: {
+            notifyReply: {
+              async run(context: PluginTaskContext) {
+                await notifyReply(app, context);
+              },
+            },
+            notifyFailedTurn: {
+              trigger: "turn_ended",
+              async run(context: PluginTaskContext) {
+                await notifyFailedTurn(app, context);
+              },
+            },
+          },
+        }
+      : undefined),
   };
 }

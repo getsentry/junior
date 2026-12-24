@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import {
   and,
   asc,
@@ -18,15 +19,11 @@ import {
 import { syncAutomationAlert } from "@/automations/alert-items";
 import type { JuniorDatabase } from "@/db/db";
 import { logWarn } from "@/chat/logging";
-import { reloadWidgets } from "@/chat/notifications/widget-push";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
+import { mapBounded } from "@/fan-out";
 import { juniorIdentities } from "@/db/schema/identities";
 import { threadCostOf } from "./run-cost";
 import { microUsdToUsd } from "@/db/micro-usd";
-import { fallbackShortTitle } from "@/chat/services/short-title";
-import {
-  automationTaskDescription,
-  automationTaskSchema,
-} from "@/automations/task";
 import { agentTurnCostUsd, agentTurnTotalTokens } from "@/usage";
 import { juniorThreads } from "@/db/schema/threads";
 import { juniorAutomations } from "@/db/schema/automations";
@@ -134,7 +131,7 @@ export function existingThreadId(threadId: string): SQL {
 }
 
 export async function linkAutomationRunThread(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     threadId: string;
     runId: string;
@@ -153,7 +150,7 @@ export async function linkAutomationRunThread(
 }
 
 export async function refreshAutomationLastRun(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   automationId: string,
 ): Promise<void> {
@@ -169,7 +166,9 @@ export async function refreshAutomationLastRun(
 }
 
 export async function recordAutomationExecution(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql">,
+  app: CoreHooksContext &
+    Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins">,
   automationId: string,
   options: {
     threadId?: string;
@@ -237,11 +236,16 @@ export async function recordAutomationExecution(
     });
     return;
   }
-  if (creatorUserId) await reloadWidgets(app, [creatorUserId]);
+  if (!creatorUserId) return;
+  const ended = { creatorUserId };
+  await mapBounded(
+    app.coreRegistrations,
+    async ({ coreHooks }) => await coreHooks?.automations?.runEnded?.(ended),
+  );
 }
 
 export async function readAutomationExecutionSummaries(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   automationIds: string[],
   options: { nowMs?: number } = {},
 ): Promise<Map<string, AutomationExecutionSummary>> {
@@ -310,7 +314,7 @@ export async function readAutomationExecutionSummaries(
 }
 
 export async function readAutomationRowStats(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   automationIds: string[],
 ): Promise<Map<string, AutomationRowStats>> {
   if (automationIds.length === 0) return new Map();
@@ -380,77 +384,8 @@ function positiveDuration(value: number | null): number | undefined {
     : undefined;
 }
 
-export async function readAutomationExecutionByThreadId(
-  app: Pick<AppContext, "sql">,
-  args: {
-    threadId: string;
-  },
-): Promise<
-  | {
-      kind: AutomationExecutionType;
-      automationId: string;
-      fromOutside: boolean;
-      runId: string;
-    }
-  | undefined
-> {
-  const [row] = await app.sql
-    .db()
-    .select({
-      kind: juniorAutomations.kind,
-      automationId: juniorAutomationRuns.automationId,
-      fromOutside: juniorAutomationRuns.fromOutside,
-      runId: juniorAutomationRuns.id,
-    })
-    .from(juniorAutomationRuns)
-    .innerJoin(
-      juniorAutomations,
-      eq(juniorAutomations.id, juniorAutomationRuns.automationId),
-    )
-    .where(eq(juniorAutomationRuns.threadId, args.threadId))
-    .limit(1);
-  return row;
-}
-
-export async function readAutomationTitlesByThreadId(
-  app: Pick<AppContext, "sql">,
-  threads: ReadonlyArray<{
-    threadId: string;
-    title?: string | null | undefined;
-  }>,
-): Promise<Map<string, string>> {
-  const titles = new Map<string, string>();
-  const untitledIds = threads.flatMap((thread) =>
-    thread.title ? [] : [thread.threadId],
-  );
-  if (untitledIds.length === 0) return titles;
-  const rows = await app.sql
-    .db()
-    .select({
-      threadId: juniorAutomationRuns.threadId,
-      task: sql<unknown>`${juniorAutomations.record}->'task'`,
-      title: juniorAutomations.title,
-    })
-    .from(juniorAutomationRuns)
-    .innerJoin(
-      juniorAutomations,
-      eq(juniorAutomations.id, juniorAutomationRuns.automationId),
-    )
-    .where(inArray(juniorAutomationRuns.threadId, untitledIds));
-  for (const row of rows) {
-    const title =
-      row.title?.trim() ||
-      fallbackShortTitle(
-        automationTaskDescription(automationTaskSchema.parse(row.task)),
-        "",
-      );
-    if (row.threadId && title) titles.set(row.threadId, title);
-  }
-  return titles;
-}
-
 export async function readAutomationExecutions(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     automationId: string;
     limit: number;
@@ -490,7 +425,7 @@ export async function readAutomationExecutions(
 }
 
 export async function readAutomationRuns(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     automationIds: string[];
     limit: number;
@@ -610,7 +545,7 @@ function mapAutomationExecutionRecord(row: {
 }
 
 export async function readAutomationExecutionStatusDays(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     automationId: string;
     dayCount?: number;
@@ -641,7 +576,7 @@ export async function readAutomationExecutionStatusDays(
 }
 
 export async function readAutomationExecutionStatusHours(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     automationId: string;
     hourCount?: number;
@@ -695,7 +630,7 @@ function applyExecutionStatusBuckets(
 }
 
 async function readExecutionStatusBuckets(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     automationId: string;
     bucket: SQL<string>;

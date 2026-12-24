@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { microUsdToUsd } from "@/db/micro-usd";
 import { readGuardianHours } from "./guardian-hours";
 import {
@@ -31,7 +31,7 @@ import {
   sumUtcHoursIntoSixHours,
   startOfUtcHour,
   utcHourKey,
-} from "@/api/reporting-window";
+} from "@/reporting/window";
 
 const WINDOW_DAYS = 90;
 
@@ -378,7 +378,7 @@ function activityHours(roots: readonly WindowRoot[]) {
 }
 
 export async function readThreadStatsFromSql(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
 ): Promise<ThreadStatsReport> {
   const nowMs = Date.now();
   const { end, start } = statsWindow(nowMs);

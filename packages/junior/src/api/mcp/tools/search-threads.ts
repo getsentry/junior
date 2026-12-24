@@ -1,11 +1,15 @@
+import type { AppContext } from "@/app/context-types";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { readThreadFeed } from "@/threads/list";
 import { threadFeedQuerySchema } from "@/threads/schema/feed";
 import { threadKindSchema } from "@/threads/schema/kind";
-import { spaceRefSchema } from "@/spaces/schema/space";
-import { mcpThread, mcpThreadSchema } from "../thread";
-import { mcpToolResult, type McpToolContext } from "../tool-context";
+import { spaceRefSchema } from "@/threads/schema/space-ref";
+import { mcpThread, mcpThreadSchema } from "@/threads/operations/mcp-thread";
+import {
+  mcpToolResult,
+  type McpToolContext,
+} from "@/operations/mcp-tool-context";
 
 const searchRowSchema = mcpThreadSchema.extend({
   kind: threadKindSchema.describe(
@@ -20,7 +24,7 @@ const searchRowSchema = mcpThreadSchema.extend({
 
 export function registerSearchThreadsTool(
   server: McpServer,
-  { app, user }: McpToolContext,
+  { app, user }: McpToolContext<AppContext>,
 ): void {
   // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- `shape` is the Zod object API.
   const feedQuery = threadFeedQuerySchema.shape;

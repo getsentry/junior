@@ -1,7 +1,7 @@
 import {
   parseSlackMessageTs,
   type SlackMessageTs,
-} from "@/chat/slack/timestamp";
+} from "@/chat/slack-format/timestamp";
 import * as z from "zod";
 
 type SlackTimestampParamResult =

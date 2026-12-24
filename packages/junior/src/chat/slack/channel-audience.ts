@@ -1,8 +1,8 @@
 import type { AppContext } from "@/app/context-types";
-import type { Target } from "@/chat/guardian/guardian";
+import type { Target } from "@/chat/tool-support/action-description";
 import { getThreadInfo } from "@/chat/slack/channel";
 import { getSlackClient, withSlackRetries } from "@/chat/slack/client";
-import { parseSlackChannelId } from "@/chat/slack/ids";
+import { parseSlackChannelId } from "@/chat/slack-format/ids";
 import { mapBounded } from "@/fan-out";
 
 export async function slackChannelTarget(

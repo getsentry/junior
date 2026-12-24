@@ -1,6 +1,6 @@
 import * as z from "zod";
-import { throwApiError } from "@/api/http";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { throwApiError } from "@/operations/http";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
 import { readThreadEventPage } from "@/threads/event-page";
 import { readThreadAuthors } from "@/threads/participants";
@@ -12,9 +12,9 @@ import {
   withMcpReactions,
   mcpToolMessages,
   mcpToolMessageSchema,
-} from "@/api/mcp/thread";
-import { readMcpQuestions } from "@/api/mcp/questions";
-import { isThreadParticipant } from "@/api/mcp/tool-context";
+} from "@/threads/operations/mcp-thread";
+import { readMcpQuestions } from "@/threads/operations/mcp-questions";
+import { isThreadParticipant } from "@/threads/access";
 
 const EVENT_SCAN_LIMIT = 200;
 

@@ -1,0 +1,18 @@
+# Only the composition root (`app.ts`, `app/`, `cli/`) builds the engine
+# context. The composition root marks its import with an inline
+# `ast-grep-ignore`. Code that adds, cancels, or steers inputs takes
+# `schedulingContext` from `turn-records/scheduling.ts`.
+id: no-engine-context-outside-root
+language: TypeScript
+severity: error
+message: Only the composition root (app.ts, app/, cli/) builds the engine context. Take it from the app context.
+files:
+  - packages/junior/src/**/*.ts
+rule:
+  kind: import_statement
+  not:
+    regex: ^import\s+type\b
+  has:
+    kind: import_specifier
+    regex: ^createEngineContext\b
+    stopBy: end

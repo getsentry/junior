@@ -1,24 +1,25 @@
 import { createWebSource } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import { discoverSkills, type SkillMetadata } from "@/chat/skills";
-import { effectiveToolExposure, planToolExposure } from "@/chat/tool-exposure";
-import { searchCatalogTools } from "@/chat/tool-support/catalog-search";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
-import type { AnyToolDefinition } from "@/chat/tool-support/definition";
+import { discoverSkills } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
+import {
+  planToolExposure,
+  type PlannedToolExposure,
+} from "@/chat/tool-exposure";
+import {
+  capabilityPool,
+  type CapabilityEntry,
+} from "@/chat/tool-runtime/capability-pool";
+import { searchCapabilities } from "@/chat/tool-runtime/catalog-search";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 import { turnBehavior } from "@/threads/kind-behavior";
-
-type CapabilityKind = "skill" | "tool" | "mcp";
-
-export interface CapabilityEntry {
-  id: string;
-  key: string;
-  definition: AnyToolDefinition;
-}
 
 export interface CapabilityPool {
   entries: CapabilityEntry[];
   skills: SkillMetadata[];
+  toolPlan: PlannedToolExposure;
 }
 
 const POOL_THREAD_ID = "local:capability-pool";
@@ -38,32 +39,6 @@ const unusedWorkspace: SandboxWorkspace = {
     throw new Error(NO_TOOL_RUNS);
   },
 };
-
-function poolEntry(
-  kind: CapabilityKind,
-  name: string,
-  definition: AnyToolDefinition,
-): CapabilityEntry {
-  return {
-    id: `${kind}:${name}`,
-    key: kind === "mcp" ? `mcp__${name}` : name,
-    definition,
-  };
-}
-
-function describedEntry(
-  kind: "skill" | "mcp",
-  name: string,
-  description: string,
-): CapabilityEntry {
-  return poolEntry(kind, name, {
-    description,
-    exposure: "deferred",
-    identity: { id: name, name, plugin: kind },
-    source: { id: kind, description: kind },
-    inputSchema: { type: "object", properties: {} },
-  });
-}
 
 export async function buildCapabilityPool(
   app: AppContext,
@@ -95,41 +70,24 @@ export async function buildCapabilityPool(
   const skills = (await discoverSkills(app)).filter(
     (skill) => !skill.disableModelInvocation,
   );
-  const deferredTools = Object.entries(plan.catalogTools).filter(
-    ([, definition]) => effectiveToolExposure(definition) !== "direct",
-  );
   return {
-    entries: [
-      ...skills.map((skill) =>
-        describedEntry("skill", skill.name, skill.description),
-      ),
-      ...deferredTools.map(([name, definition]) =>
-        poolEntry("tool", name, definition),
-      ),
-      ...app.catalog
-        .getMcpProviders()
-        .map(({ manifest }) =>
-          describedEntry("mcp", manifest.name, manifest.description),
-        ),
-    ],
+    entries: capabilityPool({
+      skills,
+      catalogTools: plan.catalogTools,
+      mcpProviders: app.catalog.getMcpProviders().map(({ manifest }) => ({
+        provider: manifest.name,
+        description: manifest.description,
+      })),
+    }),
     skills,
+    toolPlan: plan,
   };
 }
 
 export function createCapabilityRanker(
   entries: CapabilityEntry[],
 ): (query: string) => string[] {
-  const definitions = Object.fromEntries(
-    entries.map((entry) => [entry.key, entry.definition]),
-  );
-  const idByKey = new Map(entries.map((entry) => [entry.key, entry.id]));
   return (query) => {
-    const { matches, unclearCandidates } = searchCatalogTools(
-      definitions,
-      query,
-      null,
-    );
-    const ranked = unclearCandidates.length > 0 ? unclearCandidates : matches;
-    return ranked.flatMap((key) => idByKey.get(key) ?? []);
+    return searchCapabilities(entries, query, null).ranked;
   };
 }

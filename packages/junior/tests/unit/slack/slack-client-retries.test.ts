@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  isSlackRequestTimeout,
-  SlackActionError,
-  withSlackRetries,
-} from "@/chat/slack/client";
+import { isSlackRequestTimeout, withSlackRetries } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 
 import { useLogRecords } from "../../fixtures/logging";
 

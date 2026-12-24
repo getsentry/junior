@@ -1,7 +1,8 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
-import { appendThreadMessageForViewer } from "@/threads/create";
+import { appendThreadMessageForViewer } from "@/threads/actions/create";
 import { readThreadLastEventSeq } from "@/threads/event-page";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
 import {
@@ -11,18 +12,18 @@ import {
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
   readSentMessageFollowUp,
-} from "../thread";
+} from "@/threads/operations/mcp-thread";
 import {
   apiToolError,
-  isThreadParticipant,
   mcpToolError,
   mcpToolResult,
   type McpToolContext,
-} from "../tool-context";
+} from "@/operations/mcp-tool-context";
+import { isThreadParticipant } from "@/threads/access";
 
 export function registerSendMessageTool(
   server: McpServer,
-  { app, attachmentStorage, user }: McpToolContext,
+  { app, attachmentStorage, user }: McpToolContext<AppContext>,
 ): void {
   server.registerTool(
     "sendMessage",

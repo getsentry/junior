@@ -1,21 +1,22 @@
+import type { AuthenticatedRoute } from "@/operations/authenticated-route";
 import { Hono, type Context } from "hono";
 import { type BotModelConfig, type RuntimeLimits } from "@/chat/config";
 import { loadConfig, type ConfigInput } from "@/config";
 import { assertLoggingConfigured, logException, logWarn } from "@/chat/logging";
-import { normalizeSandboxEgressTracePropagationDomains } from "@/chat/sandbox/egress/tracing";
+import { normalizeSandboxEgressTracePropagationDomains } from "@/chat/egress/tracing";
 import { createSandboxProvider } from "@/chat/sandbox/provider";
 import type { ExperimentalFeaturesConfig } from "@/chat/experimental";
 import { readBuild, type JuniorBuild } from "@/app/build";
 import { createAppContext, type AppContext } from "@/app/context";
-import type { JuniorAppPaths } from "@/app/context-types";
+import type { JuniorAppPaths } from "@/base-context";
 import { resolveAppPaths, withBuiltInSkills } from "@/chat/discovery";
 import {
   type PluginApiRouteRegistration,
   getPluginApiRoutes,
   getPluginRoutes,
-} from "@/chat/plugins/hooks/routes";
+} from "@/chat/plugin-hooks/routes";
 import type { MemoryOptions } from "@/chat/memory/registration";
-import { readObjectLinkTypes } from "@/api/objects/resolve";
+import { readObjectLinkTypes } from "@/chat/object-cards/resolve";
 import {
   hasConfiguredPluginCatalog,
   validateBuildIncludesPluginPackages,
@@ -45,8 +46,13 @@ import { GET as mcpOauthClientMetadataGET } from "@/handlers/mcp-oauth-client-me
 import { GET as oauthCallbackGET } from "@/handlers/oauth-callback";
 import { GET as oauthGatewayGET } from "@/handlers/oauth-gateway";
 import { OAUTH_GATEWAY_ROUTE } from "@/chat/oauth-gateway";
-import { parseEmail, isAllowedDomain } from "@/chat/identities/trust";
-import { findUserByEmail } from "@/chat/plugins/viewer";
+import { ingestEvent } from "@/chat/events/delivery/ingest";
+import {
+  isAllowedDomain,
+  parseEmail,
+  SYSTEM_AUTHOR,
+} from "@/chat/identities/trust";
+import { findUserByEmail } from "@/chat/identities/viewer";
 import { handleSandboxEgressRoute } from "@/handlers/sandbox-egress-route";
 import { GET as sandboxEgressSignalsGET } from "@/handlers/sandbox-egress-signals";
 import { POST as slackWebhookPOST } from "@/handlers/slack-webhook";
@@ -64,41 +70,38 @@ import {
   type PluginTaskQueueMessage,
   type PluginTaskSendOptions,
 } from "@/chat/plugins/task-queue";
-import {
-  processPluginTask,
-  type SendPluginTask,
-} from "@/chat/plugins/task-runner";
+import { processPluginTask } from "@/turn-steps/plugin-task-runner";
+import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { createVercelCacheWarmupCallback } from "@/chat/cache-warming/queue";
 import { createVercelWorkspaceSnapshotJobCallback } from "@/chat/sandbox/snapshot/job-callback";
 import { createVercelArtifactPublishJobCallback } from "@/artifacts/publish-job";
-import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner";
-import { createVercelBackgroundCompactionCallback } from "@/chat/services/background-compaction-callback";
-import { processBackgroundCompaction } from "@/chat/services/background-compaction";
+import { processWorkspaceSnapshotJob } from "@/workspaces/snapshot-job-runner";
+import { createVercelBackgroundCompactionCallback } from "@/chat/compaction/background-compaction-callback";
+import { processBackgroundCompaction } from "@/chat/compaction/background-compaction";
 import { sweepTurns } from "@/core/turn/sweep";
 import { sweepDeliveries } from "@/delivery/sweep";
 import { mountCoreQueueRoutes } from "@/app/core-queue-routes";
-import { createDeploymentDelivery } from "@/turn-steps/turn-ended";
+import { createDeploymentDelivery } from "@/app/delivery";
 // ast-grep-ignore: no-engine-context-outside-root -- the composition root
 import { createEngineContext } from "@/turn-steps/engine-context";
 import {
   createVercelBackgroundCompactionQueue,
   type BackgroundCompactionMessage,
   type BackgroundCompactionQueue,
-} from "@/chat/services/background-compaction-queue";
+} from "@/chat/compaction/background-compaction-queue";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
 import {
   createArtifactOpenRoute,
   handleArtifactSignIn,
 } from "@/artifacts/sign-in";
 import { parseArtifactHost } from "@/artifacts/session";
 import { serveArtifactPreview } from "@/artifacts/preview";
-import { refuseUnhookedUpgrades } from "@/app/websocket-upgrades";
+import { refuseUnhookedUpgrades } from "@/net/websocket-upgrades";
 import { readHostManifest, serveArtifact } from "@/artifacts/serve";
 import { PUBLIC_IMAGE_PATHS } from "@/chat/files/store";
 import { publicImageGET } from "@/handlers/public-images";
-import type { WaitUntilFn } from "@/handlers/types";
-import { createEventAppPublisher } from "@/chat/events/app-publisher";
+import type { WaitUntilFn } from "./wait-until";
+import { createEventAppPublisher } from "@/chat/events/delivery/app-publisher";
 import { createIdentityDispatcher } from "@/chat/agent-dispatch/identity";
 import { receiveLocalOAuthCredential } from "@/chat/local/credential-sync";
 import type { StateAdapter } from "chat";
@@ -130,7 +133,6 @@ import {
   createDashboardRouteRegistrations,
   dashboardRequiresSignIn,
   validateDashboardRouteOwnership,
-  type AuthenticatedRoute,
   type HostRouteRegistration,
 } from "./dashboard-routes";
 
@@ -145,7 +147,7 @@ import type { SandboxProvider } from "@/chat/sandbox/provider-types";
 import type { JuniorDashboardOptions } from "@/dashboard-options";
 export type { JuniorBuild } from "@/app/build";
 export type { JuniorDashboardOptions } from "./dashboard-options";
-export type { JuniorAppPaths } from "@/app/context-types";
+export type { JuniorAppPaths } from "@/base-context";
 export type { MemoryOptions } from "@/chat/memory/registration";
 export interface JuniorAppOptions extends BotModelConfig {
   eventEmbeddings?: { enabled?: boolean };
@@ -342,7 +344,6 @@ export async function createApp(
       context,
       dashboard,
       options,
-      plugins,
       build,
       shouldValidatePluginCatalog,
     });
@@ -358,7 +359,6 @@ interface AppMount {
   context: AppContext;
   dashboard: JuniorAppOptions["dashboard"];
   options: JuniorAppOptions | undefined;
-  plugins: ReturnType<typeof pluginRuntimeRegistrationsFromPluginSet>;
   shouldValidatePluginCatalog: boolean;
 }
 
@@ -368,7 +368,6 @@ async function mountApp({
   context,
   dashboard,
   options,
-  plugins,
   shouldValidatePluginCatalog,
 }: AppMount): Promise<JuniorApp> {
   const { config } = context;
@@ -412,12 +411,11 @@ async function mountApp({
     dispatchForIdentity,
     events,
     sendPluginTask: (message, options) => sendPluginTask(message, options),
-    showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
   });
   let pluginApiRoutes: PluginApiRouteRegistration[] = [];
   if (dashboard && !dashboard.disabled) {
     pluginApiRoutes = getPluginApiRoutes(context);
-    readObjectLinkTypes(context, plugins);
+    readObjectLinkTypes(context);
   }
 
   const waitUntil = options?.waitUntil ?? (await defaultWaitUntil());
@@ -428,7 +426,6 @@ async function mountApp({
       deliveryCount: delivery?.deliveryCount,
       events,
       sendPluginTask: (task, sendOptions) => sendPluginTask(task, sendOptions),
-      showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
     }),
   );
   const sendPluginTask: SendPluginTask = pluginTaskQueue
@@ -682,9 +679,13 @@ async function mountApp({
   app.post(JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE, (c) => {
     pluginTaskPOST ??= createVercelPluginTaskCallback({
       app: context,
-      events,
-      sendPluginTask,
-      showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
+      process: (message, { deliveryCount }) =>
+        processPluginTask(message, {
+          app: context,
+          deliveryCount,
+          events,
+          sendPluginTask,
+        }),
     });
     return pluginTaskPOST(c.req.raw);
   });
@@ -697,7 +698,11 @@ async function mountApp({
   app.post(JUNIOR_WORKSPACE_SNAPSHOT_JOB_CALLBACK_ROUTE, (c) => {
     workspaceSnapshotJobPOST ??= createVercelWorkspaceSnapshotJobCallback(
       context,
-      (message) => processWorkspaceSnapshotJob(context, message),
+      (message) =>
+        processWorkspaceSnapshotJob(context, message, {
+          publishEvent: (event) =>
+            ingestEvent(context, event, { author: SYSTEM_AUTHOR }),
+        }),
     );
     return workspaceSnapshotJobPOST(c.req.raw);
   });
@@ -733,7 +738,6 @@ async function mountApp({
       dispatchForIdentity,
       events,
       sendPluginTask,
-      showInboxItem: createInboxItemShow(context, () => context.slackAdapter()),
       sweepTurns: async () => {
         if (context.config.threadWorkEnabled) {
           await sweepTurns(engineCtx);

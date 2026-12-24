@@ -1,8 +1,8 @@
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { disconnectConnection, isConnectableProvider } from "../accounts";
 import { logAudit } from "@/chat/logging";
-import { throwApiError } from "@/api/http";
-import { defineOperation } from "@/api/operation";
+import { throwApiError } from "@/operations/http";
+import { defineOperation } from "@/operations/operation";
 import {
   connectionParamsSchema,
   disconnectConnectionResponseSchema,

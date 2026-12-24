@@ -1,14 +1,17 @@
 import { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
-import { jsonResponse } from "../http";
-import type { JuniorApiEnv } from "../route";
+import { jsonResponse } from "@/operations/http";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   objectLinksQuerySchema,
   objectLinksReportSchema,
 } from "../schema/object-link";
-import { validateRequest } from "../validation";
-import { requireViewer } from "../viewer";
-import { OBJECT_LINK_TTL_MS, resolveObjectLinks } from "./resolve";
+import { validateRequest } from "@/operations/validation";
+import { requireViewer } from "@/operations/viewer";
+import {
+  OBJECT_LINK_TTL_MS,
+  resolveObjectLinks,
+} from "@/chat/object-cards/resolve";
 
 export function createObjectRoutes(options: {
   app: AppContext;

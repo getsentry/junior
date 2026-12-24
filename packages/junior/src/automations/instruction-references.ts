@@ -1,7 +1,7 @@
 import { findLegacyNoReplyMarker } from "@/chat/no-reply";
-import { slackMention } from "@/chat/slack/mrkdwn";
+import { slackMention } from "@/chat/slack-format/mention";
 import { AutomationEditError } from "./edit-rules";
-import { automationTaskText, type AutomationTask } from "./task";
+import { automationTaskText, type AutomationTask } from "@/db/automation-task";
 
 type InstructionPerson = { slackUserId: string; fullName?: string | undefined };
 

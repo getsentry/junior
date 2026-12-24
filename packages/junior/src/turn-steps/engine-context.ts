@@ -1,45 +1,31 @@
-import type { StateAdapter } from "chat";
-import type { AppContext } from "@/app/context-types";
-import { logException, logWarn } from "@/chat/logging";
-import {
-  engineQueue,
-  type EngineContext,
-  type EngineLogger,
-  type RecordTurnEnd,
-} from "@/core/engine-context";
-import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { RecordTurnEnd } from "@/core/engine-context";
+import type { BackgroundCompactionQueue } from "@/chat/compaction/background-compaction-queue";
 import { SERVICE_INSTANCE_ID } from "@/deployment";
 import { recordThreadInputsTaken } from "@/threads/sql/input-messages";
 import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import {
   requestAfterTurnEnded,
-  type TurnBackgroundCompactionDeps,
+  type TurnEndCompactionDeps,
 } from "./background-compaction";
-import { recordAgentUpdate } from "./agent-update";
+import { recordAgentUpdate } from "@/chat/child-agents/turn-update";
 import { recordCreatedObjectNote } from "./created-object-note";
 import { recordFailureNotice } from "./failure-notice";
-import { recordRunAnswerRows } from "./run-answer";
+import { recordRunAnswerRows } from "@/turn-records/run-answer";
 import { countTowardAutomatedTurnLimit } from "./automated-turn-limit";
-import { engineTracer } from "./tracer";
-import { turnEndTelemetry } from "./turn-end-telemetry";
-import { turnWakeTopic } from "./wake-topic";
+import {
+  schedulingContext,
+  type HostEngineContext,
+} from "@/turn-records/scheduling";
 
-export type HostEngineContext = EngineContext & {
-  state: StateAdapter;
+export type TurnEngineContext = HostEngineContext & {
   backgroundCompactionQueue?: BackgroundCompactionQueue;
 };
 
-export const engineLogger: EngineLogger = {
-  warn: (event, attributes) => {
-    logWarn(event, attributes);
-  },
-  exception: (error, event, attributes) => {
-    logException(error, event, attributes);
-  },
-};
-
 export function turnEndRecorder(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
 ): RecordTurnEnd {
   return async ({ executor }, turn) => {
     const ctx = { executor, state: app.state };
@@ -52,36 +38,27 @@ export function turnEndRecorder(
 }
 
 export function createEngineContext(
-  app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores">,
   {
     backgroundCompaction,
   }: {
     backgroundCompaction?: {
-      app: TurnBackgroundCompactionDeps["app"];
+      app: TurnEndCompactionDeps["app"];
       queue: BackgroundCompactionQueue;
     };
   } = {},
-): HostEngineContext {
-  const telemetry = turnEndTelemetry(
-    { executor: app.sql, app },
-    app.config.bot,
-  );
+): TurnEngineContext {
+  const scheduling = schedulingContext(app);
   return {
-    executor: app.sql,
-    queue: engineQueue(
-      app.queue,
-      turnWakeTopic(app.config.queue.threadWorkTopic),
-    ),
-    state: app.state,
-    log: engineLogger,
-    tracer: engineTracer,
+    ...scheduling,
     owner: SERVICE_INSTANCE_ID,
     leaseMs: app.config.functionMaxDurationSeconds * 1000,
     recordTurnEnd: turnEndRecorder(app),
     recordTurnsChanged: recordThreadTurnsChanged,
     recordInputsTaken: recordThreadInputsTaken,
     reportTurnEnded: async (report) => {
-      await telemetry(report);
+      await scheduling.reportTurnEnded(report);
       if (backgroundCompaction) {
         await requestAfterTurnEnded(
           { ...backgroundCompaction, bot: app.config.bot },
@@ -90,7 +67,6 @@ export function createEngineContext(
         );
       }
     },
-    queueSecret: app.config.secrets.juniorSecret,
     backgroundCompactionQueue: backgroundCompaction?.queue,
   };
 }

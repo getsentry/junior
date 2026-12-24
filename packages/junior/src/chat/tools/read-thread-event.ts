@@ -2,7 +2,7 @@ import * as z from "zod";
 import {
   assertCanReadThreadEvents,
   stripReplacementHistory,
-} from "@/threads/event-access";
+} from "@/chat/tool-runtime/thread-event-access";
 import { MAX_THREAD_EVENT_SEQ, type ThreadEvent } from "@/threads/history";
 import { eventFromRow } from "@/threads/sql/history";
 import { threadEventText } from "@/threads/event-text";
@@ -11,7 +11,7 @@ import { loadHistoryBaseRow } from "@/core/history/base";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 
 const readThreadEventOutputSchema = juniorToolOutputSchema.extend({
   thread_id: z.string().min(1),

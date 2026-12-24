@@ -1,10 +1,10 @@
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
 import { isAllowedDomain, parseEmail } from "@/chat/identities/trust";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { authenticateMcpAccessToken } from "./grants";
 import { OAUTH_SERVERS, type OAuthUrls } from "./metadata";
-import type { McpScope } from "./scopes";
+import type { McpScope } from "@/operations/mcp-scopes";
 
 export function unauthorized(request: Request, urls: OAuthUrls): Response {
   const error = bearerToken(request) ? 'error="invalid_token", ' : "";

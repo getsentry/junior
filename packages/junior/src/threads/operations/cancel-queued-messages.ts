@@ -1,9 +1,9 @@
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import {
   cancelThreadPendingMessagesBodySchema,
   cancelThreadPendingMessagesResponseSchema,
 } from "../schema/pending-messages";
-import { cancelThreadPendingMessagesForViewer } from "../cancel-pending-messages";
+import { cancelThreadPendingMessagesForViewer } from "@/threads/actions/cancel-pending-messages";
 import { threadIdInput } from "./inputs";
 
 export const cancelQueuedMessagesOperation = defineOperation({

@@ -12,14 +12,14 @@ import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { createOperationKey } from "@/chat/tool-support/idempotency";
-import { normalizeToLf } from "@/chat/sandbox/file-utils";
+import { normalizeToLf } from "@/chat/tool-support/line-endings";
 import {
   buildCompactDiff,
   prepareTextReplacementArguments,
   validateAndApplyTextEdits,
   type TextReplacement,
 } from "@/chat/tool-support/text-edits";
-import type { ToolState } from "@/chat/tool-support/types";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
 import type { AppContext } from "@/app/context-types";

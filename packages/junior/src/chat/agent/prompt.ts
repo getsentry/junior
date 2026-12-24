@@ -1,5 +1,8 @@
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { TurnStepsContext } from "@/chat/core-hooks/engine-app-context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import type { BotNames } from "@/chat/bot-name";
-import type { AppContext } from "@/app/context-types";
 import { listReferenceFiles } from "@/chat/discovery";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -10,14 +13,14 @@ import type { Platform, SlackLocation } from "@sentry/junior-plugin-api";
 import type { PromptMode, TurnInputSender } from "@/chat/system-prompt-rules";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { buildCapabilitySections, buildTurnContextPrompt } from "@/chat/prompt";
-import { getPluginUserPromptContributions } from "@/chat/plugins/hooks/prompt";
+import { getPluginUserPromptContributions } from "@/chat/plugin-hooks/prompt";
 import { buildDeploymentSystemPrompt } from "@/chat/system-prompt";
 import { loadTurnThreadNotes } from "@/threads/notes";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { readUserCustomization } from "@/chat/identities/customization";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { systemSectionsUpdate } from "@/chat/pi/agent-history";
-import { renderAgentsInstructionsForPrompt } from "@/chat/repository-instructions";
+import { renderAgentsInstructionsForPrompt } from "@/chat/sandbox/repository-instructions";
 import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 import {
   hasRuntimeTurnContext,
@@ -25,25 +28,20 @@ import {
   stripRuntimeTurnContext,
 } from "@/chat/pi/transcript";
 import { serializeGenAiAttribute, type LogContext } from "@/chat/logging";
-import {
-  toCanonicalInputMessage,
-  type ThreadPrivacy,
-} from "@/chat/thread-privacy";
-import type { SkillMetadata } from "@/chat/skills";
+import { toCanonicalInputMessage } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
+import type { SkillMetadata } from "@/chat/skill-types";
 import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { isUserActor, type Actor } from "@/chat/actor";
 import { findActorTimezone } from "@/chat/identities/timezone";
 import type { PluginTurnContext } from "@/chat/plugins/prompt";
 import { renderTag } from "@sentry/junior-plugin-api";
-import type { ThreadSpace } from "@/spaces/configuration";
-import type { Workspace } from "@/workspaces/types";
+import type { ThreadSpace } from "@/threads/sql/spaces";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 import { isVisionImageMediaType } from "@/chat/attachments/media";
-import type {
-  AgentAttachment,
-  AgentInstructionActor,
-  AgentRun,
-} from "@/chat/agent/types";
+import type { AgentInstructionActor, AgentRun } from "@/chat/agent/types";
+import type { AgentAttachment } from "@/chat/attachments/agent-attachment";
 
 export type UserContentPart =
   | { type: "text"; text: string }
@@ -246,7 +244,7 @@ function isUserContentPart(value: unknown): value is UserContentPart {
 }
 
 export async function loadUserCustomization(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {
   if (!isExperimentalFeatureEnabled(app, "user-customization"))
@@ -256,11 +254,11 @@ export async function loadUserCustomization(
 }
 
 export async function loadAskerTimezone(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   actor: Actor | undefined,
   context: Pick<PromptHookContext, "resolveActorIdentity">,
 ): Promise<string | undefined> {
-  return await findActorTimezone(app, {
+  return await findActorTimezone({
     actor,
     db: app.sql.db(),
     nowMs: Date.now(),
@@ -353,10 +351,10 @@ export function promptPlatform(
 }
 
 export async function assemblePrompt(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "builtSystemPrompts" | "paths" | "plugins"
-  >,
+  app: Pick<BaseContext, "paths"> &
+    Pick<PluginsContext, "plugins"> &
+    Pick<TurnStepsContext, "builtSystemPrompts"> &
+    CoreHooksContext,
   args: {
     activeMcpCatalogs: ActiveMcpCatalogSummary[];
     bot: BotNames;

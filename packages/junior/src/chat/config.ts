@@ -16,7 +16,6 @@ export interface BotModelConfig {
 
 export type ChatConfig = JuniorConfig;
 export type BotConfig = ChatConfig["bot"];
-export type SqlDriver = ChatConfig["sql"]["driver"];
 
 export function readChatConfig(
   env: NodeJS.ProcessEnv = process.env,

@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { toOptionalTrimmed } from "@/chat/optional-string";
+import { toOptionalTrimmed } from "@/config/optional-string";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import {
   parseTurnReasoningLevel,

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   getSlackClient,
   runWithSlackInstallationToken,
-  SlackActionError,
 } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";

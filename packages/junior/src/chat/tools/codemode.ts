@@ -8,9 +8,9 @@ import {
   CODE_MODE_CALL_STATUS_TEXT,
   type CodeModeCall,
   type CodeModeResult,
-} from "@/chat/codemode/result";
+} from "@/chat/tool-runtime/codemode-result";
 import { MAX_TOOL_ACTION_BATCH } from "@/chat/guardian/gate";
-import { renderToolResultNudge } from "@/chat/plugins/after-tool-hooks";
+import { renderToolResultNudge } from "@/chat/plugin-hooks/after-tool-hooks";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 

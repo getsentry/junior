@@ -1,4 +1,4 @@
-import type { CompactionReplacement } from "@/chat/services/compaction-event";
+import type { CompactionReplacement } from "@/threads/compaction-event";
 import {
   createAssistantMessageEventStream,
   type AssistantMessage,
@@ -11,11 +11,10 @@ import { readChatConfig } from "@/chat/config";
 import {
   processBackgroundCompaction,
   requestBackgroundCompaction,
-} from "@/chat/services/background-compaction";
-import type { BackgroundCompactionMessage } from "@/chat/services/background-compaction-queue";
-import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
+} from "@/chat/compaction/background-compaction";
+import type { BackgroundCompactionMessage } from "@/chat/compaction/background-compaction-queue";
 import { openThreadProjection } from "@/threads/projection";
-import { contextProvenance } from "@/threads/provenance";
+import { contextProvenance } from "@/chat/provenance";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
@@ -163,6 +162,7 @@ describe("background compaction events", () => {
 });
 
 const MODEL_ID = readChatConfig(process.env).bot.modelId;
+const mark = 200_000;
 
 function assistant(text: string, input = 0, costUsd = 0): AssistantMessage {
   return {
@@ -269,7 +269,7 @@ async function completeTurn(
 ): Promise<BackgroundCompactionMessage[]> {
   const sent: BackgroundCompactionMessage[] = [];
   await requestBackgroundCompaction(testApp(), {
-    contextWindowTokens: testApp().config.bot.contextWindowTokens,
+    markTokens: mark,
     history: turn.history,
     prefix: () => turn.prefix,
     threadId: THREAD_ID,
@@ -313,10 +313,6 @@ describe("background compaction job", () => {
         createdAtMs: message.timestamp,
         data: historyItemFromPiMessage(message, contextProvenance),
       })),
-    );
-    const mark = getAgentBackgroundCompactionMarkTokens(
-      MODEL_ID,
-      testApp().config.bot.contextWindowTokens,
     );
 
     await expect(completeTurn(liveAgent(mark - 1, history))).resolves.toEqual(
@@ -367,10 +363,6 @@ describe("background compaction job", () => {
     await events.append(THREAD_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
-    const mark = getAgentBackgroundCompactionMarkTokens(
-      MODEL_ID,
-      testApp().config.bot.contextWindowTokens,
-    );
 
     const [firstJob] = await completeTurn(liveAgent(mark));
     await processBackgroundCompaction(testApp(), firstJob!, {
@@ -401,34 +393,37 @@ describe("background compaction job", () => {
     ]);
   });
 
-  it("keeps a ready summary for later Turns below the threshold", async () => {
+  it("replaces a ready summary only after more than 30K tokens of later history", async () => {
     const events = testApp().stores.events;
     await events.append(THREAD_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
+      {
+        createdAtMs: 1,
+        data: historyItemFromPiMessage(
+          assistant("First answer.", mark),
+          contextProvenance,
+        ),
+      },
     ]);
-    const mark = getAgentBackgroundCompactionMarkTokens(
-      MODEL_ID,
-      testApp().config.bot.contextWindowTokens,
-    );
     const [job] = await completeTurn(liveAgent(mark));
     await processBackgroundCompaction(testApp(), job!, {
       streamFn: replies(["<summary>Earlier work.</summary>"]).streamFn,
     });
 
-    for (const [seq, text] of [
-      [2, "Second question."],
-      [3, "Third question."],
-    ] as const) {
-      await events.append(THREAD_ID, [
-        { createdAtMs: seq, data: userMessage(text, seq) },
-      ]);
-      await expect(completeTurn(liveAgent(mark))).resolves.toEqual([]);
-    }
-    expect(
-      (await bookkeeping()).filter(
-        (event) => event.type === "compaction_requested",
-      ),
-    ).toHaveLength(1);
+    const [later] = await events.append(THREAD_ID, [
+      { createdAtMs: 2, data: userMessage("Second question.", 2) },
+    ]);
+    await expect(completeTurn(liveAgent(mark + 30_000))).resolves.toEqual([]);
+    const [refresh] = await completeTurn(liveAgent(mark + 30_001));
+    expect(refresh).toMatchObject({ markSeq: later!.seq });
+    await processBackgroundCompaction(testApp(), refresh!, {
+      streamFn: replies(["<summary>Later work.</summary>"]).streamFn,
+    });
+    expect((await bookkeeping()).at(-1)).toMatchObject({
+      markSeq: later!.seq,
+      outcome: "ready",
+      summary: "Later work.",
+    });
   });
 
   it("writes nothing when the history was replaced before the job ran", async () => {
@@ -436,14 +431,7 @@ describe("background compaction job", () => {
     await events.append(THREAD_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
-    const [job] = await completeTurn(
-      liveAgent(
-        getAgentBackgroundCompactionMarkTokens(
-          MODEL_ID,
-          testApp().config.bot.contextWindowTokens,
-        ),
-      ),
-    );
+    const [job] = await completeTurn(liveAgent(mark));
     await events.replaceHistory(THREAD_ID, compaction("Foreground."));
 
     const model = replies(["<summary>Late.</summary>"]);
@@ -460,14 +448,7 @@ describe("background compaction job", () => {
     await events.append(THREAD_ID, [
       { createdAtMs: 1, data: userMessage("First question.", 1) },
     ]);
-    const [job] = await completeTurn(
-      liveAgent(
-        getAgentBackgroundCompactionMarkTokens(
-          MODEL_ID,
-          testApp().config.bot.contextWindowTokens,
-        ),
-      ),
-    );
+    const [job] = await completeTurn(liveAgent(mark));
     const model = replies(["<summary>Late.</summary>"]);
     const streamFn: AgentRequestStreamFn = async (...args) => {
       await events.replaceHistory(THREAD_ID, compaction("Foreground."));
@@ -500,14 +481,7 @@ describe("background compaction job", () => {
     });
     const [replacement] = await events.loadCurrentHistory(THREAD_ID);
 
-    const [job] = await completeTurn(
-      liveAgent(
-        getAgentBackgroundCompactionMarkTokens(
-          MODEL_ID,
-          testApp().config.bot.contextWindowTokens,
-        ),
-      ),
-    );
+    const [job] = await completeTurn(liveAgent(mark));
     expect(job).toEqual({
       threadId: THREAD_ID,
       historyVersion: 1,

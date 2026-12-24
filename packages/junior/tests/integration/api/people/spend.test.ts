@@ -2,16 +2,20 @@ import { Hono } from "hono";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import {
   CONTENT_VERSION_HEADER,
   personalSpendReportSchema,
 } from "@/api/schema";
 import { readPersonalSpendFromSql } from "@/people/spend.query";
-import type { StoredSlackActor, WebActor } from "@/chat/actor";
+import type { WebActor } from "@/chat/actor";
+import type { StoredSlackActor } from "@/records/slack-actor";
 import { createSqlStore } from "@/threads/sql/store";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
+import {
+  createThreadId,
+  recordWebThreadActivity,
+} from "@/threads/actions/web-input";
 import { juniorThreads, juniorIdentities, juniorUsers } from "@/db/schema";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { seedPeople, turnActorIdentityId } from "./fixture";

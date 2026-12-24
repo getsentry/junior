@@ -2,8 +2,8 @@ import { actionConfirmationRetryMessages } from "@/chat/agent/action-confirmatio
 import { getToolActionRejectionMarker } from "@/chat/guardian/history";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { isToolResultMessage } from "@/chat/pi/transcript";
-import { hasCompactedThreadContext } from "@/chat/services/context-compaction-marker";
-import { nextEmptyOutputContinuation } from "@/chat/services/empty-output-continuation";
+import { hasCompactedThreadContext } from "@/chat/pi/context-compaction-marker";
+import { nextEmptyOutputContinuation } from "@/turn-steps/empty-output-continuation";
 import type { SilentEndContinuation } from "@/core/tool";
 
 export async function silentEndContinuation(

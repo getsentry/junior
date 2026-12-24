@@ -1,4 +1,4 @@
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 
 export const waitUntilCallbacks: Array<() => Promise<unknown> | void> = [];
 

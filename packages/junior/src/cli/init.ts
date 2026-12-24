@@ -170,7 +170,7 @@ export async function runInit(
     dependencies: {
       "@sentry/junior": "latest",
       "@sentry/junior-maintenance": "latest",
-      hono: "^4.13.11",
+      hono: "^4.13.28",
     },
     devDependencies: {
       "@types/node": "^24.19.2",

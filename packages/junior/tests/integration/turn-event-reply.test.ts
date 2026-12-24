@@ -9,14 +9,14 @@ import {
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { createTimerWatch } from "@/chat/events/store";
-import { runTimerWatchHeartbeat } from "@/chat/events/timers";
+import { runTimerWatchHeartbeat } from "@/chat/events/delivery/timers";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
 } from "@/automations/schedules/tasks";
 import { juniorThreads, juniorTurnInbox, juniorTurnOutbox } from "@/db/schema";
-import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
+import { turnInputPayloadSchema } from "@/turn-records/input-payload";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {

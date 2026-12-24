@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, asc, desc, eq, inArray, ne, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { juniorAutomations } from "@/db/schema";
@@ -16,8 +16,8 @@ import {
 } from "@/search/text-match";
 import type { TypedQuery } from "@/search/typed-query";
 import { viewerAutomationCollection } from "./collection";
-import { collectionRowTitle } from "./read";
-import type { Viewer } from "@/api/viewer";
+import { collectionRowTitle } from "@/threads/automation-title";
+import type { Viewer } from "@/operations/viewer";
 
 const EXACT_ID_WEIGHT = 4;
 
@@ -29,7 +29,7 @@ export type AutomationSearchMatch = {
 };
 
 export async function searchAutomationsForViewer(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: Viewer,
   query: TypedQuery,
   limit: number,

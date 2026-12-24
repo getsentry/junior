@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inputMessageEvent } from "@/turn-steps/input-message";
+import { inputMessageEvent } from "@/turn-records/input-message";
 
 describe("inputMessageEvent", () => {
   it("drops Message meta fields that an earlier release saved with the input", () => {

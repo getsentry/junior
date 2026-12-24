@@ -1,18 +1,21 @@
-import type { AppContext } from "@/app/context-types";
-import type { RuntimeInstructionInput } from "@/chat/agent/instruction-input";
-import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
+import { escapeTagText, renderTag, type User } from "@sentry/junior-plugin-api";
 import {
   formatUserInputAnswer,
   normalizeUserInputAnswer,
   type UserInputAnswer,
   type UserInputRequest,
-} from "@/inbox/user-input-request";
-import type { InboxItemChangeRecord } from "./change-record";
-import { personName } from "./messages";
-import { getInboxItem, type InboxItem } from "./store";
-import { askToolCallId, inboxItemQuestion } from "@/inbox/request";
+} from "@/questions/user-input-request";
+import type { AgentInput } from "@/turn-inputs/inbound-message";
+import type { RuntimeInput } from "@/turn-records/input-payload";
+import type { InboxItemChange } from "./messages";
+import type { InboxItem } from "@/inbox-items/store";
+import { askToolCallId, inboxItemQuestion } from "@/questions/request";
 
 const QUESTION_MAX_LENGTH = 512;
+
+export function personName(user: Pick<User, "displayName" | "email">): string {
+  return user.displayName ? `${user.displayName} (${user.email})` : user.email;
+}
 
 function typedAnswerText(
   request: UserInputRequest,
@@ -57,9 +60,7 @@ function askToolUseId(item: InboxItem): string | undefined {
     : undefined;
 }
 
-function renderInboxItemAnswer(
-  item: InboxItem,
-): RuntimeInstructionInput | undefined {
+function renderInboxItemAnswer(item: InboxItem): RuntimeInput | undefined {
   const request = inboxItemQuestion(item.request);
   if (!request || !item.answer) return undefined;
   const requestText = typedAnswerText(request, item.answer);
@@ -78,17 +79,20 @@ function renderInboxItemAnswer(
     ].map(escapeTagText),
   );
   return {
-    kind: "runtime",
     text,
     ...(requestText ? { requestText } : undefined),
   };
 }
 
-export async function loadInboxItemInput(
-  app: Pick<AppContext, "plugins" | "sql">,
-  record: InboxItemChangeRecord | undefined,
-): Promise<RuntimeInstructionInput | undefined> {
-  if (record?.kind !== "submitted") return undefined;
-  const item = await getInboxItem(app.sql.db(), record.reviewItemId);
-  return item ? renderInboxItemAnswer(item) : undefined;
+export function inboxItemInput(
+  item: InboxItem,
+  change: InboxItemChange,
+): Pick<AgentInput, "reviewItemChange" | "runtimeInput"> {
+  if (!("user" in change)) return {};
+  const answer =
+    change.kind === "submitted" ? renderInboxItemAnswer(item) : undefined;
+  return {
+    reviewItemChange: { kind: change.kind, reviewItemId: item.id },
+    ...(answer ? { runtimeInput: answer } : undefined),
+  };
 }

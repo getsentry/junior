@@ -1,4 +1,4 @@
-import type { SignedInOperation } from "@/api/operation";
+import type { SignedInOperation } from "@/operations/operation";
 import { activateAutomationVersionOperation } from "./operations/activate-automation-version";
 import { createAutomationOperation } from "./operations/create-automation";
 import { deleteAutomationOperation } from "./operations/delete-automation";

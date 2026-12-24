@@ -5,7 +5,7 @@ import {
   removeReactionFromMessage,
   slackOutboundPolicy,
 } from "@/chat/slack/outbound";
-import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 import { useAppContext } from "../../fixtures/app-context";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import {

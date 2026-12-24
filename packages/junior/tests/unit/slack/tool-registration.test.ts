@@ -8,9 +8,10 @@ import {
   createSlackSource,
   defineJuniorPlugin,
 } from "@sentry/junior-plugin-api";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
-import { readSlackActionToken } from "@/chat/slack/action-token";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
+import { readSlackActionToken } from "@/chat/slack-format/action-token";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import {
   createTestAppContext,
   useAppContext,
@@ -50,17 +51,17 @@ function eventPlugin() {
 
 function ctx(
   app: AppContext,
-): Extract<ToolRuntimeContext, { source: { kind: "local" } }>;
+): Extract<ToolRuntimeContext<AppContext>, { source: { kind: "local" } }>;
 function ctx(
   app: AppContext,
   channelId: string,
   sourceVisibility?: "private" | "public",
-): Extract<ToolRuntimeContext, { source: { kind: "slack" } }>;
+): Extract<ToolRuntimeContext<AppContext>, { source: { kind: "slack" } }>;
 function ctx(
   app: AppContext,
   channelId?: string,
   sourceVisibility?: "private" | "public",
-): ToolRuntimeContext {
+): ToolRuntimeContext<AppContext> {
   if (!channelId) {
     return {
       app,

@@ -1,7 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 export function getConfigDefaults(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
 ): Record<string, unknown> {
   return structuredClone(app.config.configDefaults);
 }

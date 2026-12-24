@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { commitMessages, loadThreadProjection } from "@/threads/projection";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { buildTurnContextPrompt } from "@/chat/prompt";
-import { renderCompactionSummary } from "@/chat/services/context-compaction";
+import { renderCompactionSummary } from "@/chat/compaction/context-compaction";
 import {
   compactWithPreparedSummary,
   writeCompactionPlan,
-} from "@/chat/services/context-compaction-swap";
+} from "@/chat/compaction/context-compaction-swap";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();

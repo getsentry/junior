@@ -1,3 +1,4 @@
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { http, HttpResponse, passthrough } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AppContext } from "@/app/context";
@@ -268,6 +269,7 @@ describe("Turn wake Vercel queue integration", () => {
     const engineCtx = createEngineContext(configured);
     const callback = engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
+        listToolDefinitions: staticToolDefinitions,
         app: configured,
         client: (wrapSend) => createGatewayModelClient(configured, wrapSend),
         bot: configured.config.bot,

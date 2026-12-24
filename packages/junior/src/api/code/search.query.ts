@@ -12,7 +12,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { alias, union } from "drizzle-orm/pg-core";
-import { codeChangeUrl, linkedCodeProviders } from "@/chat/code/links";
+import { codeChangeUrl, linkedCodeProviders } from "@/chat/plugins/code-links";
 import { listedThread } from "@/threads/sql/listed";
 import {
   juniorCodeChanges,
@@ -24,7 +24,7 @@ import {
   codeRepositorySearchDocument,
 } from "@/db/schema/code";
 import { threadVisibleTo } from "@/threads/membership";
-import type { MentionableCodeChange } from "../schema/code";
+import type { MentionableCodeChange } from "@/chat/code/schema";
 
 const CODE_CHANGE_SEARCH_LIMIT = 8;
 const CODE_CHANGE_SEARCH_TERMS = 4;

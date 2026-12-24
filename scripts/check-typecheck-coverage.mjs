@@ -17,7 +17,7 @@ function readJson(file) {
 }
 
 const PACKAGE_TYPECHECK =
-  /^(?:tsc -b \S+\.json && )?tsc(?: --noEmit| -b (\S+\.json))$/;
+  /^(?:tsc -b \S+\.json && )*tsc(?: --noEmit| -b (\S+\.json))$/;
 
 function runProjects() {
   const projects = new Map();
@@ -70,20 +70,28 @@ export function run({ files }) {
   }
 
   const checked = new Set();
-  for (const [project, target] of projects) {
-    if (!discovered.includes(project)) continue;
+  const targets = new Set(
+    [...projects]
+      .filter(([project]) => discovered.includes(project))
+      .map(([, target]) => target),
+  );
+  for (const target of targets) {
     const config = JSON.parse(
       execFileSync(tsc, ["--showConfig", "-p", target], {
         cwd: root,
         encoding: "utf8",
       }),
     );
+    const directory = target.endsWith(".json") ? path.dirname(target) : target;
+    for (const reference of config.references ?? []) {
+      targets.add(path.join(directory, reference.path));
+    }
     if (config.compilerOptions?.noCheck === true) {
-      errors.push(`Project sets noCheck, so it checks nothing: ${project}`);
+      errors.push(`Project sets noCheck, so it checks nothing: ${target}`);
       continue;
     }
     for (const file of config.files ?? []) {
-      checked.add(path.relative(root, path.resolve(root, project, file)));
+      checked.add(path.join(directory, file));
     }
   }
 

@@ -3,26 +3,28 @@ import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { topLevelThread } from "./listed";
 import { assertThreadTakesDestination } from "../destination-rule";
-import { rootSpaceIdSql } from "@/spaces/tree-space";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
-import { recordThreadParticipant } from "./participants";
+import { rootSpaceIdSql } from "@/threads/sql/space-root";
+import type { ThreadPrivacy } from "@/records/thread-values";
+import { recordThreadParticipant } from "@/db/thread-participants";
 import { readThreadRunMetrics } from "../metrics";
-import type { StoredSlackActor } from "@/chat/actor";
+import type { StoredSlackActor } from "@/records/slack-actor";
 import {
   normalizeSessionSource,
   parseSessionSource,
   type SessionSource,
-} from "@/chat/source";
+} from "@/records/session-source";
 import type { JuniorSqlDatabase } from "@/db/db";
 import type {
   Thread,
   ThreadExecution,
   ThreadRunMetrics,
+  ThreadStore,
+} from "../store";
+import type {
   ChildThreadKind,
   ThreadSource,
-  ThreadStore,
   TopLevelThreadKind,
-} from "../store";
+} from "@/records/thread-values";
 import {
   juniorThreads,
   juniorDestinations,
@@ -47,7 +49,7 @@ import {
 } from "./actor-identity";
 import { locationForWrite, locationFromRow } from "./location";
 import { threadKindOf, ensureThreadRow } from "./thread-row";
-import { nextDetailVersion } from "./detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 import {
   destinationFromRow,
   msFromDate,

@@ -10,7 +10,7 @@ import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { setWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/store";
 import { listWatches } from "@/chat/events/store";
 import { juniorWorkspaceRepos, juniorWorkspaces } from "@/db/schema";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { createSwitchWorkspaceTool } from "@/workspaces/tools/switch";
 import { readStats } from "@/stats";
 import { WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC } from "@/chat/queue/topics";

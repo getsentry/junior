@@ -1,4 +1,8 @@
-import { THREAD_DETAIL_VERSION_HEADER } from "@/api/schema";
+import { upsertIdentity } from "@/chat/identities/sql";
+import {
+  THREAD_DETAIL_VERSION_HEADER,
+  threadDetailReportSchema,
+} from "@/api/schema";
 import { seedDashboardScale } from "../../../fixtures/dashboard-scale";
 import { expectSqlBudget, measureSql } from "../../../fixtures/sql-budget";
 import { describe, expect, it } from "vitest";
@@ -6,19 +10,14 @@ import { useAppContext } from "../../../fixtures/app-context";
 import { avatarPath } from "../../../fixtures/avatar";
 import { signedInViewer } from "../../../fixtures/user";
 import { createJuniorApi } from "@/api";
-import { threadDetailReportSchema } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { storeAttachment } from "@/chat/attachments/store";
-import { createPluginAnnotations } from "@/chat/plugins/annotations";
-import { readThreadDetail } from "@/threads/detail";
+import { createPluginAnnotations } from "@/threads/annotations";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import { storeThreadMetadataFixture } from "../../../fixtures/thread-metadata";
-import { usersInfoOk } from "../../../fixtures/slack/factories/api";
 import { juniorIdentities } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
-import {
-  getCapturedSlackApiCalls,
-  queueSlackApiResponse,
-} from "../../../msw/handlers/slack-api";
+import { getCapturedSlackApiCalls } from "../../../msw/handlers/slack-api";
 import {
   createChild,
   insertLegacyEvent,
@@ -387,7 +386,7 @@ describe("conversation detail API", () => {
     });
   });
 
-  it("resolves mentioned Slack users with current names and photos", async () => {
+  it("names mentioned Slack users from stored Identities and never asks Slack", async () => {
     const threadId = "slack:C123:mentions-detail";
     await testApp().stores.threads.recordActivity({
       actor: {
@@ -415,13 +414,19 @@ describe("conversation detail API", () => {
         ),
       )
       .returning({ id: juniorIdentities.id });
-    queueSlackApiResponse("users.info", {
-      body: usersInfoOk({
-        userId: "UNEW1234",
-        userName: "new.person",
-        realName: "New Person",
-      }),
-    });
+    await upsertIdentity(
+      testApp(),
+      testApp().sql,
+      {
+        kind: "user",
+        provider: "slack",
+        providerTenantId: "T123",
+        providerSubjectId: "UNEW1234",
+        displayName: "New Person",
+        handle: "new.person",
+      },
+      1,
+    );
     await testApp().stores.events.append(threadId, [
       {
         createdAtMs: 2,
@@ -438,16 +443,11 @@ describe("conversation detail API", () => {
         data: {
           messageId: "reply-1",
           role: "assistant",
-          text: "<@UOWNER1> merged. cc <@UNEW1234> <@USHARED1>",
+          text: "<@UOWNER1> merged. cc <@UNEW1234> <@UUNKNOWN1>",
           type: "message",
         },
       },
     ]);
-    await testApp().state.set(
-      "slack-user-names:T123:USHARED1",
-      { fullName: "Shared Person" },
-      60_000,
-    );
     await storeThreadMetadataFixture(testApp().sql.db(), {
       threadId,
       summary: "<@UOWNER1> merged the fix.",
@@ -474,15 +474,9 @@ describe("conversation detail API", () => {
           slackUserId: "UNEW1234",
           slackUserName: "new.person",
         },
-        { fullName: "Shared Person", slackUserId: "USHARED1" },
       ],
     });
-    expect(
-      getCapturedSlackApiCalls("users.info").map((call) => call.params["user"]),
-    ).toEqual(["UNEW1234"]);
-    expect(await testApp().state.get("slack-user-names:T123:UNEW1234")).toEqual(
-      { fullName: "New Person", userName: "new.person" },
-    );
+    expect(getCapturedSlackApiCalls("users.info")).toEqual([]);
     expect(detail?.summaryMentions).toEqual([
       {
         avatarUrl: avatarPath(owner!.id),
@@ -571,14 +565,15 @@ describe("conversation detail API", () => {
       await import("../../../fixtures/sql");
     const { migrateSchema } = await import("@/threads/sql/migrations");
     const { createSqlStore } = await import("@/threads/sql/store");
-    const { resolveViewerUserFromSql } = await import("@/chat/plugins/viewer");
+    const { resolveViewerUserFromSql } =
+      await import("@/chat/identities/viewer");
     const { saveScheduledAutomation } =
       await import("@/automations/schedules/tasks");
     const { recordAutomationExecution } =
       await import("@/automations/execution-stats");
     const { createAgentDispatchTestRecord } =
       await import("../../../fixtures/agent-dispatch");
-    const { getDispatchThreadId } = await import("@/chat/agent-dispatch/store");
+    const { getDispatchThreadId } = await import("@/chat/dispatches/store");
     const { bindScheduledAutomationCredentialSubject } =
       await import("@/chat/credentials/subject");
     const fixture = createConfiguredJuniorSqlFixture(testApp());

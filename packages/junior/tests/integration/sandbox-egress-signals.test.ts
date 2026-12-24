@@ -21,7 +21,7 @@ describe("sandbox egress signal route", () => {
   });
 
   it("returns the broker signals recorded while a command ran", async () => {
-    const session = await import("@/chat/sandbox/egress/session");
+    const session = await import("@/chat/egress/session");
     const handler = await import("@/handlers/sandbox-egress-signals");
     const token = session.createSandboxEgressCredentialToken(app, {
       credentials: {

@@ -1,0 +1,301 @@
+import { describe, expect, it, vi } from "vitest";
+import type { Destination, Location } from "@sentry/junior-plugin-api";
+import type { Thread, ThreadStore } from "@/threads/store";
+import {
+  resolveThreadRouting,
+  resolveTurnSessionRouting,
+} from "@/turn-steps/turn-routing";
+import type { SessionSource } from "@/records/session-source";
+import { useAppContext } from "../../fixtures/app-context";
+
+const testApp = useAppContext();
+
+vi.hoisted(() => {
+  process.env["JUNIOR_STATE_ADAPTER"] = "memory";
+});
+
+const DESTINATION = {
+  platform: "slack",
+  teamId: "T123",
+  channelId: "C123",
+} as const satisfies Destination;
+
+const SOURCE = {
+  kind: "slack",
+  teamId: "T123",
+  channelId: "C123",
+  threadTs: "1712345.0001",
+  visibility: "private",
+} as const satisfies SessionSource;
+
+function thread(args: {
+  threadId?: string;
+  destination?: Destination;
+  parentThreadId?: string;
+  location?: Location;
+  sessionSource?: SessionSource;
+}): Thread {
+  return {
+    threadId: args.threadId ?? "slack:C123:1712345.0001",
+    createdAtMs: 1,
+    kind: args.parentThreadId ? "task" : "thread",
+    lastActivityAtMs: 1,
+    updatedAtMs: 1,
+    schemaVersion: 1,
+    execution: {},
+    ...(args.destination ? { destination: args.destination } : undefined),
+    ...(args.parentThreadId
+      ? { parentThreadId: args.parentThreadId }
+      : undefined),
+    ...(args.location ? { location: args.location } : undefined),
+    ...(args.sessionSource ? { sessionSource: args.sessionSource } : undefined),
+  };
+}
+
+function threadStore(overrides: Partial<ThreadStore> = {}): ThreadStore {
+  return {
+    createChild: vi.fn(),
+    get: vi.fn(async () => undefined),
+    getThreadIdByProviderThread: vi.fn(async () => undefined),
+    bindProviderThread: vi.fn(),
+    claimProviderThreadOwner: vi.fn(),
+    getDestinationVisibility: vi.fn(async () => undefined),
+    recordDestinationVisibility: vi.fn(),
+    getRunMetrics: vi.fn(async () => undefined),
+    findSlackDestinationByName: vi.fn(async () => undefined),
+    recordActivity: vi.fn(),
+    listByActivity: vi.fn(),
+    ...overrides,
+  };
+}
+
+describe("resolveTurnSessionRouting", () => {
+  it("loads destination and session source from sql", async () => {
+    const store = threadStore({
+      get: vi.fn(async () =>
+        thread({
+          destination: DESTINATION,
+          sessionSource: SOURCE,
+        }),
+      ),
+    });
+
+    await expect(
+      resolveTurnSessionRouting(testApp(), {
+        threadId: "slack:C123:1712345.0001",
+        threadStore: store,
+      }),
+    ).resolves.toEqual({
+      destination: DESTINATION,
+      source: SOURCE,
+    });
+  });
+
+  it("rejects a conversation without durable routing metadata", async () => {
+    const store = threadStore({
+      get: vi.fn(async () => thread({})),
+    });
+
+    await expect(
+      resolveTurnSessionRouting(testApp(), {
+        threadId: "slack:C123:1712345.0001",
+        threadStore: store,
+      }),
+    ).rejects.toThrow(
+      "Thread slack:C123:1712345.0001 is missing durable routing metadata",
+    );
+  });
+});
+
+describe("resolveConversationRouting", () => {
+  it("uses parent destination and session for children without destination", async () => {
+    const store = threadStore({
+      get: vi.fn(async ({ threadId }) => {
+        if (threadId === "agent:child") {
+          return thread({
+            threadId: "agent:child",
+            parentThreadId: "slack:C123:1712345.0001",
+          });
+        }
+        if (threadId === "slack:C123:1712345.0001") {
+          return thread({
+            destination: DESTINATION,
+            location: {
+              id: "location-123",
+              provider: "slack",
+              teamId: "T123",
+              channelId: "C123",
+              threadTs: "1712345.0001",
+            },
+            sessionSource: SOURCE,
+          });
+        }
+        return undefined;
+      }),
+    });
+
+    await expect(
+      resolveThreadRouting(testApp(), {
+        threadId: "agent:child",
+        threadStore: store,
+      }),
+    ).resolves.toEqual({
+      destination: DESTINATION,
+      location: {
+        id: "location-123",
+        provider: "slack",
+        teamId: "T123",
+        channelId: "C123",
+        threadTs: "1712345.0001",
+      },
+      source: SOURCE,
+    });
+  });
+
+  it("keeps a slack destination without inventing threadTs from the conversation id", async () => {
+    const store = threadStore({
+      get: vi.fn(async () =>
+        thread({
+          destination: DESTINATION,
+        }),
+      ),
+    });
+
+    await expect(
+      resolveThreadRouting(testApp(), {
+        threadId: "slack:C123:1712345.0001",
+        threadStore: store,
+      }),
+    ).resolves.toEqual({
+      destination: DESTINATION,
+    });
+  });
+
+  it("keeps a stored slack session without inventing missing threadTs", async () => {
+    const store = threadStore({
+      get: vi.fn(async () =>
+        thread({
+          threadId: "opaque-root",
+          destination: DESTINATION,
+          sessionSource: {
+            kind: "slack",
+            teamId: "T123",
+            channelId: "C123",
+            visibility: "public",
+          },
+        }),
+      ),
+    });
+
+    await expect(
+      resolveThreadRouting(testApp(), {
+        threadId: "opaque-root",
+        threadStore: store,
+      }),
+    ).resolves.toEqual({
+      destination: DESTINATION,
+      source: {
+        kind: "slack",
+        teamId: "T123",
+        channelId: "C123",
+        visibility: "public",
+      },
+    });
+  });
+
+  it("returns local destination and stored session source as-is", async () => {
+    const store = threadStore({
+      get: vi.fn(async () =>
+        thread({
+          threadId: "local:web:abc",
+          destination: {
+            platform: "local",
+            threadId: "local:web:abc",
+          },
+          sessionSource: {
+            kind: "local",
+            visibility: "private",
+            threadId: "local:web:abc",
+          },
+        }),
+      ),
+    });
+
+    await expect(
+      resolveThreadRouting(testApp(), {
+        threadId: "local:web:abc",
+        threadStore: store,
+      }),
+    ).resolves.toEqual({
+      destination: {
+        platform: "local",
+        threadId: "local:web:abc",
+      },
+      source: {
+        kind: "local",
+        visibility: "private",
+        threadId: "local:web:abc",
+      },
+    });
+  });
+
+  it("keeps a web session source on a local destination", async () => {
+    const store = threadStore({
+      get: vi.fn(async () =>
+        thread({
+          threadId: "local:web:dashboard",
+          destination: {
+            platform: "local",
+            threadId: "local:web:dashboard",
+          },
+          sessionSource: {
+            kind: "web",
+            visibility: "public",
+            threadId: "local:web:dashboard",
+          },
+        }),
+      ),
+    });
+
+    await expect(
+      resolveThreadRouting(testApp(), {
+        threadId: "local:web:dashboard",
+        threadStore: store,
+      }),
+    ).resolves.toEqual({
+      destination: {
+        platform: "local",
+        threadId: "local:web:dashboard",
+      },
+      source: {
+        kind: "web",
+        visibility: "public",
+        threadId: "local:web:dashboard",
+      },
+    });
+  });
+
+  it("returns undefined when no destination can be resolved", async () => {
+    const store = threadStore({
+      get: vi.fn(async ({ threadId }) => {
+        if (threadId === "agent:child") {
+          return thread({
+            threadId: "agent:child",
+            parentThreadId: "agent-dispatch:task",
+          });
+        }
+        if (threadId === "agent-dispatch:task") {
+          return thread({ threadId: "agent-dispatch:task" });
+        }
+        return undefined;
+      }),
+    });
+
+    await expect(
+      resolveThreadRouting(testApp(), {
+        threadId: "agent:child",
+        threadStore: store,
+      }),
+    ).resolves.toBeUndefined();
+  });
+});

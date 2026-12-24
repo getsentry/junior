@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorThreadEvents } from "@/db/schema";
 import { turnStartedKey } from "@/core/turn/started";
@@ -10,7 +11,7 @@ interface TurnStart {
 }
 
 export async function loadTurnStart(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   threadId: string,
   turnId: string,
 ): Promise<TurnStart | undefined> {

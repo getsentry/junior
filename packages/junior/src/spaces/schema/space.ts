@@ -109,10 +109,6 @@ export const archiveSpaceBodySchema = z
   .object({ archived: z.boolean() })
   .strict();
 
-export const spaceRefSchema = z
-  .object({ id: z.string().uuid(), name: z.string().min(1) })
-  .strict();
-
 export const spaceSchema = z
   .object({
     id: z.string().uuid(),
@@ -135,6 +131,5 @@ export const spaceListSchema = z
 
 export type SpaceVisibilityReport = z.infer<typeof spaceVisibilitySchema>;
 export type SpaceKind = z.infer<typeof spaceKindSchema>;
-export type SpaceRefReport = z.infer<typeof spaceRefSchema>;
 export type SpaceReport = z.infer<typeof spaceSchema>;
 export type SpaceListReport = z.infer<typeof spaceListSchema>;

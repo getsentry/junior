@@ -1,3 +1,4 @@
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
@@ -7,7 +8,7 @@ import { commitMessages, loadThreadProjection } from "@/threads/projection";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
+import { getAgentIdleCompactionMarkTokens } from "@/chat/pi/context-budget";
 import type { ToolDefinition } from "@/core/tool";
 import { findOpenTurns } from "@/core/turn/state";
 import { setModelReplies } from "../fixtures/ai-emulator";
@@ -32,7 +33,7 @@ const testApp = (): QueuedApp => ({ ...baseApp(), queue: queue() });
 const GAPS_KEY = "junior:cache_warming:gaps:user:1:none";
 const model = resolveGatewayModel("anthropic/claude-opus-5.5");
 const markTokens = () =>
-  getAgentBackgroundCompactionMarkTokens(
+  getAgentIdleCompactionMarkTokens(
     model.id,
     testApp().config.bot.contextWindowTokens,
   );
@@ -119,7 +120,7 @@ async function endIdleTurn(threadId: string) {
         personInput: true,
       }).idleNeedsPendingWork,
     },
-    { platform: "local" },
+    { platform: "local", list: staticToolDefinitions },
   );
   const context = {
     systemPrompt: "Answer the person.",

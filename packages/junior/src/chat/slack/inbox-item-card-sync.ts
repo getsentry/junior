@@ -9,9 +9,9 @@ import {
   getInboxItem,
   readLatestInboxItem,
   type InboxItem,
-} from "@/inbox/store";
-import { readSubjectLinks, subjectKey } from "@/inbox/subject-links";
-import { resolveThreadRouting } from "@/chat/services/turn-session-routing";
+} from "@/inbox-items/store";
+import { readSubjectLinks, subjectKey } from "@/chat/plugins/subject-links";
+import { resolveThreadRouting } from "@/turn-steps/turn-routing";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   deleteSlackMessage,
@@ -24,7 +24,7 @@ import {
   buildHiddenSlackInboxItemCard,
   buildSlackInboxItemCard,
 } from "@/chat/slack/inbox-item-card";
-import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
 import { juniorInboxItemSlackCards } from "@/db/schema";
 

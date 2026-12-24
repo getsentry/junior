@@ -20,7 +20,7 @@ import {
   hashEmbeddedContent,
   type MemoryEmbeddingProvider,
 } from "./embedding";
-import { MEMORY_EMBEDDING_DIMENSIONS } from "./types";
+import { MEMORY_EMBEDDING_DIMENSIONS } from "@/db/memory";
 import { normalizeContent, type MemoryDb } from "./store";
 
 async function listMissingVectors(args: {

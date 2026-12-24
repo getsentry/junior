@@ -1,5 +1,7 @@
 import { replaceFileFromStream } from "@/chat/sandbox/file-stream";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import {
   missingFileResult,
   sliceFileContent,
@@ -20,18 +22,18 @@ import {
 import {
   buildSandboxEgressNetworkPolicy,
   resolveSandboxCommandEnvironment,
-} from "@/chat/sandbox/egress/policy";
+} from "@/chat/egress/policy";
 import {
   createSandboxEgressCredentialToken,
   readSandboxEgressSignals,
-} from "@/chat/sandbox/egress/session";
+} from "@/chat/egress/session";
 import {
   SANDBOX_EGRESS_AUTH_REQUIRED_MARKER,
   type SandboxEgressSignalTransport,
   type SandboxEgressSignalWindow,
-} from "@/chat/sandbox/egress/signals";
+} from "@/chat/egress/signals";
 import { formatSandboxCommandResult } from "@/chat/sandbox/command-result";
-import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
+import type { SandboxEgressTracePropagationConfig } from "@/chat/egress/tracing";
 import type { CredentialAuditSource } from "@/chat/credentials/audit";
 import type { CredentialContext } from "@/chat/credentials/context";
 import {
@@ -43,8 +45,8 @@ import {
   workspaceSnapshotNotReadyUserMessage,
 } from "@/chat/sandbox/snapshot/not-ready-error";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
-import { tryWorkspaceRepoCheckoutPath } from "@/workspaces/checkout-path";
-import { readRepositoryInstructions } from "@/chat/repository-instructions";
+import { tryWorkspaceRepoCheckoutPath } from "@/chat/sandbox/workspaces/checkout-path";
+import { readRepositoryInstructions } from "@/chat/sandbox/repository-instructions";
 import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 import { createSandboxRuntime } from "@/chat/sandbox/session";
 import type { SandboxToolExecutors } from "@/chat/sandbox/tool-executors";
@@ -62,8 +64,8 @@ import {
   type SandboxSession,
   type SandboxWorkspace,
 } from "@/chat/sandbox/workspace";
-import type { SkillMetadata } from "@/chat/skills";
-import type { Workspace } from "@/workspaces/types";
+import type { SkillMetadata } from "@/chat/skill-types";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 import {
   isMissingPathError,
   positiveInteger,
@@ -185,16 +187,9 @@ function parseEnv(raw: unknown): Record<string, string> | undefined {
 }
 
 export function createSandbox(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "sandboxProvider"
-    | "sql"
-    | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   options: SandboxOptions,
 ): SandboxAccess {
   const traceContext = options.traceContext ?? {};

@@ -13,7 +13,7 @@ import {
 } from "@/usage";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
-import type { ThreadChildAgentTotals } from "@/api/schema/child-agent-totals";
+import type { ThreadChildAgentTotals } from "@/threads/schema/child-agent-totals";
 import type { ThreadTreeAuxiliaryCosts } from "./auxiliary-costs";
 
 const usage = juniorThreads.usage;

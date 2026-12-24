@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   and,
   eq,
@@ -16,17 +17,20 @@ import {
   registeredEventTriggerProblems,
 } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
-import { inboxItemRequestSchema, type InboxItemRequest } from "@/inbox/request";
-import { USER_INPUT_LIMITS } from "@/inbox/user-input-request";
-import { eventAutomationTriggerSchema } from "@/automations/events/types";
+import {
+  inboxItemRequestSchema,
+  type InboxItemRequest,
+} from "@/questions/request";
+import { USER_INPUT_LIMITS } from "@/questions/user-input-request";
+import { eventAutomationTriggerSchema } from "@/db/event-automation";
 import { mapBounded } from "@/fan-out";
 import {
   dismissOpenInboxItems,
   insertInboxItem,
   updateInboxItemContent,
   type InboxItemContent,
-} from "@/inbox/store";
-import { INBOX_SUBJECT_KINDS } from "@/inbox/subjects";
+} from "@/inbox-items/store";
+import { INBOX_SUBJECT_KINDS } from "@/inbox-items/subjects";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorAutomationRuns,
@@ -283,7 +287,7 @@ function plansWrite(plan: AlertPlan): boolean {
 }
 
 export async function syncAutomationAlert(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   automationId: string,
   nowMs = Date.now(),
@@ -321,7 +325,7 @@ export async function syncAutomationAlert(
 }
 
 export async function syncAutomationAlerts(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {

@@ -3,17 +3,14 @@ import {
   renderTag,
   startsWithTag,
 } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   sandboxSkillDir,
   sandboxSkillFile,
   sandboxSkillPathResolution,
 } from "@/chat/sandbox/paths";
-import {
-  loadSkillsByName,
-  type Skill,
-  type SkillMetadata,
-} from "@/chat/skills";
+import { loadSkillsByName } from "@/chat/skills";
+import type { Skill, SkillMetadata } from "@/chat/skill-types";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 const INVOKED_SKILL_TAG = "invoked-skill";
@@ -29,8 +26,27 @@ export type LoadSkillResult = {
   loadable_skills?: string[];
 };
 
+export function skillLoadResult(
+  skill: Pick<Skill, "name" | "description" | "body">,
+  loadableSkills: string[] = [],
+): LoadSkillResult {
+  const skillDir = sandboxSkillDir(skill.name);
+  return {
+    skill_name: skill.name,
+    description: skill.description,
+    skill_dir: skillDir,
+    working_directory: skillDir,
+    location: sandboxSkillFile(skill.name),
+    path_resolution: sandboxSkillPathResolution(skill.name),
+    instructions: skill.body,
+    ...(loadableSkills.length > 0
+      ? { loadable_skills: loadableSkills }
+      : undefined),
+  };
+}
+
 export async function loadSkillResult(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   availableSkills: SkillMetadata[],
   skillName: string,
 ): Promise<{ result: LoadSkillResult; skill: Skill }> {
@@ -56,18 +72,8 @@ export async function loadSkillResult(
         (entry) => entry.name === name && entry.disableModelInvocation,
       ),
   );
-  const skillDir = sandboxSkillDir(skill.name);
   return {
-    result: {
-      skill_name: skill.name,
-      description: skill.description,
-      skill_dir: skillDir,
-      working_directory: skillDir,
-      location: sandboxSkillFile(skill.name),
-      path_resolution: sandboxSkillPathResolution(skill.name),
-      instructions: loaded.body,
-      ...(loadable.length > 0 ? { loadable_skills: loadable } : undefined),
-    },
+    result: skillLoadResult({ ...skill, body: loaded.body }, loadable),
     skill: { ...skill, body: loaded.body },
   };
 }

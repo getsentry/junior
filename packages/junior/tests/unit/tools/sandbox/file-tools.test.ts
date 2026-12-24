@@ -6,7 +6,7 @@ import { prepareTextReplacementArguments } from "@/chat/tool-support/text-edits"
 import { editFile } from "@/chat/sandbox/edit-file";
 import type { SandboxFileSystem } from "@/chat/sandbox/file-utils";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-cap";
+import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-limit";
 
 function workspacePath(filePath: string): string {
   return path.posix.join(SANDBOX_WORKSPACE_ROOT, filePath);
@@ -101,7 +101,7 @@ describe("sandbox file tools", () => {
   });
 
   it("continues readFile at the first whole line excluded by the character limit", () => {
-    const line = "a".repeat(14_000);
+    const line = "a".repeat(6_500);
     const result = sliceFileContent({
       content: `${line}\n${line}\n${line}\nfour`,
       path: "generated.txt",
@@ -109,10 +109,10 @@ describe("sandbox file tools", () => {
 
     expect(result.details).toMatchObject({
       truncated: true,
-      character_limit_reached: 30_000,
+      character_limit_reached: 14_000,
       content: `${line}\n${line}`,
       end_line: 2,
-      truncation_reasons: ["30000 character output limit reached."],
+      truncation_reasons: ["14000 character output limit reached."],
       continuation: {
         arguments: {
           path: "generated.txt",
@@ -129,7 +129,7 @@ describe("sandbox file tools", () => {
   });
 
   it("keeps a whole CRLF file under the tool result cap", () => {
-    const lines = Array.from({ length: 1000 }, () => "a".repeat(27));
+    const lines = Array.from({ length: 1000 }, () => "a".repeat(12));
     const result = sliceFileContent({
       content: lines.join("\r\n"),
       path: "windows.txt",
@@ -150,15 +150,15 @@ describe("sandbox file tools", () => {
 
     expect(result.details).toMatchObject({
       truncated: true,
-      character_limit_reached: 30_000,
+      character_limit_reached: 14_000,
       line_truncated: true,
       end_line: 1,
       truncation_reasons: [
-        "30000 character output limit reached.",
+        "14000 character output limit reached.",
         "Line 1 was truncated.",
       ],
     });
-    expect(result.details.content).toHaveLength(15_000);
+    expect(result.details.content).toHaveLength(7_000);
     expect(result.details).not.toHaveProperty("continuation");
     expect(result.content[0].text.length).toBeLessThanOrEqual(
       TOOL_RESULT_MAX_CHARS,

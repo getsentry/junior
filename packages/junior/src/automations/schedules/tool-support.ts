@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import type { AnnotatedObject } from "@sentry/junior-plugin-api";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import * as z from "zod";
@@ -11,8 +13,8 @@ import {
 import type {
   ScheduledAutomation,
   ScheduledAutomationThreadAccess,
-} from "./types";
-import { automationTaskSchema } from "@/automations/task";
+} from "@/db/scheduled-automation";
+import { automationTaskSchema } from "@/db/automation-task";
 
 export const compactTaskResultSchema = z
   .object({
@@ -59,7 +61,7 @@ export function getThreadAccess(
 }
 
 export function compactTask(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   task: ScheduledAutomation,
   isCreator: boolean,
 ) {
@@ -102,7 +104,9 @@ export function compactTask(
 }
 
 export async function scheduleAutomationToolResult(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   task: ScheduledAutomation,
   isCreator: boolean,

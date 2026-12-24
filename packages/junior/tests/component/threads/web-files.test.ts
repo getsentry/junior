@@ -1,11 +1,13 @@
+import type { AppContext } from "@/app/context-types";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { describe, expect, it } from "vitest";
 import { createWebSource } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { JuniorApiEnv } from "@/operations/route-env";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { createThreadFixture } from "../../fixtures/thread";
 import { getCapturedSlackApiCalls } from "../../msw/handlers/slack-api";
@@ -41,7 +43,7 @@ async function webFiles() {
     ["/tmp/mobile.png", Buffer.from("mobile image")],
   ]);
   const storage = createMemoryAttachmentStorage();
-  const context: ToolRuntimeContext = {
+  const context: ToolRuntimeContext<AppContext> = {
     app: testApp(),
     turnTools: rootTurnTools,
     threadId,

@@ -7,7 +7,7 @@ import { createSqlThreadEventStore } from "@/threads/sql/history";
 import type { AuthorizationKind } from "@/threads/history";
 import { mapBounded } from "@/fan-out";
 import type { TurnEndedMessage } from "@/core/turn/ended";
-import type { HostEngineContext } from "./engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 export async function endOpenSignIns(
   ctx: Pick<HostEngineContext, "executor" | "state">,

@@ -1,10 +1,10 @@
 import * as z from "zod";
-import { throwApiError } from "../http";
+import { throwApiError } from "@/operations/http";
 import {
   defineOperation,
   type SignedInOperation,
   readAnnotations,
-} from "../operation";
+} from "@/operations/operation";
 import {
   createPersonalTokenBodySchema,
   createdPersonalTokenSchema,
@@ -12,7 +12,7 @@ import {
   personalTokenParamsSchema,
   revokePersonalTokenResponseSchema,
 } from "../schema/personal-token";
-import { previewOriginBelongsTo } from "../../personal-tokens/preview-origins";
+import { previewOriginBelongsTo } from "@/chat/sandbox/preview-origins";
 import {
   createPersonalToken,
   listPersonalTokens,

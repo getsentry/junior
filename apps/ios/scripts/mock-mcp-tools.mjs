@@ -240,9 +240,13 @@ export function createMockMcpTools({ app, origin }) {
         !item.assignedToEveryone &&
         !item.snoozedByViewer,
       threadIds: item.threadIds,
+      rootThreadId: item.rootThreadId,
+      todoId: item.todoId,
       subject: item.subject?.url
         ? {
             id: item.subject.id,
+            kind: item.subject.kind,
+            objectType: item.subject.objectType,
             title: item.subject.object?.title,
             url: item.subject.url,
           }

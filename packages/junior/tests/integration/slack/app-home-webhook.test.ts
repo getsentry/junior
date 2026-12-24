@@ -1,3 +1,4 @@
+import { readSlackTeamDomains } from "@/chat/identities/slack-team-domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
@@ -152,7 +153,11 @@ describe("Slack webhook: App Home events", () => {
     expect(
       (await turnInputs(testApp())).map((input) => input.threadId),
     ).toEqual(["slack:C123:1712345.0001"]);
-    expect(waitUntil.pendingCount()).toBe(0);
+    expect(waitUntil.pendingCount()).toBe(1);
+    await waitUntil.flush();
+    expect(await readSlackTeamDomains(testApp(), ["T123"])).toEqual(
+      new Map([["T123", "example"]]),
+    );
   });
 
   it("drops classic bot messages without a verified author, even with a block mention", async () => {

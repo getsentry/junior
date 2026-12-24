@@ -1,6 +1,7 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, sql } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import { readThreadAccessFromSql } from "./access";
 import { decodeThreadCursor, encodeThreadCursor } from "./cursor";
 import {
@@ -12,7 +13,7 @@ import { formatThreadEventText } from "./display-markdown";
 import { attachThreadMentions } from "./mentions";
 import { readThreadRecordFromSql } from "./record";
 import { threadEventHistory } from "./summary";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorThreadEvents } from "@/db/schema";
 import {
@@ -30,10 +31,8 @@ type ThreadEventsBoundary =
   | { turn: string };
 
 export async function readThreadEvents(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "slackUsers" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   boundary: ThreadEventsBoundary,
   options: {
@@ -90,7 +89,7 @@ export async function readThreadEvents(
 }
 
 async function boundaryPosition(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   db: JuniorDatabase,
   threadId: string,
   boundary: ThreadEventsBoundary,
@@ -159,7 +158,7 @@ async function readMessageSeq(
 }
 
 export async function threadEventPageReport(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "state">,
+  app: Pick<BaseContext, "config" | "state"> & Pick<PluginsContext, "plugins">,
   executor: JuniorSqlDatabase,
   args: {
     threadId: string;
@@ -175,7 +174,7 @@ export async function threadEventPageReport(
   const cursorAt = (seq: number) => encodeThreadCursor(app, { threadId, seq });
   return {
     events: (
-      await attachThreadMentions(app, executor, threadId, {
+      await attachThreadMentions(executor, threadId, {
         events: page.events.map((event) => formatThreadEventText(app, event)),
       })
     ).events,

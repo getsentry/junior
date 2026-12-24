@@ -1,11 +1,15 @@
 const CORE_REGISTRATION_NAMES: ReadonlySet<string> = new Set([
+  "artifacts",
+  "automations",
   "bash-waits",
   "event-search",
+  "inbox",
   "live-activities",
   "memory",
   "mentioned-people",
   "notifications",
   "related-conversations",
+  "slack-messages",
   "space-instructions",
   "todos",
 ]);

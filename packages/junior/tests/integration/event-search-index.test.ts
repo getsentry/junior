@@ -3,7 +3,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { eventIndexLockKey } from "@/threads/event-embedding";
 import { DEFAULT_MAX_LEXEME_EVENTS } from "@/threads/event-lexemes";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { purgeThreadTree } from "@/threads/sql/purge";
+import { purgeThreadTree } from "@/threads/actions/purge";
 import { withLock } from "@/chat/state/locks";
 import {
   advanceSearchWatermark,

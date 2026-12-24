@@ -1,10 +1,11 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { searchWeb, type ThreadModelCost } from "@/chat/core-model";
 import { withTimeout } from "@/chat/tool-support/web/network";
-import type { WebSearchToolDeps } from "@/chat/tool-support/types";
+import type { WebSearchToolDeps } from "@/chat/tool-runtime/types";
 
 const SEARCH_TIMEOUT_MS = 60_000;
 const MAX_RESULTS = 5;
@@ -68,7 +69,7 @@ export const webSearchToolDefinition = zodToolDefinition({
 });
 
 export function createWebSearchTool(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   modelId: string,
   cost: ThreadModelCost,
   override?: WebSearchToolDeps,

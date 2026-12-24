@@ -1,19 +1,19 @@
 import type { AppContext } from "@/app/context-types";
-import type { IdentityDispatcher } from "@/chat/agent-dispatch/identity";
+import type {
+  IdentityDispatcher,
+  AppEventPublisher,
+} from "@/chat/plugin-hooks/routes";
 import { runHeartbeat } from "@/chat/agent-dispatch/heartbeat";
-import type { AppEventPublisher } from "@/chat/plugins/hooks/routes";
 import { logException } from "@/chat/logging";
-import type { ShowInboxItem } from "@/inbox/changes";
-import type { SendPluginTask } from "@/chat/plugins/task-runner";
+import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { verifySchedulerRequest } from "@/handlers/scheduler-auth";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 
 export interface HeartbeatHandlerOptions {
   app: AppContext;
   dispatchForIdentity: IdentityDispatcher;
   events: AppEventPublisher;
   sendPluginTask: SendPluginTask;
-  showInboxItem?: ShowInboxItem;
   sweepTurns?: () => Promise<void>;
 }
 
@@ -34,7 +34,6 @@ export async function GET(
       events: options.events,
       nowMs,
       sendPluginTask: options.sendPluginTask,
-      showInboxItem: options.showInboxItem,
     }).catch((error) => {
       logException(error, "heartbeat.run.failed", {
         "app.heartbeat.now_ms": nowMs,

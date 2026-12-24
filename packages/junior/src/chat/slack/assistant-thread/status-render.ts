@@ -1,5 +1,5 @@
 import { truncateStatusText } from "@/chat/slack/status-format";
-import { normalizeSlackStatusText } from "@/chat/slack/mrkdwn";
+import { normalizeSlackStatusText } from "@/chat/slack/status-format";
 
 const DEFAULT_STATUS_CONTEXTS = {
   thinking: "…",

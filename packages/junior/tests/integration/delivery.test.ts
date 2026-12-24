@@ -27,7 +27,7 @@ import {
   TEST_DM_CHANNEL_ID,
   TEST_USER_ID,
 } from "../fixtures/slack/factories/ids";
-import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
+import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/chat/slack/assistant-thread/title-topic";
 
 const testApp = useAppContext();
 const records = useLogRecords();

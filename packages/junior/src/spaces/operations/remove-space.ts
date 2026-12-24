@@ -1,8 +1,8 @@
 import * as z from "zod";
-import { defineOperation } from "@/api/operation";
+import { defineOperation } from "@/operations/operation";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { removeSpaceForViewer } from "@/threads/space";
-import { readThreadSpace } from "../configuration";
+import { removeSpaceForViewer } from "@/spaces/space-root";
+import { readThreadSpace } from "@/threads/sql/spaces";
 import { spaceIdFields } from "../schema/space";
 import { SPACES_TOOL_SOURCE } from "../tool-source";
 

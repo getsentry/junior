@@ -9,8 +9,8 @@ import {
   createAssistantMessage,
   fakeModelClient,
 } from "../../../fixtures/model-stream";
-import { engineLogger } from "@/turn-steps/engine-context";
-import { engineTracer } from "@/turn-steps/tracer";
+import { engineLogger } from "@/turn-records/scheduling";
+import { engineTracer } from "@/turn-records/tracer";
 
 const user: Message = { role: "user", content: "hi", timestamp: 0 };
 

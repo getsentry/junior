@@ -1,3 +1,4 @@
+import { saveSlackTeamDomain } from "@/chat/slack/team-domain";
 import type { AppContext } from "@/app/context-types";
 import { presentSlackAnnotationDetails } from "@/chat/slack/annotation-details";
 import type { SlackAdapter } from "@chat-adapter/slack";
@@ -52,9 +53,9 @@ import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import {
   getSlackThreadStopDecision,
   SubscribedReplyReason,
-} from "@/chat/services/subscribed-decision";
-import { parseContent } from "@/chat/slack/message/content";
-import { stripLeadingBotMention } from "@/chat/runtime/slack-message";
+} from "@/chat/ingress/subscribed-decision";
+import { parseContent } from "@/chat/slack-format/message/content";
+import { stripLeadingBotMention } from "@/chat/slack/message/addressing";
 import {
   isSlackWorkspaceMember,
   slackWorkspaceBotId,
@@ -62,8 +63,8 @@ import {
 import { isTrustedSlackAuthor } from "@/chat/identities/trust";
 import { slackMessageAttributes } from "./slack-message-telemetry";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
-import { parseSlackThreadId } from "@/chat/slack/context";
-import { readActorIdentity } from "@/chat/plugins/viewer";
+import { parseSlackThreadId } from "@/chat/slack-format/message-context";
+import { readActorIdentity } from "@/chat/identities/viewer";
 import { closeInboxItemsAnsweredByReply } from "@/inbox/actions";
 import { SlackEventPersistenceError } from "./slack-event-persistence-error";
 import { createSlackActor, parseActorUserId } from "@/chat/actor";
@@ -71,11 +72,11 @@ import { resolveActorIdentityId } from "@/chat/identities/actor";
 import {
   bindMessageAuthorIdentityId,
   markMessageAuthorTrusted,
-} from "@/chat/services/message-actor-identity";
+} from "@/chat/identities/message-actor";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import { publishAppHomeView } from "@/chat/slack/app-home";
-import { createInboxItemShow } from "@/chat/notifications/inbox-item-show";
+import { createInboxItemShow } from "@/chat/slack/inbox-item-show";
 import { presentSlackAutomationDetails } from "@/chat/slack/automation-details";
 import { getSlackClient } from "@/chat/slack/client";
 import {
@@ -85,7 +86,7 @@ import {
   withSpan,
   type LogContext,
 } from "@/chat/logging";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 
 function slackEventLogContext(
   event: SlackInboundEvent | undefined,
@@ -152,7 +153,7 @@ function shouldIgnoreMessage(message: Message): boolean {
 async function bindSlackAuthorIdentity(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   message: Message,
   installation: SlackInstallationContext,
@@ -184,6 +185,7 @@ function shouldPersistBeforeAck(body: SlackEventEnvelope): boolean {
 async function routeParsedMessage(
   app: Pick<
     AppContext,
+    | "coreRegistrations"
     | "apns"
     | "attachmentStorage"
     | "catalog"
@@ -193,7 +195,7 @@ async function routeParsedMessage(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
+    | "slackWorkspace"
     | "slackAdapter"
     | "slackUsers"
     | "sql"
@@ -330,6 +332,7 @@ async function routeParsedMessage(
 
   if (isSubscribed && !isExperimentalFeatureEnabled(app, "passive-routing")) {
     await saveSkippedSlackMessage(app, {
+      teamId: args.installation.teamId,
       threadId,
       message,
       skippedReason: `${SubscribedReplyReason.PassiveDisabled}:passive-routing`,
@@ -387,6 +390,7 @@ async function routeParsedMessage(
 async function handleSlackEvent(args: {
   body: SlackEventEnvelope;
   services: SlackWebhookServices;
+  waitUntil: WaitUntilFn;
 }): Promise<void> {
   const event = args.body.event;
   if (!event) {
@@ -605,6 +609,10 @@ async function handleSlackEvent(args: {
             "app.slack.membership": member ? "verified" : "unverified",
           });
           if (!member) return;
+          enqueue(
+            args.waitUntil,
+            saveSlackTeamDomain(args.services.app, installation.teamId),
+          );
           const message = adapter.parseMessage(event);
           let afterUnlock: (() => Promise<void>) | undefined;
           const routed = await withLock(
@@ -775,6 +783,7 @@ export async function handleSlackWebhook(args: {
                 handleSlackEvent({
                   body: parsed,
                   services: args.services,
+                  waitUntil: args.waitUntil,
                 }),
               {
                 ...slackMessageAttributes(parsed),
@@ -802,6 +811,7 @@ export async function handleSlackWebhook(args: {
           handleSlackEvent({
             body: parsed,
             services: args.services,
+            waitUntil: args.waitUntil,
           }).catch((error) => {
             logException(error, "slack.event.enqueue.failed");
           }),

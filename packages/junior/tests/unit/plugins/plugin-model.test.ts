@@ -4,7 +4,7 @@ import {
   createPluginDecider,
   createPluginEmbedder,
   createPluginModel,
-} from "@/chat/plugins/model";
+} from "@/chat/plugin-hooks/model";
 import { modelCalls, setModelRules } from "../../fixtures/ai-emulator";
 import { installGateway } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";

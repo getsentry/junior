@@ -1,6 +1,6 @@
-import type { ObjectLinkApp } from "@/api/objects/link-types";
+import type { ObjectLinkApp } from "@/chat/object-cards/link-types";
 import { normalizeEventIdentifier, type User } from "@sentry/junior-plugin-api";
-import { viewerCanViewPluginLink } from "@/api/objects/resolve";
+import { viewerCanViewPluginLink } from "@/chat/object-cards/resolve";
 import {
   eventWatchUnavailable,
   type EventCatalog,

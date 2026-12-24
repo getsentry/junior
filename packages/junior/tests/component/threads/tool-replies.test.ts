@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readThreadDetail } from "@/threads/detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import { recordToolReply } from "@/threads/tool-replies";
 import { createThreadFixture } from "../../fixtures/thread";
 import { signedInViewer } from "../../fixtures/user";

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimTurn, createTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { juniorTurnInbox, juniorTurnOutbox, juniorTurns } from "@/db/schema";
+import { saveSlackUserNames } from "@/chat/slack/user";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { setModelReplies } from "../fixtures/ai-emulator";
@@ -434,7 +435,10 @@ describe("Turn sweep", () => {
     resetSlackApiMockState();
     const receiptTs = "1712345.0002";
     let endTaskRuns = 0;
-    const endTasks = turnEndTasksConsumer(testApp(), harness.engineCtx);
+    const endTasks = turnEndTasksConsumer(testApp(), harness.engineCtx, {
+      saveSlackUserNames: (teamId, userIds) =>
+        saveSlackUserNames(testApp(), teamId, userIds),
+    });
     harness.queue.mount(
       TURN_SETTLED_TOPIC,
       {

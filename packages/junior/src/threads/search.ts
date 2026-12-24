@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import {
   and,
   desc,
@@ -20,8 +22,8 @@ import type * as z from "zod";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import { threadSimilarity, embedThreadQuery } from "@/threads/embedding";
 import { threadSearchVector } from "@/threads/metadata/store";
-import { loadAnnotationLabeler } from "@/threads/annotation-labels";
-import { listThreadAnnotationsById } from "@/chat/plugins/annotations";
+import { createAnnotationLabeler } from "@/threads/annotation-labels";
+import { listThreadAnnotationsById } from "@/threads/annotations";
 import {
   annotationMatches,
   hasMatchingAnnotation,
@@ -29,7 +31,7 @@ import {
   type AnnotationFilter,
 } from "@/threads/sql/annotation-filter";
 import { threadStatusColumn } from "@/threads/sql/stored-status";
-import type { StoredThreadStatus } from "@/threads/store";
+import type { StoredThreadStatus } from "@/records/thread-values";
 import {
   juniorAutomationRuns,
   juniorThreadEmbeddings,
@@ -99,7 +101,9 @@ export interface ThreadSearch {
 }
 
 export async function searchThreads(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   db: JuniorDatabase,
   args: {
     embedder?: PluginEmbedder;
@@ -269,7 +273,7 @@ export async function searchThreads(
     db,
     rows.map((row) => row.threadId),
   );
-  const label = await loadAnnotationLabeler(app);
+  const label = createAnnotationLabeler(app);
   return rows.map((row) => {
     const links = (annotations.get(row.threadId) ?? [])
       .flatMap(({ url, ...annotation }) =>

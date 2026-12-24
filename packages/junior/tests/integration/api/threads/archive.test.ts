@@ -2,9 +2,9 @@ import { recordInputParticipants } from "@/threads/sql/history";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import { readThreadDetail } from "@/threads/detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import { readThreadFeed, readThreadFeedFromSql } from "@/threads/list";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   apiErrorSchema,
   archiveThreadsResponseSchema,
@@ -12,7 +12,7 @@ import {
 } from "@/api/schema";
 import { webActorFromUser } from "@/chat/actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { useAppContext } from "../../../fixtures/app-context";

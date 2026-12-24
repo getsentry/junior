@@ -1,16 +1,16 @@
 import type { AppContext } from "@/app/context-types";
 import type { JuniorDatabase } from "@/db/db";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { codeRepositoryUrl } from "@/chat/code/links";
-import { listWorkspacesByRepository } from "@/workspaces/store";
+import { codeRepositoryUrl } from "@/chat/plugins/code-links";
+import { listWorkspacesByRepository } from "@/chat/sandbox/workspaces/store";
 import { juniorCodeChanges, juniorCodeRepositories } from "@/db/schema";
 import type { CodeChangeState } from "@sentry/junior-plugin-api";
-import { type CodeRepositoryReport } from "../schema/code";
+import { type CodeRepositoryReport } from "@/chat/code/schema";
 import {
   codeChangeReport,
   codeChangeReportColumns,
   readCodeWindows,
-} from "./overview";
+} from "@/chat/code/overview";
 
 const REPOSITORY_CHANGE_LIMIT = 100;
 

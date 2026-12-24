@@ -1,10 +1,11 @@
+import type { AppContext } from "@/app/context-types";
 import {
   EventsError,
   EventsExtension,
   type EventResult,
 } from "@modelcontextprotocol/server/ext/events";
 import * as z from "zod";
-import type { McpScope } from "@/api/oauth/scopes";
+import type { McpScope } from "@/operations/mcp-scopes";
 import { logException } from "@/chat/logging";
 import { registerInboxItemAddedEvent } from "@/inbox/mcp-events";
 import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
@@ -21,9 +22,14 @@ import {
   mcpToolMessages,
   mcpToolMessageSchema,
   withMcpReactions,
-} from "./thread";
-import { eventLimit, POLL_ONLY, reportedEventCheck } from "./event-check";
-import { isThreadParticipant, type McpToolContext } from "./tool-context";
+} from "@/threads/operations/mcp-thread";
+import {
+  eventLimit,
+  POLL_ONLY,
+  reportedEventCheck,
+} from "@/operations/mcp-event-check";
+import type { McpToolContext } from "@/operations/mcp-tool-context";
+import { isThreadParticipant } from "@/threads/access";
 
 const EVENT_SCAN_LIMIT = 200;
 
@@ -72,7 +78,7 @@ function turnEndedUpdates(
 }
 
 async function messageUpdates(
-  { app }: McpToolContext,
+  { app }: McpToolContext<AppContext>,
   threadId: string,
   events: readonly ThreadReportEvent[],
 ): Promise<SequencedUpdate[]> {
@@ -91,7 +97,7 @@ async function messageUpdates(
 }
 
 async function readThreadUpdates(
-  context: McpToolContext,
+  context: McpToolContext<AppContext>,
   threadId: string,
   afterSeq: number,
   maxEvents: number,
@@ -124,7 +130,7 @@ async function readThreadUpdates(
 }
 
 async function checkThreadUpdates(
-  context: McpToolContext,
+  context: McpToolContext<AppContext>,
   threadId: string,
   cursor: string | null,
   maxEvents: number,
@@ -146,7 +152,7 @@ async function checkThreadUpdates(
 
 function registerThreadUpdatedEvent(
   events: EventsExtension,
-  context: McpToolContext,
+  context: McpToolContext<AppContext>,
 ): void {
   events.registerEvent("thread.updated", {
     description:
@@ -163,7 +169,7 @@ function registerThreadUpdatedEvent(
 }
 
 export function createMcpEvents(
-  context: McpToolContext,
+  context: McpToolContext<AppContext>,
   scopes: readonly McpScope[],
 ): EventsExtension | undefined {
   const registrations = [
