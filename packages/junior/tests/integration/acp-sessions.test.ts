@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import * as acp from "@agentclientprotocol/sdk";
 import { Hono } from "hono";
 import fs from "node:fs/promises";
@@ -27,6 +28,7 @@ import { deferred } from "../fixtures/thread-work";
 const testApp = useAppContext();
 const VIEWER = "alice@example.com";
 const ORIGIN = new URL(ACP_TEST_URL).origin;
+const NEXT_MESSAGE_QUEUED_MS = 500;
 
 const replayedChunkSchema = z.object({
   update: z.object({ content: z.object({ text: z.string() }) }),
@@ -247,7 +249,7 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       ).rejects.toThrow("returned 404");
     });
 
-    it("continues an interrupted history replay before it answers the load", async () => {
+    it.each([2, 5])("finishes a replay cut after %i of 6", async (read) => {
       const { fixture, client } = await acpFixture();
       const sessionId = await withAcpClient(testApp(), {
         ...client,
@@ -302,8 +304,10 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
 
       const messages: acp.AnyMessage[] = [];
       const first = await openStream();
-      messages.push(await readAcpSseMessage(first.reader, first.buffer));
-      messages.push(await readAcpSseMessage(first.reader, first.buffer));
+      for (let count = 0; count < read; count += 1) {
+        messages.push(await readAcpSseMessage(first.reader, first.buffer));
+      }
+      await sleep(NEXT_MESSAGE_QUEUED_MS);
       await first.reader.cancel();
       const second = await openStream();
       let last: acp.AnyMessage;

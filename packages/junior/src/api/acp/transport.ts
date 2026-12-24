@@ -280,7 +280,6 @@ async function streamSessionReplay(args: {
 }): Promise<boolean> {
   const messages = await args.conversations.readMessages(args.sessionId);
   const sentIndex = messages.findIndex(({ id }) => id === args.afterMessageId);
-  let previousMessageId: string | undefined;
   for (const message of messages.slice(sentIndex + 1)) {
     if (args.signal.aborted) return false;
     // oxlint-disable-next-line no-await-in-loop -- Stream messages in order.
@@ -300,11 +299,8 @@ async function streamSessionReplay(args: {
       },
     });
     if (!emitted) return false;
-    if (previousMessageId) {
-      // oxlint-disable-next-line no-await-in-loop -- Save progress before the next message.
-      await args.saveProgress(previousMessageId);
-    }
-    previousMessageId = message.id;
+    // oxlint-disable-next-line no-await-in-loop -- Save progress before the next message.
+    await args.saveProgress(message.id);
   }
   return true;
 }
@@ -777,13 +773,17 @@ function createSseBody(args: {
       }, ACP_SSE_LEASE_RENEW_INTERVAL_MS);
       heartbeat.unref?.();
 
-      const emit: EmitAcpMessage = async (message) => {
+      const waitUntilTaken = async (): Promise<boolean> => {
         while (!abort.signal.aborted && (controller.desiredSize ?? 0) <= 0) {
-          // oxlint-disable-next-line no-await-in-loop -- Wait until the stream has room for the next message.
+          // oxlint-disable-next-line no-await-in-loop -- Wait until the client takes the queued message.
           await sleep(EVENT_POLL_INTERVAL_MS, abort.signal);
         }
+        return !abort.signal.aborted;
+      };
+
+      const emit: EmitAcpMessage = async (message) => {
         if (
-          abort.signal.aborted ||
+          !(await waitUntilTaken()) ||
           !(await connectionIsLive(
             args.state,
             args.route.connectionId,
@@ -883,6 +883,7 @@ function createSseBody(args: {
                       conversations: args.conversations,
                       emit,
                       saveProgress: async (afterMessageId) => {
+                        if (!(await waitUntilTaken())) return;
                         await retainLease();
                         await writeStreamCursor(args.state, args.route, {
                           itemId: item.id,
