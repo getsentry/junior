@@ -22,8 +22,6 @@ const MAX_RESULTS = 20;
 
 const NO_MATCH_NOTE =
   "Nothing fits this query. Try other words, or search with only source to list what it has.";
-const KEYWORD_LEAD_NOTE =
-  "This result matches the words of the query, but may not do what it asks. Check its description before you use it, or try other words.";
 
 const searchToolsSourceSchema = z
   .object({
@@ -246,9 +244,7 @@ export function createSearchToolsTool(
         results,
         ...(allMatches.length === 0 && hasQuery
           ? { note: NO_MATCH_NOTE }
-          : search.decision === "keyword_lead"
-            ? { note: KEYWORD_LEAD_NOTE }
-            : undefined),
+          : undefined),
       };
     },
   });

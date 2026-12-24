@@ -446,7 +446,7 @@ function namesActionAndObject(
 export interface CapabilitySearch {
   matches: string[];
   ranked: string[];
-  clearLead?: string;
+  clearLead: boolean;
   exactMatch?: string;
 }
 
@@ -458,7 +458,7 @@ export function searchCapabilities(
   const documents = prepareSearchDocuments(entries, source);
   const searchTerms = queryTerms(query);
   if (searchTerms.length === 0) {
-    return { matches: [], ranked: [] };
+    return { matches: [], ranked: [], clearLead: false };
   }
   const scoredTerms = scoreQueryTerms(searchTerms, documents);
   const averageLengths = averageFieldLengths(documents);
@@ -492,15 +492,11 @@ export function searchCapabilities(
   )?.entry.id;
   if (!exactMatch) {
     const [best, next] = ranked;
-    const clear =
+    const clearLead =
       best !== undefined &&
       best.nameMatch > 0 &&
       (next === undefined || next.score < CLEAR_LEAD_RATIO * best.score);
-    return {
-      matches,
-      ranked: rankedIds,
-      ...(clear ? { clearLead: best.entry.id } : undefined),
-    };
+    return { matches, ranked: rankedIds, clearLead };
   }
   const exactFirst = (ids: string[]) => [
     exactMatch,
@@ -509,6 +505,7 @@ export function searchCapabilities(
   return {
     matches: exactFirst(matches),
     ranked: exactFirst(rankedIds),
+    clearLead: false,
     exactMatch,
   };
 }

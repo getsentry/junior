@@ -18,7 +18,7 @@ const CHOICE_INSTRUCTIONS =
 const SOURCE_PREFERENCE =
   "When the query names a product or provider, prefer the tools from that source.";
 
-type DecisionOutcome = "picked" | "none" | "keyword_lead" | "fallback";
+type DecisionOutcome = "picked" | "none" | "fallback";
 
 export interface CapabilityMatches {
   matches: CapabilityEntry[];
@@ -67,7 +67,7 @@ async function decideCapabilities(
       modelId,
       operation: "tool_search_rerank",
       cost,
-      state: query,
+      state: { search_query: query },
       questions: {
         tool: {
           type: "choice" as const,
@@ -130,20 +130,17 @@ export async function findCapabilities(
   if (candidates.length === 0) return { matches: [] };
   const startedAt = Date.now();
   const picked = await decideCapabilities(app, args, candidates);
-  const clearLead = search.clearLead && entryById.get(search.clearLead);
   const [decision, found]: [DecisionOutcome, CapabilityEntry[]] =
     picked === undefined
       ? ["fallback", matches]
       : picked.length > 0
         ? ["picked", picked]
-        : clearLead
-          ? ["keyword_lead", [clearLead]]
-          : ["none", []];
+        : ["none", []];
   const [keywordFirst] = entriesOf(search.ranked.slice(0, 1));
   setSpanAttributes({
     "app.tool_search.keyword.first_tool_name":
       keywordFirst && capabilityLabel(keywordFirst),
-    "app.tool_search.keyword.clear": Boolean(clearLead),
+    "app.tool_search.keyword.clear": search.clearLead,
     "app.tool_search.rerank.candidate.count": candidates.length,
     "app.tool_search.rerank.outcome": decision,
     "app.tool_search.rerank_ms": Date.now() - startedAt,

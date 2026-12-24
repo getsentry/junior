@@ -147,4 +147,15 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
       expected: "tool:createAutomation",
     });
   });
+
+  it("when the query asks an automation to post to a thread, it still picks the create tool", async ({
+    run,
+  }) => {
+    await run({
+      query:
+        "create scheduled automation recurring interval every five minutes post to this thread check GitHub pull request status",
+      source: "automations",
+      expected: "tool:createAutomation",
+    });
+  });
 });
