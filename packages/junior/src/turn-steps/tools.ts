@@ -34,6 +34,7 @@ import {
 } from "@/chat/tool-runtime/catalog-tool-call";
 import { capabilityPool } from "@/chat/tool-runtime/capability-pool";
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-runtime/catalog-search";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   disabledToolMessage,
   type AnyToolDefinition,
@@ -520,36 +521,43 @@ async function turnTools(
       ];
     }),
   );
-  const searchTools = createSearchToolsTool(
-    deps.app,
-    capabilityPool({
-      skills: skills.loadable,
-      catalogTools: plan.catalogTools,
-      mcpProviders: mcp.manager.getAvailableProviderCatalog(),
-    }),
-    { threadId: turn.threadId, turnId: turn.turnId },
-    { manager: mcp.manager, state: toolState },
-  );
-  runnable.set(
-    SEARCH_TOOLS_NAME,
+  const searchPool = capabilityPool({
+    skills: skills.loadable,
+    catalogTools: plan.catalogTools,
+    mcpProviders: mcp.manager.getAvailableProviderCatalog(),
+  });
+  const searchToolsWith = (history: readonly PiMessage[]) =>
+    createSearchToolsTool(
+      deps.app,
+      searchPool,
+      { threadId: turn.threadId, turnId: turn.turnId },
+      { history, mcp: { manager: mcp.manager, state: toolState } },
+    );
+  const runnableSearch = (tool: ReturnType<typeof searchToolsWith>) =>
     gate(
       withAuthSignalResult(
         coreTool(
           SEARCH_TOOLS_NAME,
-          searchTools,
+          tool,
           (input, { callId, signal }) =>
             Promise.resolve(
-              searchTools.execute!(input, { signal, toolCallId: callId }),
+              tool.execute!(input, { signal, toolCallId: callId }),
             ),
           pluginHooks,
         ),
       ),
       "call",
-    ),
+    );
+  const searchTools = searchToolsWith(wake.history);
+  runnable.set(SEARCH_TOOLS_NAME, runnableSearch(searchTools));
+  const scriptSearchTools = searchToolsWith([]);
+  const scriptRunnable = new Map(runnable).set(
+    SEARCH_TOOLS_NAME,
+    runnableSearch(scriptSearchTools),
   );
   const scriptTools = {
     ...plan.scriptTools,
-    [SEARCH_TOOLS_NAME]: searchTools,
+    [SEARCH_TOOLS_NAME]: scriptSearchTools,
   };
   const executeTool = createExecuteToolTool();
   const catalogModelTools = new Map<string, AnyToolDefinition>([
@@ -569,7 +577,7 @@ async function turnTools(
       ],
       pipeline: scriptPipeline({
         review,
-        runnable,
+        runnable: scriptRunnable,
         prepareCall: pluginHooks.prepareCall,
         takeRun: pluginHooks.takeRun,
         deadlineAtMs,
