@@ -526,6 +526,7 @@ async function turnTools(
       mcpProviders: mcp.manager.getAvailableProviderCatalog(),
     }),
     { threadId: turn.threadId, turnId: turn.turnId },
+    wake.history,
   );
   const executeTool = createExecuteToolTool();
   const catalogModelTools = new Map<string, AnyToolDefinition>([

@@ -35,11 +35,13 @@ async function resultsIn(
 
 const searchResultSchema = z.object({
   total_matches: z.number(),
+  note: z.string().optional(),
   sources: z.array(z.object({ id: z.string() })),
   results: z.array(
     z.object({
       id: z.string(),
-      execution_tool: z.string(),
+      execution_tool: z.string().optional(),
+      in_context: z.boolean().optional(),
       tool_name: z.string().optional(),
       skill_name: z.string().optional(),
       provider: z.string().optional(),
@@ -133,6 +135,41 @@ describe("tool catalog", { timeout: 60_000 }, () => {
     });
   });
 
+  describe("tools-guardian:search-tools-no-repeat", () => {
+    it("names an entry that the history shows, and gives more than the history shows in full", async () => {
+      const ranked = { tool: { tool_0: 0.7, tool_1: 0.2, none: 0.1 } };
+      const query = { query: "search inbox items", source: "inbox" };
+      const [listed, first, again, relisted] = await resultsWithDecision(
+        [ranked, ranked],
+        call("searchTools", { source: "inbox" }),
+        call("searchTools", query),
+        call("searchTools", query),
+        call("searchTools", { source: "inbox" }),
+      );
+
+      expect(searched(listed!).results.map(({ params }) => params)).toEqual([
+        expect.any(String),
+        expect.any(String),
+      ]);
+      expect(searched(first!).results).toEqual([
+        expect.objectContaining({
+          tool_name: "searchInboxItems",
+          input_schema: expect.anything(),
+        }),
+        { id: "tool:updateInboxItem", in_context: true },
+      ]);
+      const inContext = [
+        { id: "tool:searchInboxItems", in_context: true },
+        { id: "tool:updateInboxItem", in_context: true },
+      ];
+      expect(searched(again!)).toMatchObject({
+        results: inContext,
+        note: "An earlier searchTools result in this conversation shows each in_context entry.",
+      });
+      expect(searched(relisted!).results).toEqual(inContext);
+    });
+  });
+
   describe("tools-guardian:search-tools-ranked", () => {
     it("gives the best match its full schema and the rest their params", async () => {
       const [result] = (
@@ -198,10 +235,13 @@ describe("tool catalog", { timeout: 60_000 }, () => {
         provider: "handbook",
       };
       expect(searched(ranked!).results[0]).toEqual(skill);
-      expect(searched(skills!).results).toContainEqual(skill);
-      expect(
-        searched(skills!).results.map(({ skill_name }) => skill_name),
-      ).not.toContain("manual-only");
+      expect(searched(skills!).results).toContainEqual({
+        id: "skill:handbook",
+        in_context: true,
+      });
+      expect(searched(skills!).results.map(({ id }) => id)).not.toContain(
+        "skill:manual-only",
+      );
       expect(searched(providers!).results).toEqual([provider]);
       expect(loaded).toContain("Read the policy.");
     });

@@ -14,8 +14,10 @@ import {
   findCapabilities,
 } from "@/chat/tool-support/catalog-search-decision";
 import type { ThreadModelCost } from "@/chat/core-model";
+import { shownSearchResults } from "@/chat/tool-support/shown-search-results";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
+import type { PiMessage } from "@/core/model/pi-messages";
 
 const DEFAULT_MAX_RESULTS = 5;
 const MAX_RESULTS = 20;
@@ -25,11 +27,18 @@ const NO_MATCH_NOTE =
 const KEYWORD_LEAD_NOTE =
   "This result matches the words of the query, but may not do what it asks. Check its description before you use it, or try other words.";
 
+const IN_CONTEXT_NOTE =
+  "An earlier searchTools result in this conversation shows each in_context entry.";
+
 const searchToolsSourceSchema = z
   .object({
     id: z.string(),
     description: z.string(),
   })
+  .strict();
+
+const inContextResultSchema = z
+  .object({ id: z.string(), in_context: z.literal(true) })
   .strict();
 
 const searchToolsResultSchema = z.discriminatedUnion("execution_tool", [
@@ -72,7 +81,7 @@ const searchToolsOutputSchema = juniorToolOutputSchema
     total_eligible: z.number().int().nonnegative(),
     total_matches: z.number().int().nonnegative(),
     returned: z.number().int().nonnegative(),
-    results: z.array(searchToolsResultSchema),
+    results: z.array(z.union([inContextResultSchema, searchToolsResultSchema])),
     note: z.string().optional(),
   })
   .strict();
@@ -145,7 +154,9 @@ export function createSearchToolsTool(
   app: Pick<AppContext, "config" | "stores">,
   pool: CapabilityEntry[],
   cost: ThreadModelCost,
+  history: readonly PiMessage[] = [],
 ) {
+  const isShown = shownSearchResults(history);
   const knownSources = sourceSummaries(pool);
   return zodTool({
     description: renderSearchToolsDescription(knownSources),
@@ -227,12 +238,24 @@ export function createSearchToolsTool(
       const schemaTool = hasQuery
         ? matches.find(({ kind }) => kind === "tool")
         : undefined;
-      const results = matches.map((entry) =>
-        searchResult(entry, {
-          source: requestedSource === null,
+      const results = matches.map((entry) => {
+        const source = requestedSource === null;
+        const result = searchResult(entry, {
+          source,
           schema: entry === schemaTool,
-        }),
-      );
+        });
+        const shown =
+          isShown(result) ||
+          isShown(searchResult(entry, { source, schema: true }));
+        return shown ? { id: entry.id, in_context: true as const } : result;
+      });
+      const notes = [
+        allMatches.length === 0 && hasQuery ? NO_MATCH_NOTE : undefined,
+        search.decision === "keyword_lead" ? KEYWORD_LEAD_NOTE : undefined,
+        results.some((result) => "in_context" in result)
+          ? IN_CONTEXT_NOTE
+          : undefined,
+      ].filter((note) => note !== undefined);
       return {
         query: query ?? null,
         source: requestedSource,
@@ -244,11 +267,7 @@ export function createSearchToolsTool(
         total_matches: allMatches.length,
         returned: results.length,
         results,
-        ...(allMatches.length === 0 && hasQuery
-          ? { note: NO_MATCH_NOTE }
-          : search.decision === "keyword_lead"
-            ? { note: KEYWORD_LEAD_NOTE }
-            : undefined),
+        ...(notes.length > 0 ? { note: notes.join(" ") } : undefined),
       };
     },
   });
