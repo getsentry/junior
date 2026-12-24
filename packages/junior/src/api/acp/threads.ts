@@ -18,6 +18,8 @@ import type { ThreadStore } from "@/threads/store";
 import type { WebAuthorizationCard } from "@/threads/web-authorization";
 import type { EngineContext } from "@/core/engine-context";
 import { mapBounded } from "@/fan-out";
+import { runBestEffort } from "@/chat/logging";
+import type { WaitUntilFn } from "@/wait-until";
 import { ACP_REFRESH_IDLE_MS } from "./connection";
 import { promptTurn } from "./prompt-turn";
 import {
@@ -88,6 +90,7 @@ interface ThreadOptions {
   eventStore: ThreadEventStore;
   sql: Pick<JuniorSqlExecutor, "db">;
   state: StateAdapter;
+  waitUntil: WaitUntilFn;
 }
 
 async function hasThreadAccess(
@@ -196,9 +199,21 @@ export function createAcpThreads(
         },
       );
       if (result.status === "active") return { status: "active" };
-      await mapBounded(app.coreRegistrations, async ({ coreHooks }) => {
-        await coreHooks?.personReplied?.({ person: user, text, threadId });
-      });
+      options.waitUntil(() =>
+        runBestEffort(
+          async () => {
+            await mapBounded(app.coreRegistrations, async ({ coreHooks }) => {
+              await coreHooks?.personReplied?.({
+                person: user,
+                text,
+                threadId,
+              });
+            });
+          },
+          "acp.person_replied.failed",
+          { "gen_ai.conversation.id": threadId },
+        ),
+      );
 
       return {
         afterCursor: result.status === "duplicate" ? 0 : currentCursor,

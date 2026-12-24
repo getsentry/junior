@@ -8,6 +8,7 @@ import { createEngineContext } from "@/turn-steps/engine-context";
 import { useAppContext } from "../fixtures/app-context";
 import { patchConfig } from "../fixtures/config";
 import { createThreadFixture } from "../fixtures/thread";
+import { createWaitUntilCollector } from "../fixtures/wait-until";
 import { signedInViewer } from "../fixtures/user";
 
 const testApp = useAppContext();
@@ -36,6 +37,7 @@ describe("ACP prompts", () => {
         coreTurns: createEngineContext(configured),
         eventStore: configured.stores.events,
         state,
+        waitUntil: createWaitUntilCollector().fn,
       });
       const threadId = `local:acp:${"4".repeat(32)}`;
       const user = await signedInViewer(configured, actor.email);

@@ -767,13 +767,17 @@ function createSseBody(args: {
       }, ACP_SSE_LEASE_RENEW_INTERVAL_MS);
       heartbeat.unref?.();
 
-      const emit: EmitAcpMessage = async (message) => {
+      const waitUntilTaken = async (): Promise<boolean> => {
         while (!abort.signal.aborted && (controller.desiredSize ?? 0) <= 0) {
-          // oxlint-disable-next-line no-await-in-loop -- Wait until the stream has room for the next message.
+          // oxlint-disable-next-line no-await-in-loop -- Wait until the client takes the queued message.
           await sleep(EVENT_POLL_INTERVAL_MS, abort.signal);
         }
+        return !abort.signal.aborted;
+      };
+
+      const emit: EmitAcpMessage = async (message) => {
         if (
-          abort.signal.aborted ||
+          !(await waitUntilTaken()) ||
           !(await connectionIsLive(
             args.state,
             args.route.connectionId,
@@ -877,6 +881,7 @@ function createSseBody(args: {
                       openSignIns,
                       output: item.output,
                       saveProgress: async (afterSeq, signInIds) => {
+                        if (!(await waitUntilTaken())) return;
                         await retainLease();
                         await writeStreamCursor(args.state, args.route, {
                           itemId: item.id,

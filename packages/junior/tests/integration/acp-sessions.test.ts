@@ -487,7 +487,7 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
         { text: "", toolCalls: [{ name: "noReply", arguments: {} }] },
         answer,
       );
-      fixture.model.decide({ item_0: "answers" });
+      const match = fixture.model.decideHeld({ item_0: "answers" });
       const question = [
         "Which database?",
         "",
@@ -501,6 +501,8 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       ].join("\n");
       const texts: string[] = [];
       const asked = deferred<string[]>();
+      const answerNow = deferred<void>();
+      const answered = deferred<string[]>();
       const run = withAcpClient(testApp(), {
         ...client,
         onUpdate: (update) => {
@@ -517,11 +519,12 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
             sessionId = id;
           });
           asked.resolve(texts.splice(0));
+          await answerNow.promise;
           await context.request(acp.methods.agent.session.prompt, {
             sessionId,
             prompt: [{ type: "text", text: "Postgres, in the US" }],
           });
-          const answered = texts.splice(0);
+          answered.resolve(texts.splice(0));
           await context.request(acp.methods.agent.session.load, {
             ...newSession,
             sessionId,
@@ -529,21 +532,27 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
           await vi.waitFor(() => {
             expect(texts).toContain("ANSWER-DONE");
           });
-          return { answered, loaded: texts };
+          return texts;
         },
       });
       await ask.requested;
       ask.release();
       await fixture.drain();
       expect(await asked.promise).toEqual([question]);
+      answerNow.resolve();
+      await match.requested;
       await answer.requested;
       answer.release();
+      expect(await answered.promise).toEqual(["ANSWER-DONE"]);
+      match.release();
       await fixture.drain();
 
-      expect(await run).toEqual({
-        answered: ["ANSWER-DONE"],
-        loaded: ["ACP-PROMPT", question, "Postgres, in the US", "ANSWER-DONE"],
-      });
+      expect(await run).toEqual([
+        "ACP-PROMPT",
+        question,
+        "Postgres, in the US",
+        "ANSWER-DONE",
+      ]);
       expect(
         await testApp()
           .sql.db()
