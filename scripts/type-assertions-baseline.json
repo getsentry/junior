@@ -50,7 +50,7 @@
   "packages/junior-sentry/src/links/explore-urls.ts": 6,
   "packages/junior-sentry/src/oauth-account.ts": 1,
   "packages/junior/src/api/oauth/scopes.ts": 1,
-  "packages/junior/src/app/tool-support/registry.ts": 4,
+  "packages/junior/src/app/tool-support/registry.ts": 1,
   "packages/junior/src/people/profile.query.ts": 2,
   "packages/junior/src/reporting/window.ts": 2,
   "packages/junior/src/build/rolldown-workarounds.ts": 1,
