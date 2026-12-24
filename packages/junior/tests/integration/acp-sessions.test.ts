@@ -12,6 +12,8 @@ import { createFileAcpConnectionStore } from "@/cli/acp-bridge/connection-store"
 import { attachClient, cuttableFetch } from "../fixtures/acp-bridge";
 import {
   ACP_TEST_URL,
+  openAuthenticatedAcpConnection,
+  readAcpSseMessage,
   withAcpClient,
   withRawAcpConnection,
 } from "../fixtures/acp-http";
@@ -25,6 +27,10 @@ import { deferred } from "../fixtures/thread-work";
 const testApp = useAppContext();
 const VIEWER = "alice@example.com";
 const ORIGIN = new URL(ACP_TEST_URL).origin;
+
+const replayedChunkSchema = z.object({
+  update: z.object({ content: z.object({ text: z.string() }) }),
+});
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 
@@ -239,6 +245,89 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
           `/api/threads/${encodeURIComponent(sessionId)}`,
         ),
       ).rejects.toThrow("returned 404");
+    });
+
+    it("continues an interrupted history replay before it answers the load", async () => {
+      const { fixture, client } = await acpFixture();
+      const sessionId = await withAcpClient(testApp(), {
+        ...client,
+        run: async (context) => {
+          const sessionId = await openSession(context);
+          for (const turn of ["ONE", "TWO", "THREE"]) {
+            const step = heldReply(`REPLY-${turn}`);
+            fixture.model.reply(step);
+            const prompt = context.request(acp.methods.agent.session.prompt, {
+              sessionId,
+              prompt: [{ type: "text", text: `PROMPT-${turn}` }],
+            });
+            await step.requested;
+            step.release();
+            await fixture.drain();
+            await prompt;
+          }
+          return sessionId;
+        },
+      });
+      const { connectionId, cookie } = await openAuthenticatedAcpConnection(
+        testApp(),
+        client,
+      );
+      const headers = {
+        "Acp-Connection-Id": connectionId,
+        "Acp-Session-Id": sessionId,
+        Cookie: cookie,
+      };
+      const openStream = async () => {
+        const stream = await client.app.fetch(
+          new Request(ACP_TEST_URL, {
+            headers: { ...headers, Accept: "text/event-stream" },
+          }),
+        );
+        const reader = stream.body?.getReader();
+        if (!reader) throw new Error("ACP session stream returned no body");
+        return { buffer: { value: "" }, reader };
+      };
+      await client.app.fetch(
+        new Request(ACP_TEST_URL, {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: "load",
+            method: acp.methods.agent.session.load,
+            params: { ...newSession, sessionId },
+          }),
+        }),
+      );
+
+      const messages: acp.AnyMessage[] = [];
+      const first = await openStream();
+      messages.push(await readAcpSseMessage(first.reader, first.buffer));
+      messages.push(await readAcpSseMessage(first.reader, first.buffer));
+      await first.reader.cancel();
+      const second = await openStream();
+      let last: acp.AnyMessage;
+      do {
+        last = await readAcpSseMessage(second.reader, second.buffer);
+        messages.push(last);
+      } while ("method" in last);
+      await second.reader.cancel();
+
+      expect(last).toMatchObject({ id: "load", result: {} });
+      const replayed = messages.flatMap((message) =>
+        "method" in message
+          ? [replayedChunkSchema.parse(message.params).update.content.text]
+          : [],
+      );
+      expect([...new Set(replayed)]).toEqual([
+        "PROMPT-ONE",
+        "REPLY-ONE",
+        "PROMPT-TWO",
+        "REPLY-TWO",
+        "PROMPT-THREE",
+        "REPLY-THREE",
+      ]);
+      expect(replayed.length).toBeLessThanOrEqual(7);
     });
 
     it("runs no second Turn for an exact retry of a finished prompt", async () => {

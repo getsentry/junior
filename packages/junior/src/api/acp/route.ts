@@ -27,11 +27,13 @@ import {
   acpSessionIdSchema,
   authenticateParamsSchema,
   cancelParamsSchema,
+  initializeClientName,
   initializeParamsSchema,
   loadSessionParamsSchema,
   newSessionParamsSchema,
   promptParamsSchema,
   setConfigOptionParamsSchema,
+  supportsUrlElicitation,
   type AcpCall,
   type AcpResponse,
   type CancelParams,
@@ -59,6 +61,7 @@ import {
 } from "./connection-state";
 import { signInElicitationAnswer } from "./sign-in-elicitations";
 import type { AcpState } from "./state";
+import { logWarn } from "@/chat/logging";
 
 const ACP_CONNECTION_ID_HEADER = "Acp-Connection-Id";
 const ACP_SESSION_ID_HEADER = "Acp-Session-Id";
@@ -78,15 +81,6 @@ type AcpHttpHandlerOptions = {
   state: AcpState;
   version: string;
 };
-
-const urlElicitationCapabilitySchema = z.object({ url: z.object({}) });
-
-function supportsUrlElicitation(params: unknown): boolean {
-  const parsed = initializeParamsSchema.safeParse(params);
-  if (!parsed.success) return false;
-  const elicitation = parsed.data.clientCapabilities?.["elicitation"];
-  return urlElicitationCapabilitySchema.safeParse(elicitation).success;
-}
 
 function parseParams<T>(schema: z.ZodType<T>, params: unknown): T {
   const parsed = schema.safeParse(params);
@@ -485,6 +479,14 @@ async function handleInitialize(args: {
     });
   } catch (error) {
     if (!(error instanceof acp.RequestError)) throw error;
+    logWarn("acp.initialize.rejected", {
+      "app.acp.client_name": initializeClientName(args.call.params),
+      "app.acp.requested_protocol_version": initializeParamsSchema.safeParse(
+        args.call.params,
+      ).data?.protocolVersion,
+      "error.message": error.message,
+      "rpc.response.status_code": String(error.code),
+    });
     return jsonResponse(errorMessage(requestId, error), 200);
   }
 }

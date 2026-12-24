@@ -14,6 +14,7 @@ import {
 import { accessCookie, refreshConnection, revokeConnection } from "./refresh";
 import { ACP_LOOPBACK_META, ACP_LOOPBACK_METHOD } from "../../api/acp/loopback";
 import { desktopNotification, listenForAcpSignIn } from "./loopback";
+import { supportsUrlElicitation } from "../../api/acp/schema";
 import { sleep } from "../../api/acp/sleep";
 import { signInLogLine, type AcpSignIn } from "./sign-in";
 
@@ -77,11 +78,6 @@ const sessionResultSchema = z.object({
 });
 const authMethodsSchema = z.object({
   authMethods: z.array(z.object({ id: z.string() })).min(1),
-});
-const urlElicitationCapabilitySchema = z.object({
-  clientCapabilities: z.object({
-    elicitation: z.object({ url: z.object({}) }),
-  }),
 });
 const forwardedElicitationSchema = z.looseObject({
   elicitationId: z.string(),
@@ -868,9 +864,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     client: Client,
     message: acp.AnyRequest,
   ): Promise<void> {
-    client.handlesUrlElicitation = urlElicitationCapabilitySchema.safeParse(
-      message.params,
-    ).success;
+    client.handlesUrlElicitation = supportsUrlElicitation(message.params);
     try {
       const cached =
         remote?.stored.initializeResult ??

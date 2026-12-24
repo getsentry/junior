@@ -72,6 +72,7 @@ const acpStreamCursorSchema = z
     itemId: z.string().min(1),
     openSignIns: z.array(z.string().min(1)).optional(),
     promptAfterSeq: z.number().int().nonnegative().optional(),
+    replayAfterMessageId: z.string().min(1).nullable().optional(),
   })
   .strict();
 
@@ -270,13 +271,17 @@ class AcpStreamFullError extends Error {
 type EmitAcpMessage = (message: acp.AnyMessage) => Promise<boolean>;
 
 async function streamSessionReplay(args: {
+  afterMessageId: string | null;
   conversations: AcpThreads;
   emit: EmitAcpMessage;
+  saveProgress: (afterMessageId: string) => Promise<void>;
   sessionId: string;
   signal: AbortSignal;
 }): Promise<boolean> {
   const messages = await args.conversations.readMessages(args.sessionId);
-  for (const message of messages) {
+  const sentIndex = messages.findIndex(({ id }) => id === args.afterMessageId);
+  let previousMessageId: string | undefined;
+  for (const message of messages.slice(sentIndex + 1)) {
     if (args.signal.aborted) return false;
     // oxlint-disable-next-line no-await-in-loop -- Stream messages in order.
     const emitted = await args.emit({
@@ -295,6 +300,11 @@ async function streamSessionReplay(args: {
       },
     });
     if (!emitted) return false;
+    if (previousMessageId) {
+      // oxlint-disable-next-line no-await-in-loop -- Save progress before the next message.
+      await args.saveProgress(previousMessageId);
+    }
+    previousMessageId = message.id;
   }
   return true;
 }
@@ -824,7 +834,9 @@ function createSseBody(args: {
           const cursorIndex = cursor
             ? items.findIndex((item) => item.id === cursor?.itemId)
             : -1;
-          const resuming = cursor?.promptAfterSeq !== undefined;
+          const resuming =
+            cursor?.promptAfterSeq !== undefined ||
+            cursor?.replayAfterMessageId !== undefined;
           const pending = items.slice(
             cursorIndex < 0 ? 0 : resuming ? cursorIndex : cursorIndex + 1,
           );
@@ -849,6 +861,10 @@ function createSseBody(args: {
               cursor.promptAfterSeq = promptAfterSeq;
               cursor.openSignIns = openSignIns;
             }
+            const replayAfterMessageId = resumed?.replayAfterMessageId ?? null;
+            if (item.output.kind === "replay") {
+              cursor.replayAfterMessageId = replayAfterMessageId;
+            }
             await writeStreamCursor(args.state, args.route, cursor);
             let delivered: boolean;
             if (item.output.kind === "message") {
@@ -863,8 +879,16 @@ function createSseBody(args: {
               delivered =
                 item.output.kind === "replay"
                   ? await streamSessionReplay({
+                      afterMessageId: replayAfterMessageId,
                       conversations: args.conversations,
                       emit,
+                      saveProgress: async (afterMessageId) => {
+                        await retainLease();
+                        await writeStreamCursor(args.state, args.route, {
+                          itemId: item.id,
+                          replayAfterMessageId: afterMessageId,
+                        });
+                      },
                       sessionId,
                       signal: abort.signal,
                     })

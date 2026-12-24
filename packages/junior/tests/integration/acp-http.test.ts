@@ -212,6 +212,40 @@ describe("remote ACP HTTP", () => {
     expect(invalidSessionId.status).toBe(400);
   });
 
+  it.each([
+    {
+      protocolVersion: 2,
+      info: { name: "v2-client", version: "1.0.0" },
+      capabilities: { elicitation: { url: {} } },
+    },
+    {
+      protocolVersion: 3,
+      clientInfo: "unknown shape",
+      capabilities: { elicitation: { url: {} }, future: [] },
+    },
+  ])(
+    "answers a client that asks for version $protocolVersion with version 1",
+    async (params) => {
+      await createThreadFixture(testApp());
+      const { app } = await createAcpTestApp();
+      const response = await app.request(ACP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params,
+        }),
+      });
+
+      expect(response.headers.get("Acp-Connection-Id")).toBeTruthy();
+      await expect(response.json()).resolves.toMatchObject({
+        result: { protocolVersion: 1, agentInfo: { name: "junior" } },
+      });
+    },
+  );
+
   it("requires ACP authentication before session methods", async () => {
     const harness = await createThreadFixture(testApp());
     const { app, context: appContext } = await createAcpTestApp({

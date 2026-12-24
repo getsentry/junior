@@ -57,23 +57,36 @@ export const acpInboundMessageSchema = z.union([
   acpResponseSchema,
 ]);
 
-const implementationSchema = z
-  .object({
-    _meta: metaSchema.optional(),
-    name: z.string().min(1),
-    title: z.string().nullable().optional(),
-    version: z.string(),
-  })
-  .strict();
+export const initializeParamsSchema = z.object({
+  protocolVersion: z.number().int().min(0).max(65_535),
+});
 
-export const initializeParamsSchema = z
-  .object({
-    _meta: metaSchema.optional(),
-    clientCapabilities: z.record(z.string(), z.unknown()).optional(),
-    clientInfo: implementationSchema.nullable().optional(),
-    protocolVersion: z.number().int().min(0).max(65_535),
-  })
-  .strict();
+const urlElicitationSchema = z.object({
+  elicitation: z.object({ url: z.object({}) }),
+});
+const urlElicitationParamsSchema = z.union([
+  z.object({ clientCapabilities: urlElicitationSchema }),
+  z.object({ capabilities: urlElicitationSchema }),
+]);
+
+export function supportsUrlElicitation(initializeParams: unknown): boolean {
+  return urlElicitationParamsSchema.safeParse(initializeParams).success;
+}
+
+const clientNameSchema = z.union([
+  z
+    .object({ clientInfo: z.object({ name: z.string() }) })
+    .transform(({ clientInfo }) => clientInfo.name),
+  z
+    .object({ info: z.object({ name: z.string() }) })
+    .transform(({ info }) => info.name),
+]);
+
+export function initializeClientName(
+  initializeParams: unknown,
+): string | undefined {
+  return clientNameSchema.safeParse(initializeParams).data?.slice(0, 100);
+}
 
 export const authenticateParamsSchema = z
   .object({
