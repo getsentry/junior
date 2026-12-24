@@ -156,7 +156,7 @@ describe("the sign-in gate of a core Turn", () => {
           },
           {
             type: "text",
-            text: "Eval OAuth needs the person to sign in: a request from the Sandbox had no Eval OAuth access while this command ran, so the commands that used Eval OAuth failed. The runtime sent them a private sign-in link. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, run one of those commands again to keep waiting. After they sign in, run the failed commands again and answer their newest request.",
+            text: "Eval OAuth needs the person to sign in: a request from the Sandbox had no Eval OAuth access while this command ran, so the commands that used Eval OAuth failed. The runtime sent them a private sign-in link. The Turn waits up to a day for them to sign in. If the person writes again before they sign in and does not drop the request, run one of those commands again to keep waiting. After they sign in, run the failed commands again and answer their newest request.",
           },
         ],
       }),
@@ -181,7 +181,7 @@ describe("the sign-in gate of a core Turn", () => {
       content: [
         { text: "401 Unauthorized" },
         {
-          text: "Eval OAuth needs the person to sign in: a request from the Sandbox had no Eval OAuth access while this command ran, so the commands that used Eval OAuth failed. The private sign-in link that they already have still works. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, run one of those commands again to keep waiting. After they sign in, run the failed commands again and answer their newest request.",
+          text: "Eval OAuth needs the person to sign in: a request from the Sandbox had no Eval OAuth access while this command ran, so the commands that used Eval OAuth failed. The private sign-in link that they already have still works. The Turn waits up to a day for them to sign in. If the person writes again before they sign in and does not drop the request, run one of those commands again to keep waiting. After they sign in, run the failed commands again and answer their newest request.",
         },
       ],
     });
