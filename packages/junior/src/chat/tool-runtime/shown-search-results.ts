@@ -7,9 +7,8 @@ import {
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-runtime/catalog-search";
 import type { PiMessage } from "@/core/model/pi-messages";
 
-const shownResultsSchema = z.object({
-  results: z.array(z.record(z.string(), z.unknown())),
-});
+const shownResultSchema = z.record(z.string(), z.unknown());
+const shownResultsSchema = z.object({ results: z.array(shownResultSchema) });
 
 function shownResults(text: string): Array<Record<string, unknown>> {
   try {
@@ -30,9 +29,7 @@ export function isShownInContext(
 ): boolean {
   const quotedId = JSON.stringify(id);
   const wanted = versions.map((version) =>
-    withoutSource(
-      JSON.parse(JSON.stringify(version)) as Record<string, unknown>,
-    ),
+    withoutSource(shownResultSchema.parse(JSON.parse(JSON.stringify(version)))),
   );
   return history.some(
     (message) =>
