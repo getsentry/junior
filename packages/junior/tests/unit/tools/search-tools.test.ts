@@ -451,7 +451,7 @@ describe("searchTools", () => {
     const listing = await searchTools.execute!({ source: "tracker" }, {});
     expect(
       listing.results.map((result) =>
-        result.execution_tool === "executeTool"
+        "tool_name" in result
           ? {
               tool_name: result.tool_name,
               input_schema: result.input_schema,

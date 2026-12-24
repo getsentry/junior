@@ -77,6 +77,42 @@ describe("searchTools over skills, tools, and MCP providers", () => {
     ]);
   });
 
+  it("gives an entry in full when the history shows a cut result or an older description", async () => {
+    const wiki = (description: string, history: string[] = []) =>
+      createSearchToolsTool(
+        testApp(),
+        capabilityPool({
+          skills: [],
+          catalogTools: {},
+          mcpProviders: [{ provider: "wiki", description }],
+        }),
+        { owner: "none" },
+        {
+          history: history.map((text, index) => ({
+            role: "toolResult" as const,
+            toolCallId: `call_${index}`,
+            toolName: "searchTools",
+            content: [{ type: "text" as const, text }],
+            isError: false,
+            timestamp: 0,
+          })),
+        },
+      ).execute!({}, {});
+    const shown = JSON.stringify(await wiki("Team docs"));
+
+    expect((await wiki("Team docs", [shown])).results).toEqual([
+      { id: "mcp:wiki", in_context: true },
+    ]);
+    for (const [description, text] of [
+      ["Team docs", shown.slice(0, -20)],
+      ["Team docs and notes", shown],
+    ] as const) {
+      expect((await wiki(description, [text])).results).toEqual([
+        expect.objectContaining({ id: "mcp:wiki", description }),
+      ]);
+    }
+  });
+
   it("finds the skills and the MCP provider of a plugin with its source", async () => {
     const pool = capabilityPool({
       skills: [
@@ -203,7 +239,7 @@ describe("searchTools in an MCP provider", () => {
         mcpProviders: providers,
       }),
       { owner: "none" },
-      { manager, state },
+      { mcp: { manager, state } },
     );
     return { manager, searchTools, state };
   }

@@ -153,6 +153,24 @@ describe("Code Mode", { timeout: 60_000 }, () => {
       expect(result).toContain("1. searchTools: ok\n2. searchInboxItems: ok");
       expect(result).toMatch(/Return value:\n\["searchInboxItems","object"\]$/);
     });
+
+    it("gives a script the full entry of a tool that the history already shows", async () => {
+      const fixture = await createEngineFixture();
+      const query = { query: "searchInboxItems" };
+      fixture.model.reply(
+        { text: "", toolCalls: [{ name: "searchTools", arguments: query }] },
+        codemode(
+          `const { results: [found] } = await tools.searchTools(${JSON.stringify(query)}); return [found.tool_name, typeof found.input_schema];`,
+        ),
+        DONE,
+      );
+      await fixture.mention({ text: "Run the script.", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(lastToolResult(fixture.model.agentPrompts().at(-1)!)).toMatch(
+        /Return value:\n\["searchInboxItems","object"\]$/,
+      );
+    });
   });
 
   describe("tools-guardian:codemode-batch-limit", () => {
