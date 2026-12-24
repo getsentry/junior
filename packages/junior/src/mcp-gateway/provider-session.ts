@@ -18,7 +18,7 @@ import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import { runBeforeMcpToolHook } from "@/chat/plugins/before-mcp-tool-hook";
 import type { PluginDefinition } from "@/chat/plugins/types";
-import { readActorIdentity } from "@/chat/plugins/viewer";
+import { readActorIdentity } from "@/chat/identities/viewer";
 import { isToolInputError } from "@/chat/tool-support/tool-input-error";
 import { hasMcpSignIn } from "@/connections/mcp-sign-in";
 

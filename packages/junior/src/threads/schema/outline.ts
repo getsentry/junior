@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { actorIdentitySchema } from "./thread";
+import { actorIdentitySchema } from "@/chat/identities/schema/actor-identity";
 
 export const THREAD_OUTLINE_TEXT_LENGTH = 200;
 

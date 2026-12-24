@@ -1,5 +1,5 @@
 import * as z from "zod";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { getDashboardSpaceLink } from "@/chat/dashboard-link";
 import type { SpaceReport } from "./schema/space";
 

@@ -2,9 +2,8 @@ import { actorSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { credentialContextSchema } from "@/chat/credentials/context";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
-import { agentTypeSchema } from "./agent-types";
-import type { StoredThreadStatus } from "@/threads/store";
-import type { ChildAgentResult } from "@/threads/schema/child-agents";
+import { agentTypeSchema } from "@/records/agent-type";
+import { CHILD_AGENT_KINDS } from "@/threads/sql/child-agents";
 
 const exactStringSchema = z
   .string()
@@ -12,9 +11,6 @@ const exactStringSchema = z
   .refine((value) => value === value.trim());
 
 export const agentNameSchema = exactStringSchema.max(64);
-
-export const CHILD_AGENT_KINDS = ["thread", "task"] as const;
-export type ChildAgentKind = (typeof CHILD_AGENT_KINDS)[number];
 
 export const PARENT_AGENT_TARGET = "parent";
 
@@ -46,24 +42,4 @@ export const spawnChildAgentInputSchema = z
   .strict();
 
 export type AgentBinding = z.output<typeof agentBindingSchema>;
-export type ChildAgentSender = {
-  agentName?: string;
-  childThreadId: string;
-  parentThreadId: string;
-  parentIsRoot?: true;
-  title?: string;
-};
 export type SpawnChildAgentInput = z.input<typeof spawnChildAgentInputSchema>;
-
-export type ChildAgent = {
-  agentName?: string;
-  archivedAtMs?: number;
-  childThreadId: string;
-  kind: ChildAgentKind;
-  lastResult?: ChildAgentResult;
-  running: boolean;
-  status: StoredThreadStatus;
-  title?: string;
-  updatedAtMs: number;
-  workingSinceMs?: number;
-};

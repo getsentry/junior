@@ -1,4 +1,4 @@
-import { parseSlackUserId, type SlackUserId } from "@/chat/slack/ids";
+import { parseSlackUserId, type SlackUserId } from "@/chat/slack-format/ids";
 import * as z from "zod";
 
 type RequiredSlackUserIdParamResult =

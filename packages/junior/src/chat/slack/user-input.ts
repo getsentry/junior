@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { InputBlock, ModalView, PlainTextOption } from "@slack/types";
-import { escapeSlackMrkdwnText } from "@/chat/slack/mrkdwn";
+import { escapeSlackMrkdwnText } from "@/chat/slack-format/mrkdwn";
 import { normalizeSlackReplyMarkdown } from "@/chat/slack/reply-markdown";
 import {
   buttonUserInputField,

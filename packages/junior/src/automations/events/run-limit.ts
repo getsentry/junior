@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
 
@@ -16,12 +16,12 @@ function runListKey(automationId: string): string {
   return `${RUN_LIST_PREFIX}:${automationId}`;
 }
 
-function runListMaxLength(app: Pick<AppContext, "config">): number {
+function runListMaxLength(app: Pick<BaseContext, "config">): number {
   return app.config.bot.maxEventAutomationRuns + RUN_LIST_BURST_ROOM;
 }
 
 async function appendRunEntry(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   state: StateAdapter,
   automationId: string,
   entry: RunEntry,
@@ -50,7 +50,7 @@ function describeRunWindow(windowMs: number): string {
 }
 
 export function eventAutomationRunLimitReason(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
 ): string {
   const window = describeRunWindow(app.config.bot.eventAutomationRunWindowMs);
   return (
@@ -69,7 +69,7 @@ function hasRunKey(entries: readonly RunEntry[], runKey: string): boolean {
 }
 
 export async function admitEventAutomationRun(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   args: {
     automationId: string;
     nowMs: number;
@@ -122,7 +122,7 @@ export async function admitEventAutomationRun(
 }
 
 export async function clearEventAutomationRuns(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   automationId: string,
 ): Promise<void> {
   await appendRunEntry(app, app.state, automationId, { reset: true });

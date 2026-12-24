@@ -2,7 +2,7 @@ import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import {
   parseSlackChannelReferenceId,
   parseSlackTeamId,
-} from "@/chat/slack/ids";
+} from "@/chat/slack-format/ids";
 
 export function createSlackDestination(input: {
   channelId: string | undefined;

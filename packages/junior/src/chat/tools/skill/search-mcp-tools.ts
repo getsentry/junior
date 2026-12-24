@@ -3,18 +3,18 @@ import type {
   McpAuthorizationContext,
 } from "@/chat/mcp/tool-manager";
 import * as z from "zod";
-import { mcpAuthRequired } from "@/chat/services/auth-pause";
+import { mcpAuthRequired } from "@/chat/credentials/auth-pause";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import {
   PARAMS_PREVIEW_HINT,
   parameterText,
   summarizeModelVisibleDescription,
-} from "@/chat/tool-support/catalog-search";
+} from "@/chat/tool-runtime/catalog-search";
 import {
   mcpSchemaDisclosureKey,
   toExposedToolSummary,
-} from "@/chat/tool-support/skill/mcp-tool-summary";
-import type { ToolState } from "@/chat/tool-support/types";
+} from "@/chat/tool-runtime/mcp-tool-summary";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
 const DEFAULT_MAX_RESULTS = 5;

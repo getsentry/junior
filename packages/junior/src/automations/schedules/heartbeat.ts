@@ -1,19 +1,22 @@
-import type { AppContext } from "@/app/context-types";
-import { slackMention } from "@/chat/identities/slack-mention";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { ThreadsContext } from "@/threads/context";
+import type { SkillsContext } from "@/chat/skills-context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
+import { slackMention } from "@/chat/slack-format/mention";
 import { type Dispatch } from "@sentry/junior-plugin-api";
 import {
   dispatchScheduledAutomation,
   getScheduledAutomationDispatch,
-} from "@/chat/agent-dispatch/context";
-import { isTerminalDispatchStatus } from "@/chat/agent-dispatch/store";
+} from "@/automations/dispatch";
+import { isTerminalDispatchStatus } from "@/chat/dispatches/store";
 import { AGENT_DISPATCH_MAX_AGE_MS } from "@/chat/agent-dispatch/work";
-import { listOpenAutomationQuestions } from "@/inbox/automation-questions";
+import { listOpenAutomationQuestions } from "@/automations/open-questions";
 import { renderTaskInput } from "@/chat/task-input";
 import { automationTaskText } from "@/db/automation-task";
-import {
-  findAutomationSkill,
-  missingAutomationSkillReason,
-} from "@/automations/skill";
+import { findAutomationSkill } from "@/automations/skill";
+import { missingAutomationSkillReason } from "@/chat/skills";
 import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
 import { logInfo } from "@/chat/logging";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
@@ -35,7 +38,10 @@ import {
   logScheduledAutomationRunSkipped,
   scheduledAutomationRunAttributes,
 } from "./telemetry";
-import type { ScheduledRun, ScheduledAutomation } from "./types";
+import type {
+  ScheduledRun,
+  ScheduledAutomation,
+} from "@/db/scheduled-automation";
 
 const SCHEDULED_AUTOMATION_HEARTBEAT_LIMIT = 10;
 
@@ -139,7 +145,9 @@ async function logRunOutcome(args: {
 }
 
 async function applyDispatchResult(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   args: {
     dispatch: Dispatch;
     db: JuniorDatabase;
@@ -227,7 +235,9 @@ async function applyDispatchResult(
 }
 
 async function finishClaimedRun(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
   args: {
     db: JuniorDatabase;
     errorMessage: string;
@@ -275,20 +285,12 @@ async function finishClaimedRun(
 }
 
 export async function runScheduledAutomationHeartbeat(
-  app: Pick<
-    AppContext,
-    | "apns"
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "queue"
-    | "skillDiscovery"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "paths" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    SkillsContext &
+    SlackWorkspaceContext &
+    CoreHooksContext,
   args: {
     nowMs: number;
   },

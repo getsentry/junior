@@ -7,8 +7,8 @@ import {
   getDispatchThreadId,
   getDispatchIdForThread,
   getDispatchRecord,
-} from "@/chat/agent-dispatch/store";
-import { createOrGetDispatch } from "@/chat/agent-dispatch/store";
+} from "@/chat/dispatches/store";
+import { createOrGetDispatch } from "@/chat/dispatches/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";

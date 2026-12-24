@@ -1,8 +1,8 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import { pluginToolReplySchema } from "@sentry/junior-plugin-api";
 
 export async function recordToolReply(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     plugin: string;

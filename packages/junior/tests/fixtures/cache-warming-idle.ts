@@ -11,7 +11,7 @@ import { spawnChildAgent } from "@/chat/child-agents/create";
 import { IDLE_HORIZON_MS, WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import { coreTurnInbox } from "@/turn-steps/ingress";
+import { coreTurnInbox } from "@/turn-inputs/ingress";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 
 export const MINUTE = 60_000;

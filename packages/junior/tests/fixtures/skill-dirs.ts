@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { onTestFinished } from "vitest";
 import type { AppContext } from "@/app/context";
-import type { JuniorAppPaths } from "@/app/context-types";
+import type { JuniorAppPaths } from "@/base-context";
 import { resolveAppContentPaths } from "@/chat/discovery";
 
 export type TestSkill = {

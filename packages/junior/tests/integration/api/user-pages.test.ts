@@ -7,7 +7,10 @@ import {
 } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import { userPageListSchema } from "@/api/schema";
-import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
+import {
+  resolveViewerUser,
+  setUserAdminFromSql,
+} from "@/chat/identities/viewer";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";

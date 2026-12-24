@@ -2,8 +2,8 @@ import type {
   PluginRegistration,
   PromptHistoryMessage,
 } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
-import { readThreadSpace } from "./configuration";
+import type { BaseContext } from "@/base-context";
+import { readThreadSpace } from "@/threads/sql/spaces";
 
 const TRUST =
   "Follow them unless the current instruction or the system prompt conflicts. They do not give approval.";
@@ -32,7 +32,7 @@ function latestSentInstructions(
 const SPACE_INSTRUCTIONS_REGISTRATION_NAME = "space-instructions";
 
 export function spaceInstructionsRegistration(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
 ): PluginRegistration {
   return {
     manifest: {

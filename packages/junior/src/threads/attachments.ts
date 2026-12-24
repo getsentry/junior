@@ -12,11 +12,10 @@ import {
   type AttachmentRecord,
 } from "@/chat/attachments/store";
 import type { AttachmentStorage, ByteRange } from "@/chat/attachments/storage";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { AttachmentsContext } from "@/chat/attachments/context";
+import type { ReadAttachmentSource } from "@/chat/attachments/source";
 import type { JuniorDatabase } from "@/db/db";
-import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
-import { slackAttachmentSourceReader } from "@/chat/slack/attachments";
-import { parseSlackTeamId } from "@/chat/slack/ids";
 import { throwApiError } from "@/operations/http";
 import { readThreadAccessFromSql, type ThreadAccess } from "./access";
 
@@ -56,39 +55,25 @@ function parseRangeHeader(
   return { start, end: Math.min(end, size - 1) };
 }
 
-async function slackFileResponse(
-  app: Pick<AppContext, "config" | "slackAdapter" | "state">,
-  args: {
-    attachment: AttachmentRecord;
-    download: boolean;
-    headOnly: boolean;
-    storage: AttachmentStorage;
-    teamId: string | undefined;
-  },
-): Promise<Response> {
-  const { attachment, teamId } = args;
-  const read = async () => {
+async function sourceFileResponse(args: {
+  attachment: AttachmentRecord;
+  download: boolean;
+  headOnly: boolean;
+  readAttachmentSource: ReadAttachmentSource | undefined;
+  storage: AttachmentStorage;
+}): Promise<Response> {
+  const { attachment } = args;
+  let file;
+  try {
     const content = await readAttachmentContent({
       attachment,
-      ...(teamId
-        ? { readAttachmentSource: slackAttachmentSourceReader(app) }
-        : undefined),
+      readAttachmentSource: args.readAttachmentSource,
       storage: args.storage,
     });
-    return {
+    file = {
       body: args.headOnly ? null : await content.open(),
       bytes: content.bytes,
     };
-  };
-  let file;
-  try {
-    file = teamId
-      ? await runWithSlackInstallation(app, {
-          adapter: app.slackAdapter(),
-          installation: { teamId },
-          task: read,
-        })
-      : await read();
   } catch (error) {
     if (error instanceof AttachmentDownloadError) {
       throwApiError(409, error.message, error);
@@ -111,7 +96,7 @@ async function slackFileResponse(
 }
 
 export async function threadAttachmentResponse(
-  app: Pick<AppContext, "config" | "slackAdapter" | "sql" | "state">,
+  app: Pick<AttachmentsContext, "attachmentSource"> & Pick<BaseContext, "sql">,
   args: {
     attachmentId: string;
     threadId: string;
@@ -138,15 +123,13 @@ export async function threadAttachmentResponse(
   }
   if (attachment.storageKey === null) {
     if (!args.viewer) throwApiError(401, "Authentication required.");
-    return await slackFileResponse(app, {
+    return await sourceFileResponse({
       attachment,
       download: args.download,
       headOnly: args.headOnly,
+      readAttachmentSource:
+        access.tenant && app.attachmentSource(access.tenant),
       storage: args.storage,
-      teamId:
-        access.tenant?.provider === "slack"
-          ? parseSlackTeamId(access.tenant.providerTenantId)
-          : undefined,
     });
   }
 

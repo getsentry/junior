@@ -5,13 +5,13 @@ import {
   getDashboardInboxItemLink,
   getDashboardInboxItemSnoozeLink,
 } from "@/chat/dashboard-link";
-import { isInboxItemForEveryone } from "@/inbox/access";
+import { isInboxItemForEveryone } from "@/inbox-items/access";
 import {
   INBOX_ITEM_REPLIED_REASON,
   type InboxItem,
   type InboxItemAssignee,
-} from "@/inbox/store";
-import { escapeSlackMrkdwnText } from "@/chat/slack/mrkdwn";
+} from "@/inbox-items/store";
+import { escapeSlackMrkdwnText } from "@/chat/slack-format/mrkdwn";
 import { normalizeSlackReplyMarkdown } from "@/chat/slack/reply-markdown";
 import {
   buildSlackUserInputForm,
@@ -21,8 +21,11 @@ import {
 import { buttonUserInputField } from "@/questions/user-input-request";
 import { safeLinkUrl } from "@/net/link-url";
 import { inboxItemQuestion } from "@/questions/request";
-import { subjectKindActionLabel, subjectKindActions } from "@/inbox/subjects";
-import { inboxItemHeadline } from "@/inbox/subject-heads";
+import {
+  subjectKindActionLabel,
+  subjectKindActions,
+} from "@/inbox-items/subjects";
+import { inboxItemHeadline } from "@/inbox-items/subject-heads";
 
 export const SLACK_INBOX_ITEM_VIEW_ID = "junior_review_item";
 const ACTION_ID_PREFIX = "junior_review_item:";

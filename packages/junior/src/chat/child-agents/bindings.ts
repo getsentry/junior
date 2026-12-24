@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 import { agentBindingSchema, type AgentBinding } from "./types";
@@ -14,7 +14,7 @@ function bindingFromRow(
 }
 
 export async function getAgentBinding(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     name: string;
     parentThreadId: string;
@@ -34,7 +34,7 @@ export async function getAgentBinding(
 }
 
 export async function findChildAgentThreadId(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     parentThreadId: string;
     target: string;

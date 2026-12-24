@@ -16,11 +16,11 @@ import {
   juniorThreads,
   juniorMessageAttachments,
 } from "@/db/schema";
-import type { SandboxFileUpload } from "@/chat/sandbox/file-uploads";
+import type { SandboxFileUpload } from "@/chat/attachments/sandbox-file-upload";
 import {
   threadDetailTouch,
   touchThreadDetail,
-} from "@/threads/sql/detail-version";
+} from "@/db/thread-detail-version";
 import { mapBounded } from "@/fan-out";
 import {
   AttachmentSourceUnavailableError,

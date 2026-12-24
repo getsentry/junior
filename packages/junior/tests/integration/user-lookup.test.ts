@@ -1,4 +1,4 @@
-import { createToolState } from "@/chat/tool-support/tool-state";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 import { createTools } from "@/app/tool-support/create-tools";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { eq } from "drizzle-orm";

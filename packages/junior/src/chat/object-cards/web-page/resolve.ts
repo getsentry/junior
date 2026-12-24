@@ -12,7 +12,7 @@ import {
   oembedRequestUrl,
   parseOembedResponse,
 } from "@/chat/object-cards/web-page/oembed";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 export const MAX_WEB_PAGE_BYTES = 256 * 1024;
 const FETCH_TIMEOUT_MS = 3_000;
@@ -90,7 +90,7 @@ async function readMetaTags(
 }
 
 function thumbnailPath(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   images: string[],
   base: string,
 ) {
@@ -104,7 +104,7 @@ function thumbnailPath(
 }
 
 async function loadWebPage(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   url: URL,
 ): Promise<{ value: ObjectAnnotation | null; ttlMs: number }> {
   const oembed = await readOembed(url);
@@ -130,7 +130,7 @@ async function loadWebPage(
 }
 
 async function resolveWebPageLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   state: StateAdapter,
   url: URL,
   cacheOnly: boolean,

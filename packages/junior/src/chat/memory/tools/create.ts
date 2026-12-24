@@ -8,7 +8,7 @@ import {
 import * as z from "zod";
 import type { CreateMemoryInput } from "../store";
 import { parseCreateMemoryRequest, parseMemoryReview } from "../agent";
-import type { MemoryKind } from "../types";
+import type { MemoryKind } from "@/db/memory";
 import {
   asToolInputError,
   compactMemory,

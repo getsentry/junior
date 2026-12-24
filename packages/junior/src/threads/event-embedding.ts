@@ -12,7 +12,8 @@ import {
   juniorThreadEventLexemes,
   juniorThreadEvents,
 } from "@/db/schema";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { mapBounded } from "@/fan-out";
 import { logInfo, withSpan } from "@/chat/logging";
 import { withLock } from "@/chat/state/locks";
@@ -139,7 +140,8 @@ async function embedMissingThreadEvents(
 }
 
 export async function indexThreadEvents(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     embeddingModelId: string | undefined;
@@ -208,7 +210,8 @@ const indexEventsPayloadSchema = z
   .strict();
 
 export function eventSearchRegistration(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   options: {
     embeddingModelId: string | undefined;
   },

@@ -8,15 +8,15 @@ import {
   juniorInboxItems,
   juniorQuestions,
 } from "@/db/schema";
-import { inboxItemVisibleTo, type InboxItemReader } from "./access";
-import { joinInboxItemOwner } from "./owner";
-import { inboxItemTitle, itemQuestion } from "./question-content";
-import { ownerThreadId, type InboxItem } from "./store";
+import { inboxItemVisibleTo, type InboxItemReader } from "@/inbox-items/access";
+import { joinInboxItemOwner } from "@/inbox-items/owner";
+import { inboxItemTitle, itemQuestion } from "@/inbox-items/question-content";
+import { ownerThreadId, type InboxItem } from "@/inbox-items/store";
 import {
   inboxItemHeadline,
   readInboxItemHeads,
   type InboxItemHead,
-} from "./subject-heads";
+} from "@/inbox-items/subject-heads";
 import { subjectKindPlugin } from "@/db/subject";
 
 const RELATED_ITEM_LIMIT = 10;

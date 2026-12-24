@@ -1,18 +1,20 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import type { BotConfig } from "@/chat/config";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import { logWarn } from "@/chat/logging";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
   requestBackgroundCompaction,
   SNAPSHOT_TTL_MS,
   type BackgroundRequestPrefix,
-} from "@/chat/services/background-compaction";
-import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
+} from "@/chat/compaction/background-compaction";
+import type { BackgroundCompactionQueue } from "@/chat/compaction/background-compaction-queue";
 import {
   getAgentBackgroundCompactionMarkTokens,
   getAgentIdleCompactionMarkTokens,
-} from "@/chat/services/context-budget";
+} from "@/chat/pi/context-budget";
 import type { EngineContext } from "@/core/engine-context";
 import { loadAgentHistory } from "@/core/history/read";
 import { findRefusedReplySeqs } from "@/delivery/reply-failed";
@@ -20,13 +22,15 @@ import type { ModelCallRequest } from "@/core/turn/advance";
 import type { TurnEndReport } from "@/core/turn/end-report";
 
 export type TurnBackgroundCompactionDeps = {
-  app: Pick<AppContext, "state" | "stores" | "gatewayProviderCopies">;
+  app: Pick<BaseContext, "state"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext;
   bot: Pick<BotConfig, "contextWindowTokens">;
   queue: BackgroundCompactionQueue | undefined;
 };
 
 export type TurnEndCompactionDeps = TurnBackgroundCompactionDeps & {
-  app: Pick<AppContext, "config">;
+  app: Pick<BaseContext, "config">;
 };
 
 type TurnRequestPrefix = BackgroundRequestPrefix & {

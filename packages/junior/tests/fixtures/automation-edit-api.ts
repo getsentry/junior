@@ -5,7 +5,7 @@ import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import { automationEditSchema } from "@/automations/schema";
 import { migrateSchema } from "@/threads/sql/migrations";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { createEventAutomation } from "@/automations/events/store";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { createConfiguredJuniorSqlFixture } from "./sql";

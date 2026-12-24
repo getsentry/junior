@@ -9,7 +9,7 @@ import {
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueThread,
-} from "@/threads/web-input";
+} from "@/threads/actions/web-input";
 import { juniorIdentities } from "@/db/schema";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { createThreadFixture } from "../../../fixtures/thread";

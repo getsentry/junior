@@ -10,7 +10,7 @@ import {
 import { eq } from "drizzle-orm";
 import { juniorThreads } from "@/db/schema";
 import * as Sentry from "@/chat/sentry";
-import { findTurnRequester } from "@/turn-steps/requester";
+import { findTurnRequester } from "@/turn-records/requester";
 import { turnToolHooks } from "@/turn-steps/tool-hooks";
 import { createTurnToolReview } from "@/turn-steps/tool-review";
 import type { ToolDefinition } from "@/core/tool";
@@ -18,6 +18,7 @@ import type { TestToolsBuilder } from "../fixtures/turn-engine";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { mockGuardianModel } from "../fixtures/guardian-model";
 import { createAssistantMessage } from "../fixtures/model-stream";
+import { createEngineFixture } from "../fixtures/engine";
 import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -55,10 +56,6 @@ beforeEach(() => {
   if (client) Sentry.setCurrentClient(client);
   spans.length = 0;
   events.length = 0;
-});
-
-afterEach(async () => {
-  await harness.close();
 });
 
 function lookupTool(failure?: Error): ToolDefinition {
@@ -175,6 +172,10 @@ function toolSpan() {
 }
 
 describe("the tool-call spans of a core Turn", () => {
+  afterEach(async () => {
+    await harness.close();
+  });
+
   it("records a call's tool and the metadata of its arguments and result in a private Conversation", async () => {
     await runLookup([lookupTool()]);
 
@@ -267,5 +268,48 @@ describe("the tool-call spans of a core Turn", () => {
       "app.guardian.decision": "deny",
       "app.guardian.rule": "data_exposure",
     });
+  });
+});
+
+describe("the span of a tool call that a plugin hook refuses", () => {
+  it("records the refusal's error type and reason and sends no error event, directly and from a script", async () => {
+    const fixture = await createEngineFixture();
+    fixture.model.reply(
+      {
+        text: "",
+        toolCalls: [{ name: "bash", arguments: { command: "sleep 240" } }],
+      },
+      {
+        text: "",
+        toolCalls: [
+          {
+            name: "codemode",
+            arguments: {
+              code: 'return await tools.bash({ command: "sleep 60" });',
+            },
+          },
+        ],
+      },
+      "Done.",
+    );
+    await fixture.mention({ text: "Wait for it.", ts: "1712345.000100" });
+    await fixture.drain();
+
+    const refusal = {
+      "error.type": "tool_input_error",
+      "app.tool_error.reason": "bash_sleep",
+    };
+    expect(
+      toolSpans()
+        .map((span) => span.attributes)
+        .filter((attributes) => attributes?.["gen_ai.tool.name"] === "bash"),
+    ).toEqual([
+      expect.objectContaining(refusal),
+      expect.objectContaining({
+        ...refusal,
+        "gen_ai.tool.dispatcher.name": "codemode",
+      }),
+    ]);
+    expect(events).toEqual([]);
   });
 });

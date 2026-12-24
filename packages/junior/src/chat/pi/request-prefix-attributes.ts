@@ -1,6 +1,6 @@
 import { createHash, type Hash } from "node:crypto";
 import type { ImageContent } from "@earendil-works/pi-ai";
-import { estimateImageTokens } from "@/chat/services/token-estimate";
+import { estimateImageTokens } from "@/chat/pi/token-estimate";
 
 const HASH_HEX_CHARS = 16;
 const MESSAGE_SEPARATOR = "\n";

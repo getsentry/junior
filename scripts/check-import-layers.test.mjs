@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   findLayerCrossings,
+  findLayerLoop,
   findUnplacedFolders,
 } from "./check-import-layers.mjs";
 
@@ -45,4 +46,19 @@ test("reports a folder that has no layer", () => {
     ]),
     ["chat/polls", "polls"],
   );
+});
+
+test("reports the imports of a loop between folders of one layer", () => {
+  const imports = new Map([
+    ["chat/images/read.ts", ["chat/images/ids.ts", "chat/pi/client.ts"]],
+    ["chat/pi/client.ts", ["chat/logging.ts", "threads/store.ts"]],
+    ["threads/store.ts", ["chat/pi/client.ts", "db/db.ts"]],
+  ]);
+  assert.deepEqual(findLayerLoop(imports, "shared services"), [
+    "packages/junior/src/chat/pi/client.ts -> packages/junior/src/threads/store.ts",
+    "packages/junior/src/threads/store.ts -> packages/junior/src/chat/pi/client.ts",
+  ]);
+  assert.deepEqual(findLayerLoop(imports, "base"), []);
+  imports.set("threads/store.ts", ["db/db.ts"]);
+  assert.deepEqual(findLayerLoop(imports, "shared services"), []);
 });

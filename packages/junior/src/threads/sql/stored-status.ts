@@ -8,13 +8,13 @@ import {
   type SQL,
 } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { AUTH_WAIT_REASON_PREFIX } from "@/chat/services/auth-pause";
+import { AUTH_WAIT_REASON_PREFIX } from "@/chat/credentials/auth-pause";
 import type { RecordTurnsChanged } from "@/core/engine-context";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnState } from "@/db/schema/turns";
-import type { StoredThreadStatus } from "@/threads/store";
-import { nextDetailVersion } from "./detail-version";
+import type { StoredThreadStatus } from "@/records/thread-values";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 import { coreInputWaitsWhere } from "./status";
 
 export function threadStatusColumn(thread: {

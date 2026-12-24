@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import {
@@ -24,7 +25,7 @@ const RECENT_RUN_LIMIT = 10;
 
 export function registerGetAutomationTool(
   server: McpServer,
-  { app, user }: McpToolContext,
+  { app, user }: McpToolContext<AppContext>,
 ): void {
   server.registerTool(
     "getAutomation",

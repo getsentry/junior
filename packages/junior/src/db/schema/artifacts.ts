@@ -13,7 +13,7 @@ import {
 import {
   ARTIFACT_PUBLISH_STATUSES,
   type ArtifactManifest,
-} from "@/artifacts/types";
+} from "@/db/artifact";
 import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";

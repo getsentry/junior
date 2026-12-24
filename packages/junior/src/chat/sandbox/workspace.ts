@@ -1,10 +1,4 @@
-export type SandboxNetworkPolicy =
-  | "allow-all"
-  | {
-      credentialEgress?: { credentialToken: string; domains: string[] };
-      traceHeaders?: { domains: string[]; headers: Record<string, string> };
-    };
-
+import type { SandboxNetworkPolicy } from "@/chat/egress/network-policy";
 export interface SandboxCommandResult {
   exitCode: number;
   stderr: string;
@@ -115,7 +109,7 @@ export interface SandboxSession extends SandboxWorkspace {
   }): Promise<{ snapshotId: string }>;
   stop(): Promise<unknown>;
   update(
-    params: { networkPolicy?: SandboxNetworkPolicy; persistent?: boolean },
+    params: { networkPolicy?: SandboxNetworkPolicy; persistent?: true },
     options?: { signal?: AbortSignal | undefined },
   ): Promise<void>;
   writeFiles(

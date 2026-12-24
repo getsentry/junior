@@ -15,7 +15,7 @@ import {
   MUTATION_LOCK_TTL_MS,
   withLock,
 } from "@/chat/state/locks";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 const KEY_PREFIX = "oauth-token";
 const BUFFER_MS = 24 * 60 * 60 * 1000;
@@ -32,11 +32,11 @@ function refreshLockKey(userId: string, provider: string): string {
 }
 
 export class StateAdapterTokenStore implements UserTokenStore {
-  private readonly app: Pick<AppContext, "config">;
+  private readonly app: Pick<BaseContext, "config">;
   private readonly state: StateAdapter;
   private readonly secrets: EncryptedState;
 
-  constructor(app: Pick<AppContext, "config">, stateAdapter: StateAdapter) {
+  constructor(app: Pick<BaseContext, "config">, stateAdapter: StateAdapter) {
     this.app = app;
     this.state = stateAdapter;
     this.secrets = createEncryptedState(app, stateAdapter);

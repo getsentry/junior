@@ -1,16 +1,18 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { and, eq } from "drizzle-orm";
 import {
   getDispatchThreadId,
   getDispatchRecord,
-} from "@/chat/agent-dispatch/store";
+} from "@/chat/dispatches/store";
 import {
   existingThreadId,
   recordAutomationExecution,
 } from "@/automations/execution-stats";
 import { threadCostOf } from "@/automations/run-cost";
 import { automationVersionOf } from "@/automations/versions";
-import type { EventAutomation } from "@/automations/events/types";
+import type { EventAutomation } from "@/db/event-automation";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorAutomations } from "@/db/schema/automations";
@@ -44,7 +46,9 @@ export async function recordEventAutomationRunStarted(
 const MISSING_DISPATCH_GRACE_MS = 5 * 60_000;
 
 export async function settleEventAutomationRuns(
-  app: Pick<AppContext, "apns" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {

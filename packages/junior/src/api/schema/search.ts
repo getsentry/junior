@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { TODO_STATUSES } from "@/chat/todos/types";
+import { TODO_STATUSES } from "@/db/schema/todo-status";
 
 const SEARCH_SOURCES = [
   "inboxItems",

@@ -1,7 +1,9 @@
 import * as Sentry from "@/chat/sentry";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
-function getSentryOrgSlug(app: Pick<AppContext, "config">): string | undefined {
+function getSentryOrgSlug(
+  app: Pick<BaseContext, "config">,
+): string | undefined {
   return app.config.deployment.sentryOrgSlug;
 }
 
@@ -25,7 +27,7 @@ function buildSentryWebBaseUrl(dsn: {
 }
 
 function buildSentryOrgPath(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   args: {
     path: string;
     query?: Record<string, string>;
@@ -59,7 +61,7 @@ function buildSentryOrgPath(
 }
 
 export function buildSentryThreadUrl(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   threadId: string,
 ): string | undefined {
   return buildSentryOrgPath(app, {
@@ -68,7 +70,7 @@ export function buildSentryThreadUrl(
 }
 
 export function buildSentryEventUrl(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   eventId: string,
 ): string | undefined {
   return buildSentryOrgPath(app, {
@@ -78,7 +80,7 @@ export function buildSentryEventUrl(
 }
 
 export function formatSentryEventReference(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   eventId: string,
 ): string {
   const reference = `event_id=${eventId}`;

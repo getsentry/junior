@@ -7,13 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { connectionListSchema } from "@/api/schema";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
-import { legacyWebActorUserId } from "@/threads/legacy-web-actor-id";
+import { legacyWebActorUserId } from "@/chat/credentials/legacy-web-actor-id";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
 import {
   getMcpStoredOAuthCredentials,
   putMcpStoredOAuthCredentials,
 } from "@/chat/mcp/auth-store";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { juniorIdentities } from "@/db/schema";
 import { GET as handleOAuthCallback } from "@/handlers/oauth-callback";
 import {

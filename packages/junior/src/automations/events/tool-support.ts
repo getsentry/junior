@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import type { AnnotatedObject } from "@sentry/junior-plugin-api";
 import {
   agentEventKeys,
@@ -9,7 +11,7 @@ import {
 import * as z from "zod";
 import { getDashboardTaskLink } from "@/chat/dashboard-link";
 import type { StoredEventAutomation } from "@/automations/events/store";
-import type { EventAutomation } from "@/automations/events/types";
+import type { EventAutomation } from "@/db/event-automation";
 import {
   eventNamespaceSchema,
   automationEventCatalog,
@@ -203,7 +205,7 @@ export function describeEventAutomationTrigger(
 }
 
 export function compactEventAutomation(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   task: StoredEventAutomation,
   catalog: EventCatalog,
   isCreator: boolean,
@@ -241,10 +243,9 @@ export function compactEventAutomation(
 }
 
 export async function eventAutomationToolResult(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
-  >,
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   task: StoredEventAutomation,
   catalog: EventCatalog,

@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { and, eq, inArray } from "drizzle-orm";
 import { codeChangeUrl } from "@/chat/plugins/code-links";
@@ -55,7 +55,7 @@ export function codeChangeSubjectKinds(
 }
 
 export async function readSubjectLinks(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   items: readonly InboxItemLinkSource[],
 ): Promise<Map<string, string>> {

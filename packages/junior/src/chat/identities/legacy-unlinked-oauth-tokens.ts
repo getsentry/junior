@@ -2,15 +2,16 @@
  * TODO(dcramer): Delete this one-time migration of unlinked OAuth tokens
  * after it completes everywhere.
  */
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import { legacyWebActorUserId } from "@/threads/legacy-web-actor-id";
+import { legacyWebActorUserId } from "@/chat/credentials/legacy-web-actor-id";
 import { StateAdapterTokenStore } from "@/chat/credentials/state-adapter-token-store";
 import { mapBounded } from "@/fan-out";
 import { withSpan } from "@/chat/logging";
 import { getOAuthAccountProviders } from "@/chat/plugins/credential-hooks";
-import { isNativeIdentityProvider } from "./identity";
+import { isNativeIdentityProvider } from "@/records/identity";
 
 const KEY_PREFIX = "junior:identities:legacy_unlinked_oauth_tokens";
 const DONE_KEY = `${KEY_PREFIX}:done`;
@@ -25,7 +26,7 @@ const PAGE_SIZE = 100;
 type UserPageRow = { email: string; id: string; slackUserIds: string[] };
 
 async function listUserPage(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   afterUserId: string,
 ): Promise<UserPageRow[]> {
   const db = app.sql.db();
@@ -61,7 +62,7 @@ async function listUserPage(
 }
 
 async function listLinkedProviders(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   userIds: string[],
   providers: string[],
 ): Promise<Set<string>> {
@@ -103,7 +104,8 @@ async function expireUserTokens(
 }
 
 export async function runLegacyUnlinkedOAuthTokenExpiry(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
 ): Promise<void> {
   const { state } = app;
   if (await state.get(DONE_KEY)) return;

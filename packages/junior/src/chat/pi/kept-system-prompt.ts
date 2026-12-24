@@ -12,11 +12,11 @@ import type {
   SimpleStreamOptions,
 } from "@earendil-works/pi-ai/compat";
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { withGatewayOnly } from "@/chat/gateway-providers/routing";
 import { logWarn } from "@/chat/logging";
 import * as Sentry from "@/chat/sentry";
-import { createAssistantProviderError } from "@/chat/services/provider-error";
+import { createAssistantProviderError } from "@/chat/pi/provider-error";
 import { gatewayFinalProvider } from "./gateway-routing-attributes";
 import { providerCacheTtlMs } from "./prompt-cache-ttl";
 import type { ModelStream } from "./model-streams";
@@ -47,7 +47,7 @@ function logFailure(error: unknown) {
 }
 
 async function readKept(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   key: string,
 ): Promise<Kept | undefined> {
   const stored = await app.state.get(key);
@@ -57,7 +57,7 @@ async function readKept(
 }
 
 async function writeKept(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   key: string,
   ttlMs: number,
   kept: Kept,
@@ -144,7 +144,7 @@ function routedOptions(
 }
 
 export function withKeptSystemPrompt(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   stream: ModelStream,
 ): ModelStream {
   return (model, context, options) => {

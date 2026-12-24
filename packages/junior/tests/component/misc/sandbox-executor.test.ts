@@ -14,8 +14,11 @@ import { createInProcessQueue } from "../../fixtures/in-process-queue";
 import { useDatabase } from "../../fixtures/sql";
 import { fakeVercelSandboxProvider } from "../../fixtures/vercel-sandbox";
 import { SANDBOX_WORKSPACE_ROOT, sandboxSkillDir } from "@/chat/sandbox/paths";
-import type { SandboxSession } from "@/chat/sandbox/workspace";
-import type { SkillMetadata } from "@/chat/skills";
+import type {
+  SandboxSession,
+  SandboxWorkspace,
+} from "@/chat/sandbox/workspace";
+import type { SkillMetadata } from "@/chat/skill-types";
 
 type StructuredSandboxResult = {
   details: Record<string, unknown>;
@@ -26,17 +29,16 @@ import {
   parseSandboxEgressCredentialToken,
   setSandboxEgressAuthRequiredSignal,
   setSandboxEgressPermissionDeniedSignal,
-} from "@/chat/sandbox/egress/session";
-import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/sandbox/egress/proxy-path";
+} from "@/chat/egress/session";
+import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/egress/proxy-path";
 import { createSandboxRuntime } from "@/chat/sandbox/session";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
-import { createWorkspace } from "@/workspaces/store";
-import type { Workspace } from "@/workspaces/types";
+import { createWorkspace } from "@/chat/sandbox/workspaces/store";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 import { juniorSnapshots } from "@/db/schema";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { setCachedSnapshot } from "@/chat/sandbox/snapshot/resolve";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
-import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { PluginCatalogConfig } from "@/chat/plugins/types";
@@ -2965,6 +2967,19 @@ describe("createTestSandbox", () => {
     expect(sandbox.extendTimeout).not.toHaveBeenCalled();
   });
 
+  it("creates sandboxes that stop one keepalive after the last activity", async () => {
+    const app = await useSandboxConfig({ keepAliveMs: 600_000 });
+    sandboxCreateMock.mockResolvedValue(makeSandbox("sbx_keepalive_timeout"));
+
+    const executor = createTestSandbox(app);
+    executor.configureSkills([]);
+    await executor.createSandbox();
+
+    expect(sandboxCreateMock).toHaveBeenCalledWith(
+      expect.objectContaining({ timeout: 600_000 }),
+    );
+  });
+
   it("checks work state only in a sandbox that the wake already acquired", async () => {
     const app = await useSandboxConfig();
     const runtime = createTestSandboxRuntime(app);
@@ -3253,74 +3268,70 @@ describe("createTestSandbox", () => {
   );
 
   it.each([
-    { persistent: false, workState: "1 1 0", keeps: true },
-    { persistent: false, workState: "1 0 1", keeps: true },
-    { persistent: false, workState: "1 0 0", keeps: false },
-    { persistent: true, workState: "1 0 0", keeps: false },
-    { persistent: true, workState: "0 0 0", keeps: false },
-    { persistent: true, workState: "", keeps: true },
+    { workStates: ["1 1 0"], keeps: true },
+    { workStates: ["1 0 1"], keeps: true },
+    { workStates: ["1 0 0"], keeps: false },
+    { workStates: ["1 1 0", "1 0 0"], keeps: true },
+    { workStates: ["1 0 1", "0 0 0"], keeps: true },
+    { workStates: ["1 1 0", ""], keeps: true },
   ])(
-    "keeps the files of a sandbox with work at risk for the next wake (persistent: $persistent, work state: $workState)",
-    async ({ persistent, workState, keeps }) => {
+    "keeps the files of a sandbox from its first wake with work at risk (work states: $workStates)",
+    async ({ workStates, keeps }) => {
       const createNetworkPolicy = vi.fn((egressId: string) => ({
         credentialEgress: {
           credentialToken: egressId,
           domains: ["api.example.com"],
         },
       }));
-      const firstSandbox = makeSandbox("sbx_work_at_risk", { persistent });
-      firstSandbox.update.mockImplementation(
-        async (params: { persistent?: boolean }) => {
-          if (params.persistent !== undefined) {
-            firstSandbox.persistent = params.persistent;
-          }
-        },
-      );
-      firstSandbox.runCommand.mockImplementation(
-        async (input: { args?: string[] }) => {
-          const checksWork = input.args?.some((arg) =>
-            arg.includes("unpushed="),
-          );
-          return {
-            exitCode: checksWork && !workState ? 1 : 0,
-            stdout: async () => (checksWork ? workState : ""),
-            stderr: async () => "",
-          };
-        },
-      );
-      sandboxGetMock.mockResolvedValueOnce(firstSandbox);
-      const firstWake = createTestSandboxRuntime(testApp(), {
-        sandboxId: "sbx_work_at_risk",
-        createNetworkPolicy,
-      });
-      firstWake.configureSkills([]);
-      await firstWake.ensureToolExecutors();
-      await firstWake.recordWorkState();
-      firstWake.close();
+      let persistent = false;
+      const persistenceUpdates: unknown[] = [];
+      for (const [index, workState] of workStates.entries()) {
+        const sandbox = makeSandbox("sbx_work_at_risk", { persistent });
+        sandbox.session.sessionId = `sbx_work_at_risk_session_${index}`;
+        sandbox.update.mockImplementation(
+          async (params: { persistent?: boolean }) => {
+            if (params.persistent === undefined) return;
+            persistenceUpdates.push(params);
+            sandbox.persistent = params.persistent;
+          },
+        );
+        sandbox.runCommand.mockImplementation(
+          async (input: { args?: string[] }) => {
+            const checksWork = input.args?.some((arg) =>
+              arg.includes("unpushed="),
+            );
+            return {
+              exitCode: checksWork && !workState ? 1 : 0,
+              stdout: async () => (checksWork ? workState : ""),
+              stderr: async () => "",
+            };
+          },
+        );
+        sandboxGetMock.mockResolvedValueOnce(sandbox);
+        const wake = createTestSandboxRuntime(testApp(), {
+          sandboxId: "sbx_work_at_risk",
+          createNetworkPolicy,
+        });
+        wake.configureSkills([]);
+        await wake.ensureToolExecutors();
+        await wake.recordWorkState();
+        wake.close();
+        persistent = sandbox.persistent;
+      }
 
-      const persistenceUpdates = firstSandbox.update.mock.calls.filter(
-        ([params]) => "persistent" in params,
-      );
       expect(persistenceUpdates).toEqual(
-        keeps === persistent
-          ? []
-          : [
-              [
-                keeps
-                  ? {
-                      persistent: true,
-                      snapshotExpiration: 4 * 24 * 60 * 60 * 1000,
-                      keepLastSnapshots: { count: 1, deleteEvicted: true },
-                    }
-                  : { persistent: false },
-                undefined,
-              ],
-            ],
+        keeps
+          ? [
+              {
+                persistent: true,
+                snapshotExpiration: 4 * 24 * 60 * 60 * 1000,
+                keepLastSnapshots: { count: 1, deleteEvicted: true },
+              },
+            ]
+          : [],
       );
 
-      const resumedSandbox = makeSandbox("sbx_work_at_risk", {
-        persistent: firstSandbox.persistent,
-      });
+      const resumedSandbox = makeSandbox("sbx_work_at_risk", { persistent });
       resumedSandbox.session.sessionId = "sbx_work_at_risk_next_session";
       sandboxGetMock.mockResolvedValueOnce(resumedSandbox);
       const nextWake = createTestSandboxRuntime(testApp(), {

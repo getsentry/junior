@@ -7,7 +7,7 @@ import {
   createContextImageFitter,
   fitModelImage,
 } from "@/chat/images/model-fit";
-import { readImageDimensions } from "@/chat/services/image-dimensions";
+import { readImageDimensions } from "@/chat/pi/image-dimensions";
 
 async function png(width: number, height: number): Promise<ImageContent> {
   const data = await sharp({

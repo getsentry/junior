@@ -1,4 +1,5 @@
-import { getHeaderString, SlackActionError } from "@/chat/slack/client";
+import { getHeaderString } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 
 export function getSlackApiErrorCode(error: unknown): string | undefined {
   if (!error || typeof error !== "object") {

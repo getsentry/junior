@@ -4,7 +4,7 @@ import { withSpan } from "@/chat/logging";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createSearchMcpToolsTool } from "@/chat/tools/skill/search-mcp-tools";
 import { useSentryCapture } from "../../fixtures/sentry";
-import { createToolState } from "@/chat/tool-support/tool-state";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 
 function fakeManager(tools: ManagedMcpTool[]) {
   return {
