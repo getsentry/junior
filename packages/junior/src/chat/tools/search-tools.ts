@@ -156,7 +156,12 @@ function renderSearchToolsDescription(knownSources: SourceSummary[]): string {
   return [
     intro,
     "Available sources:",
-    ...knownSources.map((source) => `- ${source.id}: ${source.description}`),
+    ...knownSources
+      .filter(({ id }) => !isMcpSource(id))
+      .map((source) => `- ${source.id}: ${source.description}`),
+    ...(knownSources.some(({ id }) => isMcpSource(id))
+      ? ["- mcp: MCP providers. List it to see each one."]
+      : []),
   ].join("\n");
 }
 

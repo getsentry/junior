@@ -240,6 +240,25 @@ describe("searchTools in an MCP provider", () => {
     ).toBe(true);
   });
 
+  it("names the MCP providers in the source mcp, not in its description", async () => {
+    const searchTools = createSearchToolsTool(
+      testApp(),
+      capabilityPool({
+        skills: [],
+        catalogTools: catalog(),
+        mcpProviders: [{ provider: "tracker", description: "Issue tracker" }],
+      }),
+      { owner: "none" },
+    );
+
+    expect(searchTools.description).toContain("- github: GitHub issues");
+    expect(searchTools.description).toContain("- mcp: ");
+    expect(searchTools.description).not.toContain("tracker");
+    expect((await searchTools.execute!({ source: "mcp" }, {})).results).toEqual(
+      [expect.objectContaining({ id: "mcp:tracker", source: "mcp:tracker" })],
+    );
+  });
+
   it("connects no provider and lists no provider tools when the search has no source", async () => {
     const { manager, searchTools } = trackerSearch();
     await searchTools.execute!({ source: "mcp:tracker", intent: "bugs" }, {});
