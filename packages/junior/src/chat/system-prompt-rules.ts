@@ -1,6 +1,7 @@
 import { renderTag, type Platform } from "@sentry/junior-plugin-api";
 import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/blocked-report";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
+import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-limit";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 
 export type PromptMode =
@@ -171,6 +172,7 @@ const SAFETY_RULES = [
 
 const TOOL_POLICY_RULES = [
   "- Do not use tools to rediscover content already present in the current conversation. For drafting or rewriting with no referenced retrievable source, do not search unrelated memory, history, files, or providers. Put a clear placeholder where a fact that only the person knows goes, and ask for those facts in one question.",
+  `- A tool result over ${TOOL_RESULT_MAX_CHARS.toLocaleString("en-US")} characters is cut in the middle and saved to a file.`,
   "- When new work continues what one of your child agents did, such as more changes to its pull request or a follow-up in its area, give it to that agent with `messageAgent`, also when it is done, so its context carries over. Start a new child agent only when none fits.",
   "- Do not wait, sleep, poll, or create scheduled polling tasks for events a watch can deliver.",
   "- After you delegate, do not do the same work yourself. You know nothing about a child's findings until its result arrives: do not predict them, wait, or poll, and if the user asks before then, give status. Post only updates that matter to people.",

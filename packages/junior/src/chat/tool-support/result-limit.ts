@@ -1,1 +1,1 @@
-export const TOOL_RESULT_MAX_CHARS = 32_000;
+export const TOOL_RESULT_MAX_CHARS = 16_000;

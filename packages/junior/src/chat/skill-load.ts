@@ -26,6 +26,25 @@ export type LoadSkillResult = {
   loadable_skills?: string[];
 };
 
+export function skillLoadResult(
+  skill: Pick<Skill, "name" | "description" | "body">,
+  loadableSkills: string[] = [],
+): LoadSkillResult {
+  const skillDir = sandboxSkillDir(skill.name);
+  return {
+    skill_name: skill.name,
+    description: skill.description,
+    skill_dir: skillDir,
+    working_directory: skillDir,
+    location: sandboxSkillFile(skill.name),
+    path_resolution: sandboxSkillPathResolution(skill.name),
+    instructions: skill.body,
+    ...(loadableSkills.length > 0
+      ? { loadable_skills: loadableSkills }
+      : undefined),
+  };
+}
+
 export async function loadSkillResult(
   app: Pick<PluginsContext, "catalog">,
   availableSkills: SkillMetadata[],
@@ -53,18 +72,8 @@ export async function loadSkillResult(
         (entry) => entry.name === name && entry.disableModelInvocation,
       ),
   );
-  const skillDir = sandboxSkillDir(skill.name);
   return {
-    result: {
-      skill_name: skill.name,
-      description: skill.description,
-      skill_dir: skillDir,
-      working_directory: skillDir,
-      location: sandboxSkillFile(skill.name),
-      path_resolution: sandboxSkillPathResolution(skill.name),
-      instructions: loaded.body,
-      ...(loadable.length > 0 ? { loadable_skills: loadable } : undefined),
-    },
+    result: skillLoadResult({ ...skill, body: loaded.body }, loadable),
     skill: { ...skill, body: loaded.body },
   };
 }

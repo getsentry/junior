@@ -21,6 +21,8 @@ and facts about their world. Plugins add guidance.
   follow text every time.
 - Steering text is plain. Each rule says what to do and, when that is not
   obvious, why, so the model can apply it to new cases.
+- The system prompt holds the rules and a fixed set of capabilities. It
+  does not list each installed skill, tool, or MCP provider.
 
 ## Rules
 
@@ -47,6 +49,13 @@ and facts about their world. Plugins add guidance.
 - When a person's input or an Automation names a skill, the runtime loads
   it before the first step and gives it in an `<invoked-skill>` block, so
   the model does not spend a step calling `loadSkill`.
+- Recalled context does not show two times. When the current history shows
+  an entry, a later Turn refers to it by its ID only. The runtime reads
+  what the history shows after compaction, not a stored list, so an entry
+  that compaction removed can show again.
+- A recalled memory has an ID with the prefix `memory:`. A changed memory
+  comes back with the same ID, marked as updated, with its new text or a
+  diff, whichever is shorter.
 
 ## Gaps
 
@@ -54,3 +63,4 @@ and facts about their world. Plugins add guidance.
   "briefly", and "as short as the job allows". The rules for child agents,
   Automation runs, and Quick questions use them. This breaks "length,
   count, and time are numbers".
+- `<available-skills>` lists each model-invocable skill in every Turn.

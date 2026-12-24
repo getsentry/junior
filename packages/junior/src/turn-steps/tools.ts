@@ -31,6 +31,7 @@ import {
   prepareCatalogToolCall,
   resolveCatalogToolCall,
 } from "@/chat/tool-runtime/catalog-tool-call";
+import { capabilityPool } from "@/chat/tool-runtime/capability-pool";
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-runtime/catalog-search";
 import {
   disabledToolMessage,
@@ -513,10 +514,15 @@ async function turnTools(
       ];
     }),
   );
-  const searchTools = createSearchToolsTool(deps.app, plan.catalogTools, {
-    cost: { threadId: turn.threadId, turnId: turn.turnId },
-    modelId: deps.app.config.bot.fastModelId,
-  });
+  const searchTools = createSearchToolsTool(
+    deps.app,
+    capabilityPool({
+      skills: skills.loadable,
+      catalogTools: plan.catalogTools,
+      mcpProviders: mcp.manager.getAvailableProviderCatalog(),
+    }),
+    { threadId: turn.threadId, turnId: turn.turnId },
+  );
   const executeTool = createExecuteToolTool();
   const catalogModelTools = new Map<string, AnyToolDefinition>([
     ...Object.entries(plan.directTools),

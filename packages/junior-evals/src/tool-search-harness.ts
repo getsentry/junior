@@ -1,5 +1,4 @@
 import {
-  createWebSource,
   defineJuniorPlugin,
   definePluginTool,
   pluginToolOutputSchema,
@@ -8,17 +7,12 @@ import { githubPlugin } from "@sentry/junior-github";
 import { createHarness, type DescribeEvalOptions } from "vitest-evals";
 import * as z from "zod";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { turnBehavior } from "@/threads/kind-behavior";
-import { createTools } from "@/app/tool-support/create-tools";
-import { createToolState } from "@/chat/tool-runtime/tool-state";
-import { planToolExposure } from "@/chat/tool-exposure";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
+import { buildCapabilityPool } from "@/cli/capability-pool";
 import {
   type CheckedOutput,
   expectedResultJudge,
 } from "./expected-result-judge";
-
-const THREAD_ID = "local:eval:tool-search";
 
 interface ToolSearchEvalInput {
   query: string;
@@ -94,45 +88,21 @@ async function buildSearchTools(): Promise<{
   const { context: app } = await createApp({
     plugins: defineJuniorPlugins([githubPlugin(), trackerPlugin]),
   });
-  const plan = planToolExposure(
-    createTools(
-      [],
-      {},
-      {
-        app,
-        turnTools: turnBehavior({
-          kind: "thread",
-          hasParent: false,
-          personInput: true,
-        }).tools,
-        threadId: THREAD_ID,
-        destination: { platform: "local", threadId: THREAD_ID },
-        egress: {
-          async fetch() {
-            return new Response("ok");
-          },
-        },
-        source: createWebSource(THREAD_ID, "public"),
-        workspace: {} as Parameters<typeof createTools>[2]["workspace"],
-      },
-      { toolState: createToolState() },
-    ),
-  );
-  const tool = createSearchToolsTool(app, plan.catalogTools, {
-    cost: { owner: "none" },
-    modelId: app.config.bot.fastModelId,
+  const { entries } = await buildCapabilityPool(app);
+  const tool = createSearchToolsTool(app, entries, {
+    owner: "none",
   });
-  return { modelId: app.config.bot.fastModelId, tool };
+  return { modelId: app.config.bot.decisionModelId, tool };
 }
 
 async function search(query: string, source: string | null) {
   searchToolsTool ??= buildSearchTools();
   const { modelId, tool } = await searchToolsTool;
-  const { tools } = (await tool.execute!(
+  const { results } = await tool.execute!(
     { query, source },
     { toolCallId: "tool-search-eval" },
-  )) as { tools: Array<{ tool_name: string }> };
-  return { found: tools.map(({ tool_name }) => tool_name), modelId };
+  );
+  return { found: results.map(({ id }) => id), modelId };
 }
 
 export const toolSearchHarness = createHarness<
