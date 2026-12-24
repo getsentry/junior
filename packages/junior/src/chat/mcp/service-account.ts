@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { randomUUID } from "node:crypto";
 import {
   auth,
@@ -76,7 +76,7 @@ function parseCredentials(
 }
 
 export async function getMcpServiceAccountCredentials(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   provider: string,
 ): Promise<McpServiceAccountCredentials | undefined> {
   const state = app.state;
@@ -93,7 +93,7 @@ export async function getMcpServiceAccountCredentials(
 }
 
 async function saveStaleCredentials(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   provider: string,
 ): Promise<void> {
   const state = app.state;
@@ -113,7 +113,7 @@ async function saveStaleCredentials(
 }
 
 export async function putMcpServiceAccountCredentials(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   provider: string,
   credentials: McpServiceAccountCredentials,
 ): Promise<void> {
@@ -124,14 +124,14 @@ export async function putMcpServiceAccountCredentials(
 }
 
 export async function deleteMcpServiceAccountCredentials(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   provider: string,
 ): Promise<void> {
   await app.state.delete(serviceAccountKey(provider));
 }
 
 function clientMetadata(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   redirectUrl: string,
 ): OAuthClientMetadata {
   return {
@@ -148,7 +148,7 @@ function reconnectMessage(provider: string): string {
 }
 
 export function createMcpServiceAccountClientProvider(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   provider: string,
   connected: McpServiceAccountCredentials,
 ): OAuthClientProvider {
@@ -292,7 +292,7 @@ export type McpServiceAccountSignInResult =
   | { ok: false; message: string };
 
 function signInProvider(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: {
     pending?: McpServiceAccountSignIn;
     redirectUrl: string;
@@ -353,7 +353,7 @@ function requireServiceAccountMcp(plugin: PluginDefinition) {
 }
 
 export async function startMcpServiceAccountSignIn(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: {
     plugin: PluginDefinition;
     redirectUrl: string;
@@ -388,7 +388,7 @@ export async function startMcpServiceAccountSignIn(
 }
 
 export async function finishMcpServiceAccountSignIn(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: {
     callback: URLSearchParams;
     connectedBy?: string;

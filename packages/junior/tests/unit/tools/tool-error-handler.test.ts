@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { withSpan } from "@/chat/logging";
 import { McpToolError } from "@/chat/mcp/errors";
 import { OAuthProviderError } from "@/chat/oauth-response";
-import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
-import { handleToolExecutionError } from "@/chat/tool-support/tool-error-handler";
+import { PluginCredentialFailureError } from "@/chat/credentials/plugin-credential-failure";
+import { handleToolExecutionError } from "@/chat/tool-runtime/tool-error-handler";
 import { useLogRecords } from "../../fixtures/logging";
 import { useSentryCapture } from "../../fixtures/sentry";
 

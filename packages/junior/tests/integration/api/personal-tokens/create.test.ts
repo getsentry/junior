@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { apiErrorSchema, createdPersonalTokenSchema } from "@/api/schema";
 import { useAppContext } from "../../../fixtures/app-context";
 

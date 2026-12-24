@@ -9,7 +9,7 @@ import { createAppSql } from "@/chat/db";
 import { loadConfig } from "@/config";
 import { juniorThreadEvents, juniorSqlSchema as schema } from "@/db/schema";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { projectThreadEvents } from "@/chat/pi/thread-events";
+import { projectThreadEvents } from "@/threads/pi-messages";
 import {
   buildJuniorSqlThread,
   createEmptyJuniorPostgresFixture,

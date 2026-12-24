@@ -24,7 +24,7 @@ const USER_CUSTOMIZATION_TOOL_SOURCE = {
   description: "Save how replies change for the current user.",
 } as const;
 
-function requireExperiment(app: AppContext): void {
+function requireExperiment(app: Pick<AppContext, "config">): void {
   if (!isExperimentalFeatureEnabled(app, "user-customization")) {
     throwApiError(404, "Resource not found.");
   }

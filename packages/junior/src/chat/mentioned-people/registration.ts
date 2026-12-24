@@ -1,5 +1,5 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { resolveMentions } from "@/chat/identities/mentions";
 
 const MENTIONED_PEOPLE_REGISTRATION_NAME = "mentioned-people";
@@ -7,7 +7,7 @@ const MENTIONED_PEOPLE_REGISTRATION_NAME = "mentioned-people";
 const LEAD = "The people that this request mentions:";
 
 export function mentionedPeopleRegistration(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
 ): PluginRegistration {
   return {
     manifest: {

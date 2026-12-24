@@ -5,7 +5,10 @@ import type { EngineContext } from "@/core/engine-context";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { juniorTurnOutbox } from "@/db/schema";
 import { deliverThread } from "@/delivery/deliver";
-import { watchDestination, watchDestinationKey } from "@/delivery/destination";
+import {
+  watchDestination,
+  watchDestinationKey,
+} from "@/chat/child-agents/update-destination";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { useAppContext } from "../fixtures/app-context";
 import { createAssistantMessage } from "../fixtures/model-stream";

@@ -7,7 +7,7 @@ import type { AppContext } from "@/app/context";
 import {
   parentMessageAuthor,
   parentTaskText,
-} from "@/chat/child-agents/parent-message";
+} from "@/turn-records/parent-task";
 import { readRootThread } from "@/chat/child-agents/root-thread";
 import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import type {

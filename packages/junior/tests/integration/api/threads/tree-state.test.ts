@@ -1,13 +1,13 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { setThreadArchive } from "@/threads/archive";
+import { setThreadArchive } from "@/threads/actions/archive";
 import {
   acceptedThreadMessageSchema,
   threadDetailReportSchema,
   threadFeedSchema,
   spaceListSchema,
 } from "@/api/schema";
-import type { StoredThreadStatus } from "@/threads/store";
+import type { StoredThreadStatus } from "@/records/thread-values";
 import { setThreadStatus } from "@/threads/sql/stored-status";
 import { spaceSchema } from "@/spaces/schema/space";
 import { juniorThreads } from "@/db/schema";

@@ -3,11 +3,9 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorPushTokens, juniorUsers } from "@/db/schema";
 import type { PUSH_TOKEN_KINDS } from "@/db/schema/push-tokens";
-import {
-  DEFAULT_NOTIFICATION_SCHEDULE,
-  notificationScheduleSchema,
-  type NotificationSchedule,
-} from "./schedule";
+import { DEFAULT_NOTIFICATION_SCHEDULE } from "./schedule";
+import type { NotificationSchedule } from "@/db/notification-schedule";
+import { notificationScheduleSchema } from "@/db/notification-schedule";
 
 export type ApnsEnvironment = "development" | "production";
 

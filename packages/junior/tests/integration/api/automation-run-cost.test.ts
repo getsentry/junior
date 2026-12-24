@@ -14,7 +14,7 @@ import { createSqlStore } from "@/threads/sql/store";
 import {
   resolveViewerUser,
   resolveViewerUserFromSql,
-} from "@/chat/plugins/viewer";
+} from "@/chat/identities/viewer";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorThreads } from "@/db/schema/threads";

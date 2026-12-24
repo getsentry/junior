@@ -6,7 +6,7 @@ import {
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
 import { CODE_MODE_SCRIPT_TIMEOUT_MS } from "@/chat/codemode/bridge";
-import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-cap";
+import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-limit";
 import type { AgentPrompt } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
 import { mockGuardianModel } from "../fixtures/guardian-model";

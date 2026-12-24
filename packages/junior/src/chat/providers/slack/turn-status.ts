@@ -1,26 +1,29 @@
 import type { AppContext } from "@/app/context-types";
 import { logException } from "@/chat/logging";
-import { isDmChannel } from "@/chat/slack/client";
+import { isDmChannel } from "@/chat/slack-format/ids";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { createSlackAdapterAssistantStatusSession } from "@/chat/slack/assistant-thread/status";
 import { createSlackAdapterStatusSender } from "@/chat/slack/assistant-thread/status-send";
 import {
   buildReportedProgressStatus,
   latestProgressStatus,
-} from "@/chat/runtime/report-progress";
+} from "@/chat/providers/slack/report-progress";
 import {
   EXECUTE_TOOL_NAME,
   toolInvocation,
-} from "@/chat/tool-support/catalog-tool-call";
+} from "@/chat/tool-runtime/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
 import type { JsonObject, JsonValue, ToolCall } from "@earendil-works/pi-ai";
-import { CODEMODE_TOOL_NAME, codeModeAttemptId } from "@/chat/codemode/result";
+import {
+  CODEMODE_TOOL_NAME,
+  codeModeAttemptId,
+} from "@/chat/tool-runtime/codemode-result";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { ToolResult } from "@/core/tool";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
 import { findOpenTurn, findTurn } from "@/core/turn/state";
-import { inputSource } from "@/turn-steps/input-source";
+import { inputSource } from "@/turn-records/input-source";
 import { readThreadCodeChannel } from "@/chat/slack/code-channel/thread";
 import {
   endCodeChannelTurn,

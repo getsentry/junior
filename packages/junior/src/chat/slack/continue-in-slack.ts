@@ -1,6 +1,5 @@
 import type { AppContext } from "@/app/context-types";
 import { and, eq } from "drizzle-orm";
-import type { ThreadAccess } from "@/threads/access";
 import type { Thread } from "@/threads/store";
 import {
   claimProviderThread,
@@ -13,8 +12,11 @@ import {
   parseSlackChannelId,
   type SlackChannelId,
   type SlackTeamId,
-} from "@/chat/slack/ids";
-import { escapeSlackMrkdwnText, formatSlackLink } from "@/chat/slack/mrkdwn";
+} from "@/chat/slack-format/ids";
+import {
+  escapeSlackMrkdwnText,
+  formatSlackLink,
+} from "@/chat/slack-format/mrkdwn";
 import {
   deleteSlackMessage,
   getSlackMessagePermalink,
@@ -24,7 +26,7 @@ import {
 import {
   parseSlackMessageTs,
   type SlackMessageTs,
-} from "@/chat/slack/timestamp";
+} from "@/chat/slack-format/timestamp";
 import {
   checkSlackChannelReadAccess,
   joinPublicChannelForRead,
@@ -50,27 +52,6 @@ export type ContinueInSlackResult =
     }
   | { message: string; status: "refused" }
   | { status: "busy" };
-
-export function isMovableToSlack(
-  thread: Pick<Thread, "threadId" | "location" | "parentThreadId">,
-): boolean {
-  return (
-    thread.threadId.startsWith("local:web:") &&
-    !thread.location &&
-    !thread.parentThreadId
-  );
-}
-
-export function canContinueInSlack(
-  thread: Pick<Thread, "threadId" | "location" | "parentThreadId">,
-  access: Pick<ThreadAccess, "isParticipant" | "visibility"> | undefined,
-): boolean {
-  return (
-    access?.isParticipant === true &&
-    access.visibility === "public" &&
-    isMovableToSlack(thread)
-  );
-}
 
 async function movedMessageText(
   app: Pick<AppContext, "config">,

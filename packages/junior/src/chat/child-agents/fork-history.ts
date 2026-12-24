@@ -1,7 +1,5 @@
-import type { AppContext } from "@/app/context-types";
-import { and, desc, eq, inArray, max, sql, type SQL } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import type { ThreadEvent } from "@/threads/history";
+import type { BaseContext } from "@/base-context";
+import { and, desc, eq, inArray, max } from "drizzle-orm";
 import { withThreadEventLock } from "@/thread-events/lock";
 import { appendHistoryBase } from "@/core/history/base";
 import {
@@ -14,9 +12,6 @@ import {
 } from "@/core/history/items";
 import { agentHistoryFromRow } from "@/core/history/rows";
 import { juniorThreadEvents } from "@/db/schema";
-
-export const FORK_INSTRUCTIONS =
-  "You are a fork of your parent agent. The messages before your first parent task are copied from the parent's conversation so you have its context. They are not your job: your job is the parent task below. Sandbox files, approvals, and credentials of the parent were not copied, and your sandbox is separate. Verify files in your own sandbox before you use them.";
 
 const PARENT_CALL_RESULT =
   "Your parent made this call, and its result goes to your parent.";
@@ -41,7 +36,7 @@ function toolCalls(row: EventRow): { id: string; name: string }[] {
 }
 
 async function forkHistoryBase(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   parentThreadId: string,
   parentToolCallId: string,
 ): Promise<HistoryBase> {
@@ -93,7 +88,7 @@ async function forkHistoryBase(
 }
 
 export async function commitForkHistory(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     childThreadId: string;
     parentThreadId: string;
@@ -108,30 +103,4 @@ export async function commitForkHistory(
   await withThreadEventLock(app.sql, args.childThreadId, () =>
     appendHistoryBase(app.sql, args.childThreadId, base, Date.now()),
   );
-}
-
-export function legacyIsInheritedForkHistory(
-  event: ThreadEvent,
-  firstEvent: ThreadEvent | undefined,
-): boolean {
-  return (
-    firstEvent !== undefined &&
-    event.seq > firstEvent.seq &&
-    event.createdAtMs < firstEvent.createdAtMs &&
-    (event.data.type === "assistant_message" ||
-      event.data.type === "tool_result")
-  );
-}
-
-const firstRow = alias(juniorThreadEvents, "first_event");
-
-export function legacyNotInheritedByForkChild(): SQL {
-  return sql`not coalesce(${juniorThreadEvents.createdAt} < (
-    select ${firstRow.createdAt}
-    from ${juniorThreadEvents} as ${sql.identifier("first_event")}
-    where ${firstRow.threadId} = ${juniorThreadEvents.threadId}
-      and ${firstRow.seq} < ${juniorThreadEvents.seq}
-    order by ${firstRow.seq}
-    limit 1
-  ), false)`;
 }

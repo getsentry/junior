@@ -5,7 +5,7 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { pluginOperationalReportFeedSchema } from "@/api/schema";
 import { migrateSchema } from "@/threads/sql/migrations";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import {
   createTestAppContext,

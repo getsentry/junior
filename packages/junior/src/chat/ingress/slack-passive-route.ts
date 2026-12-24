@@ -1,7 +1,7 @@
 import { Message } from "chat";
 import * as z from "zod";
 import type { AppContext } from "@/app/context-types";
-import { ensureSlackMessageActorIdentity } from "@/chat/services/message-actor-identity";
+import { ensureSlackMessageActorIdentity } from "@/chat/identities/message-actor";
 import { lookupSlackUser } from "@/chat/slack/user";
 import { mapBounded } from "@/fan-out";
 import { hydrateThreadMessages } from "@/threads/messages";
@@ -19,7 +19,7 @@ import type { QueueConsumer } from "@/queue/contract";
 import {
   getMessageTs,
   stripLeadingBotMention,
-} from "@/chat/runtime/slack-message";
+} from "@/chat/slack/message/addressing";
 import {
   combineTurnText,
   type TurnMessageText,
@@ -27,20 +27,20 @@ import {
 import {
   createSubscribedReplyPolicy,
   type SubscribedReplyDecision,
-} from "@/chat/services/subscribed-reply-policy";
+} from "@/chat/ingress/subscribed-reply-policy";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   parseContent,
   replaceTopLevelText,
-} from "@/chat/slack/message/content";
+} from "@/chat/slack-format/message/content";
 import { stripLeadingSteeringOverride } from "@/chat/slack/message-control";
-import { buildThreadContext } from "@/chat/slack/thread-context";
-import { coerceThreadState } from "@/chat/state/thread";
+import { buildThreadContext } from "@/turn-steps/thread-context-text";
+import { coerceThreadState } from "@/threads/thread-state";
 import { withLock } from "@/chat/state/locks";
 import {
   inboundMessageSchema,
   type InboundMessage,
-} from "@/turn-steps/inbound-message";
+} from "@/turn-inputs/inbound-message";
 import {
   parseSlackMetadata,
   type SlackMessageMetadata,
@@ -54,10 +54,10 @@ import {
   retryWhileRepliesPending,
 } from "@/delivery/turn-replies";
 import {
-  createEngineContext,
+  schedulingContext,
   type HostEngineContext,
-} from "@/turn-steps/engine-context";
-import { appendCoreInboundMessages } from "@/turn-steps/ingress";
+} from "@/turn-records/scheduling";
+import { appendSlackMessages } from "./slack-append";
 
 const SLACK_THREAD_OPTOUT_ACK =
   "Understood. I'll stay out of this thread unless someone @mentions me again.";
@@ -115,7 +115,7 @@ export async function interruptsRunningTurn(
   inbound: InboundMessage,
 ): Promise<boolean> {
   if (inbound.delivery !== "interrupt") return false;
-  const turns = await findOpenTurns(createEngineContext(app), inbound.threadId);
+  const turns = await findOpenTurns({ executor: app.sql }, inbound.threadId);
   return turns.some((turn) => turn.started && turn.state !== "waiting");
 }
 
@@ -123,7 +123,7 @@ export async function holdSubscribedSlackMessage(
   app: Pick<AppContext, "config" | "queue" | "sql" | "state" | "stores">,
   inbound: InboundMessage,
 ): Promise<void> {
-  const engine = createEngineContext(app);
+  const engine = schedulingContext(app);
   const { threadId, inboundMessageId } = inbound;
   if (await hasInput(engine, { threadId, idempotencyKey: inboundMessageId })) {
     return;
@@ -429,11 +429,10 @@ async function acceptBatch(
     started.push({ entry, reaction });
   }
   try {
-    await appendCoreInboundMessages(
+    await appendSlackMessages(
       app,
       batch.map((entry) => entry.inbound),
       {
-        threadStore: app.stores.threads,
         slackBotUserId: adapter.botUserId,
         slackReceipt: true,
       },

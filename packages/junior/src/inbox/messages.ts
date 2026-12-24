@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import pLimit from "p-limit";
 import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import type { User } from "@sentry/junior-plugin-api";
@@ -7,7 +9,7 @@ import { webActorFromUser } from "@/chat/actor";
 import {
   acceptsWebMessages,
   appendAndEnqueueWebMessage,
-} from "@/threads/web-input";
+} from "@/threads/actions/web-input";
 import { addThreadNote } from "@/threads/notes";
 import { logWarn } from "@/chat/logging";
 import { EVENT_AUTHOR_ID } from "@/chat/events/actor";
@@ -16,18 +18,18 @@ import {
   SYSTEM_IDENTITY_ID,
 } from "@/chat/identities/actor";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
-import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
+import { appendAndEnqueueInboundMessage } from "@/turn-inputs/inbound-append";
 import {
   formatUserInputAnswer,
   userInputQuestionText,
 } from "@/questions/user-input-request";
 import { juniorThreads } from "@/db/schema";
-import type { InboxItemChangeRecord } from "./change-record";
-import { isPluginInboxItem } from "./access";
-import { subjectKindActionLabel } from "./subjects";
-import type { InboxItem } from "./store";
+import { isPluginInboxItem } from "@/inbox-items/access";
+import { inboxItemInput, personName } from "./prompt-input";
+import { subjectKindActionLabel } from "@/inbox-items/subjects";
+import type { InboxItem } from "@/inbox-items/store";
 import { inboxItemQuestion } from "@/questions/request";
-import { inboxItemHeadline } from "./subject-heads";
+import { inboxItemHeadline } from "@/inbox-items/subject-heads";
 
 export type InboxItemChange =
   | { kind: "submitted"; user: User }
@@ -36,21 +38,8 @@ export type InboxItemChange =
   | { kind: "replied"; who: string }
   | { kind: "closed"; reason: string };
 
-export function inboxItemChangeRecord(
-  item: InboxItem,
-  change: InboxItemChange,
-): InboxItemChangeRecord | undefined {
-  return "user" in change
-    ? { kind: change.kind, reviewItemId: item.id }
-    : undefined;
-}
-
-export function personName(user: Pick<User, "displayName" | "email">): string {
-  return user.displayName ? `${user.displayName} (${user.email})` : user.email;
-}
-
 export function renderInboxItemMessage(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   item: InboxItem,
   change: InboxItemChange,
 ): string {
@@ -106,7 +95,7 @@ export function renderInboxItemMessage(
 }
 
 async function openThreadIds(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadIds: readonly string[],
 ): Promise<string[]> {
   if (threadIds.length === 0) return [];
@@ -145,7 +134,9 @@ function recordedMessageId(item: InboxItem, change: RecordedChange): string {
 }
 
 async function recordInboxItemChange(
-  app: Pick<AppContext, "plugins" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     authorIdentityId: string | undefined;
     change: RecordedChange;
@@ -165,7 +156,6 @@ async function recordInboxItemChange(
     });
   }
   const { authorIdentityId } = args;
-  const record = inboxItemChangeRecord(args.item, change);
   await app.stores.events.append(args.threadId, [
     {
       idempotencyKey: `message:${messageId}`,
@@ -184,7 +174,9 @@ async function recordInboxItemChange(
               : undefined),
           },
           replied: false,
-          ...(record ? { reviewItemChanges: [record] } : undefined),
+          reviewItemChanges: [
+            { kind: change.kind, reviewItemId: args.item.id },
+          ],
         },
       },
     },
@@ -197,10 +189,9 @@ async function recordInboxItemChange(
 }
 
 async function sendOne(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     authorIdentityId: () => Promise<string | undefined>;
     change: InboxItemChange;
@@ -222,7 +213,7 @@ async function sendOne(
     return;
   }
   const key = `inbox-item:${args.item.id}:closed`;
-  const record = inboxItemChangeRecord(args.item, args.change);
+  const input = inboxItemInput(args.item, args.change);
   if ("user" in args.change) {
     const [conversation, authorIdentityId] = await Promise.all([
       app.stores.threads.get({ threadId: args.threadId }),
@@ -238,7 +229,7 @@ async function sendOne(
           threadId: args.threadId,
           idempotencyKey: key,
           message: args.text,
-          reviewItemChange: record,
+          ...input,
         },
         { nowMs: args.nowMs },
       );
@@ -267,7 +258,7 @@ async function sendOne(
         authorId: EVENT_AUTHOR_ID,
         authorIdentityId: SYSTEM_IDENTITY_ID,
         metadata,
-        ...(record ? { reviewItemChange: record } : undefined),
+        ...input,
         text: args.text,
       },
       receivedAtMs: args.nowMs,
@@ -277,10 +268,9 @@ async function sendOne(
 }
 
 export async function sendInboxItemMessages(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     change: InboxItemChange;
     exceptThreadId?: string | undefined;

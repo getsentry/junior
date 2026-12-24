@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { commitMessages, loadThreadProjection } from "@/threads/projection";
 import type { PiMessage } from "@/core/model/pi-messages";
-import type { ActiveContextCompactionArgs } from "@/chat/services/context-compaction";
-import { estimateReplacementTokens } from "@/chat/services/context-compaction-tokens";
+import type { ActiveContextCompactionArgs } from "@/chat/compaction/context-compaction";
+import { estimateReplacementTokens } from "@/chat/compaction/context-compaction-tokens";
 import type {
   CompactionPlan,
   CompactionSource,
-} from "@/chat/services/context-compaction-plan";
+} from "@/chat/compaction/context-compaction-plan";
 import {
   compactWithPreparedSummary,
   writeCompactionPlan,
-} from "@/chat/services/context-compaction-swap";
+} from "@/chat/compaction/context-compaction-swap";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();

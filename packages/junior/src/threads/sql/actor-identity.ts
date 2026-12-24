@@ -1,11 +1,13 @@
 import type { StateAdapter } from "chat";
 import { eq } from "drizzle-orm";
-import type { Actor, StoredSlackActor } from "@/chat/actor";
+import type { Actor } from "@/chat/actor";
+import type { StoredSlackActor } from "@/records/slack-actor";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import type { IdentityUpsert } from "@/chat/identities/identity";
+import type { IdentityUpsert } from "@/records/identity";
 import { upsertIdentity } from "@/chat/identities/sql";
 import type { JuniorSqlDatabase } from "@/db/db";
-import type { Thread, ThreadSource } from "../store";
+import type { Thread } from "../store";
+import type { ThreadSource } from "@/records/thread-values";
 import { juniorThreads, type juniorIdentities } from "@/db/schema";
 
 type IdentityRow = typeof juniorIdentities.$inferSelect;

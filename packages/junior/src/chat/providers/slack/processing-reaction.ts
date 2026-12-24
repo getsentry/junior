@@ -5,11 +5,12 @@ import {
   addReactionToMessage,
   removeReactionFromMessage,
 } from "@/chat/slack/outbound";
-import { getChannelId, getMessageTs } from "@/chat/runtime/slack-message";
+import { getChannelId, getMessageTs } from "@/chat/slack/message/addressing";
 import type { TurnToolInvocation } from "@/chat/runtime/turn-input";
-import type { SlackMessageTs } from "@/chat/slack/timestamp";
+import type { SlackMessageTs } from "@/chat/slack-format/timestamp";
 import { logException, logWarn } from "@/chat/logging";
-import { isSlackRequestTimeout, SlackActionError } from "@/chat/slack/client";
+import { isSlackRequestTimeout } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import type { AppContext } from "@/app/context-types";
 
 export interface ProcessingReaction {

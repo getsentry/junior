@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import {
   EventsError,
   EventsExtension,
@@ -27,10 +28,8 @@ import {
   POLL_ONLY,
   reportedEventCheck,
 } from "@/operations/mcp-event-check";
-import {
-  isThreadParticipant,
-  type McpToolContext,
-} from "@/operations/mcp-tool-context";
+import type { McpToolContext } from "@/operations/mcp-tool-context";
+import { isThreadParticipant } from "@/threads/access";
 
 const EVENT_SCAN_LIMIT = 200;
 
@@ -79,7 +78,7 @@ function turnEndedUpdates(
 }
 
 async function messageUpdates(
-  { app }: McpToolContext,
+  { app }: McpToolContext<AppContext>,
   threadId: string,
   events: readonly ThreadReportEvent[],
 ): Promise<SequencedUpdate[]> {
@@ -98,7 +97,7 @@ async function messageUpdates(
 }
 
 async function readThreadUpdates(
-  context: McpToolContext,
+  context: McpToolContext<AppContext>,
   threadId: string,
   afterSeq: number,
   maxEvents: number,
@@ -131,7 +130,7 @@ async function readThreadUpdates(
 }
 
 async function checkThreadUpdates(
-  context: McpToolContext,
+  context: McpToolContext<AppContext>,
   threadId: string,
   cursor: string | null,
   maxEvents: number,
@@ -153,7 +152,7 @@ async function checkThreadUpdates(
 
 function registerThreadUpdatedEvent(
   events: EventsExtension,
-  context: McpToolContext,
+  context: McpToolContext<AppContext>,
 ): void {
   events.registerEvent("thread.updated", {
     description:
@@ -170,7 +169,7 @@ function registerThreadUpdatedEvent(
 }
 
 export function createMcpEvents(
-  context: McpToolContext,
+  context: McpToolContext<AppContext>,
   scopes: readonly McpScope[],
 ): EventsExtension | undefined {
   const registrations = [

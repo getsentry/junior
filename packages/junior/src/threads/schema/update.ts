@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { spaceRefSchema } from "@/spaces/schema/space";
+import { spaceRefSchema } from "@/threads/schema/space-ref";
 import { THREAD_TITLE_MAX_LENGTH, threadTitleSchema } from "./title";
 
 export const updateThreadBodySchema = z

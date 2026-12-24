@@ -1,4 +1,4 @@
-import { normalizeIdentityEmail } from "@/chat/identities/identity";
+import { normalizeIdentityEmail } from "@/chat/identity-email";
 import * as Sentry from "@/chat/sentry";
 
 export type LogAttributeValue = string | number | boolean | string[];

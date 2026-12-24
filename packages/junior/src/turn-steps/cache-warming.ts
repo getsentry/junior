@@ -1,19 +1,19 @@
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
-import type { AppContext } from "@/app/context-types";
 import {
   createCacheWarmingRecorder,
   type CacheWarmingRecorder,
 } from "@/chat/cache-warming/recorder";
 import { ANSWER_TOOL_ENDINGS } from "@/chat/cache-warming/warmup";
-import type { ListToolDefinitions } from "@/chat/tool-support/types";
+import type { ListToolDefinitions } from "@/chat/tool-runtime/types";
 import { mapBounded } from "@/fan-out";
 import { isPersonSource } from "@/threads/kind-behavior";
 import type { EngineContext } from "@/core/engine-context";
 import type { ModelClient, SendModelRequest } from "@/core/model/client";
 import type { AfterCallInput, ToolCallEnd } from "@/core/tool";
 import type { ClaimedTurn } from "@/core/turn/state";
-import { findTurnRequesterSource } from "./requester";
-import { readTurnThread } from "./turn-behavior";
+import { findTurnRequesterSource } from "@/turn-records/requester";
+import { readTurnThread } from "@/turn-records/turn-behavior";
 import { turnPromptPlatform } from "./turn-prompt-platform";
 
 export type WrapModelSend = (send: SendModelRequest) => SendModelRequest;
@@ -29,7 +29,7 @@ export type TurnCacheWarming = {
 };
 
 export function cacheWarmingWake(
-  deps: Pick<EngineContext, "executor"> & { app: AppContext },
+  deps: Pick<EngineContext, "executor"> & { app: EngineAppContext },
   clientWith: ModelClientFactory,
   listToolDefinitions: ListToolDefinitions,
 ) {
@@ -88,7 +88,7 @@ export function cacheWarmingWake(
 }
 
 async function startRecorder(
-  deps: Pick<EngineContext, "executor"> & { app: AppContext },
+  deps: Pick<EngineContext, "executor"> & { app: EngineAppContext },
   turn: ClaimedTurn,
   listToolDefinitions: ListToolDefinitions,
 ): Promise<CacheWarmingRecorder> {

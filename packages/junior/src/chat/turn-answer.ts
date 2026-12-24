@@ -10,7 +10,7 @@ import {
   isToolResultMessage,
   normalizeToolNameFromResult,
 } from "@/chat/pi/transcript";
-import { sanitizeAssistantText } from "@/chat/services/assistant-reply";
+import { sanitizeAssistantText } from "@/chat/assistant-reply";
 
 export const REPLY_TOOL_NAME = "reply";
 

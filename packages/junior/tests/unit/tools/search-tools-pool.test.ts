@@ -1,10 +1,10 @@
 import { Type } from "@sinclair/typebox";
 import { beforeEach, describe, expect, it } from "vitest";
-import { capabilityPool } from "@/chat/tool-support/capability-pool";
+import { capabilityPool } from "@/chat/tool-runtime/capability-pool";
 import {
   listCapabilities,
   searchCapabilities,
-} from "@/chat/tool-support/catalog-search";
+} from "@/chat/tool-runtime/catalog-search";
 import { tool } from "@/chat/tool-support/definition";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
 import { useAppContext } from "../../fixtures/app-context";

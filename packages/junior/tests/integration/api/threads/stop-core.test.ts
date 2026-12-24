@@ -16,22 +16,22 @@ import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueThread,
-} from "@/threads/web-input";
+} from "@/threads/actions/web-input";
 import { spawnChildAgent } from "@/chat/child-agents/create";
-import { stopThreadTree } from "@/threads/session-stop";
+import { stopThreadTree } from "@/threads/actions/session-stop";
 import { getThreadStoppedAtMs } from "@/threads/stop-state";
 import type { ToolDefinition } from "@/core/tool";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { projectThreadMessages } from "@/threads/message-projection";
-import { createEventInboundMessage } from "@/chat/events/notification";
+import { createEventInboundMessage } from "@/chat/events/delivery/notification";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
+import { appendAndEnqueueInboundMessage } from "@/turn-inputs/inbound-append";
 import {
   createThreadFixture,
   stoppedThreadMessageTexts,
@@ -41,7 +41,7 @@ import { fakeModelClient } from "../../../fixtures/model-stream";
 import { staticTools, withStepClient } from "../../../fixtures/turn-engine";
 import { signedInViewer } from "../../../fixtures/user";
 import { stopRequest } from "../../../fixtures/thread-stop";
-import { coreTurnInbox } from "@/turn-steps/ingress";
+import { coreTurnInbox } from "@/turn-inputs/ingress";
 import { useAppContext } from "../../../fixtures/app-context";
 import { spawnInput } from "../../../fixtures/child-agents";
 import { createRecordingDelivery } from "../../../fixtures/recording-delivery";

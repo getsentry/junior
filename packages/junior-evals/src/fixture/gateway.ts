@@ -1,6 +1,6 @@
 import { bypass, http, HttpResponse, passthrough } from "msw";
 import { onTestFinished } from "vitest";
-import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
+import { CODEMODE_TOOL_NAME } from "@/chat/tool-runtime/codemode-result";
 import { mswServer } from "@junior-tests/msw/server";
 import { answerGuardianReview, resetGuardianReviews } from "./guardian";
 import { answerWebSearch } from "./web";

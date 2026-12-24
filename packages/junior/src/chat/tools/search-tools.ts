@@ -1,5 +1,6 @@
-import type { AppContext } from "@/app/context-types";
-import type { CapabilityEntry } from "@/chat/tool-support/capability-pool";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { CapabilityEntry } from "@/chat/tool-runtime/capability-pool";
 import * as z from "zod";
 import { setSpanAttributes } from "@/chat/logging";
 import {
@@ -7,12 +8,12 @@ import {
   listCapabilities,
   PARAMS_PREVIEW_HINT,
   summarizeModelVisibleDescription,
-} from "@/chat/tool-support/catalog-search";
+} from "@/chat/tool-runtime/catalog-search";
 import {
   capabilityLabel,
   type CapabilityMatches,
   findCapabilities,
-} from "@/chat/tool-support/catalog-search-decision";
+} from "@/chat/tool-runtime/catalog-search-decision";
 import type { ThreadModelCost } from "@/chat/core-model";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
@@ -142,7 +143,7 @@ function renderSearchToolsDescription(knownSources: SourceSummary[]): string {
 
 /** @runBuilt searchTools */
 export function createSearchToolsTool(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   pool: CapabilityEntry[],
   cost: ThreadModelCost,
 ) {

@@ -8,7 +8,10 @@ import { encodeAnnotationRef } from "./annotation-ref";
 import type { SlackCard } from "./cards";
 import type { SlackEntity } from "./work-object";
 import { renderSlackAutomationCard } from "./automation-card";
-import { escapeSlackMrkdwnText, formatSlackLink } from "./mrkdwn";
+import {
+  escapeSlackMrkdwnText,
+  formatSlackLink,
+} from "@/chat/slack-format/mrkdwn";
 import type { AppContext } from "@/app/context-types";
 
 function descriptionPreview(value: string | undefined): string {

@@ -1,4 +1,4 @@
-import { executeToolInputSchema } from "@/chat/tool-support/catalog-tool-call";
+import { executeToolInputSchema } from "@/chat/tool-runtime/catalog-tool-call";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

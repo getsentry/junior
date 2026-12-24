@@ -2,7 +2,7 @@ import * as z from "zod";
 import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { throwApiError } from "@/operations/http";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { makeThreadSpaceForViewer } from "@/threads/space";
+import { makeThreadSpaceForViewer } from "@/spaces/space-root";
 import { requireSpace, spaceReport } from "../access";
 import {
   createSpaceBodySchema,

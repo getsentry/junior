@@ -10,7 +10,7 @@ import {
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { IMAGES_TOOL_SOURCE } from "@/chat/files/tool-source";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 const outputSchema = juniorToolOutputSchema.extend({
   bytes: z.number().int().positive(),
@@ -22,7 +22,7 @@ const outputSchema = juniorToolOutputSchema.extend({
 
 /** @runBuilt publishImage */
 export function createPublishImageTool(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   args: {
     threadId: string;
     db: JuniorSqlDatabase;

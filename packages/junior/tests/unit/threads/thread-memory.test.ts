@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import {
+  getThreadTitleSourceMessage,
+  normalizeThreadText,
+} from "@/threads/thread-memory";
+import { coerceThreadState } from "@/threads/thread-state";
+
+describe("conversation memory title source", () => {
+  it("selects the earliest human message known for the thread", () => {
+    const thread = coerceThreadState({});
+    thread.messages = [
+      {
+        id: "assistant-1",
+        role: "assistant",
+        text: "How can I help?",
+        createdAtMs: 20,
+        author: { isBot: true, userName: "junior" },
+      },
+      {
+        id: "user-2",
+        role: "user",
+        text: "Follow up with more details",
+        createdAtMs: 30,
+        author: { isBot: false, userId: "U2" },
+      },
+      {
+        id: "user-1",
+        role: "user",
+        text: "Original incident summary",
+        createdAtMs: 10,
+        author: { isBot: false, userId: "U1" },
+      },
+    ];
+
+    expect(getThreadTitleSourceMessage(thread)?.text).toBe(
+      "Original incident summary",
+    );
+  });
+
+  it("ignores bot-authored user messages when choosing the title source", () => {
+    const thread = coerceThreadState({});
+    thread.messages = [
+      {
+        id: "bot-user-1",
+        role: "user",
+        text: "Synthetic system import",
+        createdAtMs: 10,
+        author: { isBot: true, userId: "B1" },
+      },
+      {
+        id: "human-1",
+        role: "user",
+        text: "Real user request",
+        createdAtMs: 20,
+        author: { isBot: false, userId: "U1" },
+      },
+    ];
+
+    expect(getThreadTitleSourceMessage(thread)?.text).toBe("Real user request");
+  });
+});
+
+describe("normalizeConversationText", () => {
+  it("preserves message line breaks while normalizing line endings", () => {
+    expect(normalizeThreadText("  first\r\nsecond\rthird  ")).toBe(
+      "first\nsecond\nthird",
+    );
+  });
+
+  it("does not truncate durable message text to the model context budget", () => {
+    const text = "x".repeat(4_000);
+    expect(normalizeThreadText(text)).toBe(text);
+  });
+});

@@ -12,8 +12,8 @@ import {
   codeRepositoryIdFields,
   codeRepositoryQuerySchema,
   codeRepositoryReportSchema,
-} from "../schema/code";
-import { readCodeOverview } from "./overview";
+} from "@/chat/code/schema";
+import { readCodeOverview } from "@/chat/code/overview";
 import { readCodeRepository } from "./repository";
 import { readCodeChangeSearchFromSql } from "./search.query";
 

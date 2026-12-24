@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -34,7 +34,6 @@ import {
   emptyActivityDay,
   emptyTotals,
   metricSum,
-  normalizeEmail,
   personRootJoin,
   personRoots,
   personTotalColumns,
@@ -42,8 +41,9 @@ import {
   rootAggregateColumns,
   statsItems,
   turnRoot,
-  verifiedActorWhere,
 } from "./person-report";
+import { verifiedActorWhere } from "@/chat/identities/verified-user";
+import { normalizeEmail } from "@/chat/identities/verified-user";
 import { trailingUtcHourWindow } from "@/reporting/window";
 
 type AggregateRow = {
@@ -224,7 +224,7 @@ function rootBucketRows(
 }
 
 export async function readPeopleProfileFromSql(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   db: JuniorDatabase,
   email: string,
   options: { viewer?: User } = {},

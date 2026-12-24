@@ -7,7 +7,7 @@ import {
 } from "../schema/update";
 import { THREAD_TITLE_MAX_LENGTH, threadTitleSchema } from "../schema/title";
 import { THREADS_TOOL_SOURCE } from "../tool-source";
-import { updateThread } from "../update";
+import { updateThread } from "@/threads/actions/update";
 import { threadIdInput } from "./inputs";
 
 const agentInputSchema = z

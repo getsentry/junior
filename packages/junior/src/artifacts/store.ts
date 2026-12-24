@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { and, desc, eq, ne } from "drizzle-orm";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
 import { juniorArtifacts, juniorArtifactVersions } from "@/db/schema/artifacts";
-import type { ArtifactManifest } from "./types";
+import type { ArtifactManifest } from "@/db/artifact";
 
 const MAX_STEM_LENGTH = 43;
 const SUFFIX_LENGTH = 4;

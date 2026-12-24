@@ -20,7 +20,7 @@ import { formatProviderLabel } from "@/chat/oauth-flow";
 
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { rejectCallbackFromOtherBrowser } from "@/handlers/oauth-gateway";
-import { htmlCallbackResponse } from "@/handlers/oauth-html";
+import { htmlCallbackResponse } from "@/callback-page";
 
 import { relayLocalOAuthCallback } from "@/chat/local/oauth-relay";
 import { deleteWebAuthorization } from "@/threads/web-authorization";
@@ -28,7 +28,7 @@ import {
   readSignInAttempt,
   resumeSignInTurn,
 } from "@/turn-steps/auth-callback";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 function callbackPages(botName: string) {
   return {

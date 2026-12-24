@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import type { AppContext } from "@/app/context";
 import { projectThreadMessages } from "@/threads/message-projection";
-import { insertInboxItem } from "@/inbox/store";
+import { insertInboxItem } from "@/inbox-items/store";
 import type { UserInputRequest } from "@/questions/user-input-request";
 import { user } from "../../../fixtures/slack-viewer";
 

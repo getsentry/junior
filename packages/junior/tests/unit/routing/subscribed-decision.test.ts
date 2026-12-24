@@ -4,7 +4,7 @@ import {
   getSubscribedReplyPreflightDecision,
   SubscribedReplyReason,
   type SubscribedDecisionInput,
-} from "@/chat/services/subscribed-decision";
+} from "@/chat/ingress/subscribed-decision";
 import { patchConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 

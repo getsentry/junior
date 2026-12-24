@@ -3,7 +3,7 @@ import type { StateAdapter } from "chat";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
 import { replaceThreadMetrics } from "@/threads/metrics";
-import { nextDetailVersion } from "@/threads/sql/detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 import { createSqlStore } from "@/threads/sql/store";
 import type { ThreadRunMetrics, ThreadStore } from "@/threads/store";
 

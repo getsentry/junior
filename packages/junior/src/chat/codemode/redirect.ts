@@ -1,5 +1,5 @@
-import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
-import { EXECUTE_TOOL_NAME } from "@/chat/tool-support/catalog-tool-call";
+import { SEARCH_TOOLS_NAME } from "@/chat/tool-runtime/catalog-search";
+import { EXECUTE_TOOL_NAME } from "@/chat/tool-runtime/catalog-tool-call";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 
 function executeToolRedirect(

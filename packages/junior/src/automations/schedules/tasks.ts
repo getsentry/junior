@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { requireAutomationRevision } from "@/automations/revision";
 import { automationDestinationId } from "@/automations/destination-id";
 import { automationTaskColumns } from "@/db/automation-task";
@@ -9,7 +10,10 @@ import { and, asc, eq, ne, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomations } from "@/db/schema/automations";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
-import { scheduledAutomationSchema, type ScheduledAutomation } from "./types";
+import {
+  scheduledAutomationSchema,
+  type ScheduledAutomation,
+} from "@/db/scheduled-automation";
 
 const SCHEDULER_KEY_PREFIX = "junior:scheduler";
 
@@ -160,7 +164,7 @@ export async function listScheduledAutomationsForTeam(
 }
 
 async function writeScheduledAutomation(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   task: ScheduledAutomation,
   current: ScheduledAutomation | undefined,
@@ -213,7 +217,7 @@ async function skipPendingRunsForDeletedTask(
 }
 
 export async function createScheduledAutomation(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   task: ScheduledAutomation,
 ): Promise<ScheduledAutomation> {
@@ -227,7 +231,7 @@ export async function createScheduledAutomation(
 }
 
 export async function saveScheduledAutomation(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   task: ScheduledAutomation,
   expectedRevision?: string,
@@ -244,7 +248,7 @@ export async function saveScheduledAutomation(
 }
 
 export async function saveScheduledAutomationInLock(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   task: ScheduledAutomation,
   current: ScheduledAutomation | undefined,
@@ -253,7 +257,7 @@ export async function saveScheduledAutomationInLock(
 }
 
 export async function deleteScheduledAutomation(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   id: string,
   nowMs = Date.now(),
@@ -274,7 +278,7 @@ export async function deleteScheduledAutomation(
 }
 
 export async function blockScheduledAutomation(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   id: string,
   reason: string,

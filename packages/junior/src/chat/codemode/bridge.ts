@@ -1,3 +1,8 @@
+import type {
+  CodeModeErrorKind,
+  CodeModeCall,
+  CodeModeResult,
+} from "@/chat/tool-runtime/codemode-result";
 import { randomInt } from "node:crypto";
 import {
   CodemodeSandbox,
@@ -13,18 +18,16 @@ import {
 } from "@/chat/guardian/gate";
 import type { ScriptCallStatus } from "@/chat/guardian/proposal";
 import * as Sentry from "@/chat/sentry";
-import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
+import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/tool-runtime/turn-limit";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type {
   ScriptToolCallOutcome,
   ScriptToolPipeline,
-} from "@/chat/tool-support/script-tool-call";
+} from "@/chat/tool-runtime/script-tool-call";
 import {
   codeModeSpanAttributes,
-  type CodeModeErrorKind,
   type CodeModeTelemetry,
 } from "@/chat/codemode/telemetry";
-import type { CodeModeCall, CodeModeResult } from "@/chat/codemode/result";
 import { redirectDeclarations, scriptRedirect } from "@/chat/codemode/redirect";
 import {
   renderToolNameHint,

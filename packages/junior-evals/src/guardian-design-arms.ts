@@ -11,7 +11,7 @@ import {
   guardianPluginFacts,
   type GuardianDestinationFact,
 } from "@/chat/guardian/policy";
-import { ProviderError } from "@/chat/services/provider-error";
+import { ProviderError } from "@/chat/pi/provider-error";
 import type {
   GuardianArm,
   GuardianDesignResult,

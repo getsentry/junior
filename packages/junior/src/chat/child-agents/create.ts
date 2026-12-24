@@ -1,4 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { ChildTurnInbox } from "@/turn-inputs/inbound-message";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { ThreadsContext } from "@/threads/context";
+import type { BaseContext } from "@/base-context";
 import type { StateAdapter } from "chat";
 import { eq } from "drizzle-orm";
 import * as z from "zod";
@@ -9,16 +12,15 @@ import { loadTurnStart } from "@/threads/turn-lifecycle";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { isStopCancelled } from "@/core/turn/cancel";
 import type { Actor } from "@/chat/actor";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
 import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 import { getAgentBinding } from "./bindings";
 import { commitForkHistory } from "./fork-history";
-import { readChildThreadSender } from "./child-input";
-import { listOpenChildAgents } from "./list";
+import { readChildThreadSender } from "@/threads/sql/child-agents";
+import { listOpenChildAgents } from "@/threads/sql/child-agents";
 import { recordSubagentStartedMarker, type SubagentStart } from "./markers";
-import { agentConfigSchema, type AgentConfig } from "@/threads/agent-config";
+import { agentConfigSchema, type AgentConfig } from "@/records/agent-config";
 import { readAgentConfig } from "@/threads/sql/agent-config";
-import { nextDetailVersion } from "@/threads/sql/detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 import {
   ChildAgentLimitError,
   AgentNameInUseError,
@@ -36,7 +38,7 @@ export const MAX_ACTIVE_CHILD_AGENTS = 8;
 type SpawnInput = ReturnType<typeof spawnChildAgentInputSchema.parse>;
 
 async function assertCanGiveChildWork(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   parentThreadId: string,
 ): Promise<void> {
   if (
@@ -61,7 +63,8 @@ function assertChildAgentCapacity(
 }
 
 async function createChildAgentThread(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   input: SpawnInput,
   childThreadId: string,
   nowMs: number,
@@ -97,11 +100,6 @@ async function createChildAgentThread(
   }
 }
 
-export type ChildTurnInbox = {
-  write(message: InboundMessage): Promise<void>;
-  wake(message: InboundMessage): Promise<void>;
-};
-
 export type ChildAgentDelivery = { turnInbox: ChildTurnInbox };
 
 type ChildAgentWorkOptions = ChildAgentDelivery & {
@@ -110,7 +108,8 @@ type ChildAgentWorkOptions = ChildAgentDelivery & {
 };
 
 async function giveChildAgentWork<T>(
-  app: Pick<AppContext, "config" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   work: Parameters<typeof buildParentMessage>[0] &
     Pick<SubagentStart, "agentName" | "reasoningLevel" | "title">,
   options: ChildAgentWorkOptions,
@@ -160,10 +159,9 @@ function spawnAgentConfig(input: SpawnInput): AgentConfig {
 }
 
 async function isStoppedInTurn(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   threadId: string,
   turnId: string,
 ): Promise<boolean> {
@@ -182,7 +180,7 @@ async function isStoppedInTurn(
 }
 
 async function assertSameSpawn(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   input: SpawnInput,
   child: { threadId: string; kind: string },
 ): Promise<void> {
@@ -205,10 +203,9 @@ async function assertSameSpawn(
 }
 
 export async function spawnChildAgent(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   rawInput: SpawnChildAgentInput & { parentTurnId: string },
   options: ChildAgentWorkOptions,
   nowMs = Date.now(),
@@ -262,10 +259,9 @@ export async function spawnChildAgent(
 }
 
 export async function messageChildAgent(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   input: {
     actor: Actor;
     actorIdentityId?: string | undefined;

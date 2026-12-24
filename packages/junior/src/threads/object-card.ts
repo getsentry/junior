@@ -1,8 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
 import type { ObjectAnnotation, User } from "@sentry/junior-plugin-api";
 import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import {
+  getDashboardLinkFilter,
   getDashboardThreadLink,
   parseDashboardThreadLink,
 } from "@/chat/dashboard-link";
@@ -11,11 +12,15 @@ import { readFirstHumanMessageTexts } from "@/threads/first-message";
 import { readThreadParticipants } from "@/threads/participants";
 import { threadSummaryFromStoredThread } from "@/threads/summary";
 import { readThreadRecordsFromSql } from "@/threads/record";
-import { threadObjectCard } from "@/chat/object-cards/cards";
-import type { PrefetchedObjectCard } from "@/chat/object-cards/link-types";
+import { threadObjectCard } from "@/threads/thread-card";
+import type {
+  ObjectLinkType,
+  PrefetchedObjectCard,
+} from "@/chat/object-cards/link-types";
+import { CORE_ANNOTATION_PLUGIN } from "@/chat/object-cards/annotation-subject";
 
 export async function canViewThreadLink(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   db: JuniorDatabase,
   viewer: User,
   url: URL,
@@ -29,7 +34,7 @@ export async function canViewThreadLink(
 }
 
 export async function resolveThreadLink(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   db: JuniorDatabase,
   viewer: User,
   url: URL,
@@ -41,7 +46,7 @@ export async function resolveThreadLink(
 }
 
 export async function prefetchThreadLinks(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   db: JuniorDatabase,
   viewer: User,
   urls: readonly URL[],
@@ -104,4 +109,27 @@ export async function prefetchThreadLinks(
       },
     ),
   );
+}
+
+export function threadLinkTypes(
+  app: Pick<BaseContext, "config">,
+): ObjectLinkType[] {
+  const threads = getDashboardLinkFilter(app, "/conversations/*");
+  return threads
+    ? [
+        {
+          cacheCards: true,
+          cacheOnlyReads: true,
+          canView: (app, viewer, url) =>
+            canViewThreadLink(app, app.sql.db(), viewer, url),
+          filters: [threads],
+          objectTypes: ["conversation"],
+          owner: CORE_ANNOTATION_PLUGIN,
+          prefetch: (app, viewer, urls) =>
+            prefetchThreadLinks(app, app.sql.db(), viewer, urls),
+          resolve: (app, viewer, url) =>
+            resolveThreadLink(app, app.sql.db(), viewer, url),
+        },
+      ]
+    : [];
 }

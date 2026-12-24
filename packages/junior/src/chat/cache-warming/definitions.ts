@@ -1,9 +1,11 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { createHash } from "node:crypto";
 import type {
   ListToolDefinitions,
   ToolDefinitionsKey,
-} from "@/chat/tool-support/types";
+} from "@/chat/tool-runtime/types";
 import { MINUTE_MS } from "./model";
 import { KEY_PREFIX, type ConnectedState } from "./request";
 
@@ -29,7 +31,7 @@ const firstSeenKey = (deploymentId: string) =>
 const fingerprintKey = (key: ToolDefinitionsKey) =>
   `${KEY_PREFIX}:defs:fingerprint:${key.platform}`;
 
-function configuredMcpProviders(app: Pick<AppContext, "catalog">) {
+function configuredMcpProviders(app: Pick<PluginsContext, "catalog">) {
   return app.catalog
     .getMcpProviders()
     .map(({ manifest }) => ({
@@ -42,10 +44,9 @@ function configuredMcpProviders(app: Pick<AppContext, "catalog">) {
 }
 
 function definitionsFingerprint(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "catalog" | "config" | "plugins" | "stores"
-  >,
+  app: Pick<BaseContext, "config"> &
+    Pick<ThreadsContext, "stores"> &
+    PluginsContext,
   { platform, list }: ToolDefinitionsSource,
 ): string {
   const tools = Object.entries(list(app, { platform }))
@@ -69,10 +70,9 @@ function definitionsFingerprint(
 }
 
 export async function publishDefinitions(
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "catalog" | "config" | "plugins" | "stores"
-  >,
+  app: Pick<BaseContext, "config"> &
+    Pick<ThreadsContext, "stores"> &
+    PluginsContext,
   state: ConnectedState,
   source: ToolDefinitionsSource,
 ): Promise<IdleDefinitions | undefined> {
