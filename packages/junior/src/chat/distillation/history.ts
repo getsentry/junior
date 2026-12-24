@@ -1,5 +1,5 @@
 import { escapeTagTextAndQuotes } from "@sentry/junior-plugin-api";
-import type { SummaryHistory } from "@/chat/core-hooks/core-registration";
+import type { DistillableHistory } from "@/chat/core-hooks/core-registration";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { isCompactionSummaryText } from "@/chat/pi/context-compaction-marker";
 import { stripRuntimeTurnContext } from "@/chat/pi/transcript";
@@ -8,11 +8,9 @@ import {
   estimateMessagesTokens,
   textCharsForTokens,
 } from "@/chat/pi/token-estimate";
+import type { Segment } from "./segments";
 
-export const RAW_TAIL_TOKENS = 20_000;
-export const SEGMENT_TOKENS = 16_000;
-export const RAW_LIMIT_TOKENS = RAW_TAIL_TOKENS + SEGMENT_TOKENS;
-const MAX_SEGMENTS = 24;
+const SEGMENT_TOKENS = 16_000;
 const MAX_ENTRY_CHARS = textCharsForTokens(SEGMENT_TOKENS);
 
 export interface SourceEntry {
@@ -25,7 +23,7 @@ export interface SourceEntry {
 export function sourceEntries({
   entries,
   modelId,
-}: Pick<SummaryHistory, "entries" | "modelId">): SourceEntry[] {
+}: Pick<DistillableHistory, "entries" | "modelId">): SourceEntry[] {
   return entries.flatMap(({ message: stored, provenance, seq }) => {
     if (stored.role === "system") return [];
     return stripRuntimeTurnContext([stored]).map((message) => ({
@@ -35,15 +33,6 @@ export function sourceEntries({
       tokens: estimateMessagesTokens([message], modelId),
     }));
   });
-}
-
-export function entriesAfter(
-  entries: readonly SourceEntry[],
-  coveredSeq: number | undefined,
-): readonly SourceEntry[] {
-  return entries.slice(
-    entries.map(({ seq }) => seq).lastIndexOf(coveredSeq ?? -1) + 1,
-  );
 }
 
 export function totalTokens(entries: readonly SourceEntry[]): number {
@@ -89,7 +78,7 @@ function entryText({ message, seq }: SourceEntry): string | undefined {
   return parts.join("\n");
 }
 
-export function replacementSummaryEntry(
+export function summaryEntry(
   entries: readonly SourceEntry[],
   replacementSeq: number | undefined,
 ): { index: number; text: string } | undefined {
@@ -101,6 +90,26 @@ export function replacementSummaryEntry(
     }
   }
   return undefined;
+}
+
+export function entriesAfterSummary(
+  entries: readonly SourceEntry[],
+  replacementSeq: number | undefined,
+): SourceEntry[] {
+  return entries.slice(
+    (summaryEntry(entries, replacementSeq)?.index ?? -1) + 1,
+  );
+}
+
+export function unreadEntries(
+  entries: readonly SourceEntry[],
+  replacementSeq: number | undefined,
+  segments: readonly Pick<Segment, "lastSeq">[],
+): SourceEntry[] {
+  const lastSeq = segments.at(-1)?.lastSeq ?? -1;
+  return entriesAfterSummary(entries, replacementSeq).filter(
+    ({ seq }) => seq > lastSeq,
+  );
 }
 
 function cutMiddle(text: string, seq: number): string {
@@ -120,7 +129,8 @@ function safeBoundary(entries: readonly SourceEntry[], index: number): boolean {
     return !message.content.some((part) => part.type === "toolCall");
   }
   if (message?.role === "toolResult") {
-    return entries[index + 1]?.message.role !== "toolResult";
+    const next = entries[index + 1];
+    return next !== undefined && next.message.role !== "toolResult";
   }
   return false;
 }
@@ -132,33 +142,25 @@ export function pendingSegments(
     (entry) => entryText(entry) === undefined,
   );
   const eligible = unreadable < 0 ? entries : entries.slice(0, unreadable);
-  if (totalTokens(eligible) <= RAW_LIMIT_TOKENS) return [];
   const lastIndexes = new Map(
     entries.map((entry, index) => [entry.seq, index]),
   );
-  const mayEndAt = (index: number) =>
-    safeBoundary(eligible, index) &&
-    lastIndexes.get(eligible[index]!.seq) === index;
-
-  let tail = 0;
-  let end = -1;
-  for (let index = eligible.length - 1; index > 0; index -= 1) {
-    tail += eligible[index]!.tokens;
-    if (tail >= RAW_TAIL_TOKENS && mayEndAt(index - 1)) {
-      end = index;
-      break;
-    }
-  }
   const segments: SourceEntry[][] = [];
   let start = 0;
-  while (start < end && segments.length < MAX_SEGMENTS) {
+  while (totalTokens(eligible.slice(start)) >= SEGMENT_TOKENS) {
     let tokens = 0;
     let split = start;
-    for (let index = start; index < end; index += 1) {
+    for (let index = start; index < eligible.length; index += 1) {
       tokens += eligible[index]!.tokens;
       if (tokens > SEGMENT_TOKENS && split > start) break;
-      if (mayEndAt(index)) split = index + 1;
+      if (
+        safeBoundary(entries, index) &&
+        lastIndexes.get(eligible[index]!.seq) === index
+      ) {
+        split = index + 1;
+      }
     }
+    if (split === start) break;
     segments.push(eligible.slice(start, split));
     start = split;
   }

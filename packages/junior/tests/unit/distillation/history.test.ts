@@ -83,17 +83,6 @@ describe("distillation segments", () => {
       marks: ["before", "[Image not read: seq 11]"],
     },
     {
-      name: "an image in a user message",
-      messages: [
-        {
-          role: "user" as const,
-          content: [text("See this."), IMAGE],
-          timestamp: 0,
-        },
-      ],
-      marks: ["See this.", "[Image not read: seq 10]"],
-    },
-    {
       name: "an oversized tool result",
       messages: [
         call("log"),

@@ -244,9 +244,10 @@ async function startIdlePeriod(
       cacheTtlMs: ttlMs,
     }),
   );
-  const mayCompact = mayCompactOnIdle(app, {
+  const mayCompact = await mayCompactOnIdle(app, {
     modelId: request.model.id,
     prefixTokens,
+    threadId,
   });
   const { skipReason, ...snapshot } = await saveSnapshot(
     state,

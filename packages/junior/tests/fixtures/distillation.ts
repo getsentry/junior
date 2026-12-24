@@ -38,8 +38,12 @@ const RESULT_PAIRS = 14;
 const RESULT_TOKENS = 14_000;
 export const EARLY_RESULT = "early result";
 
-export function distillingApp(app: AppContext): AppContext {
+export function distillingApp(
+  app: AppContext,
+  contextWindowTokens = app.config.bot.contextWindowTokens,
+): AppContext {
   return patchConfig(app, {
+    bot: { ...app.config.bot, contextWindowTokens },
     experimental: { ...SUITE_EXPERIMENTAL, "context-distillation": true },
   });
 }
@@ -156,12 +160,19 @@ export function longTurn(ask: string, inputTokens = 0): PiMessage[] {
   ];
 }
 
-export async function appendToTurn(
+export async function commitTurn(
   sql: Executor,
   threadId: string,
-  turnId: string,
   messages: PiMessage[],
-): Promise<void> {
+): Promise<string> {
+  const turnId = randomUUID();
+  await sql.db().insert(juniorTurns).values({
+    id: turnId,
+    threadId,
+    state: "completed",
+    priority: 0,
+    endedAt: new Date(),
+  });
   await appendAgentHistory(
     sql,
     threadId,
@@ -177,38 +188,7 @@ export async function appendToTurn(
       createdAtMs: message.timestamp,
     })),
   );
-}
-
-export async function commitTurn(
-  sql: Executor,
-  threadId: string,
-  messages: PiMessage[],
-): Promise<string> {
-  const turnId = randomUUID();
-  await sql.db().insert(juniorTurns).values({
-    id: turnId,
-    threadId,
-    state: "completed",
-    priority: 0,
-    endedAt: new Date(),
-  });
-  await appendToTurn(sql, threadId, turnId, messages);
   return turnId;
-}
-
-export async function commitExchange(
-  sql: Executor,
-  threadId: string,
-  inputTokens: number,
-): Promise<string> {
-  return await commitTurn(sql, threadId, [
-    person("Thanks.", Date.now() - 1_000),
-    assistant([{ type: "text", text: "Any time." }], Date.now(), {
-      input: inputTokens,
-      cacheRead: 0,
-      cacheWrite: 0,
-    }),
-  ]);
 }
 
 export function summaryStream(summary: string) {

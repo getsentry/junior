@@ -13,6 +13,7 @@ const backgroundCompactionMessageSchema = z
     threadId: z.string().min(1),
     historyVersion: z.number().int().nonnegative(),
     markSeq: z.number().int().nonnegative(),
+    job: z.literal("distillation").optional(),
   })
   .strict();
 
@@ -32,6 +33,7 @@ const backgroundCompactionSign = {
     message.threadId,
     String(message.historyVersion),
     String(message.markSeq),
+    ...(message.job ? [message.job] : []),
   ],
 };
 
@@ -44,6 +46,7 @@ export function backgroundCompactionId(
     .update(String(message.historyVersion))
     .update("\0")
     .update(String(message.markSeq))
+    .update(message.job ? `\0${message.job}` : "")
     .digest("hex")
     .slice(0, 32);
   return `context-compaction_${digest}`;

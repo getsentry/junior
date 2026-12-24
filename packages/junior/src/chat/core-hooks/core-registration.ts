@@ -93,32 +93,40 @@ export interface AutomationHooks {
   runEnded?(input: { creatorUserId: string }): Promise<void>;
 }
 
-export interface SummaryHistory {
+export interface DistillableHistory {
   entries: readonly {
     message: PiMessage;
-    provenance?: ThreadMessageProvenance;
+    provenance?: ThreadMessageProvenance | undefined;
     seq: number;
   }[];
   modelId: string;
   replacementSeq?: number | undefined;
-  replacementSummary?: string | undefined;
   threadId: string;
 }
 
-export interface HistorySummaryHooks {
-  pays(history: SummaryHistory, turnModelCalls: number): Promise<boolean>;
-  summarize(
-    history: SummaryHistory,
-    signal: AbortSignal,
-  ): Promise<
-    | { costUsd: number; ready?: { coveredSeq: number; summary: string } }
-    | undefined
-  >;
+export interface DistilledHistory {
+  coveredSeq: number;
+  historyVersion: number;
+  summary: string;
+}
+
+export interface HistoryDistillationHooks {
+  observe(threadId: string, signal: AbortSignal): Promise<boolean>;
+  optedIn(threadId: string): Promise<boolean>;
+  progress(
+    history: DistillableHistory,
+  ): Promise<{ covers: boolean; due: boolean } | undefined>;
+  replacement(input: {
+    contextWindowTokens: number;
+    modelId: string;
+    threadId: string;
+  }): Promise<DistilledHistory | undefined>;
 }
 
 export interface CoreRegistration extends PluginRegistration {
   coreHooks?: {
     automations?: AutomationHooks;
+    distillation?: HistoryDistillationHooks;
     dispatchExpired?(dispatch: SettledDispatch): Promise<void>;
     dispatchThreadReady?(input: {
       source: Source;
@@ -126,7 +134,6 @@ export interface CoreRegistration extends PluginRegistration {
     }): Promise<void>;
     events?: EventConsumer;
     heartbeat?(nowMs: number): Promise<void>;
-    historySummary?: HistorySummaryHooks;
     inboxItems?: InboxItemHooks;
     personReplied?(reply: {
       person: User;

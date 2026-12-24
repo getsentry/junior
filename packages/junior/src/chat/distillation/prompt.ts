@@ -37,7 +37,7 @@ Return the observations with one observation per line. Keep the output smaller t
 export function distillationUser(args: {
   date: string;
   messages: string;
-  priorObservations?: string;
+  priorObservations: string | undefined;
 }): string {
   return [
     `Date: ${args.date}`,
@@ -72,21 +72,15 @@ Events in time order. Keep exact dates and statement times; retain details from 
 
 End each line with the seqs of every observation that it came from, as [seq 12] or [seq 12, 15]. Copy the seqs exactly. When an input line has none, add none.
 
-Merge duplicates and keep corrected values. When a later summary gives an approximate number, keep the original exact number. If a <previous-meta-summary> is present, update it with the new segments rather than restating unchanged sections. Keep early fixes and decisions when they still matter. Keep secrets and forgotten material out. Do not claim work succeeded without evidence. Keep the result smaller than the observations.`;
+Merge duplicates and keep corrected values. When a later summary gives an approximate number, keep the original exact number. When the first segment is already a working context, update it with the later segments and keep its details that are still true. Keep early fixes and decisions when they still matter. Keep secrets and forgotten material out. Do not claim work succeeded without evidence. Keep the result smaller than the observations.`;
 
-export function consolidationUser(args: {
-  segments: readonly string[];
-  previousMeta?: string;
-}): string {
+export function consolidationUser(segments: readonly string[]): string {
   return [
-    ...(args.previousMeta
-      ? [renderTag("previous-meta-summary", {}, [args.previousMeta]), ""]
-      : []),
-    "New observation segments in order:",
-    args.segments
+    "Observation segments in order:",
+    segments
       .map((segment, index) => `Segment ${index + 1}:\n${segment}`)
       .join("\n\n---\n\n"),
     "",
-    "Merge the new observations with the previous meta summary.",
+    "Merge the segments into one working context.",
   ].join("\n");
 }

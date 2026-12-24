@@ -7,6 +7,7 @@ import {
   swapPreparedCompactionOnIdle,
   writeCompactionPlan,
 } from "@/chat/compaction/context-compaction-swap";
+import { distillationHooks } from "@/chat/compaction/background-compaction";
 import { withThreadEventLock } from "@/thread-events/lock";
 import type { CompactionWrite } from "@/chat/compaction/context-compaction-plan";
 import { findOpenTurns } from "@/core/turn/state";
@@ -44,19 +45,20 @@ const CHOICE_OUTCOMES: Record<IdleCompactionChoice, IdleCompactionOutcome> = {
   stop: "stopped",
 };
 
-export function mayCompactOnIdle(
+export async function mayCompactOnIdle(
   app: Pick<BaseContext, "config"> & Pick<PluginsContext, "coreRegistrations">,
   input: {
     modelId: string;
     prefixTokens: number;
+    threadId: string;
   },
-): boolean {
+): Promise<boolean> {
   return (
     input.prefixTokens >=
-    getAgentIdleCompactionMarkTokens(
-      input.modelId,
-      app.config.bot.contextWindowTokens,
-    )
+      getAgentIdleCompactionMarkTokens(
+        input.modelId,
+        app.config.bot.contextWindowTokens,
+      ) || (await distillationHooks(app)?.optedIn(input.threadId)) === true
   );
 }
 
@@ -67,7 +69,7 @@ export async function compactOnIdle(
   if (
     !input.app.config.idleCompactionEnabled ||
     requestOverheadTokens === undefined ||
-    !mayCompactOnIdle(input.app, input)
+    !(await mayCompactOnIdle(input.app, input))
   ) {
     return undefined;
   }

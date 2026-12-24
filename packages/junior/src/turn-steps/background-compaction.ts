@@ -5,14 +5,10 @@ import type { BotConfig } from "@/chat/config";
 import type { ThreadPrivacy } from "@/records/thread-values";
 import { logWarn } from "@/chat/logging";
 import type { PiMessage } from "@/core/model/pi-messages";
-import type {
-  CoreHooksContext,
-  SummaryHistory,
-} from "@/chat/core-hooks/core-registration";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import {
-  historySummaryHooks,
-  lastRequestInputSize,
   requestBackgroundCompaction,
+  requestDistillation,
   SNAPSHOT_TTL_MS,
   type BackgroundRequestPrefix,
 } from "@/chat/compaction/background-compaction";
@@ -30,13 +26,14 @@ import type { TurnEndReport } from "@/core/turn/end-report";
 export type TurnBackgroundCompactionDeps = {
   app: Pick<BaseContext, "state"> &
     Pick<ThreadsContext, "stores"> &
+    CoreHooksContext &
     GatewayProvidersContext;
   bot: Pick<BotConfig, "contextWindowTokens">;
   queue: BackgroundCompactionQueue | undefined;
 };
 
 export type TurnEndCompactionDeps = TurnBackgroundCompactionDeps & {
-  app: Pick<BaseContext, "config"> & CoreHooksContext;
+  app: Pick<BaseContext, "config">;
 };
 
 type TurnRequestPrefix = BackgroundRequestPrefix & {
@@ -106,6 +103,18 @@ export async function requestBeforeModelCall(
   ) {
     return;
   }
+  const { historyVersion, replacementSeq } = request;
+  if (
+    await requestDistillation(deps.app, deps.queue, {
+      entries: request.history,
+      historyVersion,
+      modelId: prefix.modelId,
+      replacementSeq,
+      threadId: turn.threadId,
+    })
+  ) {
+    return;
+  }
   await requestWithPrefix(
     deps,
     turn.threadId,
@@ -118,23 +127,16 @@ export async function requestBeforeModelCall(
   );
 }
 
-async function turnEndMarkTokens(
+function turnEndMarkTokens(
   { app, bot }: TurnEndCompactionDeps,
-  history: SummaryHistory,
-  turnMessages: PiMessage[],
-): Promise<number> {
+  modelId: string,
+): number {
   const { cacheWarmingEnabled, idleCompactionEnabled } = app.config;
   const mark =
     cacheWarmingEnabled && idleCompactionEnabled
       ? getAgentIdleCompactionMarkTokens
       : getAgentBackgroundCompactionMarkTokens;
-  const markTokens = mark(history.modelId, bot.contextWindowTokens);
-  const inputSize = lastRequestInputSize(turnMessages);
-  if (inputSize === undefined || inputSize >= markTokens) return markTokens;
-  const modelCalls = turnMessages.filter(({ role }) => role === "assistant");
-  return (await historySummaryHooks(app)?.pays(history, modelCalls.length))
-    ? inputSize
-    : markTokens;
+  return mark(modelId, bot.contextWindowTokens);
 }
 
 export async function requestAfterTurnEnded(
@@ -175,22 +177,31 @@ export async function requestAfterTurnEnded(
   ) {
     return;
   }
+  if (
+    await requestDistillation(deps.app, deps.queue, {
+      ...agentHistory,
+      modelId: reply.model,
+      threadId,
+    })
+  ) {
+    return;
+  }
   const saved = await deps.app.state.get<TurnRequestPrefix>(prefixKey(turnId));
-  const modelId = saved?.modelId ?? reply.model;
-  const markTokens = await turnEndMarkTokens(
-    deps,
-    { ...agentHistory, modelId, threadId },
-    messages,
-  );
   if (saved) {
-    await requestWithPrefix(deps, threadId, [reply], saved, markTokens);
+    await requestWithPrefix(
+      deps,
+      threadId,
+      [reply],
+      saved,
+      turnEndMarkTokens(deps, saved.modelId),
+    );
     return;
   }
   await requestBackgroundCompaction(deps.app, {
     threadId,
     threadPrivacy: undefined,
-    modelId,
-    markTokens,
+    modelId: reply.model,
+    markTokens: turnEndMarkTokens(deps, reply.model),
     queue: deps.queue,
     history: [reply],
     prefix: () => undefined,

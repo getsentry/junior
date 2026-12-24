@@ -11,12 +11,8 @@ import {
   type ActiveContextCompactionArgs,
 } from "@/chat/compaction/context-compaction";
 import { compactionReplacementSchema } from "@/threads/compaction-event";
-import type {
-  CompactionPlan,
-  CompactionWrite,
-} from "@/chat/compaction/context-compaction-plan";
+import type { CompactionPlan } from "@/chat/compaction/context-compaction-plan";
 import { compactWithPreparedSummary } from "@/chat/compaction/context-compaction-swap";
-import { compactAtTurnStart } from "@/chat/compaction/context-compaction-turn-start";
 import type { BackgroundCompactionQueue } from "@/chat/compaction/background-compaction-queue";
 import { estimateRequestOverheadTokens } from "@/chat/pi/token-estimate";
 import type { ModelClient } from "@/core/model/client";
@@ -43,15 +39,10 @@ export function turnCompaction(
 ): NonNullable<AdvanceTurnOptions["beforeModelCall"]> {
   return async (turn, request, signal) => {
     let plan: CompactionPlan | undefined;
-    const choose: CompactionWrite = async (_app, _threadId, chosen) => {
-      plan = chosen;
-      return { compacted: true };
-    };
     try {
       if (!isOnlyReplacement(request)) {
-        const args = compactionArgs(deps, turn, request, signal);
         await compactWithPreparedSummary(
-          args,
+          compactionArgs(deps, turn, request, signal),
           (messages, summarySignal) =>
             summarizeContext((appended, maxTokens) =>
               sendSummaryRequest(
@@ -62,11 +53,11 @@ export function turnCompaction(
                 summarySignal ?? signal,
               ),
             ),
-          choose,
+          async (_app, _threadId, chosen) => {
+            plan = chosen;
+            return { compacted: true };
+          },
         );
-        if (!plan && args.mode === "blocking") {
-          await compactAtTurnStart(args, lastTurnUse(request), choose);
-        }
       }
     } catch (error) {
       if (error instanceof ContextInputLimitExceededError) {
@@ -85,19 +76,6 @@ export function turnCompaction(
         replacement: compactionReplacementSchema.parse(plan.replacement),
       }
     );
-  };
-}
-
-function lastTurnUse({ history }: ModelCallRequest) {
-  const turnId = history.filter((entry) => entry.turnId).at(-1)?.turnId;
-  const replies = history.flatMap(({ message, turnId: entryTurnId }) =>
-    message.role === "assistant" ? [{ message, entryTurnId }] : [],
-  );
-  return {
-    modelCalls: turnId
-      ? replies.filter(({ entryTurnId }) => entryTurnId === turnId).length
-      : 0,
-    modelId: replies.at(-1)?.message.model,
   };
 }
 

@@ -33,7 +33,8 @@ import { withChatStreamTelemetry } from "@/chat/pi/chat-span";
 import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/queue/sign";
 import type {
   CoreHooksContext,
-  HistorySummaryHooks,
+  DistillableHistory,
+  HistoryDistillationHooks,
 } from "@/chat/core-hooks/core-registration";
 import { withCompactionSpan } from "@/chat/compaction/context-compaction-telemetry";
 import { findProviderError } from "@/chat/pi/provider-error";
@@ -46,8 +47,8 @@ import {
 const MAX_FAILED_ATTEMPTS = 2;
 const MAX_TOKENS_AFTER_READY_SUMMARY = 30_000;
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
-const HOOK_SUMMARY_TIMEOUT_MS = 4 * 60 * 1000;
-const MODEL_SUMMARY_RESERVE_MS = 60 * 1000;
+const DISTILLATION_TIMEOUT_MS = 4 * 60 * 1000;
+const DISTILLATION_CLAIM_MS = 5 * 60 * 1000;
 export const SNAPSHOT_TTL_MS = QUEUE_SIGNATURE_MAX_AGE_MS;
 
 export interface BackgroundRequestPrefix {
@@ -69,9 +70,7 @@ function snapshotKey(message: BackgroundCompactionMessage): string {
   return `${backgroundCompactionId(message)}:snapshot`;
 }
 
-export function lastRequestInputSize(
-  messages: AgentMessage[],
-): number | undefined {
+function lastRequestInputSize(messages: AgentMessage[]): number | undefined {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]!;
     if (message.role === "assistant") {
@@ -132,31 +131,6 @@ export async function loadLatestBackgroundCompaction(
   return event && event.historyVersion === historyVersion
     ? { event, historyVersion }
     : undefined;
-}
-
-export function historySummaryHooks(
-  app: CoreHooksContext,
-): HistorySummaryHooks | undefined {
-  return app.coreRegistrations.find(
-    ({ coreHooks }) => coreHooks?.historySummary,
-  )?.coreHooks?.historySummary;
-}
-
-export async function loadDistilledCompactions(
-  app: Pick<ThreadsContext, "stores">,
-  threadId: string,
-) {
-  const events = await app.stores.events.loadCurrentEventsOfTypes(threadId, [
-    "compaction_prepared",
-  ]);
-  return events.flatMap(({ data, historyVersion }) =>
-    data.type === "compaction_prepared" &&
-    data.outcome === "ready" &&
-    data.coveredSeq !== undefined &&
-    data.historyVersion === historyVersion
-      ? [{ ...data, coveredSeq: data.coveredSeq }]
-      : [],
-  );
 }
 
 async function inputSizeAt(
@@ -316,6 +290,65 @@ async function requestAboveMark(
   await args.queue.send(message);
 }
 
+export function distillationHooks(
+  app: CoreHooksContext,
+): HistoryDistillationHooks | undefined {
+  return app.coreRegistrations.find(({ coreHooks }) => coreHooks?.distillation)
+    ?.coreHooks?.distillation;
+}
+
+function distillationClaimKey(threadId: string): string {
+  return `junior:distillation:${threadId}`;
+}
+
+export async function requestDistillation(
+  app: Pick<BaseContext, "state"> & CoreHooksContext,
+  queue: BackgroundCompactionQueue,
+  history: DistillableHistory & { historyVersion: number },
+): Promise<boolean> {
+  try {
+    const progress = await distillationHooks(app)?.progress(history);
+    if (!progress) return false;
+    const { historyVersion, threadId } = history;
+    if (
+      progress.due &&
+      (await app.state.setIfNotExists(
+        distillationClaimKey(threadId),
+        true,
+        DISTILLATION_CLAIM_MS,
+      ))
+    ) {
+      await queue.send({
+        threadId,
+        historyVersion,
+        markSeq: history.entries.at(-1)!.seq,
+        job: "distillation",
+      });
+    }
+    return progress.covers;
+  } catch (error) {
+    logWarn("context_distillation.request_failed", {
+      "error.type": error instanceof Error ? error.name : typeof error,
+    });
+    return false;
+  }
+}
+
+async function distillHistory(
+  app: Pick<BaseContext, "state"> & CoreHooksContext,
+  threadId: string,
+): Promise<void> {
+  const finished = await runWithThreadPrivacy(
+    "private",
+    async () =>
+      await distillationHooks(app)?.observe(
+        threadId,
+        AbortSignal.timeout(DISTILLATION_TIMEOUT_MS),
+      ),
+  );
+  if (finished) await app.state.delete(distillationClaimKey(threadId));
+}
+
 function failureLabel(error: unknown, signal: AbortSignal): string {
   if (signal.aborted) {
     return "timeout";
@@ -355,26 +388,19 @@ export async function processBackgroundCompaction(
               ),
             }),
       });
+      if (message.job === "distillation") {
+        await distillHistory(app, message.threadId);
+        return;
+      }
       const outcome = await prepareSummary(app, message, options.streamFn);
       setSpanAttributes({ "app.compaction.outcome": outcome });
     }),
   );
 }
 
-function replacementSummary(
-  events: ThreadEvent[],
-  replacementSeq: number | undefined,
-): string | undefined {
-  const data = events.find(({ seq }) => seq === replacementSeq)?.data;
-  return data?.type === "compaction" || data?.type === "handoff"
-    ? data.summary
-    : undefined;
-}
-
 async function prepareSummary(
   app: Pick<BaseContext, "config" | "state"> &
     Pick<ThreadsContext, "stores"> &
-    CoreHooksContext &
     GatewayProvidersContext,
   message: BackgroundCompactionMessage,
   streamFn: AgentRequestStreamFn | undefined,
@@ -407,12 +433,7 @@ async function prepareSummary(
 
   const writePrepared = async (
     result:
-      | {
-          outcome: "ready";
-          summary: string;
-          coveredSeq?: number;
-          costUsd?: number;
-        }
+      | { outcome: "ready"; summary: string; costUsd?: number }
       | { outcome: "failed"; errorType: string; costUsd?: number },
   ): Promise<JobOutcome> => {
     const currentVersion = await eventStore.loadCurrentHistoryVersion(
@@ -463,42 +484,6 @@ async function prepareSummary(
   });
 
   const signal = AbortSignal.timeout(remainingMs);
-  const hookTimeoutMs = Math.min(
-    HOOK_SUMMARY_TIMEOUT_MS,
-    remainingMs - MODEL_SUMMARY_RESERVE_MS,
-  );
-  const hooked = await runWithThreadPrivacy(snapshot.threadPrivacy, async () =>
-    hookTimeoutMs > 0
-      ? await historySummaryHooks(app)?.summarize(
-          {
-            threadId: message.threadId,
-            modelId: snapshot.modelId,
-            replacementSeq: projection.replacementSeq,
-            replacementSummary: replacementSummary(
-              events,
-              projection.replacementSeq,
-            ),
-            entries: projection.messages.map((entry, index) => ({
-              message: entry,
-              provenance: projection.provenance[index]!,
-              seq: projection.seqs[index]!,
-            })),
-          },
-          AbortSignal.timeout(hookTimeoutMs),
-        )
-      : undefined,
-  );
-  if (hooked?.ready) {
-    return await writePrepared({
-      outcome: "ready",
-      ...hooked.ready,
-      costUsd: hooked.costUsd,
-    });
-  }
-  const withHookCost = (costUsd: number | undefined) =>
-    hooked || costUsd !== undefined
-      ? { costUsd: (hooked?.costUsd ?? 0) + (costUsd ?? 0) }
-      : undefined;
   let summary: ContextSummary;
   try {
     summary = await runWithThreadPrivacy(snapshot.threadPrivacy, async () => {
@@ -541,16 +526,12 @@ async function prepareSummary(
     return await writePrepared({
       outcome: "failed",
       errorType: failureLabel(error, signal),
-      ...withHookCost(
-        error instanceof ContextSummaryError ? error.costUsd : undefined,
-      ),
+      ...(error instanceof ContextSummaryError && error.costUsd !== undefined
+        ? { costUsd: error.costUsd }
+        : undefined),
     });
   }
-  const outcome = await writePrepared({
-    outcome: "ready",
-    ...summary,
-    ...withHookCost(summary.costUsd),
-  });
+  const outcome = await writePrepared({ outcome: "ready", ...summary });
   if (outcome === "ready") {
     setSpanAttributes({
       "app.compaction.summary_chars": summary.summary.length,
