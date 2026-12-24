@@ -10,6 +10,7 @@ export interface CapabilityEntry {
   kind: CapabilityKind;
   name: string;
   definition: AnyToolDefinition;
+  plugin?: string;
 }
 
 const SKILL_SOURCE = {
@@ -39,14 +40,18 @@ function describedEntry(
   name: string,
   description: string,
   source: NonNullable<AnyToolDefinition["source"]>,
+  plugin: string | undefined,
 ): CapabilityEntry {
-  return capabilityEntry(kind, name, {
-    description,
-    exposure: "deferred",
-    identity: { id: name, name, plugin: kind },
-    source,
-    inputSchema: { type: "object", properties: {} },
-  });
+  return {
+    ...capabilityEntry(kind, name, {
+      description,
+      exposure: "deferred",
+      identity: { id: name, name, plugin: kind },
+      source,
+      inputSchema: { type: "object", properties: {} },
+    }),
+    ...(plugin ? { plugin } : undefined),
+  };
 }
 
 export function capabilityPool({
@@ -61,8 +66,14 @@ export function capabilityPool({
   return [
     ...skills
       .filter((skill) => !skill.disableModelInvocation)
-      .map((skill) =>
-        describedEntry("skill", skill.name, skill.description, SKILL_SOURCE),
+      .map(({ name, description, pluginProvider }) =>
+        describedEntry(
+          "skill",
+          name,
+          description,
+          SKILL_SOURCE,
+          pluginProvider,
+        ),
       ),
     ...Object.entries(catalogTools)
       .filter(
@@ -70,10 +81,13 @@ export function capabilityPool({
       )
       .map(([name, definition]) => capabilityEntry("tool", name, definition)),
     ...mcpProviders.map(({ provider, description }) =>
-      describedEntry("mcp", provider, description, {
-        id: mcpSourceId(provider),
+      describedEntry(
+        "mcp",
+        provider,
         description,
-      }),
+        { id: mcpSourceId(provider), description },
+        provider,
+      ),
     ),
   ];
 }

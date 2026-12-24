@@ -16,7 +16,7 @@
     "./structured-output": "./src/structured-output.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.4.6",

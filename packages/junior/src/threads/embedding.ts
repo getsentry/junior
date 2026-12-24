@@ -60,6 +60,17 @@ export function createThreadEmbedder(
   };
 }
 
+export function createThreadSearchEmbedder(
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
+  cost: ThreadModelCost,
+): PluginEmbedder {
+  return createThreadEmbedder(app, {
+    cost,
+    modelId: app.config.bot.embeddingModelId,
+    operation: "conversation_search_embedding",
+  });
+}
+
 export async function embedThreadQuery(
   embedder: PluginEmbedder,
   text: string,

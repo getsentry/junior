@@ -53,6 +53,7 @@ export interface AppHomeUnlinkInput {
 
 export interface WebMessageInput {
   kind: "web_message";
+  acp?: boolean;
   files?: FileInput[];
   lead?: boolean;
   spaceInstructions?: string;
@@ -167,7 +168,10 @@ export function appHomeUnlink(
 
 export function webMessage(
   text: string,
-  options: Pick<WebMessageInput, "files" | "lead" | "spaceInstructions"> = {},
+  options: Pick<
+    WebMessageInput,
+    "acp" | "files" | "lead" | "spaceInstructions"
+  > = {},
 ): WebMessageInput {
   return { kind: "web_message", text, ...options };
 }

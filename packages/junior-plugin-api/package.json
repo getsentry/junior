@@ -32,7 +32,7 @@
   "scripts": {
     "build": "tsdown",
     "prepack": "pnpm run build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit"
   },
   "devDependencies": {
     "tsdown": "catalog:",

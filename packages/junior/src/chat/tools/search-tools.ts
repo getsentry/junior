@@ -222,7 +222,7 @@ export function createSearchToolsTool(
           .string()
           .nullable()
           .describe(
-            "Optional source id to search within, such as a plugin source returned in sources, or mcp:<provider> to connect to that provider.",
+            "Optional source id to search within. The source of a plugin has its tools, skills, and MCP provider. mcp:<provider> connects to that provider and has its tools.",
           )
           .optional(),
         intent: z
@@ -252,13 +252,15 @@ export function createSearchToolsTool(
     execute: async ({ query, source, intent, max_results }, { signal }) => {
       const maxResults = max_results ?? DEFAULT_MAX_RESULTS;
       const requestedSource = source ?? null;
-      const sourceExists =
-        requestedSource === null ||
-        knownSources.some((candidate) => candidate.id === requestedSource);
       const entries =
         (mcp &&
           (await providerEntries(mcp, requestedSource, intent ?? undefined))) ??
         pool;
+      const eligible = listCapabilities(entries, requestedSource);
+      const sourceExists =
+        requestedSource === null ||
+        eligible.length > 0 ||
+        knownSources.some(({ id }) => id === requestedSource);
       const hasQuery = Boolean(query?.trim());
       const search: CapabilityMatches = !sourceExists
         ? { matches: [] }
@@ -270,7 +272,7 @@ export function createSearchToolsTool(
               signal,
               source: requestedSource,
             })
-          : { matches: listCapabilities(entries, requestedSource) };
+          : { matches: eligible };
       const allMatches = search.matches;
       const matches = allMatches.slice(0, maxResults);
       setSpanAttributes({
@@ -291,7 +293,7 @@ export function createSearchToolsTool(
         sourceExists && hasQuery && requestedSource === null
           ? sourceSummaries(matches)
           : sourceExists && requestedSource !== null
-            ? knownSources.filter(({ id }) => id === requestedSource)
+            ? sourceSummaries(eligible)
             : knownSources;
       const schemaTool = hasQuery
         ? matches.find(({ kind }) => kind === "tool")
@@ -313,9 +315,7 @@ export function createSearchToolsTool(
         source: requestedSource,
         sources,
         total_entries: entries.length,
-        total_eligible: sourceExists
-          ? listCapabilities(entries, requestedSource).length
-          : 0,
+        total_eligible: eligible.length,
         total_matches: allMatches.length,
         returned: results.length,
         results,

@@ -84,6 +84,7 @@ const LAYERS = {
     "chat/system-prompt-table.ts",
     "chat/system-prompt.ts",
     "chat/tool-runtime",
+    "chat/tool-tables",
     "chat/tools",
     "delivery",
     "operations/operation.ts",

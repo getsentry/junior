@@ -2,6 +2,7 @@ import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import { isAcpThreadId } from "@/threads/acp-thread-id";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { artifactCommentsText } from "@/threads/artifact-comments";
@@ -249,6 +250,7 @@ async function loadTurnContext(
     pluginPromptContributions,
     userCustomization,
     runtime: {
+      acpClient: isAcpThreadId(ctx.turn.threadId),
       slackChannel: behavior.slackFacts
         ? slackChannelContext(deps.app, requester.inputs, location)
         : undefined,

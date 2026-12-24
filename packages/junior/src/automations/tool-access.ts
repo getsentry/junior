@@ -31,7 +31,9 @@ export interface AutomationToolCaller {
   viewer: Viewer;
 }
 
-function personActor(context: ToolRuntimeContext): UserActor | undefined {
+function personActor(
+  context: Pick<ToolRuntimeContext, "actor" | "source">,
+): UserActor | undefined {
   const { actor, source } = context;
   if (!isUserActor(actor) || actor.platform !== source.kind) return undefined;
   const otherWorkspace =
@@ -42,7 +44,7 @@ function personActor(context: ToolRuntimeContext): UserActor | undefined {
 }
 
 export function automationToolsDisabledReason(
-  context: ToolRuntimeContext,
+  context: Pick<ToolRuntimeContext, "actor" | "source">,
 ): string | undefined {
   return personActor(context)
     ? undefined
