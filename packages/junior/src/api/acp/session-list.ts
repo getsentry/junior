@@ -12,9 +12,9 @@ import {
   threadAfterFeedCursor,
   threadFeedMembershipFilter,
 } from "@/threads/feed-filters";
+import { ACP_THREAD_PREFIX } from "@/threads/acp-thread-id";
 import { listedThread } from "@/threads/sql/listed";
 
-export const ACP_THREAD_PREFIX = "local:acp:";
 const SESSION_PAGE_SIZE = 50;
 
 export type AcpSessionPage = {

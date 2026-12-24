@@ -904,6 +904,7 @@ function createSseBody(args: {
                       openSignIns,
                       output: item.output,
                       saveProgress: async (afterSeq, signInIds) => {
+                        if (!(await waitUntilTaken())) return;
                         await retainLease();
                         await writeStreamCursor(args.state, args.route, {
                           itemId: item.id,

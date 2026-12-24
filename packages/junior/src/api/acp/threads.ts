@@ -17,11 +17,15 @@ import { findViewerWebAuthorizations } from "@/threads/actions/pending-messages"
 import type { ThreadStore } from "@/threads/store";
 import type { WebAuthorizationCard } from "@/threads/web-authorization";
 import type { EngineContext } from "@/core/engine-context";
+import { mapBounded } from "@/fan-out";
+import { runBestEffort } from "@/chat/logging";
+import type { WaitUntilFn } from "@/wait-until";
 import { ACP_REFRESH_IDLE_MS } from "./connection";
 import { promptTurn } from "./prompt-turn";
 import { listAcpSessions, type AcpSessionPage } from "./session-list";
 import { setThreadTitle } from "@/threads/sql/title";
 import { readThreadTitle } from "@/chat/notifications/thread-title";
+import { placeQuestions, readQuestionMessages } from "./questions";
 
 const EVENT_PAGE_SIZE = 50;
 
@@ -95,6 +99,7 @@ interface ThreadOptions {
   eventStore: ThreadEventStore;
   sql: Pick<JuniorSqlExecutor, "db">;
   state: StateAdapter;
+  waitUntil: WaitUntilFn;
 }
 
 function unpromptedSessionKey(threadId: string): string {
@@ -188,6 +193,21 @@ export function createAcpThreads(
         },
       );
       if (result.status === "active") return { status: "active" };
+      options.waitUntil(() =>
+        runBestEffort(
+          async () => {
+            await mapBounded(app.coreRegistrations, async ({ coreHooks }) => {
+              await coreHooks?.personReplied?.({
+                person: user,
+                text,
+                threadId,
+              });
+            });
+          },
+          "acp.person_replied.failed",
+          { "gen_ai.conversation.id": threadId },
+        ),
+      );
 
       return {
         afterCursor: result.status === "duplicate" ? 0 : currentCursor,
@@ -216,16 +236,18 @@ export function createAcpThreads(
     },
 
     async readMessages(threadId) {
-      const history = await options.eventStore.loadMessageHistory(threadId);
-      return projectThreadMessages(history)
-        .filter(
-          (
-            message,
-          ): message is typeof message & {
-            role: "assistant" | "user";
-          } => message.role !== "system",
-        )
-        .map(({ id, role, text }) => ({ id, role, text }));
+      const [history, questions] = await Promise.all([
+        options.eventStore.loadMessageHistory(threadId),
+        readQuestionMessages(options.sql.db(), threadId),
+      ]);
+      const messages = projectThreadMessages(history).filter(
+        (
+          message,
+        ): message is typeof message & {
+          role: "assistant" | "user";
+        } => message.role !== "system",
+      );
+      return placeQuestions(messages, questions);
     },
 
     async readTurn({ afterCursor, threadId, messageId, user }) {
@@ -250,13 +272,13 @@ export function createAcpThreads(
         types: ["message", "turn_completed", "turn_failed"],
       });
       const cursor = page.events.at(-1)?.seq ?? afterCursor;
-      const messages = page.events.flatMap((event) => {
+      const messages = page.events.flatMap((event): ThreadMessage[] => {
         const data = event.data;
         return data.type === "message" && isTurnReplyMessage(event, turnId)
           ? [
               {
                 id: data.messageId,
-                role: "assistant" as const,
+                role: "assistant",
                 text: data.text,
               },
             ]
@@ -281,6 +303,11 @@ export function createAcpThreads(
             status: "failed",
           };
         }
+      }
+      if (terminalEvent && terminal && terminalEvent.seq > afterCursor) {
+        messages.push(
+          ...(await readQuestionMessages(options.sql.db(), threadId, turnId)),
+        );
       }
       const turnPage: TurnPage = { cursor, messages };
       if (terminal) turnPage.terminal = terminal;

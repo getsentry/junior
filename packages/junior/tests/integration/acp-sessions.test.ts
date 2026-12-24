@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import * as z from "zod";
+import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { heldReply, messageTexts } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { createAcpBridge } from "@/cli/acp-bridge/bridge";
@@ -741,7 +742,9 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
         text: "",
         toolCalls: [{ name: "systemTime", arguments: {} }],
       });
-      const secondAnswer = heldReply("SECOND-DONE");
+      const secondAnswer = heldReply(
+        "SECOND-DONE: ![](/tmp/plot.png), [![chart](/tmp/chart.png)](/tmp/chart.png), [![logo](/tmp/logo.png)](https://example.com), [`sum.sh`](/vercel/sandbox/sum.sh), [out](file:///tmp/out), and [log](attachment:1), not `[a](/tmp/a)`, [cart.ts](/Users/ana/cart.ts), [win.ts](C:/ana/win.ts), or [docs](https://example.com/docs)",
+      );
       fixture.model.reply("FIRST-DONE", second, secondAnswer);
       const updates: acp.SessionUpdate[] = [];
       let ended = false;
@@ -777,9 +780,132 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       expect(updates).toEqual([
         expect.objectContaining({
           sessionUpdate: "agent_message_chunk",
-          content: { type: "text", text: "SECOND-DONE" },
+          content: {
+            type: "text",
+            text: "SECOND-DONE: plot.png, chart, [logo](https://example.com), `sum.sh`, out, and log, not `[a](/tmp/a)`, [cart.ts](/Users/ana/cart.ts), [win.ts](C:/ana/win.ts), or [docs](https://example.com/docs)",
+          },
         }),
       ]);
+      const prompt = fixture.model.agentPrompts().at(-1);
+      if (!prompt) throw new Error("The second Turn sent no prompt");
+      expect(
+        messageTexts(prompt).filter((text) => text.includes("- acp.client:")),
+      ).toHaveLength(1);
+    });
+
+    it("sends a Turn's open questions as messages, live and on load, and takes the next prompt as the answer", async () => {
+      const { fixture, client } = await acpFixture();
+      const ask = heldReply({
+        text: "",
+        toolCalls: [
+          {
+            name: "askUserQuestion",
+            arguments: {
+              questions: [
+                {
+                  question: "Which database?",
+                  header: "Database",
+                  options: [
+                    {
+                      label: "Postgres (Recommended)",
+                      description:
+                        "Already runs here, see [the config](/vercel/sandbox/db.yml).",
+                    },
+                    { label: "MySQL", description: "Needs a new server." },
+                  ],
+                },
+                {
+                  question: "Which regions?",
+                  header: "Regions",
+                  multiSelect: true,
+                  options: [
+                    { label: "US", description: "Most users." },
+                    { label: "EU", description: "Data stays in the EU." },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      });
+      const answer = heldReply("ANSWER-DONE");
+      fixture.model.reply(
+        ask,
+        { text: "", toolCalls: [{ name: "noReply", arguments: {} }] },
+        answer,
+      );
+      const match = fixture.model.decideHeld({ item_0: "answers" });
+      const question = [
+        "Which database?",
+        "",
+        "- Postgres (recommended): Already runs here, see the config.",
+        "- MySQL: Needs a new server.",
+        "",
+        "Which regions? (Choose one or more.)",
+        "",
+        "- US: Most users.",
+        "- EU: Data stays in the EU.",
+      ].join("\n");
+      const texts: string[] = [];
+      const asked = deferred<string[]>();
+      const answerNow = deferred<void>();
+      const answered = deferred<string[]>();
+      const run = withAcpClient(testApp(), {
+        ...client,
+        onUpdate: (update) => {
+          if (
+            (update.sessionUpdate === "agent_message_chunk" ||
+              update.sessionUpdate === "user_message_chunk") &&
+            update.content.type === "text"
+          )
+            texts.push(update.content.text);
+        },
+        run: async (context) => {
+          let sessionId = "";
+          await promptInNewSession(context, (id) => {
+            sessionId = id;
+          });
+          asked.resolve(texts.splice(0));
+          await answerNow.promise;
+          await context.request(acp.methods.agent.session.prompt, {
+            sessionId,
+            prompt: [{ type: "text", text: "Postgres, in the US" }],
+          });
+          answered.resolve(texts.splice(0));
+          await context.request(acp.methods.agent.session.load, {
+            ...newSession,
+            sessionId,
+          });
+          await vi.waitFor(() => {
+            expect(texts).toContain("ANSWER-DONE");
+          });
+          return texts;
+        },
+      });
+      await ask.requested;
+      ask.release();
+      await fixture.drain();
+      expect(await asked.promise).toEqual([question]);
+      answerNow.resolve();
+      await match.requested;
+      await answer.requested;
+      answer.release();
+      expect(await answered.promise).toEqual(["ANSWER-DONE"]);
+      match.release();
+      await fixture.drain();
+
+      expect(await run).toEqual([
+        "ACP-PROMPT",
+        question,
+        "Postgres, in the US",
+        "ANSWER-DONE",
+      ]);
+      expect(
+        await testApp()
+          .sql.db()
+          .select({ status: juniorInboxItems.status })
+          .from(juniorInboxItems),
+      ).toEqual([{ status: "done" }]);
     });
 
     it("ends a prompt whose Turn fails with one protocol error", async () => {

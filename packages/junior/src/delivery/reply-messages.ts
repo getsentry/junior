@@ -4,6 +4,7 @@ import type { NewThreadEvent } from "@/threads/history";
 import { toStoredThreadMessage } from "@/threads/messages";
 import { selectMessageCardRefs } from "@/threads/actions/pending-cards";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
+import { isAcpThreadId } from "@/threads/acp-thread-id";
 import { mapBounded } from "@/fan-out";
 import { normalizeThreadText } from "@/threads/thread-memory";
 import type { EngineContext } from "@/core/engine-context";
@@ -18,6 +19,7 @@ import {
 import type { HostEngineContext } from "@/turn-records/scheduling";
 import { findTurnRequesterSource } from "@/turn-records/requester";
 import { readTurnThread } from "@/turn-records/turn-behavior";
+import { removeUnopenableLinks } from "./acp-links";
 
 type Executor = Pick<EngineContext, "executor">;
 
@@ -231,7 +233,11 @@ async function replyMessageEvents(
     const message = toStoredThreadMessage({
       id: replyMessageId(turnId, reply.eventSeq),
       role: "assistant",
-      text: normalizeThreadText(reply.text),
+      text: normalizeThreadText(
+        isAcpThreadId(threadId)
+          ? removeUnopenableLinks(reply.text)
+          : reply.text,
+      ),
       createdAtMs: reply.createdAtMs,
       author: { userName: botName, isBot: true },
       ...(Object.keys(meta).length > 0 ? { meta } : undefined),

@@ -467,6 +467,7 @@ async function mountApp({
           sql: context.sql,
           eventStore: context.stores.events,
           state,
+          waitUntil,
         }),
         onError: (error, event, attributes) =>
           void logException(error, event, { ...attributes, platform: "acp" }),
