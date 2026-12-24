@@ -90,6 +90,10 @@ describe("ACP Client", () => {
       ),
     );
 
+    expect(
+      conversation.replies.map((reply) => reply.text).join("\n"),
+      "A link target is not a web URL",
+    ).not.toMatch(/\]\((?!https?:)/);
     await expect(conversation).toSatisfyJudge(
       RubricJudge,
       rubric({
