@@ -46,7 +46,6 @@ import {
   stopAgentToolDefinition,
 } from "@/chat/tools/runtime/stop-agent";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
-import { createSearchMcpToolsTool } from "@/chat/tools/skill/search-mcp-tools";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 import { createThreadSearchEmbedder } from "@/threads/embedding";
 
@@ -138,10 +137,6 @@ export const agentTools = toolTable<AppContext>({
       "An agent's Turn reports to its parent with its final text.",
     ),
   ),
-  searchMcpTools: runBuiltTool((run) => {
-    const manager = configuredMcpToolManager(run);
-    return manager && createSearchMcpToolsTool(manager, run.options.toolState);
-  }),
   callMcpTool: runBuiltTool((run) => {
     const manager = configuredMcpToolManager(run);
     return (

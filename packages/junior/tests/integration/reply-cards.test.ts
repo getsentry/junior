@@ -316,8 +316,8 @@ describe("Reply cards", { timeout: 60_000 }, () => {
         plugins: [mcpTicketsPlugin],
       });
       fixture.model.reply(
-        call("searchMcpTools", { provider: "tickets", intent: "file it" }),
-        call("callMcpTool", { tool_name: "mcp__tickets__file", arguments: {} }),
+        call("searchTools", { source: "mcp:tickets", intent: "file it" }),
+        call("executeTool", { tool_name: "mcp__tickets__file", arguments: {} }),
         DONE,
       );
       await fixture.mention({ text: "File the ticket.", ts: THREAD_TS });
@@ -343,8 +343,8 @@ describe("Reply cards", { timeout: 60_000 }, () => {
       });
       const fixture = await createEngineFixture({ plugins: [failingPlugin] });
       fixture.model.reply(
-        call("searchMcpTools", { provider: "tickets", intent: "file it" }),
-        call("callMcpTool", { tool_name: "mcp__tickets__file", arguments: {} }),
+        call("searchTools", { source: "mcp:tickets", intent: "file it" }),
+        call("executeTool", { tool_name: "mcp__tickets__file", arguments: {} }),
         DONE,
       );
       await fixture.mention({ text: "File the ticket.", ts: THREAD_TS });

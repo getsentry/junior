@@ -108,8 +108,11 @@ describe("Sign-in waits", { timeout: 60_000 }, () => {
       const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
       fixture.model.reply(
         batch([
-          "searchMcpTools",
-          { provider: EVAL_MCP_AUTH_PROVIDER, intent: "look up the budget" },
+          "searchTools",
+          {
+            source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
+            intent: "look up the budget",
+          },
         ]),
       );
       await fixture.mention({ text: "Find the budget.", ts: THREAD_TS });

@@ -1,38 +1,8 @@
 import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { ManagedMcpToolDescriptor } from "@/chat/mcp/tool-manager";
-import { summarizeModelVisibleDescription } from "@/chat/tool-runtime/catalog-search";
-import { summarizeInputSchema } from "@/chat/tool-support/schema-summary";
-
-export interface ExposedToolSummary {
-  tool_name: string;
-  mcp_tool_name: string;
-  provider: string;
-  title?: string;
-  description: string;
-  input_schema?: Record<string, unknown>;
-  params?: string;
-}
-
-export function toExposedToolSummary(
-  toolDef: ManagedMcpToolDescriptor,
-  includeSchema: boolean,
-): ExposedToolSummary {
-  return {
-    tool_name: toolDef.name,
-    mcp_tool_name: toolDef.rawName,
-    provider: toolDef.provider,
-    ...(toolDef.title ? { title: toolDef.title } : undefined),
-    ...(includeSchema
-      ? { description: toolDef.description, input_schema: toolDef.parameters }
-      : {
-          description: summarizeModelVisibleDescription(toolDef.description),
-          params: summarizeInputSchema(toolDef.parameters),
-        }),
-  };
-}
 
 export function mcpSchemaDisclosureKey(toolName: string): string {
-  return `searchMcpTools:input_schema:${toolName}`;
+  return `mcp:input_schema:${toolName}`;
 }
 
 export function toActiveMcpCatalogSummaries(
