@@ -1,5 +1,6 @@
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { SlackAdapter } from "@chat-adapter/slack";
+import type { StateAdapter } from "chat";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { ApnsClient } from "@/chat/notifications/apns";
 import type { ToolPlan } from "@/chat/tool-exposure";
@@ -17,6 +18,7 @@ import type { BuiltSystemPrompts } from "@/chat/system-prompt-types";
 import type { SlackTeamDomainCache } from "@/chat/slack/team-domain";
 import type { SlackUserCache } from "@/chat/slack/user";
 import type { AppState } from "@/chat/state/adapter";
+import type { EngineContext } from "@/core/engine-context";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { JuniorSqlExecutor } from "@/db/db";
 import type { ThreadEventStore } from "@/threads/history";
@@ -44,6 +46,8 @@ export interface AppStores {
   search: ThreadMessageSearchStore;
 }
 
+export type AppEngineContext = EngineContext & { state: StateAdapter };
+
 export interface AppContext {
   apns: ApnsClient | undefined;
   builtSystemPrompts: BuiltSystemPrompts | undefined;
@@ -59,6 +63,7 @@ export interface AppContext {
   coreRegistrations: PluginRegistration[];
   catalog: PluginCatalogRuntime;
   clock: Clock;
+  engine: AppEngineContext;
   slackAdapter(): SlackAdapter;
   slackTeamDomains: SlackTeamDomainCache;
   slackBotTeamIds: Map<string, Promise<string>>;
