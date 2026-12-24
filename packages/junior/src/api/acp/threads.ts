@@ -1,7 +1,7 @@
 import { isTurnReplyMessage } from "@/threads/turn-replies";
 import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import type { AppContext } from "@/app/context-types";
-import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
+import type { JuniorSqlExecutor } from "@/db/db";
 import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
 import { readThreadAccessFromSql } from "@/threads/access";
@@ -19,6 +19,9 @@ import type { WebAuthorizationCard } from "@/threads/web-authorization";
 import type { EngineContext } from "@/core/engine-context";
 import { ACP_REFRESH_IDLE_MS } from "./connection";
 import { promptTurn } from "./prompt-turn";
+import { listAcpSessions, type AcpSessionPage } from "./session-list";
+import { setThreadTitle } from "@/threads/sql/title";
+import { readThreadTitle } from "@/chat/notifications/thread-title";
 
 const EVENT_PAGE_SIZE = 50;
 
@@ -62,7 +65,17 @@ export type AcpThreads = {
     text: string;
     user: User;
   }): Promise<PromptResult>;
+  list(args: {
+    cursor?: string | undefined;
+    user: User;
+  }): Promise<AcpSessionPage>;
   readMessages(threadId: string): Promise<ThreadMessage[]>;
+  readTitle(threadId: string): Promise<string | undefined>;
+  rename(args: {
+    threadId: string;
+    title: string;
+    user: User;
+  }): Promise<string | undefined>;
   readTurn(args: {
     afterCursor: number;
     threadId: string;
@@ -84,27 +97,8 @@ interface ThreadOptions {
   state: StateAdapter;
 }
 
-async function hasThreadAccess(
-  db: JuniorDatabase,
-  threadId: string,
-  user: User,
-): Promise<boolean> {
-  const access = (await readThreadAccessFromSql(db, [threadId], user)).get(
-    threadId,
-  );
-  return Boolean(access?.isParticipant);
-}
-
 function unpromptedSessionKey(threadId: string): string {
   return `junior:acp:v1:session:${threadId}:owner`;
-}
-
-async function ownsUnpromptedSession(
-  state: StateAdapter,
-  threadId: string,
-  user: User,
-): Promise<boolean> {
-  return (await state.get(unpromptedSessionKey(threadId))) === user.id;
 }
 
 async function latestEventCursor(
@@ -132,25 +126,29 @@ export function createAcpThreads(
   >,
   options: ThreadOptions,
 ): AcpThreads {
-  async function canUseSession(threadId: string, user: User) {
-    return (
-      (await hasThreadAccess(options.sql.db(), threadId, user)) ||
-      (await ownsUnpromptedSession(options.state, threadId, user))
-    );
+  async function sessionAccess(
+    threadId: string,
+    user: User,
+  ): Promise<"none" | "participant" | "unprompted"> {
+    const thread = (
+      await readThreadAccessFromSql(options.sql.db(), [threadId], user)
+    ).get(threadId);
+    if (thread) return thread.isParticipant ? "participant" : "none";
+    const ownerId = await options.state.get(unpromptedSessionKey(threadId));
+    return ownerId === user.id ? "unprompted" : "none";
   }
 
   return {
     async cancel({ threadId, user }) {
-      if (!(await hasThreadAccess(options.sql.db(), threadId, user))) {
-        return (await ownsUnpromptedSession(options.state, threadId, user))
-          ? "cancelled"
-          : "not_found";
+      const access = await sessionAccess(threadId, user);
+      if (access === "none") return "not_found";
+      if (access === "participant") {
+        await stopThread(app, {
+          threadId,
+          threadStore: options.threadStore,
+          state: options.state,
+        });
       }
-      await stopThread(app, {
-        threadId,
-        threadStore: options.threadStore,
-        state: options.state,
-      });
       return "cancelled";
     },
 
@@ -163,11 +161,11 @@ export function createAcpThreads(
     },
 
     async hasAccess({ threadId, user }) {
-      return await canUseSession(threadId, user);
+      return (await sessionAccess(threadId, user)) !== "none";
     },
 
     async prompt({ threadId, idempotencyKey, text, user }) {
-      if (!(await canUseSession(threadId, user))) {
+      if ((await sessionAccess(threadId, user)) === "none") {
         return { status: "not_found" };
       }
       const currentCursor = await latestEventCursor(
@@ -197,6 +195,24 @@ export function createAcpThreads(
         status: "accepted",
         turnId: threadTurnIdForMessage(result.messageId),
       };
+    },
+
+    async list({ cursor, user }) {
+      return await listAcpSessions(options.sql.db(), {
+        cursor,
+        userId: user.id,
+      });
+    },
+
+    async readTitle(threadId) {
+      return await readThreadTitle(options.sql.db(), threadId);
+    },
+
+    async rename({ threadId, title, user }) {
+      if ((await sessionAccess(threadId, user)) !== "participant") {
+        return undefined;
+      }
+      return await setThreadTitle(app.sql, threadId, title);
     },
 
     async readMessages(threadId) {
