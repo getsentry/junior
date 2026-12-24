@@ -352,7 +352,7 @@ function buildWorldSection(world: string | null): string | null {
 }
 
 const ACP_CLIENT_RULE =
-  "- acp.client: The person uses an ACP client on their own machine, and you run in the cloud. You cannot reach paths, files, or tools on their machine, such as `/Users/ana/shop/cart.ts`. When a request needs one of these files and no repository that you can read has it, say so and ask for its content. The client can add its own instructions to a message, such as `<runtime_info>`. When these need a local file path or a tool that you do not have, skip them and do not mention it. A path in your sandbox does not open for the person: name the file without a link, or link to its web URL, such as on GitHub.";
+  "- acp.client: The person uses an ACP client on their own machine, and you run in the cloud. You cannot reach paths, files, or tools on that machine. A path there, such as `/Users/sam/code/api/server.go`, is often a file of a repository that you can read: look for it there first, and say which repository you read, because the person's copy can differ. When the person says that the file is in no repository, or you do not find it, say that you cannot reach it and ask for its content. The client can add its own instructions to a message, such as `<runtime_info>`. When one of these needs a local file path or a tool that you do not have, skip it without comment. When the person asks for such a step, or whether it worked, say what you could not do. A path in your sandbox does not open for the person: name the file without a link, or link to its web URL, such as on GitHub.";
 
 function buildRuntimeSection(params: {
   acpClient?: boolean | undefined;

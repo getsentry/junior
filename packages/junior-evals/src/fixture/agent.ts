@@ -324,6 +324,9 @@ export async function createFixtureAgent(
     const started = record.started;
     record.started = true;
     if (isAcpThreadId(record.threadId) && input.kind === "web_message") {
+      if (input.files?.length) {
+        throw new Error("An ACP message takes no files");
+      }
       await postAcpMessage(appContext, {
         threadId: record.threadId,
         idempotencyKey: started
