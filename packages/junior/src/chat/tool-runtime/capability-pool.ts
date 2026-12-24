@@ -65,7 +65,9 @@ export function capabilityPool({
 }): CapabilityEntry[] {
   return [
     ...skills
-      .filter((skill) => !skill.disableModelInvocation)
+      .filter(
+        (skill) => skill.exposure !== "direct" && !skill.disableModelInvocation,
+      )
       .map(({ name, description, pluginProvider }) =>
         describedEntry(
           "skill",

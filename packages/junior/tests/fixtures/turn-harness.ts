@@ -110,15 +110,6 @@ export function turnContext(...sections: string[]) {
   return userText(turnContextText(...sections));
 }
 
-export function capabilitySections() {
-  return expect.objectContaining({
-    role: "system",
-    sections: expect.objectContaining({
-      "available-skills": expect.stringContaining("<available-skills>"),
-    }),
-  });
-}
-
 export function instructionText(text: string): string {
   return `<current-instruction author_id="${ACTOR.userId}">\n${text}\n</current-instruction>`;
 }

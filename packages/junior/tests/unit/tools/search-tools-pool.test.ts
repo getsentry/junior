@@ -77,6 +77,22 @@ describe("searchTools over skills, tools, and MCP providers", () => {
     ]);
   });
 
+  it("leaves a direct skill out, because the prompt lists it", () => {
+    const skill = { description: "Triage issues.", skillPath: "/skills" };
+
+    expect(
+      capabilityPool({
+        skills: [
+          { ...skill, name: "listed", exposure: "direct" },
+          { ...skill, name: "marked", exposure: "deferred" },
+          { ...skill, name: "unmarked" },
+        ],
+        catalogTools: {},
+        mcpProviders: [],
+      }).map(({ id }) => id),
+    ).toEqual(["skill:marked", "skill:unmarked"]);
+  });
+
   it("gives an entry in full when the history shows a cut result or an older description", async () => {
     const wiki = (description: string, history: string[] = []) =>
       createSearchToolsTool(

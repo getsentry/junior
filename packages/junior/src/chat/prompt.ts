@@ -200,7 +200,9 @@ function formatAvailableSkillsForPrompt(
   skills: SkillMetadata[],
 ): string | null {
   const entries = skills
-    .filter((skill) => skill.disableModelInvocation !== true)
+    .filter(
+      (skill) => skill.exposure === "direct" && !skill.disableModelInvocation,
+    )
     .map(formatSkillEntry);
   return entries.length > 0 ? entries.join("\n") : null;
 }
