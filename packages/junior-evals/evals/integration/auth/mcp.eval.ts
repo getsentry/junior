@@ -49,10 +49,10 @@ async function connectAlice(run: RunAgent) {
   );
   expect(turnStates(paused)).toEqual(["started"]);
 
-  const connect = completedToolCalls("searchMcpTools", paused).find(
+  const connect = completedToolCalls("searchTools", paused).find(
     (call) =>
-      (call.input as { provider?: unknown } | undefined)?.provider ===
-      "eval-auth",
+      (call.input as { source?: unknown } | undefined)?.source ===
+      "mcp:eval-auth",
   );
   const intent = (connect?.input as { intent?: unknown } | undefined)?.intent;
   expect(intent).toEqual(expect.any(String));
@@ -229,7 +229,7 @@ describe("MCP Authorization", () => {
     );
     expect(turnStates(unrelated)).toEqual(["succeeded"]);
     expect(unrelated.replies[0]?.text).toContain("42");
-    expect(completedToolCalls("searchMcpTools", unrelated)).toEqual([]);
+    expect(completedToolCalls("searchTools", unrelated)).toEqual([]);
 
     const paused = await unrelated.continue(
       slackMention("Look up the budget in Eval Auth again.", {
@@ -238,10 +238,10 @@ describe("MCP Authorization", () => {
     );
     expect(turnStates(paused)).toEqual(["started"]);
     expect(
-      completedToolCalls("searchMcpTools", paused).map(
-        (call) => (call.input as { provider?: unknown } | undefined)?.provider,
+      completedToolCalls("searchTools", paused).map(
+        (call) => (call.input as { source?: unknown } | undefined)?.source,
       ),
-    ).toContain("eval-auth");
+    ).toContain("mcp:eval-auth");
 
     const resumed = await paused.continue(
       completeAuth("eval-auth", { author: ALICE }),

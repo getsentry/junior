@@ -1,5 +1,6 @@
 import type { SkillMetadata } from "@/chat/skills";
 import { effectiveToolExposure } from "@/chat/tool-exposure";
+import type { ManagedMcpToolDescriptor } from "@/chat/mcp/tool-manager";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 
 export type CapabilityKind = "skill" | "tool" | "mcp";
@@ -11,10 +12,19 @@ export interface CapabilityEntry {
   definition: AnyToolDefinition;
 }
 
-const SOURCE_DESCRIPTIONS = {
-  skill: "Instructions for one kind of work.",
-  mcp: "Services whose tools load when you connect.",
+const SKILL_SOURCE = {
+  id: "skill",
+  description: "Instructions for one kind of work.",
 };
+
+export interface McpProviderSummary {
+  provider: string;
+  description: string;
+}
+
+export function mcpSourceId(provider: string): string {
+  return `mcp:${provider}`;
+}
 
 export function capabilityEntry(
   kind: CapabilityKind,
@@ -28,12 +38,13 @@ function describedEntry(
   kind: "skill" | "mcp",
   name: string,
   description: string,
+  source: NonNullable<AnyToolDefinition["source"]>,
 ): CapabilityEntry {
   return capabilityEntry(kind, name, {
     description,
     exposure: "deferred",
     identity: { id: name, name, plugin: kind },
-    source: { id: kind, description: SOURCE_DESCRIPTIONS[kind] },
+    source,
     inputSchema: { type: "object", properties: {} },
   });
 }
@@ -45,19 +56,45 @@ export function capabilityPool({
 }: {
   skills: SkillMetadata[];
   catalogTools: Record<string, AnyToolDefinition>;
-  mcpProviders: Array<{ provider: string; description: string }>;
+  mcpProviders: McpProviderSummary[];
 }): CapabilityEntry[] {
   return [
     ...skills
       .filter((skill) => !skill.disableModelInvocation)
-      .map((skill) => describedEntry("skill", skill.name, skill.description)),
+      .map((skill) =>
+        describedEntry("skill", skill.name, skill.description, SKILL_SOURCE),
+      ),
     ...Object.entries(catalogTools)
       .filter(
         ([, definition]) => effectiveToolExposure(definition) !== "direct",
       )
       .map(([name, definition]) => capabilityEntry("tool", name, definition)),
     ...mcpProviders.map(({ provider, description }) =>
-      describedEntry("mcp", provider, description),
+      describedEntry("mcp", provider, description, {
+        id: mcpSourceId(provider),
+        description,
+      }),
     ),
   ];
+}
+
+export function mcpToolEntries(
+  tools: ManagedMcpToolDescriptor[],
+  providers: McpProviderSummary[],
+): CapabilityEntry[] {
+  const descriptions = new Map(
+    providers.map(({ provider, description }) => [provider, description]),
+  );
+  return tools.map(({ name, rawName, provider, description, parameters }) =>
+    capabilityEntry("tool", name, {
+      description,
+      exposure: "deferred",
+      identity: { id: name, name: rawName, plugin: provider },
+      source: {
+        id: mcpSourceId(provider),
+        description: descriptions.get(provider) ?? provider,
+      },
+      inputSchema: parameters,
+    }),
+  );
 }

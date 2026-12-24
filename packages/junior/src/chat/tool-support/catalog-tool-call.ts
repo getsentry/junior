@@ -2,6 +2,7 @@ import { Value } from "@sinclair/typebox/value";
 import * as z from "zod";
 import { nestedArgumentsErrorMap } from "@/chat/tool-support/dispatcher-envelope";
 import type { TSchema } from "@sinclair/typebox";
+import { parseMcpProviderFromToolName } from "@/chat/mcp/tool-name";
 import {
   disabledToolMessage,
   isTypeBoxInputSchema,
@@ -20,6 +21,7 @@ import {
 } from "@/chat/tool-support/tool-name-suggestions";
 
 export const EXECUTE_TOOL_NAME = "executeTool";
+export const CALL_MCP_TOOL_NAME = "callMcpTool";
 const MISSING_TOOL_NAME_ERROR = "executeTool requires a catalog tool_name";
 
 export const executeToolInputSchema = z
@@ -29,7 +31,7 @@ export const executeToolInputSchema = z
         .string({ error: MISSING_TOOL_NAME_ERROR })
         .min(1, { error: MISSING_TOOL_NAME_ERROR })
         .describe(
-          "Exact catalog tool_name, from searchTools or as named by a skill, tool result, or error.",
+          "Exact tool_name, from searchTools or as named by a skill, tool result, or error. An MCP tool is mcp__<provider>__<tool>.",
         ),
       arguments: z
         .record(z.string(), z.unknown(), {
@@ -43,7 +45,7 @@ export const executeToolInputSchema = z
         .string()
         .min(1)
         .describe(
-          "Optional short purpose of this call. It is not passed to the catalog tool.",
+          "Optional short purpose of this call. An MCP tool shows it to the user if the call needs them to connect their account. It is not passed to the tool.",
         )
         .optional(),
     },
@@ -100,16 +102,35 @@ function isSchemaParseError(error: unknown): error is Error {
   );
 }
 
+export function retiredToolText(toolName: string): string | undefined {
+  switch (toolName) {
+    case CALL_MCP_TOOL_NAME:
+      return `\`${toolName}\` is not in your tool list. Call ${EXECUTE_TOOL_NAME} with the MCP tool name as tool_name, and the same arguments and intent.`;
+    case "searchMcpTools":
+      return `\`${toolName}\` is not in your tool list. Call searchTools with source mcp:<provider>, and the same query and intent.`;
+    default:
+      return undefined;
+  }
+}
+
 export function resolveCatalogToolCall(
   input: unknown,
   catalogTools: Record<string, AnyToolDefinition>,
+  callMcpTool?: AnyToolDefinition,
 ): CatalogToolCall {
-  const { tool_name: toolName, arguments: args = {} } = parseToolInput(
-    executeToolInputSchema,
-    input,
-  );
+  const call = parseToolInput(executeToolInputSchema, input);
+  const { tool_name: toolName, arguments: args = {} } = call;
   const definition = catalogTools[toolName];
   if (!definition) {
+    if (callMcpTool && parseMcpProviderFromToolName(toolName)) {
+      return {
+        arguments: call,
+        definition: callMcpTool,
+        toolName: CALL_MCP_TOOL_NAME,
+      };
+    }
+    const retired = retiredToolText(toolName);
+    if (retired) throw new ToolInputError(retired);
     const hint = findToolNameHint(toolName, catalogTools);
     const hintText = renderToolNameHint(hint);
     const next = hintText

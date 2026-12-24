@@ -1,5 +1,8 @@
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
-import { EXECUTE_TOOL_NAME } from "@/chat/tool-support/catalog-tool-call";
+import {
+  EXECUTE_TOOL_NAME,
+  retiredToolText,
+} from "@/chat/tool-support/catalog-tool-call";
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
 import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
@@ -18,6 +21,8 @@ export function missingToolText(
   toolName: string,
   routes: ToolCallRoutes,
 ): string {
+  const retired = retiredToolText(toolName);
+  if (retired) return retired;
   const name = `\`${toolName}\``;
   if (Object.hasOwn(routes.catalogTools, toolName)) {
     return `${name} is a catalog tool, not in your tool list. Call ${EXECUTE_TOOL_NAME} with tool_name ${name} and the same arguments.`;

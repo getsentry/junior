@@ -260,7 +260,6 @@ const CORE_TOOLS = {
     when: ({ listedTools }) => listedTools.noReply,
     definition: () => noReplyToolDefinition,
   },
-  searchMcpTools: RUN_BUILT,
   callMcpTool: RUN_BUILT,
   slackCanvasRead: {
     when: slackOnly,

@@ -14,6 +14,7 @@ import {
 import type { ScriptCallStatus } from "@/chat/guardian/proposal";
 import * as Sentry from "@/chat/sentry";
 import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
+import { retiredToolText } from "@/chat/tool-support/catalog-tool-call";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type {
   ScriptToolCallOutcome,
@@ -158,6 +159,8 @@ function missingToolHint(
   tools: Record<string, AnyToolDefinition>,
 ): { hint: string; suggestionCount: number } {
   const missing = MISSING_TOOL_MESSAGE.exec(message)![1]!;
+  const retired = retiredToolText(missing);
+  if (retired) return { hint: `\n${retired}`, suggestionCount: 1 };
   const hint = findToolNameHint(missing, tools);
   const text = renderToolNameHint(hint, "tools.");
   return {

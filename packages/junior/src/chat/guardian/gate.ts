@@ -41,6 +41,7 @@ import {
   truncateMiddle,
 } from "@/chat/guardian/proposal-tool";
 import { guardianMessages } from "@/chat/guardian/request";
+import { CALL_MCP_TOOL_NAME } from "@/chat/tool-support/catalog-tool-call";
 import {
   countReview,
   type AttemptState,
@@ -321,7 +322,7 @@ export async function undescribedAction(
   input: Record<string, unknown>,
   context: Pick<ToolActionReviewContext, "app" | "threadIds" | "plugins">,
 ): Promise<ActionDescription> {
-  if (toolName !== "callMcpTool") return {};
+  if (toolName !== CALL_MCP_TOOL_NAME) return {};
   const mcpToolName = String(input["tool_name"] ?? "");
   const provider = parseMcpProviderFromToolName(mcpToolName);
   return provider
@@ -354,7 +355,7 @@ async function callContext(
 ): Promise<Pick<Action, "context">> {
   if (!context.workspaceRepos) return {};
   const call =
-    action.toolName === "callMcpTool"
+    action.toolName === CALL_MCP_TOOL_NAME
       ? {
           tool: String(action.input["tool_name"] ?? tool),
           input: z

@@ -3,7 +3,10 @@ import {
   SEARCH_TOOLS_NAME,
   summarizeModelVisibleDescription,
 } from "@/chat/tool-support/catalog-search";
-import { EXECUTE_TOOL_NAME } from "@/chat/tool-support/catalog-tool-call";
+import {
+  CALL_MCP_TOOL_NAME,
+  EXECUTE_TOOL_NAME,
+} from "@/chat/tool-support/catalog-tool-call";
 import {
   renderToolSignature,
   type CodemodeJsonSchema,
@@ -106,7 +109,7 @@ export function renderScriptTools(
           `${omitted} more tools are not declared here. To find one, call ${SEARCH_TOOLS_NAME} directly before the script. Then call each result as \`tools.<tool_name>(args)\`, with its input_schema. ${PARAMS_PREVIEW_HINT} A script cannot call ${SEARCH_TOOLS_NAME} or ${EXECUTE_TOOL_NAME}.`,
         ]
       : []),
-    ...(Object.hasOwn(tools, "callMcpTool")
+    ...(Object.hasOwn(tools, CALL_MCP_TOOL_NAME)
       ? [
           "Call an MCP tool as `tools.callMcpTool({ tool_name, arguments })`. Its `result` field holds the structured content of the MCP tool, or its text. `tools.mcp__<provider>__<tool>` does not exist.",
         ]

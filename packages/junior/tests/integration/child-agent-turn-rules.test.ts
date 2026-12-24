@@ -100,9 +100,9 @@ describe("child agent Turn rules", { timeout: 120_000 }, () => {
       fixture.model.replyIn(
         "TASK-SIGN-IN",
         calls({
-          name: "searchMcpTools",
+          name: "searchTools",
           arguments: {
-            provider: EVAL_MCP_AUTH_PROVIDER,
+            source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
             intent: "look up the budget",
           },
         }),

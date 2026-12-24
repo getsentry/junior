@@ -122,7 +122,6 @@ describe("tool list", { timeout: 30_000 }, () => {
     it("lists no MCP tools when the deployment has no MCP provider", async () => {
       const tools = await listedTools();
 
-      expect(tools).not.toContain("searchMcpTools");
       expect(tools).not.toContain("callMcpTool");
     });
   });

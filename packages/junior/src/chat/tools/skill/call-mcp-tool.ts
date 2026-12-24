@@ -122,10 +122,6 @@ async function activateNamedProvider(
 }
 
 /** @runBuilt callMcpTool */
-/*
- * TODO(dcramer): Fold MCP execution into executeTool once searchTools can
- * disclose MCP tool schemas and the execution catalog keeps them active.
- */
 export function createCallMcpToolTool(
   mcpToolManager: CallMcpToolManager,
   state: Pick<ToolState, "getOperationResult">,
@@ -133,6 +129,7 @@ export function createCallMcpToolTool(
 ) {
   return zodTool({
     approvalMode: "auto",
+    exposure: "codemode",
     annotations: {
       destructiveHint: true,
       idempotentHint: false,
@@ -140,7 +137,7 @@ export function createCallMcpToolTool(
       readOnlyHint: false,
     },
     description:
-      "Call an MCP tool by its exact name and return its result. Connects the provider of the tool when it is not active. An unknown name returns the tool names of its provider, and an argument error includes the input schema of the tool. Use searchMcpTools to discover tool names and schemas. Authorization is handled by the runtime when required.",
+      "Call an MCP tool by its exact name and return its result. Connects the provider of the tool when it is not active. An unknown name returns the tool names of its provider, and an argument error includes the input schema of the tool. Use searchTools with source mcp:<provider> to discover tool names and schemas. Authorization is handled by the runtime when required.",
     inputSchema: z
       .object(
         {
@@ -148,14 +145,14 @@ export function createCallMcpToolTool(
             .string({ error: MISSING_TOOL_NAME_ERROR })
             .min(1, { error: MISSING_TOOL_NAME_ERROR })
             .describe(
-              "Exact MCP tool name, mcp__<provider>__<tool>, as searchMcpTools returns it.",
+              "Exact MCP tool name, mcp__<provider>__<tool>, as searchTools returns it.",
             ),
           arguments: z
             .record(z.string(), z.unknown(), {
               error: "callMcpTool arguments must be an object when provided",
             })
             .describe(
-              'Arguments matching the disclosed MCP tool schema, for example { "query": "..." } when searchMcpTools shows query is required. Omit only when the discovered tool has no arguments.',
+              'Arguments matching the disclosed MCP tool schema, for example { "query": "..." } when searchTools shows query is required. Omit only when the discovered tool has no arguments.',
             )
             .optional(),
           intent: z

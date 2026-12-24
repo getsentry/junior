@@ -1,5 +1,9 @@
 import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
-import { EXECUTE_TOOL_NAME } from "@/chat/tool-support/catalog-tool-call";
+import { parseMcpProviderFromToolName } from "@/chat/mcp/tool-name";
+import {
+  CALL_MCP_TOOL_NAME,
+  EXECUTE_TOOL_NAME,
+} from "@/chat/tool-support/catalog-tool-call";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 
 function executeToolRedirect(
@@ -15,6 +19,12 @@ function executeToolRedirect(
   }
   if (Object.hasOwn(scriptTools, toolName)) {
     return `${EXECUTE_TOOL_NAME} does not run in a script. Call tools.${toolName}(arguments) directly, with only the object from the ${EXECUTE_TOOL_NAME} arguments field.`;
+  }
+  if (
+    Object.hasOwn(scriptTools, CALL_MCP_TOOL_NAME) &&
+    parseMcpProviderFromToolName(toolName)
+  ) {
+    return `${EXECUTE_TOOL_NAME} does not run in a script. Call tools.${CALL_MCP_TOOL_NAME}(input) with the same input.`;
   }
   return `${EXECUTE_TOOL_NAME} does not run in a script, and ${toolName} is not a script tool. Call ${toolName} outside the script.`;
 }

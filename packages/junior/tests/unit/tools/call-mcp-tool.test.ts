@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ManagedMcpTool } from "@/chat/mcp/tool-manager";
 import { withSpan } from "@/chat/logging";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
-import { createSearchMcpToolsTool } from "@/chat/tools/skill/search-mcp-tools";
+import { mcpSchemaDisclosureKey } from "@/chat/tool-support/skill/mcp-tool-summary";
 import { useSentryCapture } from "../../fixtures/sentry";
 import { createToolState } from "@/chat/tool-support/tool-state";
 
@@ -235,10 +235,12 @@ describe("callMcpTool schema disclosure", () => {
       getResolvedActiveTools: () => tools,
     };
     const state = createToolState();
-    const searchMcpTools = createSearchMcpToolsTool(manager, state);
     const callMcpTool = createCallMcpToolTool(manager, state);
 
-    await searchMcpTools.execute!({ query: "create issue" }, {});
+    await state.setOperationResult(
+      mcpSchemaDisclosureKey("mcp__demo__create_issue"),
+      true,
+    );
     for (const name of [
       "mcp__demo__create_issue",
       "mcp__demo__create_project",

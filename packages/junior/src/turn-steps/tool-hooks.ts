@@ -4,6 +4,7 @@ import { logException } from "@/chat/logging";
 import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
+import { toolInvocation } from "@/chat/tool-support/catalog-tool-call";
 import { capToolResult } from "@/chat/tool-support/result-cap";
 import { toolErrorSpanAttributes } from "@/chat/tool-support/tool-error-handler";
 import { projectTimedOutToolResult } from "@/chat/tool-support/timed-out-tool-result";
@@ -96,7 +97,7 @@ export function turnToolHooks(options: {
         );
       } catch (error) {
         if (!(error instanceof TurnFailedError)) throw error;
-        return { ...before, result: preemptedResult(prepared.toolName, error) };
+        return { ...before, result: preemptedResult(call, error) };
       }
       const review = reviews.get(call.id);
       if (!review) {
@@ -202,7 +203,8 @@ function explainMissingTool(
     : result;
 }
 
-function preemptedResult(target: string, failed: TurnFailedError): ToolResult {
+function preemptedResult(call: ToolCall, failed: TurnFailedError): ToolResult {
+  const { toolName: target } = toolInvocation(call.name, call.arguments);
   return {
     ...makeStructuredToolOutput({ aborted: true, target }),
     isError: false,

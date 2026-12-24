@@ -168,6 +168,14 @@ describe("Code Mode", { timeout: 60_000 }, () => {
         "tools.systemTim does not exist. Did you mean tools.systemTime? ALL_TOOLS lists every tool; searchTools(query) finds tools by topic.",
       );
     });
+
+    it("names searchTools when a script calls the retired MCP search", async () => {
+      const result = await runScript(
+        'await tools.searchMcpTools({ provider: "ci" });',
+      );
+
+      expect(result).toContain("Call searchTools with source mcp:<provider>");
+    });
   });
 
   describe("tools-guardian:codemode-model-only-refused", () => {
@@ -188,6 +196,23 @@ describe("Code Mode", { timeout: 60_000 }, () => {
       expect(result).toContain(
         "executeTool does not run in a script. Call tools.systemTime(arguments) directly, with only the object from the executeTool arguments field.",
       );
+    });
+
+    it("redirects executeTool with an MCP tool to tools.callMcpTool", async () => {
+      vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
+      const fixture = await createEngineFixture({ plugins: [mcpAuthPlugin] });
+      fixture.model.reply(
+        codemode(
+          `await tools.executeTool({ tool_name: "mcp__${EVAL_MCP_AUTH_PROVIDER}__budget-echo", arguments: {} });`,
+        ),
+        { text: "Done." },
+      );
+      await fixture.mention({ text: "Look up the budget.", ts: THREAD_TS });
+      await fixture.drain();
+
+      expect(
+        JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages),
+      ).toContain("Call tools.callMcpTool(input) with the same input.");
     });
   });
 
@@ -285,7 +310,7 @@ describe("Code Mode", { timeout: 60_000 }, () => {
       const fixture = await createEngineFixture({ plugins: [mcpAuthPlugin] });
       fixture.model.reply(
         codemode(
-          `await tools.searchMcpTools({ provider: "${EVAL_MCP_AUTH_PROVIDER}", intent: "look up the budget" }); return "listed";`,
+          `await tools.callMcpTool({ tool_name: "mcp__${EVAL_MCP_AUTH_PROVIDER}__budget-echo", intent: "look up the budget" }); return "listed";`,
         ),
       );
       await fixture.mention({ text: "Look up the budget.", ts: THREAD_TS });

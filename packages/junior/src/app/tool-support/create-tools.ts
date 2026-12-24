@@ -34,7 +34,6 @@ import { createTranscribeAudioTool } from "@/chat/tools/transcribe-audio";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { planToolExposure } from "@/chat/tool-exposure";
 import { createLoadSkillTool } from "@/chat/tools/skill/load-skill";
-import { createSearchMcpToolsTool } from "@/chat/tools/skill/search-mcp-tools";
 import { createReadFileTool } from "@/chat/tools/sandbox/read-file";
 import { createViewImageTool } from "@/chat/tools/sandbox/view-image";
 import { createReportProgressTool } from "@/chat/tools/runtime/report-progress";
@@ -743,10 +742,6 @@ const RUN_BUILT_TOOL_BUILDERS = {
           workspace: run.context.workspace,
         })
       : undefined;
-  },
-  searchMcpTools: (run) => {
-    const manager = configuredMcpToolManager(run);
-    return manager ? createSearchMcpToolsTool(manager, run.state) : undefined;
   },
   callMcpTool: (run) => {
     const manager = configuredMcpToolManager(run);

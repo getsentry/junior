@@ -28,6 +28,7 @@ import {
 import { buildSandboxInput } from "@/chat/tool-support/build-sandbox-input";
 import { loadTurnToolState } from "@/turn-steps/operation-results";
 import {
+  CALL_MCP_TOOL_NAME,
   EXECUTE_TOOL_NAME,
   prepareCatalogToolCall,
   resolveCatalogToolCall,
@@ -112,6 +113,7 @@ type PreparedStepCall = PreparedCall & { before: ToolHookResult };
 function stepPluginHooks(
   pluginHooks: PluginHookRunner,
   catalogTools: Record<string, AnyToolDefinition>,
+  callMcpTool: AnyToolDefinition | undefined,
 ) {
   const prepared = new Map<string, PreparedStepCall>();
   const runs = new Map<string, StepToolRun>();
@@ -123,7 +125,7 @@ function stepPluginHooks(
       const target =
         call.name === EXECUTE_TOOL_NAME
           ? prepareCatalogToolCall(
-              resolveCatalogToolCall(call.arguments, catalogTools),
+              resolveCatalogToolCall(call.arguments, catalogTools, callMcpTool),
             )
           : {
               toolName: call.name,
@@ -451,7 +453,11 @@ async function turnTools(
       `${SEARCH_TOOLS_NAME} and ${EXECUTE_TOOL_NAME} are reserved for tool catalog discovery`,
     );
   }
-  const pluginHooks = stepPluginHooks(pluginHookRunner, plan.catalogTools);
+  const pluginHooks = stepPluginHooks(
+    pluginHookRunner,
+    plan.catalogTools,
+    tools[CALL_MCP_TOOL_NAME],
+  );
   const draftBuilds = deps.attachmentStorage
     ? createArtifactDraftBuilds(deps.app, {
         sandbox,
@@ -526,6 +532,7 @@ async function turnTools(
       mcpProviders: mcp.manager.getAvailableProviderCatalog(),
     }),
     { threadId: turn.threadId, turnId: turn.turnId },
+    { manager: mcp.manager, state: toolState },
   );
   const executeTool = createExecuteToolTool();
   const catalogModelTools = new Map<string, AnyToolDefinition>([
@@ -614,14 +621,19 @@ async function turnTools(
     client,
     definitions: [
       ...Object.keys(plan.directTools).map((name) => runnable.get(name)!),
-      coreTool(
-        SEARCH_TOOLS_NAME,
-        searchTools,
-        (input, { callId, signal }) =>
-          Promise.resolve(
-            searchTools.execute!(input, { signal, toolCallId: callId }),
+      gate(
+        withAuthSignalResult(
+          coreTool(
+            SEARCH_TOOLS_NAME,
+            searchTools,
+            (input, { callId, signal }) =>
+              Promise.resolve(
+                searchTools.execute!(input, { signal, toolCallId: callId }),
+              ),
+            pluginHooks,
           ),
-        pluginHooks,
+        ),
+        "call",
       ),
       {
         name: EXECUTE_TOOL_NAME,
