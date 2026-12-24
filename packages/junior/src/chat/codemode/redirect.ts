@@ -1,4 +1,3 @@
-import { SEARCH_TOOLS_NAME } from "@/chat/tool-runtime/catalog-search";
 import {
   CALL_MCP_TOOL_NAME,
   parseMcpProviderFromToolName,
@@ -34,14 +33,9 @@ export function scriptRedirect(
   input: unknown,
   scriptTools: Record<string, AnyToolDefinition>,
 ): string {
-  switch (toolName) {
-    case EXECUTE_TOOL_NAME:
-      return executeToolRedirect(input, scriptTools);
-    case SEARCH_TOOLS_NAME:
-      return `${SEARCH_TOOLS_NAME} does not run in a script. Call it directly before the script, then call each result as tools.<tool_name>(args).`;
-    default:
-      return `${toolName} does not run in a script. Call it directly, outside the script.`;
-  }
+  return toolName === EXECUTE_TOOL_NAME
+    ? executeToolRedirect(input, scriptTools)
+    : `${toolName} does not run in a script. Call it directly, outside the script.`;
 }
 
 export function redirectDeclarations(

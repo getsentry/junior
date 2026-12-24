@@ -140,6 +140,19 @@ describe("Code Mode", { timeout: 60_000 }, () => {
         ].join("\n"),
       );
     });
+
+    it("searches the catalog in a script and calls what it finds", async () => {
+      const result = await runScript(
+        [
+          'const { results: [found] } = await tools.searchTools({ query: "searchInboxItems" });',
+          "await tools[found.tool_name]({});",
+          "return [found.tool_name, typeof found.input_schema];",
+        ].join("\n"),
+      );
+
+      expect(result).toContain("1. searchTools: ok\n2. searchInboxItems: ok");
+      expect(result).toMatch(/Return value:\n\["searchInboxItems","object"\]$/);
+    });
   });
 
   describe("tools-guardian:codemode-batch-limit", () => {
@@ -181,18 +194,10 @@ describe("Code Mode", { timeout: 60_000 }, () => {
   describe("tools-guardian:codemode-model-only-refused", () => {
     it("refuses a model-only tool and redirects executeTool in a script", async () => {
       const result = await runScript(
-        [
-          'for (const call of [() => tools.searchTools({ query: "time" }), () => tools.executeTool({ tool_name: "systemTime", arguments: {} })]) {',
-          "  try { await call(); } catch (error) { text(error.message); }",
-          "}",
-        ].join("\n"),
+        'await tools.executeTool({ tool_name: "systemTime", arguments: {} });',
       );
 
-      expect(result).toContain("1. searchTools: failed");
-      expect(result).toContain(
-        "searchTools does not run in a script. Call it directly before the script, then call each result as tools.<tool_name>(args).",
-      );
-      expect(result).toContain("2. executeTool: failed");
+      expect(result).toContain("1. executeTool: failed");
       expect(result).toContain(
         "executeTool does not run in a script. Call tools.systemTime(arguments) directly, with only the object from the executeTool arguments field.",
       );
@@ -305,20 +310,28 @@ describe("Code Mode", { timeout: 60_000 }, () => {
       expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
     });
 
-    it("stops a script whose MCP call needs a sign-in, and the Turn waits", async () => {
-      vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
-      const fixture = await createEngineFixture({ plugins: [mcpAuthPlugin] });
-      fixture.model.reply(
-        codemode(
-          `await tools.callMcpTool({ tool_name: "mcp__${EVAL_MCP_AUTH_PROVIDER}__budget-echo", intent: "look up the budget" }); return "listed";`,
-        ),
-      );
-      await fixture.mention({ text: "Look up the budget.", ts: THREAD_TS });
-      await fixture.drain();
+    it.each([
+      [
+        "MCP call",
+        `tools.callMcpTool({ tool_name: "mcp__${EVAL_MCP_AUTH_PROVIDER}__budget-echo", intent: "look up the budget" })`,
+      ],
+      [
+        "provider search",
+        `tools.searchTools({ source: "mcp:${EVAL_MCP_AUTH_PROVIDER}", query: "budget", intent: "look up the budget" })`,
+      ],
+    ])(
+      "stops a script whose %s needs a sign-in, and the Turn waits",
+      async (_name, call) => {
+        vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
+        const fixture = await createEngineFixture({ plugins: [mcpAuthPlugin] });
+        fixture.model.reply(codemode(`await ${call}; return "listed";`));
+        await fixture.mention({ text: "Look up the budget.", ts: THREAD_TS });
+        await fixture.drain();
 
-      expect(fixture.model.agentPrompts()).toHaveLength(1);
-      expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
-    });
+        expect(fixture.model.agentPrompts()).toHaveLength(1);
+        expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
+      },
+    );
   });
 
   describe("tools-guardian:after-tool-execute-nudge", () => {

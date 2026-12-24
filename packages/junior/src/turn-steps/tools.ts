@@ -530,6 +530,27 @@ async function turnTools(
     { threadId: turn.threadId, turnId: turn.turnId },
     { manager: mcp.manager, state: toolState },
   );
+  runnable.set(
+    SEARCH_TOOLS_NAME,
+    gate(
+      withAuthSignalResult(
+        coreTool(
+          SEARCH_TOOLS_NAME,
+          searchTools,
+          (input, { callId, signal }) =>
+            Promise.resolve(
+              searchTools.execute!(input, { signal, toolCallId: callId }),
+            ),
+          pluginHooks,
+        ),
+      ),
+      "call",
+    ),
+  );
+  const scriptTools = {
+    ...plan.scriptTools,
+    [SEARCH_TOOLS_NAME]: searchTools,
+  };
   const executeTool = createExecuteToolTool();
   const catalogModelTools = new Map<string, AnyToolDefinition>([
     ...Object.entries(plan.directTools),
@@ -542,7 +563,7 @@ async function turnTools(
       maxToolCallsPerTurn: limits.maxToolCallsPerTurn,
       modelOnlyTools: [
         ...[...catalogModelTools.keys()].filter(
-          (name) => !Object.hasOwn(plan.scriptTools, name),
+          (name) => !Object.hasOwn(scriptTools, name),
         ),
         CODEMODE_TOOL_NAME,
       ],
@@ -554,7 +575,7 @@ async function turnTools(
         deadlineAtMs,
         afterScriptCall,
       }),
-      scriptTools: plan.scriptTools,
+      scriptTools,
     });
   let stepToolCalls: Promise<{ count: number }> | undefined;
   const listedCodeMode = codeModeTool(0, () => 0);
@@ -608,7 +629,7 @@ async function turnTools(
     routes: {
       catalogTools: plan.catalogTools,
       modelToolNames: new Set(modelTools.keys()),
-      scriptTools: plan.scriptTools,
+      scriptTools,
     },
     workspace: sandbox.workspace,
     recordStart: (call) => recordToolStart(deps.app, turn, call),
@@ -617,20 +638,7 @@ async function turnTools(
     client,
     definitions: [
       ...Object.keys(plan.directTools).map((name) => runnable.get(name)!),
-      gate(
-        withAuthSignalResult(
-          coreTool(
-            SEARCH_TOOLS_NAME,
-            searchTools,
-            (input, { callId, signal }) =>
-              Promise.resolve(
-                searchTools.execute!(input, { signal, toolCallId: callId }),
-              ),
-            pluginHooks,
-          ),
-        ),
-        "call",
-      ),
+      runnable.get(SEARCH_TOOLS_NAME)!,
       {
         name: EXECUTE_TOOL_NAME,
         description: executeTool.description,

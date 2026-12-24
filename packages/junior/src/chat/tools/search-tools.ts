@@ -202,7 +202,7 @@ export function createSearchToolsTool(
   const knownSources = sourceSummaries(pool);
   return zodTool({
     description: renderSearchToolsDescription(knownSources),
-    exposure: "modelOnly",
+    exposure: "direct",
     annotations: {
       destructiveHint: false,
       idempotentHint: true,
