@@ -191,10 +191,18 @@ describe("searchTools in an MCP provider", () => {
     ).toBe(true);
   });
 
-  it("does not connect a provider that the search does not name", async () => {
+  it("connects no provider and lists no provider tools when the search has no source", async () => {
     const { manager, searchTools } = trackerSearch();
+    await searchTools.execute!({ source: "mcp:tracker", intent: "bugs" }, {});
+    manager.activateProvider.mockClear();
 
     const { results } = await searchTools.execute!({}, {});
+
+    expect(results.map(({ id }) => id)).toEqual([
+      "tool:github_updateIssue",
+      "mcp:tracker",
+      "mcp:wiki",
+    ]);
 
     expect(results).toContainEqual({
       id: "mcp:tracker",

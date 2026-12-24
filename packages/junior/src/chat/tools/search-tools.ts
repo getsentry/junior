@@ -165,27 +165,30 @@ interface McpSearch {
       provider: string,
       authorizationContext?: McpAuthorizationContext,
     ): Promise<boolean>;
-    getActiveToolCatalog(): ManagedMcpToolDescriptor[];
+    getActiveToolCatalog(options: {
+      provider: string;
+    }): ManagedMcpToolDescriptor[];
     getAvailableProviderCatalog(): McpProviderSummary[];
     isAuthorizationPending(provider: string): boolean;
   };
   state: Pick<ToolState, "setOperationResult">;
 }
 
-async function connectSource(
+async function providerEntries(
   { manager }: McpSearch,
   source: string | null,
   intent: string | undefined,
-): Promise<boolean> {
-  const provider = manager
-    .getAvailableProviderCatalog()
-    .find((candidate) => mcpSourceId(candidate.provider) === source)?.provider;
-  if (!provider) return false;
+): Promise<CapabilityEntry[] | undefined> {
+  const providers = manager.getAvailableProviderCatalog();
+  const provider = providers.find(
+    (candidate) => mcpSourceId(candidate.provider) === source,
+  )?.provider;
+  if (!provider) return undefined;
   await manager.activateProvider(provider, intent ? { intent } : undefined);
   if (manager.isAuthorizationPending(provider)) {
     throw mcpAuthRequired(provider);
   }
-  return true;
+  return mcpToolEntries(manager.getActiveToolCatalog({ provider }), providers);
 }
 
 /** @runBuilt searchTools */
@@ -251,17 +254,10 @@ export function createSearchToolsTool(
       const sourceExists =
         requestedSource === null ||
         knownSources.some((candidate) => candidate.id === requestedSource);
-      const connected =
-        mcp && (await connectSource(mcp, requestedSource, intent ?? undefined));
-      const entries = [
-        ...(connected ? pool.filter(({ kind }) => kind !== "mcp") : pool),
-        ...(mcp
-          ? mcpToolEntries(
-              mcp.manager.getActiveToolCatalog(),
-              mcp.manager.getAvailableProviderCatalog(),
-            )
-          : []),
-      ];
+      const entries =
+        (mcp &&
+          (await providerEntries(mcp, requestedSource, intent ?? undefined))) ??
+        pool;
       const hasQuery = Boolean(query?.trim());
       const search: CapabilityMatches = !sourceExists
         ? { matches: [] }
