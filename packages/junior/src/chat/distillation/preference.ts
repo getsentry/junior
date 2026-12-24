@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { juniorIdentities, juniorThreads, juniorUsers } from "@/db/schema";
 
@@ -9,13 +9,13 @@ const preferencesSchema = z
   .partial();
 
 export function isDistillationAvailable(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
 ): boolean {
   return isExperimentalFeatureEnabled(app, "context-distillation");
 }
 
 export async function readDistillationPreference(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   userId: string,
 ): Promise<boolean> {
   const [row] = await app.sql
@@ -31,7 +31,7 @@ export async function readDistillationPreference(
 }
 
 export async function saveDistillationPreference(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   userId: string,
   enabled: boolean,
 ): Promise<boolean> {
@@ -48,7 +48,7 @@ export async function saveDistillationPreference(
 }
 
 async function rootThreadId(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<string> {
   const [row] = await app.sql
@@ -61,7 +61,7 @@ async function rootThreadId(
 }
 
 export async function threadOptedIn(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   threadId: string,
 ): Promise<boolean> {
   if (!isDistillationAvailable(app)) {

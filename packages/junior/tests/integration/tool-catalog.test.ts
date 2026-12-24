@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { toolResults } from "../fixtures/agent-teams";
+import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createEngineFixture } from "../fixtures/engine";
 
 const call = (name: string, args: Record<string, unknown>) => ({
@@ -8,10 +9,21 @@ const call = (name: string, args: Record<string, unknown>) => ({
   toolCalls: [{ name, arguments: args }],
 });
 
-async function resultsOf(
+const resultsOf = (...calls: Array<ReturnType<typeof call>>) =>
+  resultsIn({}, [], ...calls);
+
+const resultsWithDecision = (
+  decisions: Array<Record<string, unknown>>,
+  ...calls: Array<ReturnType<typeof call>>
+) => resultsIn({}, decisions, ...calls);
+
+async function resultsIn(
+  options: Parameters<typeof createEngineFixture>[0],
+  decisions: Array<Record<string, unknown>>,
   ...calls: Array<ReturnType<typeof call>>
 ): Promise<string[]> {
-  const fixture = await createEngineFixture();
+  const fixture = await createEngineFixture(options);
+  fixture.model.decide(...decisions);
   fixture.model.reply(...calls, "Done.");
   await fixture.mention({ text: "Check the inbox.", ts: "1712345.000100" });
   await fixture.drain();
@@ -24,9 +36,13 @@ async function resultsOf(
 const searchResultSchema = z.object({
   total_matches: z.number(),
   sources: z.array(z.object({ id: z.string() })),
-  tools: z.array(
+  results: z.array(
     z.object({
-      tool_name: z.string(),
+      id: z.string(),
+      execution_tool: z.string(),
+      tool_name: z.string().optional(),
+      skill_name: z.string().optional(),
+      source: z.string().optional(),
       input_schema: z.unknown().optional(),
       params: z.string().optional(),
     }),
@@ -107,12 +123,12 @@ describe("tool catalog", { timeout: 60_000 }, () => {
         )
       ).map(searched);
 
-      expect(inbox?.tools).toEqual([
+      expect(inbox?.results).toEqual([
         expect.objectContaining({ tool_name: "searchInboxItems" }),
         expect.objectContaining({ tool_name: "updateInboxItem" }),
       ]);
-      expect(inbox?.tools.some((tool) => tool.input_schema)).toBe(false);
-      expect(unknown?.tools).toEqual([]);
+      expect(inbox?.results.some((tool) => tool.input_schema)).toBe(false);
+      expect(unknown?.results).toEqual([]);
       expect(unknown?.sources.map((source) => source.id)).toContain("inbox");
     });
   });
@@ -120,31 +136,100 @@ describe("tool catalog", { timeout: 60_000 }, () => {
   describe("tools-guardian:search-tools-ranked", () => {
     it("gives the best match its full schema and the rest their params", async () => {
       const [result] = (
-        await resultsOf(call("searchTools", { query: "search inbox items" }))
+        await resultsWithDecision(
+          [{ tool: { tool_0: 0.7, tool_1: 0.2, none: 0.1 } }],
+          call("searchTools", { query: "search inbox items", source: "inbox" }),
+        )
       ).map(searched);
 
-      expect(result?.tools.map((tool) => tool.tool_name)).toEqual([
+      expect(result?.results.map((tool) => tool.tool_name)).toEqual([
         "searchInboxItems",
         "updateInboxItem",
       ]);
-      expect(result?.tools[0]?.input_schema).toBeDefined();
-      expect(result?.tools[1]?.input_schema).toBeUndefined();
-      expect(result?.tools[1]?.params).toBeDefined();
+      expect(result?.results[0]?.input_schema).toBeDefined();
+      expect(result?.results[1]?.input_schema).toBeUndefined();
+      expect(result?.results[1]?.params).toBeDefined();
+    });
+  });
+
+  describe("tools-guardian:search-tools-skills-and-providers", () => {
+    it("finds the skills that the model can load and the MCP providers, each with the tool that takes it", async () => {
+      const [ranked, skills, providers, loaded] = await resultsIn(
+        {
+          plugins: [
+            defineJuniorPlugin({
+              manifest: {
+                name: "handbook",
+                displayName: "Handbook",
+                description: "Company handbook pages",
+                mcp: { transport: "http", url: "https://handbook.test/mcp" },
+              },
+            }),
+          ],
+          skills: [
+            {
+              name: "handbook",
+              description: "Answer questions about the parental leave policy.",
+              body: "Read the policy.",
+            },
+            {
+              name: "manual-only",
+              description: "Change the parental leave policy.",
+              body: "Change it.",
+              disableModelInvocation: true,
+            },
+          ],
+        },
+        [],
+        call("searchTools", { query: "skill:handbook" }),
+        call("searchTools", { source: "skill", max_results: 20 }),
+        call("searchTools", { query: "mcp:handbook" }),
+        call("loadSkill", { skill_name: "handbook" }),
+      );
+
+      const skill = {
+        id: "skill:handbook",
+        execution_tool: "loadSkill",
+        skill_name: "handbook",
+      };
+      const provider = {
+        id: "mcp:handbook",
+        execution_tool: "searchTools",
+        source: "mcp:handbook",
+      };
+      expect(searched(ranked!).results[0]).toEqual(skill);
+      expect(searched(skills!).results).toContainEqual(skill);
+      expect(
+        searched(skills!).results.map(({ skill_name }) => skill_name),
+      ).not.toContain("manual-only");
+      expect(searched(providers!).results[0]).toEqual(provider);
+      expect(loaded).toContain("Read the policy.");
     });
   });
 
   describe("tools-guardian:catalog-excludes-model-only", () => {
     it("finds no model-only runtime tool in the catalog", async () => {
+      const modelOnly = [
+        "reply",
+        "noReply",
+        "reportBlocked",
+        "messageAgent",
+        "codemode",
+        "executeTool",
+      ];
       const [result] = (
-        await resultsOf(
-          call("searchTools", {
-            query:
-              "reply noReply reportBlocked messageAgent codemode executeTool",
-          }),
+        await resultsWithDecision(
+          [{ tool: null }],
+          call("searchTools", { query: modelOnly.join(" "), max_results: 20 }),
         )
       ).map(searched);
 
-      expect(result?.total_matches).toBe(0);
+      expect(result?.results.length).toBeGreaterThan(0);
+      expect(
+        result?.results.filter(({ tool_name }) =>
+          modelOnly.includes(tool_name!),
+        ),
+      ).toEqual([]);
     });
   });
 });

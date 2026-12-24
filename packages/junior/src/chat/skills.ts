@@ -6,7 +6,10 @@ import { logInfo, logWarn } from "@/chat/logging";
 import { skillBodyReferences, skillReferences } from "@/chat/skill-references";
 import type { PluginDefinition, PluginManifest } from "@/chat/plugins/types";
 import { mapBounded } from "@/fan-out";
-import type { AppContext } from "@/app/context-types";
+import type { SkillMetadata, Skill } from "@/chat/skill-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SkillsContext } from "@/chat/skills-context";
 
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 const SKILL_NAME_RE = /^[a-z0-9-]+$/;
@@ -24,6 +27,7 @@ export interface ParsedSkillFile {
   license?: string;
   allowedTools?: string[];
   tools?: string[];
+  mcpGateway?: boolean;
   disableModelInvocation?: boolean;
 }
 
@@ -204,6 +208,14 @@ export function parseSkillFile(
       error: `metadata.tools must list at most ${MAX_SKILL_TOOLS} tools`,
     };
   }
+  const mcpGateway = result.data.metadata?.["mcp-gateway"];
+  if (mcpGateway !== undefined && typeof mcpGateway !== "boolean") {
+    return {
+      ok: false,
+      error:
+        'Frontmatter field "metadata.mcp-gateway" must be a boolean when present',
+    };
+  }
   const disableModelInvocation =
     result.data["disable-model-invocation"] === true;
 
@@ -224,6 +236,7 @@ export function parseSkillFile(
         : undefined),
       ...(allowedTools ? { allowedTools } : undefined),
       ...(tools ? { tools } : undefined),
+      ...(mcpGateway ? { mcpGateway } : undefined),
       ...(disableModelInvocation ? { disableModelInvocation } : undefined),
     },
   };
@@ -231,31 +244,12 @@ export function parseSkillFile(
 
 const SKILL_CACHE_TTL_MS = 5000;
 
-export interface SkillMetadata {
-  name: string;
-  description: string;
-  skillPath: string;
-  pluginProvider?: string | undefined;
-  allowedTools?: string[] | undefined;
-  tools?: string[] | undefined;
-  disableModelInvocation?: boolean;
-  references?: string[] | undefined;
-}
-
-export interface Skill extends SkillMetadata {
-  body: string;
-}
-
 export interface DiscoverSkillsOptions {
   additionalRoots?: string[] | undefined;
 }
 
-export interface SkillDiscoveryCache {
-  entry?: { expiresAt: number; key: string; skills: SkillMetadata[] };
-}
-
 function resolveSkillRoots(
-  app: Pick<AppContext, "catalog" | "config" | "paths">,
+  app: Pick<BaseContext, "config" | "paths"> & Pick<PluginsContext, "catalog">,
   options?: DiscoverSkillsOptions,
 ): string[] {
   const additionalRoots = options?.additionalRoots ?? [];
@@ -282,7 +276,7 @@ function resolveSkillRoots(
 }
 
 export function logSkillDiscovery(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   availableSkills: readonly SkillMetadata[],
 ): void {
   const plugins = app.catalog.getProviders();
@@ -299,7 +293,7 @@ export function logSkillDiscovery(
 }
 
 function resolveSkillPlugin(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   meta: Pick<SkillMetadata, "name" | "skillPath" | "pluginProvider">,
 ): PluginDefinition | undefined {
   const plugin = app.catalog.getForSkillPath(meta.skillPath);
@@ -393,7 +387,7 @@ async function openAiImplicitInvocationDisabled(
 }
 
 async function readSkillDirectory(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   skillDir: string,
 ): Promise<SkillMetadata | null> {
   const skillFile = path.join(skillDir, "SKILL.md");
@@ -409,7 +403,7 @@ async function readSkillDirectory(
       return null;
     }
 
-    const { name, description, allowedTools, tools } = parsed.skill;
+    const { name, description, allowedTools, tools, mcpGateway } = parsed.skill;
     const disableModelInvocation =
       parsed.skill.disableModelInvocation === true ||
       (await openAiImplicitInvocationDisabled(skillDir));
@@ -423,6 +417,7 @@ async function readSkillDirectory(
       ...(plugin ? { pluginProvider: plugin.manifest.name } : undefined),
       ...(allowedTools ? { allowedTools } : undefined),
       ...(tools ? { tools } : undefined),
+      ...(mcpGateway ? { mcpGateway } : undefined),
       ...(disableModelInvocation ? { disableModelInvocation } : undefined),
       ...(references.length > 0 ? { references } : undefined),
     };
@@ -437,7 +432,9 @@ async function readSkillDirectory(
 }
 
 export async function discoverSkills(
-  app: Pick<AppContext, "catalog" | "config" | "paths" | "skillDiscovery">,
+  app: Pick<BaseContext, "config" | "paths"> &
+    Pick<PluginsContext, "catalog"> &
+    SkillsContext,
   options?: DiscoverSkillsOptions,
 ): Promise<SkillMetadata[]> {
   const roots = resolveSkillRoots(app, options);
@@ -505,7 +502,7 @@ export function findSkillByName(
 }
 
 export async function loadSkillsByName(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   skillNames: string[],
   available: SkillMetadata[],
 ): Promise<Skill[]> {
@@ -542,4 +539,8 @@ export async function loadSkillsByName(
     available.filter((meta) => selected.has(meta.name)),
     loadSkill,
   );
+}
+
+export function missingAutomationSkillReason(name: string): string {
+  return `The skill ${name} is no longer installed. Choose another skill or switch to an instruction.`;
 }

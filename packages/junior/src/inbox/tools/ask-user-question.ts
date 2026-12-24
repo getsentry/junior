@@ -1,16 +1,18 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
-import { publishAgentUpdate } from "@/threads/watch-events";
+import { publishAgentUpdate } from "@/chat/child-agents/publish-agent-update";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { deliverInboxItemChange } from "@/inbox/changes";
-import { askQuestionId } from "@/inbox/request";
+import { askQuestionId } from "@/questions/request";
+import { questionSubject } from "@/inbox-items/access";
 import {
-  questionSubject,
   readInboxItemAgentScope,
   requireInboxItemLinks,
   type InboxItemAgentScope,
-} from "@/inbox/access";
+} from "@/inbox/agent-scope";
 import {
   activeParticipantUserIds,
   automationCreatorUserId,
@@ -20,7 +22,7 @@ import {
   insertInboxItem,
   type InboxItem,
   type InboxItemVisibility,
-} from "@/inbox/store";
+} from "@/inbox-items/store";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -36,7 +38,7 @@ import {
 const ASKED_NEXT_STEP = `The questions were sent. There is no answer yet. The answer arrives in a later Turn as a \`<question-answer>\` with the id of this call; a dismiss comes as a note. Do not guess the answer. If your next step needs it, end the Turn now with \`${NO_REPLY_TOOL_NAME}\` and no text: the card is your reply. Otherwise, finish the work that does not need it, then end the Turn.`;
 
 async function defaultAssignees(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   scope: InboxItemAgentScope,
   threadId: string,
 ): Promise<string[]> {
@@ -139,10 +141,9 @@ export function createAskUserQuestionTool(
 }
 
 async function publishWaiting(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   threadId: string,
   item: Pick<InboxItem, "body" | "id">,
 ): Promise<void> {

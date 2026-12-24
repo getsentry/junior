@@ -8,21 +8,14 @@ import {
   type SQL,
 } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { AUTH_WAIT_REASON_PREFIX } from "@/chat/services/auth-pause";
+import { AUTH_WAIT_REASON_PREFIX } from "@/chat/credentials/auth-pause";
 import type { RecordTurnsChanged } from "@/core/engine-context";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads, juniorTurnInbox, juniorTurns } from "@/db/schema";
 import type { TurnState } from "@/db/schema/turns";
-import { nextDetailVersion } from "./detail-version";
+import type { StoredThreadStatus } from "@/records/thread-values";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 import { coreInputWaitsWhere } from "./status";
-
-export type StoredThreadStatus =
-  | "working"
-  | "needs_input"
-  | "failed"
-  | "stopped"
-  | "idle"
-  | "done";
 
 export function threadStatusColumn(thread: {
   status: AnyPgColumn;
@@ -56,6 +49,7 @@ export async function setThreadStatus(
   db: JuniorDatabase,
   threadIds: readonly string[],
   write: ThreadStatusWrite,
+  { touch }: { touch?: true } = {},
 ): Promise<void> {
   if (threadIds.length === 0) return;
   const thread = juniorThreads;
@@ -74,7 +68,7 @@ export async function setThreadStatus(
     .where(
       and(
         inArray(thread.threadId, [...threadIds]),
-        sql`${thread.status} is distinct from ${status}`,
+        touch ? undefined : sql`${thread.status} is distinct from ${status}`,
       ),
     );
 }
@@ -82,11 +76,14 @@ export async function setThreadStatus(
 export const recordThreadTurnsChanged: RecordTurnsChanged = async (
   { executor },
   threadId,
+  change,
 ) => {
-  await setThreadStatus(executor.db(), [threadId], {
-    status: "idle",
-    replaces: "needs_input",
-  });
+  await setThreadStatus(
+    executor.db(),
+    [threadId],
+    { status: "idle", replaces: "needs_input" },
+    change?.stepCommitted ? { touch: true } : {},
+  );
 };
 
 function turnsIn(states: TurnState[]) {

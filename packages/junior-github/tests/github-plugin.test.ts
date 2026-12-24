@@ -3423,11 +3423,20 @@ via **Pat Requester**.
         method: "POST",
         url: "https://api.github.com/repos/getsentry/junior/pulls/780/comments",
       }),
-    ).resolves.toMatchObject({
-      name: "installation-write",
-      access: "write",
-      reason: "github.installation-write",
-    });
+    ).rejects.toThrow("github_submitPullRequestReview");
+    await expect(
+      grantForEgress({
+        method: "POST",
+        url: "https://api.github.com/repos/getsentry/junior/issues/780/comments",
+      }),
+    ).rejects.toThrow("must use the github_commentOnIssue");
+    await expect(
+      grantForEgress({
+        method: "POST",
+        operation: "github.pull.comment.create",
+        url: "https://api.github.com/repos/getsentry/junior/issues/780/comments",
+      }),
+    ).resolves.toMatchObject({ name: "installation-write" });
     await expect(
       grantForEgress({
         method: "POST",

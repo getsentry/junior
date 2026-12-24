@@ -2,7 +2,7 @@ import { escapeTagTextAndQuotes } from "@sentry/junior-plugin-api";
 import type { AgentHistoryEntry } from "@/core/history/read";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { stripRuntimeTurnContext } from "@/chat/pi/transcript";
-import { estimateMessagesTokens } from "@/chat/services/token-estimate";
+import { estimateMessagesTokens } from "@/chat/pi/token-estimate";
 
 const RAW_TAIL_TOKENS = 20_000;
 export const SEGMENT_TOKENS = 16_000;

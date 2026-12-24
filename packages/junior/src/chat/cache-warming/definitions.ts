@@ -1,11 +1,17 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { createHash } from "node:crypto";
-import {
-  staticToolDefinitions,
-  type ToolDefinitionsKey,
-} from "@/chat/tool-support/registry";
+import type {
+  ListToolDefinitions,
+  ToolDefinitionsKey,
+} from "@/chat/tool-runtime/types";
 import { MINUTE_MS } from "./model";
 import { KEY_PREFIX, type ConnectedState } from "./request";
+
+export interface ToolDefinitionsSource extends ToolDefinitionsKey {
+  list: ListToolDefinitions;
+}
 
 export interface IdleDefinitions extends ToolDefinitionsKey {
   deploymentId: string;
@@ -25,7 +31,7 @@ const firstSeenKey = (deploymentId: string) =>
 const fingerprintKey = (key: ToolDefinitionsKey) =>
   `${KEY_PREFIX}:defs:fingerprint:${key.platform}`;
 
-function configuredMcpProviders(app: Pick<AppContext, "catalog">) {
+function configuredMcpProviders(app: Pick<PluginsContext, "catalog">) {
   return app.catalog
     .getMcpProviders()
     .map(({ manifest }) => ({
@@ -38,13 +44,12 @@ function configuredMcpProviders(app: Pick<AppContext, "catalog">) {
 }
 
 function definitionsFingerprint(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
-  key: ToolDefinitionsKey,
+  app: Pick<BaseContext, "config"> &
+    Pick<ThreadsContext, "stores"> &
+    PluginsContext,
+  { platform, list }: ToolDefinitionsSource,
 ): string {
-  const tools = Object.entries(staticToolDefinitions(app, key))
+  const tools = Object.entries(list(app, { platform }))
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, definition]) => ({
       name,
@@ -65,16 +70,15 @@ function definitionsFingerprint(
 }
 
 export async function publishDefinitions(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config"> &
+    Pick<ThreadsContext, "stores"> &
+    PluginsContext,
   state: ConnectedState,
-  key: ToolDefinitionsKey,
+  source: ToolDefinitionsSource,
 ): Promise<IdleDefinitions | undefined> {
   const deploymentId = app.config.deployment.id;
   if (!deploymentId) return undefined;
-  const fingerprint = definitionsFingerprint(app, key);
+  const fingerprint = definitionsFingerprint(app, source);
   const nowMs = Date.now();
   let firstSeenMs = nowMs;
   if (
@@ -88,19 +92,21 @@ export async function publishDefinitions(
       (await state.get<number>(firstSeenKey(deploymentId))) ?? nowMs;
     await state.set(firstSeenKey(deploymentId), firstSeenMs, RECORD_TTL_MS);
   }
-  const published = await state.get<PublishedFingerprint>(fingerprintKey(key));
+  const published = await state.get<PublishedFingerprint>(
+    fingerprintKey(source),
+  );
   if (
     !published ||
     published.deploymentId === deploymentId ||
     published.firstSeenMs < firstSeenMs
   ) {
     await state.set<PublishedFingerprint>(
-      fingerprintKey(key),
+      fingerprintKey(source),
       { deploymentId, firstSeenMs, fingerprint },
       RECORD_TTL_MS,
     );
   }
-  return { ...key, deploymentId, fingerprint };
+  return { platform: source.platform, deploymentId, fingerprint };
 }
 
 export async function definitionsChanged(

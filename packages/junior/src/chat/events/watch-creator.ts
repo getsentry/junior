@@ -1,6 +1,6 @@
 import { actorSchema, type Actor } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import type { ThreadMessageProvenance } from "@/threads/provenance";
+import type { ThreadMessageProvenance } from "@/chat/provenance";
 
 export const watchCreatorSchema = z
   .object({
@@ -31,7 +31,6 @@ export const eventTaskFactsSchema = z.object({
       verified: z.boolean(),
     })
     .optional(),
-  authorIsCreator: z.literal(true).optional(),
 });
 
 export type EventTaskFacts = z.output<typeof eventTaskFactsSchema>;

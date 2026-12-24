@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import { createModels, createProvider } from "@earendil-works/pi-ai";
 import {
   stream as streamAnthropic,
@@ -13,6 +14,7 @@ import { withEnabledGatewayProviders } from "@/chat/gateway-providers/routing";
 import { withChatSpanAttributes } from "@/chat/pi/chat-span";
 import { GATEWAY_PROVIDER } from "@/chat/pi/gateway-models";
 import { withKeptSystemPrompt } from "./kept-system-prompt";
+import { withSharedSystemCache } from "./system-cache-blocks";
 
 export type ModelStream = typeof streamSimple;
 
@@ -23,7 +25,7 @@ function isMessagesModel(
 }
 
 export function tracedModelStreamFor(
-  app: Pick<AppContext, "state" | "gatewayProviderCopies">,
+  app: Pick<BaseContext, "state"> & GatewayProvidersContext,
 ): ModelStream {
   const models = createModels();
   models.setProvider(
@@ -39,8 +41,10 @@ export function tracedModelStreamFor(
       models: [],
       api: {
         stream: streamAnthropic,
-        streamSimple: withChatSpanAttributes(
-          withEnabledGatewayProviders(app, streamSimpleAnthropic),
+        streamSimple: withSharedSystemCache(
+          withChatSpanAttributes(
+            withEnabledGatewayProviders(app, streamSimpleAnthropic),
+          ),
         ),
       },
     }),

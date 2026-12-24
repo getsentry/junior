@@ -1,6 +1,7 @@
 import type { PluginTaskContext } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { setSpanAttributes } from "@/chat/logging";
 import { findGatewayModel } from "@/chat/pi/gateway-models";
 import { loadAgentHistory } from "@/core/history/read";
@@ -55,7 +56,8 @@ type ObserveOutcome =
   | "too_long"
   | "stale";
 
-type ObserverApp = Pick<AppContext, "config" | "sql" | "stores">;
+type ObserverApp = Pick<BaseContext, "config" | "sql"> &
+  Pick<ThreadsContext, "stores">;
 
 export async function observeCompletedTurn(
   app: ObserverApp,
@@ -140,7 +142,7 @@ async function observe(
 }
 
 function observerPays(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   args: { modelId: string; historyTokens: number; calls: number },
 ): boolean {
   const removedTokens = Math.max(0, args.historyTokens - RAW_TAIL_TOKENS);

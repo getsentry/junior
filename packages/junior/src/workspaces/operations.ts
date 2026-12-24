@@ -1,4 +1,4 @@
-import type { SignedInOperation } from "@/api/operation";
+import type { SignedInOperation } from "@/operations/operation";
 import { createWorkspaceOperation } from "./operations/create-workspace";
 import { deleteWorkspaceOperation } from "./operations/delete-workspace";
 import { getWorkspaceOperation } from "./operations/get-workspace";

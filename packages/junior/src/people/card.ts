@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { threadIsActiveSql } from "@/threads/sql/status";
 import type { JuniorDatabase } from "@/db/db";
 import type { StateAdapter } from "chat";
@@ -14,15 +15,16 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import { readPersonMergedChanges } from "@/api/code/overview";
+import { readPersonMergedChanges } from "@/chat/code/overview";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { summaryFromRow } from "@/threads/reporting";
-import { resolvePersonLink } from "@/api/objects/person";
+import { resolvePersonLink } from "@/chat/object-cards/person-card";
 import {
   PERSON_CARD_RECENT_LIMIT,
   type PersonCardReport,
 } from "./schema/person";
-import { normalizeEmail, verifiedActorWhere } from "./person-report";
+import { verifiedActorWhere } from "@/chat/identities/verified-user";
+import { normalizeEmail } from "@/chat/identities/verified-user";
 
 const RECENT_DAYS = 30;
 const RECENT_CANDIDATES = 10;
@@ -144,7 +146,7 @@ async function readPersonActivity(
 }
 
 export async function readPersonCard(
-  app: Pick<AppContext, "config" | "plugins" | "state">,
+  app: Pick<BaseContext, "config" | "state"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   state: StateAdapter,
   email: string,

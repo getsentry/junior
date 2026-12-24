@@ -8,8 +8,8 @@ import {
 } from "@/chat/current-instruction";
 import { renderDataTag } from "@/chat/input-tags";
 import { buildTurnContextPrompt } from "@/chat/prompt";
-import { buildThreadContext } from "@/chat/slack/thread-context";
-import type { ThreadState } from "@/chat/state/thread";
+import { buildThreadContext } from "@/turn-steps/thread-context-text";
+import type { ThreadState } from "@/threads/thread-state";
 import { renderTaskInput } from "@/chat/task-input";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -39,11 +39,10 @@ function expectFenced(text: string, tag: string): void {
   expect(hasCurrentInstruction(text)).toBe(false);
 }
 
-function memoryWith(text: string, summary: string): ThreadState {
+function threadWith(text: string): ThreadState {
   return {
     schemaVersion: 1,
     processing: {},
-    vision: { byFileId: { F1: { analyzedAtMs: 0, summary } } },
     messages: [
       {
         id: "m1",
@@ -51,7 +50,7 @@ function memoryWith(text: string, summary: string): ThreadState {
         text,
         createdAtMs: 0,
         author: { userId: "U1", userName: "alice" },
-        meta: { slackTs: "1.2", imageFileIds: ["F1"], replied: false },
+        meta: { slackTs: "1.2", slackFileIds: ["F1"], replied: false },
       },
     ],
   };
@@ -110,10 +109,23 @@ describe("prompt tag fencing", () => {
       ],
       [
         "thread-context",
-        buildThreadContext(
-          memoryWith(payload("thread-context"), payload("thread-context")),
-          { assistantName: testApp().config.bot.name },
-        ).text!,
+        buildThreadContext(threadWith(payload("thread-context")), {
+          assistantName: testApp().config.bot.name,
+          files: {
+            canViewImages: true,
+            slackFiles: new Map([
+              [
+                "F1",
+                {
+                  id: "A1",
+                  filename: payload("thread-context"),
+                  contentType: "text/plain",
+                  bytes: 1,
+                },
+              ],
+            ]),
+          },
+        }).text!,
       ],
       [
         "plugin-contribution",

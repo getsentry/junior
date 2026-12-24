@@ -5,8 +5,8 @@ import type { ToolDefinition } from "@/core/tool";
 import { stopTurns } from "@/core/turn/schedule";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { clearWait } from "@/core/turn/wait";
-import { cancelPendingInputs } from "@/threads/cancel-inputs";
-import { juniorThreads, juniorTurnInbox } from "@/db/schema";
+import { cancelPendingInputs } from "@/threads/actions/cancel-inputs";
+import { juniorThreads } from "@/db/schema";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
@@ -22,6 +22,7 @@ import {
   personText,
   turnContext,
   type TurnHarness,
+  storeActorTimezone,
 } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -197,6 +198,7 @@ describe("a waiting Turn", () => {
   });
 
   it("wakes when an input of its group joins it, and the model reads it", async () => {
+    await storeActorTimezone(testApp());
     await startHarness([waitTool(REASON)]);
     const call = signInCallReply();
     const done = createAssistantMessage({ type: "text", text: "Two PRs." });
@@ -498,81 +500,5 @@ describe("a waiting Turn", () => {
       { text: "Two PRs.", destination: harness.destination },
       { text: "Hi Sam.", destination: harness.destination },
     ]);
-  });
-
-  async function startEarlyWaitHarness() {
-    const signIn = { done: false };
-    harness = await createTurnHarness(testApp(), {
-      tools: () =>
-        Promise.resolve({
-          definitions: [],
-          onSilentEnd: () => Promise.resolve([]),
-          waitBeforeRequest: () =>
-            Promise.resolve(
-              signIn.done
-                ? undefined
-                : { reasons: [REASON], untilMs: Date.now() + 60_000 },
-            ),
-          afterReply: () => Promise.resolve([]),
-          close: () => {},
-        }),
-    });
-    onTestFinished(() => harness.close());
-    return signIn;
-  }
-
-  async function droppedAt(inputId: string) {
-    const [row] = await harness.engineCtx.executor
-      .db()
-      .select({ droppedAt: juniorTurnInbox.droppedAt })
-      .from(juniorTurnInbox)
-      .where(eq(juniorTurnInbox.id, inputId));
-    return row?.droppedAt ?? null;
-  }
-
-  it("drops the unread input of a Turn that waited before its request, when a newer wait ends it", async () => {
-    await startEarlyWaitHarness();
-    const older = await harness.send({ text: "Open my PRs." });
-    await harness.runUntilIdle();
-
-    const newer = await harness.send({
-      text: "Open mine too.",
-      actorIdentityId: await harness.addActor(),
-    });
-    await harness.runUntilIdle();
-
-    await expect(harness.turn(older.turnId)).resolves.toMatchObject({
-      state: "cancelled",
-      endReason: "superseded",
-    });
-    expect(await droppedAt(older.inputId)).toBeInstanceOf(Date);
-    expect(await droppedAt(newer.inputId)).toBeNull();
-  });
-
-  it("runs the same person's input as its own Turn, whose wait ends the older Turn that waited before its request", async () => {
-    await startEarlyWaitHarness();
-    const older = await harness.send({ text: "Open my PRs." });
-    await harness.runUntilIdle();
-    await expect(harness.turn(older.turnId)).resolves.toMatchObject({
-      state: "waiting",
-      waitKind: "before_request",
-    });
-
-    const newer = await harness.send({ text: "And my issues?" });
-    await harness.runUntilIdle();
-
-    expect(newer.turnId).not.toBe(older.turnId);
-    await expect(harness.turn(newer.turnId)).resolves.toMatchObject({
-      state: "waiting",
-      waitReasons: [REASON],
-      waitKind: "before_request",
-    });
-    await expect(harness.turn(older.turnId)).resolves.toMatchObject({
-      state: "cancelled",
-      endReason: "superseded",
-      waitKind: null,
-    });
-    expect(await droppedAt(older.inputId)).toBeInstanceOf(Date);
-    expect(await droppedAt(newer.inputId)).toBeNull();
   });
 });

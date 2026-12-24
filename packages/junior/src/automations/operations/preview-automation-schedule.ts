@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { previewAutomationSchedule } from "@/automations/editor";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import {
   automationScheduleIntentSchema,
   automationSchedulePreviewSchema,

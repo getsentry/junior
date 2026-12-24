@@ -304,7 +304,15 @@ export async function startDashboardE2eServer(
   );
   initSentry();
   const { createApp }: typeof Junior = await import(BUILT_JUNIOR);
-  const { context } = await createApp({ allowedDomains: ["example.com"] });
+  const { context } = await createApp({
+    allowedDomains: ["example.com"],
+    mcpGateway: {
+      agents: {
+        "Claude Code": "https://claude.ai/oauth/claude-code-client-metadata",
+        Codex: "https://chatgpt.com/oauth/codex/client.json",
+      },
+    },
+  });
   const { createDashboardApp }: typeof DashboardApp = await import(BUILT_APP);
   const app = createDashboardApp({
     agentName: "Junior",

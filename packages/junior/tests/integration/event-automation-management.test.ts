@@ -12,8 +12,8 @@ import {
   useGitHubEvents,
   teamId,
 } from "../fixtures/event-automations";
-import { listThreadAnnotations } from "@/chat/plugins/annotations";
-import { loadPendingMessageCards } from "@/threads/pending-cards";
+import { listThreadAnnotations } from "@/threads/annotations";
+import { loadPendingMessageCards } from "@/threads/actions/pending-cards";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { eq } from "drizzle-orm";
@@ -469,7 +469,7 @@ describe("event automation management", () => {
     expect(deleted).not.toHaveProperty("cards");
     expect(deleted).not.toHaveProperty("objectCards");
     const threadId = "test:event-annotations";
-    await appContext.stores.events.append(threadId, [
+    const appended = await appContext.stores.events.append(threadId, [
       {
         createdAtMs: 1,
         data: {
@@ -491,7 +491,7 @@ describe("event automation management", () => {
     ]);
 
     await expect(
-      loadPendingMessageCards(appContext, threadId),
+      loadPendingMessageCards(appContext, threadId, appended.at(-1)!.seq + 1),
     ).resolves.toEqual([]);
     await expect(
       listThreadAnnotations(appContext.sql.db(), threadId),

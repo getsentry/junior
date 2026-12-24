@@ -12,7 +12,7 @@ import {
   automationToolContext,
   type AutomationToolContext,
 } from "@/automations/tool-access";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import {
   claimDueScheduledRun,
   markScheduledRunFailed,
@@ -23,15 +23,16 @@ import {
   readScheduledAutomation as readStoredTask,
   saveScheduledAutomation,
 } from "@/automations/schedules/tasks";
-import type { ScheduledAutomation } from "@/automations/schedules/types";
-import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { listThreadAnnotations } from "@/chat/plugins/annotations";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
+import { getPluginTools } from "@/chat/plugin-hooks/tools";
+import { listThreadAnnotations } from "@/threads/annotations";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 import type { ToolExecuteOptions } from "@/chat/tool-support/definition";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
-import { readUserTimezone } from "@/chat/identities/sql";
+import { readUserTimezone, saveSlackTimezone } from "@/chat/identities/sql";
 import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
@@ -116,7 +117,7 @@ function createContext(
     source?: SlackSource;
     teamId?: string;
   } = {},
-): AutomationToolContext & { runtime: ToolRuntimeContext } {
+): AutomationToolContext & { runtime: ToolRuntimeContext<AppContext> } {
   const {
     actor: actorOverride,
     channelId = "C123",
@@ -169,7 +170,7 @@ function createContext(
       ),
       ...(user ? { user } : undefined),
     }),
-  } as ToolRuntimeContext;
+  } as ToolRuntimeContext<AppContext>;
   return {
     ...automationToolContext(runtime),
     runtime,
@@ -1683,8 +1684,13 @@ describe("Scheduled automation tools", () => {
   });
 
   it("uses the creator's Slack timezone and saves it on the user", async () => {
-    queueSlackTimezone("UNEWYORK", "America/New_York");
     await insertUser("UNEWYORK", "Europe/Vienna");
+    await storeSlackIdentity(testApp(), TEST_TEAM_ID, "UNEWYORK");
+    await saveSlackTimezone(
+      schedulerDb(),
+      { teamId: TEST_TEAM_ID, userId: "UNEWYORK" },
+      "America/New_York",
+    );
 
     const created = await createTask(
       testApp(),
@@ -1903,6 +1909,28 @@ describe("Scheduled automation tools", () => {
       statusReason: "Blocked until credentials are available.",
     });
     expect(blocked?.runNowAtMs).toBeUndefined();
+  });
+
+  it("gives an update that keeps the destination the stored delivery target", async () => {
+    const context = createContext(testApp(), { channelId: "CENG" });
+    const created = (await createTask(testApp(), context)) as {
+      automation: { id: string };
+    };
+    queueSlackApiResponse("conversations.info", {
+      body: threadsInfoOk({ channelId: "CENG", name: "eng" }),
+    });
+
+    await expect(
+      createUpdateAutomationTool(testApp(), context, NO_EVENTS).guardian?.({
+        automation_id: created.automation.id,
+        title: "Weekly digest",
+      } as never),
+    ).resolves.toEqual({
+      target: {
+        ref: `Automation ${created.automation.id}, delivering to Slack channel #eng`,
+        audience: "internal",
+      },
+    });
   });
 
   it("removes deleted tasks from scheduler listings", async () => {

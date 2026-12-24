@@ -1,31 +1,31 @@
-import type { AppContext } from "@/app/context-types";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { backfillCacheWarmingGaps } from "@/chat/cache-warming/backfill";
 import { createThreadEmbedder } from "@/threads/embedding";
 import { runThreadEmbeddingBackfill } from "@/threads/embedding-backfill";
 import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unlinked-oauth-tokens";
-import { syncAutomationAlerts } from "@/automations/alert-items";
-import { runTimerWatchHeartbeat } from "@/chat/events/timers";
-import { runInboxSnoozeTimers } from "@/inbox/snoozes/triggers";
-import { runInboxItemPushTimers } from "@/chat/notifications/inbox-item-push";
-import { getRegistrations } from "@/chat/plugins/hooks/registry";
+import { runTimerWatchHeartbeat } from "@/chat/events/delivery/timers";
+import { getRegistrations } from "@/chat/plugins/registrations";
 import {
   createPluginEventPublisher,
   type AppEventPublisher,
-} from "@/chat/plugins/hooks/routes";
-import type { ShowInboxItem } from "@/inbox/changes";
-import type { SendPluginTask } from "@/chat/plugins/task-runner";
+} from "@/chat/plugin-hooks/routes";
+import type { SendPluginTask } from "@/chat/plugins/task-queue";
+import { mapBounded } from "@/fan-out";
 import { logException, logInfo, logWarn } from "@/chat/logging";
 import { settleStaleWorkingThreads } from "@/threads/sql/stored-status";
-import { runScheduledAutomationHeartbeat } from "@/automations/schedules/heartbeat";
 import { createHeartbeatContext } from "./context";
-import type { IdentityDispatcher } from "./identity";
+import type { IdentityDispatcher } from "@/chat/plugin-hooks/routes";
 import {
   confirmDispatchMailboxAppend,
   getDispatchRecord,
   isTerminalDispatchStatus,
   listPendingDispatchMailboxAppends,
-  markDispatchFailed,
-} from "./store";
+  markDispatchSettled,
+} from "@/chat/dispatches/store";
 import { AGENT_DISPATCH_MAX_AGE_MS, enqueueAgentDispatch } from "./work";
 
 const DEFAULT_PLUGIN_LIMIT = 25;
@@ -53,13 +53,12 @@ async function runWithTimeout<T>(
 }
 
 async function runPluginHeartbeats(args: {
-  app: AppContext;
+  app: EngineAppContext;
   dispatchForIdentity: IdentityDispatcher;
   events: AppEventPublisher;
   limit?: number;
   nowMs: number;
   sendPluginTask: SendPluginTask;
-  showInboxItem?: ShowInboxItem | undefined;
 }): Promise<void> {
   let count = 0;
   /* oxlint-disable no-await-in-loop -- Plugin dispatches take the shared pending-append index lock, which does not wait. */
@@ -84,7 +83,6 @@ async function runPluginHeartbeats(args: {
               plugin,
               nowMs: args.nowMs,
               sendPluginTask: args.sendPluginTask,
-              showInboxItem: args.showInboxItem,
             }),
           ),
         ),
@@ -109,10 +107,10 @@ async function runPluginHeartbeats(args: {
 }
 
 export async function recoverPendingDispatchMailboxAppends(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   args: {
     nowMs: number;
   },
@@ -130,11 +128,16 @@ export async function recoverPendingDispatchMailboxAppends(
         continue;
       }
       if (args.nowMs - dispatch.createdAtMs > AGENT_DISPATCH_MAX_AGE_MS) {
-        await markDispatchFailed(
-          app,
-          id,
-          "Dispatch expired before its conversation mailbox append completed",
-        );
+        const expired = await markDispatchSettled(app, id, {
+          errorMessage:
+            "Dispatch expired before its conversation mailbox append completed",
+          status: "failed",
+        });
+        if (expired) {
+          await mapBounded(app.coreRegistrations, async ({ coreHooks }) => {
+            await coreHooks?.dispatchExpired?.(expired);
+          });
+        }
         await confirmDispatchMailboxAppend(app, id);
         continue;
       }
@@ -151,12 +154,11 @@ export async function recoverPendingDispatchMailboxAppends(
 }
 
 export async function runHeartbeat(args: {
-  app: AppContext;
+  app: EngineAppContext;
   dispatchForIdentity: IdentityDispatcher;
   events: AppEventPublisher;
   nowMs: number;
   sendPluginTask: SendPluginTask;
-  showInboxItem?: ShowInboxItem | undefined;
 }): Promise<void> {
   try {
     const settled = await settleStaleWorkingThreads(args.app.sql.db(), 100);
@@ -171,38 +173,11 @@ export async function runHeartbeat(args: {
   await recoverPendingDispatchMailboxAppends(args.app, {
     nowMs: args.nowMs,
   });
-  try {
-    const dispatchCount = await runScheduledAutomationHeartbeat(args.app, {
-      nowMs: args.nowMs,
-    });
-    if (dispatchCount > 0) {
-      logInfo("scheduled_automations.heartbeat.dispatched", {
-        "app.dispatch.count": dispatchCount,
-      });
-    }
-  } catch (error) {
-    logException(error, "scheduled_automations.heartbeat.failed");
+  /* oxlint-disable no-await-in-loop -- A later feature reads what an earlier one wrote, such as new alerts. */
+  for (const registration of args.app.coreRegistrations) {
+    await registration.coreHooks?.heartbeat?.(args.nowMs);
   }
-  try {
-    const woke = await runInboxSnoozeTimers(args.app, args.nowMs);
-    if (woke > 0) {
-      logInfo("inbox_snoozes.heartbeat.woken", {
-        "app.inbox_snooze.count": woke,
-      });
-    }
-  } catch (error) {
-    logException(error, "inbox_snoozes.heartbeat.failed");
-  }
-  try {
-    await runInboxItemPushTimers(args.app, args.app.sql.db(), args.nowMs);
-  } catch (error) {
-    logException(error, "inbox_item_push.heartbeat.failed");
-  }
-  try {
-    await syncAutomationAlerts(args.app, args.app.sql.db(), args.nowMs);
-  } catch (error) {
-    logException(error, "automation_alerts.heartbeat.failed");
-  }
+  /* oxlint-enable no-await-in-loop */
   try {
     await runTimerWatchHeartbeat(args.app, { nowMs: args.nowMs });
   } catch (error) {
@@ -214,7 +189,6 @@ export async function runHeartbeat(args: {
     events: args.events,
     nowMs: args.nowMs,
     sendPluginTask: args.sendPluginTask,
-    showInboxItem: args.showInboxItem,
   });
   try {
     await backfillCacheWarmingGaps(args.app, { nowMs: args.nowMs });

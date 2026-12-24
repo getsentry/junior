@@ -12,9 +12,9 @@ import {
   dropWaitingInputsWhere,
 } from "@/core/turn/schedule";
 import { juniorThreads, juniorIdentities, juniorTurnInbox } from "@/db/schema";
-import { turnGroupKey } from "@/turn-steps/group-key";
-import { engineLogger } from "@/turn-steps/engine-context";
-import { engineTracer } from "@/turn-steps/tracer";
+import { turnGroupKey } from "@/turn-inputs/group-key";
+import { engineLogger } from "@/turn-records/scheduling";
+import { engineTracer } from "@/turn-records/tracer";
 import {
   buildJuniorSqlThread,
   createJuniorSqlFixture,
@@ -51,6 +51,7 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())("core input fields", () => {
       leaseMs: 60_000,
       recordTurnEnd: async () => {},
       recordTurnsChanged: async () => {},
+      recordInputsTaken: async () => {},
     };
     await fixture.sql.db().insert(juniorIdentities).values({
       createdAt: new Date(),

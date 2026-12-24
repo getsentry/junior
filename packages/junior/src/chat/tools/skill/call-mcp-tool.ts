@@ -11,11 +11,12 @@ import type {
 import type { McpResultFile } from "@/chat/mcp/tool-result-content";
 import { parseMcpProviderFromToolName } from "@/chat/mcp/tool-name";
 import { SANDBOX_SCRATCH_ROOT } from "@/chat/sandbox/paths";
+import { mcpAuthRequired } from "@/chat/credentials/auth-pause";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import * as z from "zod";
 import { nestedArgumentsErrorMap } from "@/chat/tool-support/dispatcher-envelope";
-import { mcpSchemaDisclosureKey } from "@/chat/tool-support/skill/mcp-tool-summary";
-import type { ToolState } from "@/chat/tool-support/types";
+import { mcpSchemaDisclosureKey } from "@/chat/tool-runtime/mcp-tool-summary";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
 const MISSING_TOOL_NAME_ERROR = "callMcpTool requires an MCP tool_name";
@@ -28,8 +29,6 @@ interface CallMcpToolManager {
   getAvailableProviderCatalog(): Array<{ provider: string; active: boolean }>;
   getResolvedActiveTools(): ManagedMcpTool[];
 }
-
-const AUTHORIZATION_PENDING = "Authorization pending.";
 
 const RESULT_FILE_DIR = `${SANDBOX_SCRATCH_ROOT}/mcp-files`;
 
@@ -123,10 +122,6 @@ async function activateNamedProvider(
 }
 
 /** @runBuilt callMcpTool */
-/*
- * TODO(dcramer): Fold MCP execution into executeTool once searchTools can
- * disclose MCP tool schemas and the execution catalog keeps them active.
- */
 export function createCallMcpToolTool(
   mcpToolManager: CallMcpToolManager,
   state: Pick<ToolState, "getOperationResult">,
@@ -134,6 +129,7 @@ export function createCallMcpToolTool(
 ) {
   return zodTool({
     approvalMode: "auto",
+    exposure: "codemode",
     annotations: {
       destructiveHint: true,
       idempotentHint: false,
@@ -141,7 +137,7 @@ export function createCallMcpToolTool(
       readOnlyHint: false,
     },
     description:
-      "Call an MCP tool by its exact name and return its result. Connects the provider of the tool when it is not active. An unknown name returns the tool names of its provider, and an argument error includes the input schema of the tool. Use searchMcpTools to discover tool names and schemas. Authorization is handled by the runtime when required.",
+      "Call an MCP tool by its exact name and return its result. Connects the provider of the tool when it is not active. An unknown name returns the tool names of its provider, and an argument error includes the input schema of the tool. Use searchTools with source mcp:<provider> to discover tool names and schemas. Authorization is handled by the runtime when required.",
     inputSchema: z
       .object(
         {
@@ -149,14 +145,14 @@ export function createCallMcpToolTool(
             .string({ error: MISSING_TOOL_NAME_ERROR })
             .min(1, { error: MISSING_TOOL_NAME_ERROR })
             .describe(
-              "Exact MCP tool name, mcp__<provider>__<tool>, as searchMcpTools returns it.",
+              "Exact MCP tool name, mcp__<provider>__<tool>, as searchTools returns it.",
             ),
           arguments: z
             .record(z.string(), z.unknown(), {
               error: "callMcpTool arguments must be an object when provided",
             })
             .describe(
-              'Arguments matching the disclosed MCP tool schema, for example { "query": "..." } when searchMcpTools shows query is required. Omit only when the discovered tool has no arguments.',
+              'Arguments matching the disclosed MCP tool schema, for example { "query": "..." } when searchTools shows query is required. Omit only when the discovered tool has no arguments.',
             )
             .optional(),
           intent: z
@@ -178,9 +174,6 @@ export function createCallMcpToolTool(
         return undefined;
       }
       return {
-        ...(activeTool.annotations
-          ? { serverHints: activeTool.annotations }
-          : undefined),
         description: activeTool.description,
         name: tool_name,
         ...(activeTool.skipReview ? { skipReview: true } : undefined),
@@ -217,11 +210,8 @@ export function createCallMcpToolTool(
         provider,
         intent,
       );
-      if (!ready) {
-        return {
-          content: [{ type: "text" as const, text: AUTHORIZATION_PENDING }],
-          details: { result: AUTHORIZATION_PENDING, objectCards: [] },
-        };
+      if (provider && !ready) {
+        throw mcpAuthRequired(provider);
       }
       const activeTools = mcpToolManager.getResolvedActiveTools();
       const mcpTool = activeTools.find(
@@ -283,6 +273,9 @@ export function createCallMcpToolTool(
           }
           throw error;
         });
+      if (result.authorizationPending) {
+        throw mcpAuthRequired(mcpTool.provider);
+      }
       const files =
         workspace && result.files?.length
           ? await saveResultFiles(

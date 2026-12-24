@@ -1,4 +1,5 @@
 import { engineQueue } from "@/core/engine-context";
+import { recordThreadInputsTaken } from "@/threads/sql/input-messages";
 import { recordThreadTurnsChanged } from "@/threads/sql/stored-status";
 import { type AppContext } from "@/app/context";
 import { randomUUID } from "node:crypto";
@@ -10,10 +11,10 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { eq } from "drizzle-orm";
 import { expect } from "vitest";
 import * as z from "zod";
-import { instructionProvenanceFor } from "@/threads/provenance";
+import { instructionProvenanceFor } from "@/chat/provenance";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { projectThreadEvents } from "@/chat/pi/thread-events";
+import { projectThreadEvents } from "@/threads/pi-messages";
 import type { TurnEndReport } from "@/core/turn/end-report";
 import type { StepFacts } from "@/core/turn/step";
 import type { ModelClient, ModelSettings } from "@/core/model/client";
@@ -62,10 +63,10 @@ import { createAssistantMessage } from "./model-stream";
 import { ACTOR } from "./turn-harness";
 import {
   engineLogger,
-  turnEndRecorder,
   type HostEngineContext,
-} from "@/turn-steps/engine-context";
-import { engineTracer } from "@/turn-steps/tracer";
+} from "@/turn-records/scheduling";
+import { turnEndRecorder } from "@/turn-steps/engine-context";
+import { engineTracer } from "@/turn-records/tracer";
 
 export const THREAD_ID = "slack:C123:1718123456.000000";
 export const LEASE_MS = 300_000;
@@ -171,6 +172,7 @@ export async function startTurnEngine(
     leaseMs: LEASE_MS,
     recordTurnEnd: turnEndRecorder(app),
     recordTurnsChanged: recordThreadTurnsChanged,
+    recordInputsTaken: recordThreadInputsTaken,
     reportTurnEnded: async (report) => {
       turnEnds.push(report);
     },
@@ -386,7 +388,7 @@ export function staticTools(tools: ToolDefinition[]): TestToolsBuilder {
     Promise.resolve({
       definitions: tools,
       onSilentEnd: () => Promise.resolve([]),
-      waitBeforeRequest: () => Promise.resolve(undefined),
+      beforeRequest: () => Promise.resolve(),
       afterReply: () => Promise.resolve([]),
       close: () => {},
     });

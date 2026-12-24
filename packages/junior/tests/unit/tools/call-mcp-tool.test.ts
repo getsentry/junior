@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { ManagedMcpTool } from "@/chat/mcp/tool-manager";
 import { withSpan } from "@/chat/logging";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
-import { createSearchMcpToolsTool } from "@/chat/tools/skill/search-mcp-tools";
+import { mcpSchemaDisclosureKey } from "@/chat/tool-runtime/mcp-tool-summary";
 import { useSentryCapture } from "../../fixtures/sentry";
-import { createToolState } from "@/chat/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 
 function fakeManager(tools: ManagedMcpTool[]) {
   return {
@@ -85,11 +85,6 @@ describe("callMcpTool", () => {
         arguments: { query: "errors" },
       }),
     ).toEqual({
-      serverHints: {
-        destructiveHint: false,
-        openWorldHint: true,
-        readOnlyHint: true,
-      },
       description: "Search the remote workspace.",
       name: "mcp__demo__search",
       source: {
@@ -235,14 +230,17 @@ describe("callMcpTool schema disclosure", () => {
     const manager = {
       activateProvider: vi.fn(async () => true),
       getAvailableProviderCatalog: () => [],
+      isAuthorizationPending: () => false,
       getActiveToolCatalog: () => tools,
       getResolvedActiveTools: () => tools,
     };
     const state = createToolState();
-    const searchMcpTools = createSearchMcpToolsTool(manager, state);
     const callMcpTool = createCallMcpToolTool(manager, state);
 
-    await searchMcpTools.execute!({ query: "create issue" }, {});
+    await state.setOperationResult(
+      mcpSchemaDisclosureKey("mcp__demo__create_issue"),
+      true,
+    );
     for (const name of [
       "mcp__demo__create_issue",
       "mcp__demo__create_project",

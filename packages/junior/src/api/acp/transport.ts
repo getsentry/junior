@@ -1,37 +1,29 @@
 import { createHash, randomUUID } from "node:crypto";
 import * as acp from "@agentclientprotocol/sdk";
-import { userSchema, type User } from "@sentry/junior-plugin-api";
+import type { User } from "@sentry/junior-plugin-api";
+import { connectionKey, readAcpConnection } from "./connection-state";
 import * as z from "zod";
 import type { AcpErrorContext, ReportAcpError } from "./errors";
 import type { AcpThreads } from "./threads";
 import { acpInboundMessageSchema } from "./schema";
+import { signInUpdates } from "./sign-in-elicitations";
+import { sendSessionTitle, sendSessionTitleWhenWritten } from "./session-title";
 import { sleep } from "./sleep";
-import { fenceLock, MUTATION_LOCK_TTL_MS, withLock } from "@/chat/state/locks";
-import type { AcpLock, AcpState } from "./state";
+import * as Sentry from "@/chat/sentry";
+import { fenceLock, withLock } from "@/chat/state/locks";
+import { MUTATION_LOCK_OPTIONS, type AcpLock, type AcpState } from "./state";
 
 export const ACP_STATE_TTL_MS = 24 * 60 * 60 * 1000;
 const ACP_SSE_LEASE_TTL_MS = 60_000;
 const ACP_SSE_LEASE_RENEW_INTERVAL_MS = 20_000;
 const EVENT_POLL_INTERVAL_MS = 100;
-const LOCK_WAIT_MS = 5_000;
+const IDLE_POLL_MAX_MS = 1_000;
+const STREAM_FULL_READ_INTERVAL_MS = 15_000;
 const MAX_STREAM_ITEMS = 1_024;
-const MUTATION_LOCK_OPTIONS = {
-  keepAlive: true,
-  ttlMs: MUTATION_LOCK_TTL_MS,
-  waitMs: LOCK_WAIT_MS,
-} as const;
 const SSE_KEEP_ALIVE_MS = 15_000;
 const SSE_MAINTENANCE_INTERVAL_MS = 1_000;
 
 const jsonRpcIdSchema = z.union([z.string(), z.number().finite(), z.null()]);
-
-const acpConnectionSchema = z
-  .object({
-    credentialHash: z.string().length(64),
-    nonce: z.string().min(1),
-    user: userSchema.optional(),
-  })
-  .strict();
 
 const acpStreamRouteSchema = z
   .object({
@@ -79,11 +71,12 @@ const acpRequestReceiptSchema = z
 const acpStreamCursorSchema = z
   .object({
     itemId: z.string().min(1),
+    openSignIns: z.array(z.string().min(1)).optional(),
     promptAfterSeq: z.number().int().nonnegative().optional(),
+    replayAfterMessageId: z.string().min(1).nullable().optional(),
   })
   .strict();
 
-export type AcpConnection = z.output<typeof acpConnectionSchema>;
 export type AcpStreamRoute = z.output<typeof acpStreamRouteSchema>;
 
 export type AcpPromptStreamOutput = z.output<
@@ -98,20 +91,12 @@ function stableHex(value: string): string {
   return createHash("sha256").update(value).digest("hex").slice(0, 32);
 }
 
-function connectionKey(connectionId: string): string {
-  return `junior:acp:v1:connection:${connectionId}`;
-}
-
 function receiptKey(connectionId: string, requestKey: string): string {
   return `${connectionKey(connectionId)}:request:${requestKey}`;
 }
 
 function receiptLockKey(connectionId: string, requestKey: string): string {
   return `${receiptKey(connectionId, requestKey)}:lock`;
-}
-
-function connectionLockKey(connectionId: string): string {
-  return `${connectionKey(connectionId)}:lock`;
 }
 
 function streamKey(route: AcpStreamRoute): string {
@@ -123,6 +108,10 @@ function streamKey(route: AcpStreamRoute): string {
 
 function streamListKey(route: AcpStreamRoute): string {
   return `${streamKey(route)}:items`;
+}
+
+function streamVersionKey(route: AcpStreamRoute): string {
+  return `${streamKey(route)}:version`;
 }
 
 function streamCursorKey(route: AcpStreamRoute): string {
@@ -156,6 +145,10 @@ async function readStreamItems(
   return (await state.getList(streamListKey(route))).map(parseStreamItem);
 }
 
+function nextIdleDelay(delayMs: number): number {
+  return Math.min(delayMs * 2, IDLE_POLL_MAX_MS);
+}
+
 async function readStreamCursor(
   state: AcpState,
   route: AcpStreamRoute,
@@ -181,84 +174,11 @@ async function writeStreamCursor(
 async function connectionIsLive(
   state: AcpState,
   connectionId: string,
+  hash: string,
 ): Promise<boolean> {
-  return Boolean(await readAcpConnection(state, connectionId));
-}
-
-export async function createAcpConnection(
-  state: AcpState,
-  credentialHash: string,
-): Promise<{ connection: AcpConnection; connectionId: string }> {
-  const connectionId = randomUUID();
-  const connection = acpConnectionSchema.parse({
-    credentialHash,
-    nonce: randomUUID(),
-  });
-  await state.set(connectionKey(connectionId), connection, ACP_STATE_TTL_MS);
-  return { connection, connectionId };
-}
-
-export async function readAcpConnection(
-  state: AcpState,
-  connectionId: string,
-): Promise<AcpConnection | undefined> {
-  const value = await state.get(connectionKey(connectionId));
-  return value === null || value === undefined
-    ? undefined
-    : acpConnectionSchema.parse(value);
-}
-
-export async function deleteAcpConnection(
-  state: AcpState,
-  connectionId: string,
-): Promise<void> {
-  const result = await withLock(
-    state,
-    connectionLockKey(connectionId),
-    async (lock) => {
-      await fenceLock(state, lock, MUTATION_LOCK_TTL_MS);
-      await state.delete(connectionKey(connectionId));
-      await fenceLock(state, lock, MUTATION_LOCK_TTL_MS);
-      await state.delete(streamCursorKey({ connectionId }));
-    },
-    MUTATION_LOCK_OPTIONS,
+  return (
+    (await readAcpConnection(state, connectionId))?.credentialHash === hash
   );
-  if (!result.acquired) {
-    throw new Error("Timed out acquiring ACP connection control");
-  }
-}
-
-export async function bindAcpConnectionUser(args: {
-  connectionId: string;
-  credentialHash: string;
-  state: AcpState;
-  user: User;
-}): Promise<"completed" | "conflict" | "expired"> {
-  const result = await withLock(
-    args.state,
-    connectionLockKey(args.connectionId),
-    async (lock) => {
-      const connection = await readAcpConnection(args.state, args.connectionId);
-      if (!connection || connection.credentialHash !== args.credentialHash) {
-        return "expired" as const;
-      }
-      if (connection.user && connection.user.id !== args.user.id) {
-        return "conflict" as const;
-      }
-      await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
-      await args.state.set(
-        connectionKey(args.connectionId),
-        acpConnectionSchema.parse({ ...connection, user: args.user }),
-        ACP_STATE_TTL_MS,
-      );
-      return "completed" as const;
-    },
-    MUTATION_LOCK_OPTIONS,
-  );
-  if (!result.acquired) {
-    throw new Error("Timed out acquiring ACP connection control");
-  }
-  return result.value;
 }
 
 interface PreparedStreamAppend {
@@ -302,7 +222,7 @@ async function prepareStreamAppend(args: {
   if (existing.length === 0 || cursorIndex !== existing.length - 1) {
     throw new AcpStreamFullError();
   }
-  await fenceLock(args.state, args.lock, MUTATION_LOCK_TTL_MS);
+  await fenceLock(args.state, args.lock);
   await args.state.delete(streamListKey(args.route));
   await args.state.delete(streamCursorKey(args.route));
   return { existingIds: new Set(), retainedIds: new Set() };
@@ -322,7 +242,7 @@ async function appendStreamOutputWithLock(args: {
   for (let delivery = 1; args.existingIds.has(id); delivery += 1) {
     id = `${args.id}:delivery:${delivery}`;
   }
-  await fenceLock(args.state, args.lock, MUTATION_LOCK_TTL_MS);
+  await fenceLock(args.state, args.lock);
   if (output.kind !== "message" && !route.sessionId) {
     throw new Error(`ACP ${output.kind} output requires a session stream`);
   }
@@ -331,6 +251,7 @@ async function appendStreamOutputWithLock(args: {
     { id, output } satisfies StoredAcpStreamItem,
     { ttlMs: ACP_STATE_TTL_MS },
   );
+  await args.state.set(streamVersionKey(route), randomUUID(), ACP_STATE_TTL_MS);
   args.existingIds.add(id);
 }
 
@@ -351,13 +272,17 @@ class AcpStreamFullError extends Error {
 type EmitAcpMessage = (message: acp.AnyMessage) => Promise<boolean>;
 
 async function streamSessionReplay(args: {
+  afterMessageId: string | null;
   conversations: AcpThreads;
   emit: EmitAcpMessage;
+  saveProgress: (afterMessageId: string) => Promise<void>;
   sessionId: string;
   signal: AbortSignal;
 }): Promise<boolean> {
   const messages = await args.conversations.readMessages(args.sessionId);
-  for (const message of messages) {
+  await sendSessionTitle(args);
+  const sentIndex = messages.findIndex(({ id }) => id === args.afterMessageId);
+  for (const message of messages.slice(sentIndex + 1)) {
     if (args.signal.aborted) return false;
     // oxlint-disable-next-line no-await-in-loop -- Stream messages in order.
     const emitted = await args.emit({
@@ -376,6 +301,8 @@ async function streamSessionReplay(args: {
       },
     });
     if (!emitted) return false;
+    // oxlint-disable-next-line no-await-in-loop -- Save progress before the next message.
+    await args.saveProgress(message.id);
   }
   return true;
 }
@@ -448,13 +375,13 @@ export async function completeAcpRequest(args: {
           return "expired" as const;
         }
         const receipt = parseReceipt(args.receipt);
-        await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+        await fenceLock(args.state, lock);
         await args.state.set(
           receiptKey(args.connectionId, args.requestKey),
           receipt,
           ACP_STATE_TTL_MS,
         );
-        await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+        await fenceLock(args.state, lock);
         await queueReceipt({
           connectionId: args.connectionId,
           receipt,
@@ -503,13 +430,13 @@ export async function acceptAcpRequest(args: {
             route: AcpStreamRoute;
           }) => {
             const created = parseReceipt(await args.createReceipt());
-            await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+            await fenceLock(args.state, lock);
             await args.state.set(
               receiptKey(args.connectionId, args.requestKey),
               created,
               ACP_STATE_TTL_MS,
             );
-            await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+            await fenceLock(args.state, lock);
             const queue: Parameters<typeof queueReceipt>[0] = {
               connectionId: args.connectionId,
               receipt: created,
@@ -550,7 +477,7 @@ export async function acceptAcpRequest(args: {
           }
           return stream.value;
         }
-        await fenceLock(args.state, lock, MUTATION_LOCK_TTL_MS);
+        await fenceLock(args.state, lock);
         await queueReceipt({
           connectionId: args.connectionId,
           receipt,
@@ -590,30 +517,56 @@ async function streamPrompt(args: {
   afterSeq: number;
   conversations: AcpThreads;
   connectionId: string;
+  credentialHash: string;
   emit: EmitAcpMessage;
+  openSignIns: string[];
   output: AcpPromptStreamOutput;
-  saveProgress: (afterSeq: number) => Promise<void>;
+  saveProgress: (afterSeq: number, openSignIns: string[]) => Promise<void>;
   sessionId: string;
   signal: AbortSignal;
   state: AcpState;
+  user?: User | undefined;
 }): Promise<boolean> {
   let cursor = args.afterSeq;
+  let openSignIns = args.openSignIns;
+  let idleDelayMs = EVENT_POLL_INTERVAL_MS;
+  let nextLivenessCheckAtMs = 0;
   const sentMessageIds = new Set<string>();
 
   /* oxlint-disable no-await-in-loop -- Poll the Turn, then stream its messages in order. */
   while (!args.signal.aborted) {
-    if (!(await connectionIsLive(args.state, args.connectionId))) return false;
+    if (Date.now() >= nextLivenessCheckAtMs) {
+      nextLivenessCheckAtMs = Date.now() + SSE_MAINTENANCE_INTERVAL_MS;
+      const live = await Sentry.suppressTracing(() =>
+        connectionIsLive(args.state, args.connectionId, args.credentialHash),
+      );
+      if (!live) return false;
+    }
     const page = await args.conversations.readTurn({
       afterCursor: cursor,
       threadId: args.sessionId,
       messageId: args.output.messageId,
       turnId: args.output.turnId,
+      user: args.user,
     });
     cursor = page.cursor;
-    if (page.messages.length === 0 && !page.terminal) {
-      await sleep(EVENT_POLL_INTERVAL_MS, args.signal);
+    const signIns = signInUpdates({
+      links: page.signInLinks ?? [],
+      open: openSignIns,
+      sessionId: args.sessionId,
+      turnId: args.output.turnId,
+    });
+    openSignIns = signIns.open;
+    if (
+      page.messages.length === 0 &&
+      !page.terminal &&
+      signIns.messages.length === 0
+    ) {
+      await sleep(idleDelayMs, args.signal);
+      idleDelayMs = nextIdleDelay(idleDelayMs);
       continue;
     }
+    idleDelayMs = EVENT_POLL_INTERVAL_MS;
 
     for (const message of page.messages) {
       if (sentMessageIds.has(message.id)) continue;
@@ -635,7 +588,12 @@ async function streamPrompt(args: {
         return false;
       }
     }
-    if (page.messages.length > 0) await args.saveProgress(cursor);
+    for (const message of signIns.messages) {
+      if (!(await args.emit(message))) return false;
+    }
+    if (page.messages.length > 0 || signIns.messages.length > 0) {
+      await args.saveProgress(cursor, openSignIns);
+    }
     if (page.terminal?.status === "completed") {
       return await args.emit(
         resultMessage(args.output.requestId, {
@@ -680,12 +638,13 @@ async function takeOverStreamLock(
 
 export async function openAcpSse(args: {
   conversations: AcpThreads;
+  credentialHash: string;
   maintain?: () => Promise<void>;
   onError?: ReportAcpError | undefined;
   requestSignal: AbortSignal;
   route: AcpStreamRoute;
   state: AcpState;
-  userId?: string;
+  user?: User;
 }): Promise<Response> {
   const route = acpStreamRouteSchema.parse(args.route);
   const lock = await takeOverStreamLock(args.state, streamLockKey(route));
@@ -705,12 +664,13 @@ export async function openAcpSse(args: {
 function createSseBody(args: {
   conversations: AcpThreads;
   lock: AcpLock;
+  credentialHash: string;
   maintain?: () => Promise<void>;
   onError?: ReportAcpError | undefined;
   requestSignal: AbortSignal;
   route: AcpStreamRoute;
   state: AcpState;
-  userId?: string;
+  user?: User;
 }): ReadableStream<Uint8Array> {
   const abort = new AbortController();
   let cleaned = false;
@@ -725,7 +685,7 @@ function createSseBody(args: {
     connectionId: args.route.connectionId,
   };
   if (args.route.sessionId) correlation.threadId = args.route.sessionId;
-  if (args.userId) correlation.userId = args.userId;
+  if (args.user) correlation.userId = args.user.id;
   const cleanup = async (): Promise<void> => {
     if (cleaned) return;
     cleaned = true;
@@ -765,14 +725,13 @@ function createSseBody(args: {
 
   return new ReadableStream<Uint8Array>({
     start(controller) {
-      let failureCaptured = false;
       closeBody = () => {
         try {
           controller.close();
         } catch {}
       };
       const fail = (error: unknown): void => {
-        if (cleaned) return;
+        if (abort.signal.aborted) return;
         if (error instanceof AcpStreamReplacedError) {
           void cleanup();
           return;
@@ -781,10 +740,7 @@ function createSseBody(args: {
           error instanceof Error
             ? error
             : new Error("ACP SSE stream failed", { cause: error });
-        if (!failureCaptured) {
-          failureCaptured = true;
-          args.onError?.(failure, "acp.sse.exception", correlation);
-        }
+        args.onError?.(failure, "acp.sse.exception", correlation);
         abort.abort(failure);
         try {
           controller.error(failure);
@@ -815,14 +771,22 @@ function createSseBody(args: {
       }, ACP_SSE_LEASE_RENEW_INTERVAL_MS);
       heartbeat.unref?.();
 
-      const emit: EmitAcpMessage = async (message) => {
+      const waitUntilTaken = async (): Promise<boolean> => {
         while (!abort.signal.aborted && (controller.desiredSize ?? 0) <= 0) {
-          // oxlint-disable-next-line no-await-in-loop -- Wait until the stream has room for the next message.
+          // oxlint-disable-next-line no-await-in-loop -- Wait until the client takes the queued message.
           await sleep(EVENT_POLL_INTERVAL_MS, abort.signal);
         }
+        return !abort.signal.aborted;
+      };
+
+      const emit: EmitAcpMessage = async (message) => {
         if (
-          abort.signal.aborted ||
-          !(await connectionIsLive(args.state, args.route.connectionId))
+          !(await waitUntilTaken()) ||
+          !(await connectionIsLive(
+            args.state,
+            args.route.connectionId,
+            args.credentialHash,
+          ))
         ) {
           abort.abort();
           return false;
@@ -834,41 +798,70 @@ function createSseBody(args: {
 
       const pump = async (): Promise<void> => {
         let cursor = await readStreamCursor(args.state, args.route);
+        let idleDelayMs = EVENT_POLL_INTERVAL_MS;
+        let nextFullReadAtMs = 0;
+        let seenVersion: unknown;
         /* oxlint-disable no-await-in-loop -- Pump stream items in order, one at a time. */
         while (!abort.signal.aborted) {
-          if (!(await connectionIsLive(args.state, args.route.connectionId))) {
-            return;
-          }
-          if (args.maintain && Date.now() >= nextMaintenanceAtMs) {
+          if (Date.now() >= nextMaintenanceAtMs) {
             nextMaintenanceAtMs = Date.now() + SSE_MAINTENANCE_INTERVAL_MS;
-            await args.maintain();
+            const live = await Sentry.suppressTracing(() =>
+              connectionIsLive(
+                args.state,
+                args.route.connectionId,
+                args.credentialHash,
+              ),
+            );
+            if (!live) return;
+            if (args.maintain) await Sentry.suppressTracing(args.maintain);
           }
 
-          const items = await readStreamItems(args.state, args.route);
+          const version = await Sentry.suppressTracing(() =>
+            args.state.get(streamVersionKey(args.route)),
+          );
+          if (version === seenVersion && Date.now() < nextFullReadAtMs) {
+            await sleep(idleDelayMs, abort.signal);
+            idleDelayMs = nextIdleDelay(idleDelayMs);
+            continue;
+          }
+          seenVersion = version;
+          nextFullReadAtMs = Date.now() + STREAM_FULL_READ_INTERVAL_MS;
+          const items = await Sentry.suppressTracing(() =>
+            readStreamItems(args.state, args.route),
+          );
           const cursorIndex = cursor
             ? items.findIndex((item) => item.id === cursor?.itemId)
             : -1;
-          const resuming = cursor?.promptAfterSeq !== undefined;
+          const resuming =
+            cursor?.promptAfterSeq !== undefined ||
+            cursor?.replayAfterMessageId !== undefined;
           const pending = items.slice(
             cursorIndex < 0 ? 0 : resuming ? cursorIndex : cursorIndex + 1,
           );
           if (pending.length === 0) {
-            await sleep(EVENT_POLL_INTERVAL_MS, abort.signal);
+            await sleep(idleDelayMs, abort.signal);
+            idleDelayMs = nextIdleDelay(idleDelayMs);
             continue;
           }
+          idleDelayMs = EVENT_POLL_INTERVAL_MS;
 
           for (const item of pending) {
             if (abort.signal.aborted) return;
             await retainLease();
-            const resumeAfterSeq =
-              item.id === cursor?.itemId ? cursor.promptAfterSeq : undefined;
+            const resumed = item.id === cursor?.itemId ? cursor : undefined;
+            const openSignIns = resumed?.openSignIns ?? [];
             const promptAfterSeq =
               item.output.kind === "prompt"
-                ? (resumeAfterSeq ?? item.output.afterSeq)
+                ? (resumed?.promptAfterSeq ?? item.output.afterSeq)
                 : undefined;
             cursor = { itemId: item.id };
             if (promptAfterSeq !== undefined) {
               cursor.promptAfterSeq = promptAfterSeq;
+              cursor.openSignIns = openSignIns;
+            }
+            const replayAfterMessageId = resumed?.replayAfterMessageId ?? null;
+            if (item.output.kind === "replay") {
+              cursor.replayAfterMessageId = replayAfterMessageId;
             }
             await writeStreamCursor(args.state, args.route, cursor);
             let delivered: boolean;
@@ -881,31 +874,57 @@ function createSseBody(args: {
                   `ACP ${item.output.kind} output requires a session stream`,
                 );
               }
+              const awaitsTitle =
+                item.output.kind === "prompt" &&
+                (resumed !== undefined ||
+                  !(await args.conversations.readTitle(sessionId)));
               delivered =
                 item.output.kind === "replay"
                   ? await streamSessionReplay({
+                      afterMessageId: replayAfterMessageId,
                       conversations: args.conversations,
                       emit,
+                      saveProgress: async (afterMessageId) => {
+                        if (!(await waitUntilTaken())) return;
+                        await retainLease();
+                        await writeStreamCursor(args.state, args.route, {
+                          itemId: item.id,
+                          replayAfterMessageId: afterMessageId,
+                        });
+                      },
                       sessionId,
                       signal: abort.signal,
                     })
                   : await streamPrompt({
-                      afterSeq: resumeAfterSeq ?? item.output.afterSeq,
+                      afterSeq: resumed?.promptAfterSeq ?? item.output.afterSeq,
                       conversations: args.conversations,
                       connectionId: args.route.connectionId,
+                      credentialHash: args.credentialHash,
                       emit,
+                      openSignIns,
                       output: item.output,
-                      saveProgress: async (afterSeq) => {
+                      saveProgress: async (afterSeq, signInIds) => {
+                        if (!(await waitUntilTaken())) return;
                         await retainLease();
                         await writeStreamCursor(args.state, args.route, {
                           itemId: item.id,
+                          openSignIns: signInIds,
                           promptAfterSeq: afterSeq,
                         });
                       },
                       sessionId,
                       signal: abort.signal,
                       state: args.state,
+                      user: args.user,
                     });
+              if (delivered && awaitsTitle) {
+                void sendSessionTitleWhenWritten({
+                  conversations: args.conversations,
+                  emit,
+                  sessionId,
+                  signal: abort.signal,
+                }).catch(fail);
+              }
             }
             if (!delivered || abort.signal.aborted) return;
             cursor = { itemId: item.id };
@@ -915,9 +934,7 @@ function createSseBody(args: {
       };
 
       void pump()
-        .catch((error: unknown) => {
-          if (!cleaned && !args.requestSignal.aborted) fail(error);
-        })
+        .catch(fail)
         // oxlint-disable-next-line typescript/no-misused-promises -- finally waits for the returned promise.
         .finally(cleanup);
     },

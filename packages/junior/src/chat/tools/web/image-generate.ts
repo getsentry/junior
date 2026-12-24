@@ -1,4 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { TurnStepsContext } from "@/chat/core-hooks/engine-app-context";
 import { renderTag } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
@@ -6,7 +9,7 @@ import { zodTool } from "@/chat/tool-support/zod-tool";
 import type {
   ImageGenerateToolDeps,
   ToolHooks,
-} from "@/chat/tool-support/types";
+} from "@/chat/tool-runtime/types";
 import {
   completeText,
   generateImages,
@@ -58,15 +61,10 @@ Rewrite the user's image request into a detailed image generation prompt that en
 }
 
 async function enrichImagePrompt(
-  app: Pick<
-    AppContext,
-    | "builtSystemPrompts"
-    | "config"
-    | "gatewayProviderCopies"
-    | "paths"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "state" | "paths"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext &
+    Pick<TurnStepsContext, "builtSystemPrompts">,
   rawPrompt: string,
   cost: ThreadModelCost,
   modelId: string,
@@ -174,15 +172,10 @@ function extensionForMediaType(mediaType: string): string {
 
 /** @runBuilt imageGenerate */
 export function createImageGenerateTool(
-  app: Pick<
-    AppContext,
-    | "builtSystemPrompts"
-    | "config"
-    | "gatewayProviderCopies"
-    | "paths"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "state" | "paths"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext &
+    Pick<TurnStepsContext, "builtSystemPrompts">,
   hooks: Required<Pick<ToolHooks, "writeGeneratedFiles">>,
   options: {
     enrichmentModelId: string;

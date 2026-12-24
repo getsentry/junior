@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   ToolActionRejectedError,
   ToolActionReviewUnavailableError,
-} from "@/chat/guardian/gate";
+} from "@/chat/guardian/errors";
 import { withSpan } from "@/chat/logging";
 import { McpToolError } from "@/chat/mcp/errors";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import {
   handleToolExecutionError,
   isExpectedToolFailure,
-} from "@/chat/tool-support/tool-error-handler";
+} from "@/chat/tool-runtime/tool-error-handler";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { useLogRecords } from "../../../fixtures/logging";
 import { useSentryCapture } from "../../../fixtures/sentry";

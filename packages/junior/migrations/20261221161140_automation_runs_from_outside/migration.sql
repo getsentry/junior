@@ -1,0 +1,1 @@
+ALTER TABLE "junior_automation_runs" ADD COLUMN "from_outside" boolean DEFAULT false NOT NULL;

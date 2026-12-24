@@ -1,12 +1,12 @@
 import type {
   SlackChannelMessage,
-  SlackFileRef,
   SlackThreadReply,
 } from "@/chat/slack/channel";
+import type { SlackFileRef } from "@/chat/slack-format/message/attachments";
 import {
   extractAttachmentFiles,
   renderAttachmentText,
-} from "@/chat/slack/message/attachments";
+} from "@/chat/slack-format/message/attachments";
 
 export function collectMessageFiles(
   msg: SlackThreadReply | SlackChannelMessage,

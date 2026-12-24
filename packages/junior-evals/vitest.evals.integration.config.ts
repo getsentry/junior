@@ -48,6 +48,10 @@ if (evalRedisHostname !== "localhost" && evalRedisHostname !== "127.0.0.1") {
 const resolve = {
   alias: {
     "@": path.resolve(juniorPackageRoot, "src"),
+    "@sentry/junior-mcp-gateway": path.resolve(
+      __dirname,
+      "../junior-mcp-gateway/src/index.ts",
+    ),
     "@sentry/junior-plugin-api": path.resolve(
       pluginApiPackageRoot,
       "src/index.ts",

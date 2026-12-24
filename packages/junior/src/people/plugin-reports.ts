@@ -1,16 +1,15 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { User } from "@sentry/junior-plugin-api";
 import {
   pluginOperationalReportFeedSchema,
   type PluginOperationalReportFeed,
 } from "@/reporting-schema";
-import { findUserByEmail } from "@/chat/plugins/viewer";
+import { findUserByEmail } from "@/chat/identities/viewer";
 
 export async function readPeoplePluginReports(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   args: {
     email: string;
     viewer: User;
@@ -26,7 +25,7 @@ export async function readPeoplePluginReports(
     });
   }
   const { getPluginProfileReports } =
-    await import("@/chat/plugins/hooks/reports");
+    await import("@/chat/plugin-hooks/reports");
   return pluginOperationalReportFeedSchema.parse({
     generatedAt: new Date(nowMs).toISOString(),
     reports: await getPluginProfileReports(app, {

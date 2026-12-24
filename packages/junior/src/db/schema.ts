@@ -49,7 +49,8 @@ import {
 } from "./schema/inbox-items";
 import { juniorQuestions } from "./schema/questions";
 import { juniorTodos, juniorTodoVersionSeq } from "./schema/todos";
-import { juniorPushSubscriptions } from "./schema/push-subscriptions";
+import { juniorPushTokens } from "./schema/push-tokens";
+import { juniorLiveActivityFollows } from "./schema/live-activity-follows";
 import { juniorSnapshots } from "./schema/snapshots";
 import { juniorSpaceConfigurations, juniorSpaces } from "./schema/spaces";
 import { juniorTurnInbox } from "./schema/turn-inbox";
@@ -99,7 +100,8 @@ export {
   juniorQuestions,
   juniorTodos,
   juniorTodoVersionSeq,
-  juniorPushSubscriptions,
+  juniorPushTokens,
+  juniorLiveActivityFollows,
   juniorSnapshots,
   juniorSpaceConfigurations,
   juniorSpaces,
@@ -154,7 +156,8 @@ export const juniorSqlSchema = {
   juniorInboxItems,
   juniorQuestions,
   juniorTodos,
-  juniorPushSubscriptions,
+  juniorPushTokens,
+  juniorLiveActivityFollows,
   juniorSnapshots,
   juniorSpaceConfigurations,
   juniorSpaces,

@@ -9,16 +9,13 @@ import {
   stopThread,
   type StopThreadResult,
   type StopRequest,
-} from "@/threads/stop";
+} from "@/threads/actions/stop";
 import type { ThreadStore } from "@/threads/store";
 import { createSlackDestination } from "@/chat/destination";
-import { SubscribedReplyReason } from "@/chat/services/subscribed-decision";
+import { SubscribedReplyReason } from "@/chat/ingress/subscribed-decision";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import { createSlackWebApiStatusSender } from "@/chat/slack/assistant-thread/status-send";
-import {
-  clearSlackPendingReactions,
-  slackInboundMessageId,
-} from "@/chat/ingress/slack-inbound-message";
+import { slackInboundMessageId } from "@/chat/ingress/slack-inbound-message";
 import { saveSkippedSlackMessage } from "./slack-skipped-message";
 
 export const SLACK_STOP_ACK = "Stopped.";
@@ -55,6 +52,7 @@ export async function handleSlackStop(
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
+    | "coreRegistrations"
     | "slackAdapter"
     | "slackUsers"
     | "sql"
@@ -100,13 +98,6 @@ export async function handleSlackStop(
   if (stopped.status === "duplicate") {
     return;
   }
-  if (stopped.status === "requested") {
-    await clearSlackPendingReactions(app, {
-      getSlackAdapter: () => args.adapter,
-      messages: stopped.pendingMessages,
-      state: args.state,
-    });
-  }
 
   if (!args.stopMessage && stopped.status !== "requested") {
     return;
@@ -125,24 +116,16 @@ export async function handleSlackStop(
 export async function stopCodeChannelThread(
   app: Parameters<typeof handleSlackStop>[0],
   args: {
-    adapter: SlackAdapter;
     threadId: string;
     threadStore?: ThreadStore | undefined;
     request?: StopRequest | undefined;
     state: StateAdapter;
   },
 ): Promise<void> {
-  const stopped = await stopThread(app, {
+  await stopThread(app, {
     threadId: args.threadId,
     threadStore: args.threadStore,
     message: args.request,
     state: args.state,
   });
-  if (stopped.status === "requested") {
-    await clearSlackPendingReactions(app, {
-      getSlackAdapter: () => args.adapter,
-      messages: stopped.pendingMessages,
-      state: args.state,
-    });
-  }
 }

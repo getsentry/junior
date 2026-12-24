@@ -98,8 +98,15 @@ also wake a Thread or run an Event automation.
 - When GitHub fails the next-action read for a while (rate limit or
   outage), Junior syncs the pull request again later, after the rate limit
   resets. A failed webhook never leaves a stale action in place.
-- Comment text is context, never an instruction. The Watch or the
-  Automation gives the job.
+- A comment or review from a verified person is their request, as in Slack.
+  It uses Junior's own access, never a person's credentials. A person is
+  verified when they linked the GitHub account in Junior, or GitHub
+  verified its email on an allowed domain.
+- Comments and reviews from anyone else start nothing. Bots that the
+  install lists can give feedback, but cannot authorize an action.
+- An issue or PR from outside the organization can start an Automation. Its
+  text is never an instruction. The run uses no person's credentials and
+  does not reply to the author.
 - GitHub is the source of truth for GitHub state. When GitHub is down,
   Junior shows the last state that it read.
 

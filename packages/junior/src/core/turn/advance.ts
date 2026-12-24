@@ -20,6 +20,7 @@ import {
 } from "@/core/turn/failure";
 import {
   findTurnInputs,
+  findUnreadInputs,
   type TurnInputRecord,
   type UnreadInput,
 } from "@/core/turn/inbox";
@@ -49,6 +50,7 @@ import { announceWait, expireWaits } from "@/core/turn/wait";
 import { whileLeased } from "@/core/turn/lease-watch";
 import { publishWake } from "@/core/turn/wake";
 import { readEventCursor } from "@/thread-events/store";
+import type { TurnStartFacts } from "@/core/turn/started";
 
 export const STEP_DEADLINE_BUFFER_MS = 20_000;
 
@@ -83,7 +85,11 @@ export type AdvanceTurnOptions = {
   maxAttempts: number;
   maxModelAttempts: number;
   timeLimitMs: number;
-  beforeInputsRead?: (
+  beforeInputsTaken?: (
+    turn: ClaimedTurn,
+    inputs: UnreadInput[],
+  ) => Promise<TurnStartFacts>;
+  afterInputsTaken?: (
     turn: ClaimedTurn,
     inputs: UnreadInput[],
   ) => Promise<void>;
@@ -126,6 +132,7 @@ export async function advanceThread(
     | "reportTurnEnded"
     | "recordTurnEnd"
     | "recordTurnsChanged"
+    | "recordInputsTaken"
     | "log"
   >,
   { threadId }: Wake,
@@ -208,7 +215,7 @@ async function turnEnded(
 }
 
 export async function runNextStep(
-  ctx: EndContext & Pick<EngineContext, "owner">,
+  ctx: EndContext & Pick<EngineContext, "owner" | "recordInputsTaken">,
   threadId: string,
   bounds: WakeBounds,
   options: AdvanceTurnOptions,
@@ -234,9 +241,20 @@ export async function runNextStep(
   try {
     return await inStepContext(claim, async () => {
       try {
-        const unread = await takeUnreadInputs({ executor }, claim);
+        const waiting = await findUnreadInputs({ executor }, claim.turnId);
+        const startFacts =
+          waiting.length > 0
+            ? await options.beforeInputsTaken?.(claim, waiting)
+            : undefined;
+        const unread = await takeUnreadInputs(ctx, claim, {
+          inputIds: new Set(waiting.map((input) => input.inputId)),
+          startFacts,
+        });
         if (!unread) {
           return "lease_lost";
+        }
+        if (unread.length > 0) {
+          await options.afterInputsTaken?.(claim, unread);
         }
         if (claim.attempts > options.maxAttempts) {
           return (await endFailedTurn(
@@ -347,16 +365,12 @@ async function runClaimedStep(
     tools,
     maxAttempts,
     maxModelAttempts,
-    beforeInputsRead,
     traceSection = (_section, run) => run(),
     captureFailure,
     reportStep,
     beforeModelCall,
   } = options;
   const { executor, queue, queueSecret, tracer, reportTurnEnded, log } = ctx;
-  if (unread.length > 0) {
-    await beforeInputsRead?.(claim, unread);
-  }
   const [history, facts] = await Promise.all([
     historyOmissions(claim).then((omit) =>
       loadAgentHistory({ executor }, claim.threadId, omit),
@@ -412,8 +426,7 @@ async function runClaimedStep(
               history: messages,
               request: () =>
                 traceSection("prompt_assembly", async () => {
-                  const wait = await stepTools.waitBeforeRequest(signal);
-                  if (wait) return { wait };
+                  await stepTools.beforeRequest(signal);
                   const assembled = await assemblePrompt(
                     await prompt(claim),
                     { turn: claim, history: messages, inputs: unread },
@@ -511,8 +524,7 @@ async function runClaimedStep(
     }
     case "continue":
     case "completed":
-    case "waiting":
-    case "waiting_before_request": {
+    case "waiting": {
       const committed = await commitStep(
         ctx,
         claim,

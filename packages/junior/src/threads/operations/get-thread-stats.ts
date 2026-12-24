@@ -1,6 +1,6 @@
 import * as z from "zod";
-import { defineOperation, readAnnotations } from "@/api/operation";
-import { agentSystemRead } from "@/api/system/agent-tool";
+import { defineOperation, readAnnotations } from "@/operations/operation";
+import { agentSystemRead } from "@/chat/tool-runtime/system-tool";
 import { microUsdToUsd, usdToMicroUsd } from "@/db/micro-usd";
 import {
   threadStatsReportSchema,

@@ -1,7 +1,7 @@
 import * as z from "zod";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { threadReadPositionSchema } from "../schema/read-position";
-import { reportThreadRead } from "../read-position";
+import { reportThreadRead } from "@/threads/actions/read";
 import { threadIdInput } from "./inputs";
 
 export const markThreadReadOperation = defineOperation({

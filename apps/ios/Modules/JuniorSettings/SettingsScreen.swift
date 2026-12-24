@@ -5,7 +5,8 @@ import SwiftUI
 import UIKit
 
 /// Settings (`SettingsPage.tsx` General), over the window: the theme,
-/// dictation, done Threads, and the Junior this app is signed in to.
+/// dictation, notifications, done Threads, and the Junior this app is signed
+/// in to.
 public struct SettingsScreen: View {
   @Environment(AppModel.self) private var app
   private let close: () -> Void
@@ -13,6 +14,8 @@ public struct SettingsScreen: View {
   @State private var archiveResult: String?
   @State private var logsResult: String?
   @State private var debugMenu = false
+  @State private var liveActivitySettings: LiveActivitySettings?
+  @State private var liveActivityError: String?
 
   /// The seconds without new words before dictation sends by itself.
   private static let countdownRange = 1...15
@@ -48,7 +51,7 @@ public struct SettingsScreen: View {
           ThemeRow(theme: $app.theme)
             .padding(.horizontal, 8)
             .panelCard(radius: 10)
-          card(
+          SettingsCard(
             "Dictation",
             description: app.sendsAfterCountdown
               ? "After you stop speaking, Junior automatically sends the prompt."
@@ -88,7 +91,44 @@ public struct SettingsScreen: View {
               .fixedSize(horizontal: false, vertical: true)
             }
           }
-          card(
+          NotificationSettingsCard()
+          SettingsCard(
+            "Live Activities",
+            description:
+              "Show a thread's work on the Lock Screen while it runs. Turn it on for one thread in Thread details, or for an automation on its page."
+          ) {
+            Toggle(
+              isOn: Binding(
+                get: { liveActivitySettings?.pinnedThreads ?? false },
+                set: { pinned in Task { await saveLiveActivitySettings(["pinnedThreads": .bool(pinned)]) } })
+            ) {
+              Text("Show pinned threads").type(.sm).foregroundStyle(Tokens.text)
+            }
+            .disabled(liveActivitySettings == nil)
+            HStack {
+              Text("Show as stale with no update for").type(.sm).foregroundStyle(Tokens.text)
+              Spacer()
+              Picker(
+                "Show as stale with no update for",
+                selection: Binding(
+                  get: { liveActivitySettings?.staleMinutes ?? app.liveActivityStaleMinutes },
+                  set: { minutes in
+                    Task { await saveLiveActivitySettings(["staleMinutes": .number(Double(minutes))]) }
+                  })
+              ) {
+                ForEach(staleMinuteChoices, id: \.self) { minutes in
+                  Text(Self.minutesLabel(minutes)).tag(minutes)
+                }
+              }
+              .labelsHidden()
+            }
+            .disabled(liveActivitySettings == nil)
+            if let liveActivityError {
+              Text(liveActivityError).type(.xs).foregroundStyle(Tokens.textMuted)
+            }
+          }
+          .task { liveActivitySettings = try? await app.liveActivitySettings() }
+          SettingsCard(
             "Done threads",
             description: "Archive your completed threads now. Archive applies to everyone in them."
           ) {
@@ -99,7 +139,7 @@ public struct SettingsScreen: View {
               Text(archiveResult).type(.xs).foregroundStyle(Tokens.textMuted)
             }
           }
-          card(
+          SettingsCard(
             "Connection",
             description: app.server.isDemo
               ? "The demo shows sample data on this device. Sign out to connect to your \(app.agentName)."
@@ -117,7 +157,7 @@ public struct SettingsScreen: View {
               .buttonStyle(.dashboard(.outline))
               .accessibilityIdentifier("sign-out")
           }
-          card("Logs", description: "Copy this launch's logs for a bug report. Message text is left out.") {
+          SettingsCard("Logs", description: "Copy this launch's logs for a bug report. Message text is left out.") {
             Button("Copy logs", action: copyLogs)
               .buttonStyle(.dashboard(.outline))
             if let logsResult {
@@ -125,7 +165,7 @@ public struct SettingsScreen: View {
             }
           }
           #if DEBUG
-            card("Debug", description: "Change launch arguments while the app runs.") {
+            SettingsCard("Debug", description: "Change launch arguments while the app runs.") {
               Button("Debug menu") { debugMenu = true }
                 .buttonStyle(.dashboard(.outline))
             }
@@ -172,22 +212,23 @@ public struct SettingsScreen: View {
     }
   }
 
-  /// A raised card: `text-lg font-bold` title, `text-sm` description.
-  private func card<Content: View>(
-    _ title: String, description: String? = nil, @ViewBuilder content: () -> Content
-  ) -> some View {
-    VStack(alignment: .leading, spacing: 16) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text(title).type(.lg, .bold).foregroundStyle(Tokens.text).accessibilityAddTraits(.isHeader)
-        if let description {
-          Text(description).type(.sm).foregroundStyle(Tokens.textMuted)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-      }
-      content()
+  /// The choices of Junior's dashboard, and the saved value if it is not one.
+  private var staleMinuteChoices: [Int] {
+    Array(Set([15, 30, 60, 120, 240, 480] + [liveActivitySettings?.staleMinutes].compactMap { $0 })).sorted()
+  }
+
+  private static func minutesLabel(_ minutes: Int) -> String {
+    if minutes < 60 { return "\(minutes) minutes" }
+    let hours = minutes / 60
+    return hours == 1 ? "1 hour" : "\(hours) hours"
+  }
+
+  private func saveLiveActivitySettings(_ changes: [String: JSONValue]) async {
+    do {
+      liveActivitySettings = try await app.saveLiveActivitySettings(changes)
+      liveActivityError = nil
+    } catch {
+      liveActivityError = "Could not save. Try again."
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(20)
-    .panelCard(radius: 10)
   }
 }

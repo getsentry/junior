@@ -1,22 +1,21 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type {
   PluginEgress,
   PluginLinkedHandleLookup,
 } from "@sentry/junior-plugin-api";
-import { searchPluginUsers } from "@/chat/plugins/user-search-hooks";
-import { normalizeIdentityEmail } from "@/chat/identities/identity";
+import { searchPluginUsers } from "@/chat/identities/plugin-user-search";
+import { normalizeIdentityEmail } from "@/chat/identity-email";
 import { readCachedLinkedHandle } from "@/chat/identities/user-cache";
-import { SlackActionError } from "@/chat/slack/client";
-import { slackMention } from "@/chat/slack/mrkdwn";
-import { parseSlackUserId, type SlackTeamId } from "@/chat/slack/ids";
-import {
-  lookupSlackUserProfile,
-  lookupSlackUserByEmail,
-  searchSlackUsers,
-  type SlackUserProfile,
-} from "@/chat/slack/users";
+import { SlackActionError } from "@/chat/slack-format/action-error";
+import { slackMention } from "@/chat/slack-format/mention";
+import { parseSlackUserId, type SlackTeamId } from "@/chat/slack-format/ids";
+import type {
+  SlackUserProfile,
+  SlackWorkspaceContext,
+} from "@/chat/slack-workspace";
 import { juniorIdentities } from "@/db/schema";
 
 const linkedSlackIdentity = alias(
@@ -101,7 +100,7 @@ function slackMentionProfileFromIdentity(
 }
 
 async function storedSlackUserByEmail(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   teamId: SlackTeamId,
   email: string,
 ): Promise<SlackUserProfile | undefined> {
@@ -130,7 +129,7 @@ async function storedSlackUserByEmail(
 }
 
 async function linkedIdentitiesBySlackUser(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   teamId: SlackTeamId,
   slackUserIds: string[],
   providers: string[],
@@ -174,7 +173,7 @@ async function linkedIdentitiesBySlackUser(
 }
 
 async function slackUserIdsWithUser(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   teamId: SlackTeamId,
   slackUserIds: string[],
 ): Promise<Set<string>> {
@@ -207,7 +206,7 @@ function slackUserIdFromQuery(query: string) {
 }
 
 async function findSlackUsers(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & SlackWorkspaceContext,
   teamId: SlackTeamId,
   query: string,
 ): Promise<ProviderMatches> {
@@ -215,22 +214,21 @@ async function findSlackUsers(
   if (userId) {
     return {
       provider: "slack",
-      users: [await lookupSlackUserProfile(app, userId)],
+      users: [await app.slackWorkspace.readUser(userId)],
     };
   }
 
   if (looksLikeEmail(query)) {
     const profile =
       (await storedSlackUserByEmail(app, teamId, query)) ??
-      (await lookupSlackUserByEmail(app, query));
+      (await app.slackWorkspace.findUserByEmail(query));
     return { provider: "slack", users: profile ? [profile] : [] };
   }
 
-  const result = await searchSlackUsers(app, {
+  const result = await app.slackWorkspace.searchUsers({
     query,
     limit: MAX_LOOKUP_USERS,
     maxPages: 3,
-    includeBots: false,
   });
   return {
     provider: "slack",
@@ -244,7 +242,7 @@ async function findSlackUsers(
 }
 
 async function findStoredUsers(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   teamId: SlackTeamId,
   providers: string[],
   query: string,
@@ -294,7 +292,9 @@ async function findStoredUsers(
 }
 
 async function findPluginUsers(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    SlackWorkspaceContext &
+    Pick<PluginsContext, "plugins">,
   teamId: SlackTeamId,
   egress: PluginEgress,
   providers: string[],
@@ -366,7 +366,7 @@ async function findPluginUsers(
 }
 
 async function lookupResult(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   args: {
     teamId: SlackTeamId;
     providers: string[];
@@ -429,7 +429,9 @@ async function lookupResult(
 }
 
 async function findMatches(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    SlackWorkspaceContext &
+    Pick<PluginsContext, "plugins">,
   teamId: SlackTeamId,
   egress: PluginEgress,
   providers: string[],
@@ -464,7 +466,9 @@ async function findMatches(
 }
 
 export async function lookupUsers(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    SlackWorkspaceContext &
+    Pick<PluginsContext, "plugins">,
   input: {
     egress: PluginEgress;
     provider?: string | undefined;
@@ -484,7 +488,9 @@ export async function lookupUsers(
 }
 
 export async function findLinkedHandle(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    SlackWorkspaceContext &
+    Pick<PluginsContext, "plugins">,
   input: {
     egress: PluginEgress;
     provider: string;
@@ -502,7 +508,9 @@ export async function findLinkedHandle(
 }
 
 async function loadLinkedHandle(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    SlackWorkspaceContext &
+    Pick<PluginsContext, "plugins">,
   provider: string,
   lookup: Parameters<typeof lookupUsers>[1],
 ): Promise<PluginLinkedHandleLookup> {

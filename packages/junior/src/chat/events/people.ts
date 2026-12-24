@@ -1,10 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { EventPerson } from "@sentry/junior-plugin-api";
-import { normalizeIdentityEmail } from "@/chat/identities/identity";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
-import { slackMention } from "@/chat/slack/mrkdwn";
+import { normalizeIdentityEmail } from "@/chat/identity-email";
+import { slackMention } from "@/chat/slack-format/mention";
 import { juniorIdentities } from "@/db/schema";
 
 const linkedSlackIdentity = alias(juniorIdentities, "event_people_slack");
@@ -32,7 +31,7 @@ function personCondition(person: EventPerson) {
 }
 
 async function readLinkedSlackUsers(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   condition: SQL | undefined,
   slackTeamId: string,
 ): Promise<Map<string, Set<string>>> {
@@ -83,7 +82,7 @@ const HANDLE_MENTION_PATTERN =
 const MAX_REPLY_HANDLES = 50;
 
 export async function resolveHandleMentions(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   text: string,
   slackTeamId: string,
 ): Promise<Map<string, string>> {
@@ -109,7 +108,7 @@ export async function resolveHandleMentions(
 }
 
 export async function resolveEventMentions(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   people: readonly EventPerson[],
   slackTeamId: string,
 ): Promise<string[]> {

@@ -1,26 +1,32 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { Actor } from "@/chat/actor";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
-import { enqueueAutomatedInput } from "@/threads/session-stop";
+import { enqueueAutomatedInput } from "@/turn-inputs/inbound-append";
 import { getThreadStoppedAtMs } from "@/threads/stop-state";
-import type { InboundMessageSender } from "@/turn-steps/message-sender";
-import { type InboundMessage } from "@/turn-steps/inbound-message";
-import { resultAuthorId } from "./sender-actors";
+import type { InboundMessageSender } from "@/turn-records/message-sender";
+import { type InboundMessage } from "@/turn-inputs/inbound-message";
+import { resultAuthorId } from "@/turn-inputs/sender-actors";
 import { getAgentMessageId, getAgentReplyMessageId } from "./ids";
 import { childAgentStillWorks } from "./store";
+import { escapeTagText } from "@sentry/junior-plugin-api";
+import { listWatches } from "@/chat/events/store";
 import { renderDataTag } from "@/chat/input-tags";
-import { labelMentions } from "@/api/mentions";
+import { labelMentions } from "@/chat/identities/mentions";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { listUnreportedCoreSiblingAgents } from "./list";
 import { recordCoreChildAgentEnded, type SubagentOutcome } from "./markers";
 import {
   AGENT_MESSAGE_EVENT_TYPE,
   AGENT_UPDATE_EVENT_TYPE,
-} from "./result-event-type";
-import { renderAgentResult, type AgentUpdateStatus } from "./agent-update";
-import type { ChildAgent, ChildAgentSender } from "./types";
+} from "@/chat/events/agent-event-type";
+import { renderAgentResult } from "./agent-update";
+import type { AgentUpdateStatus } from "@/threads/turn-update";
+import type { ChildAgentSender } from "@/threads/sql/child-agents";
+import type { ChildAgent } from "@/threads/sql/child-agents";
 
 /*
  * TODO(dcramer): Add a `waiting` agent update from a child when it can pause
@@ -94,7 +100,19 @@ function senderEventMetadata(
   return { kind: "event", event, actor };
 }
 
-function renderMessageInput(sender: ChildAgentSender, text: string): string {
+const MESSAGE_USE =
+  "It may still be working, and its result comes later. If it needs an answer, message it.";
+
+function watchingUse(labels: readonly string[]): string {
+  const watches = labels.map((label) => `"${label}"`).join(", ");
+  return `It still works on this and acts on the Events of its ${labels.length > 1 ? "Watches" : "Watch"} ${watches}. Message it only to answer it or to give it new work.`;
+}
+
+function renderMessageInput(
+  sender: ChildAgentSender,
+  text: string,
+  watchLabels: readonly string[] = [],
+): string {
   return withNoReplyReminder(
     sender,
     renderDataTag(
@@ -107,9 +125,20 @@ function renderMessageInput(sender: ChildAgentSender, text: string): string {
       },
       "A child agent that you started",
       text.trim(),
-      `It may still be working, and its result comes later. If it needs an answer, message it. ${MENTION_USE}`,
+      `${watchLabels.length ? watchingUse(watchLabels) : MESSAGE_USE} ${MENTION_USE}`,
     ),
   );
+}
+
+async function listWatchLabels(
+  app: Pick<BaseContext, "state">,
+  threadId: string,
+): Promise<string[]> {
+  const watches = await listWatches(app, { threadId });
+  const labels = watches.map((watch) =>
+    escapeTagText(watch.label.replace(/\s+/g, " ").trim()),
+  );
+  return [...new Set(labels)];
 }
 
 type AgentMessageToParent = {
@@ -177,7 +206,8 @@ type StarterUpdate = {
 };
 
 async function buildStarterUpdate(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   args: StarterUpdate,
   openSiblings: readonly ChildAgent[] = [],
 ) {
@@ -186,7 +216,7 @@ async function buildStarterUpdate(
   const { status } = args.update;
   const inboundMessageId = getAgentReplyMessageId(senderId, args.messageKey);
   const rendered = {
-    output: await labelMentions(app, args.update.text),
+    output: await labelMentions(app.sql, args.update.text),
     status,
   };
   const stillWorks =
@@ -216,7 +246,11 @@ async function buildStarterUpdate(
       authorIdentityId: SYSTEM_IDENTITY_ID,
       metadata,
       text: stillWorks
-        ? renderMessageInput(args.sender, rendered.output)
+        ? renderMessageInput(
+            args.sender,
+            rendered.output,
+            await listWatchLabels(app, senderId),
+          )
         : renderResultInput(args.sender, rendered, openSiblings),
     },
     receivedAtMs: nowMs,
@@ -226,10 +260,9 @@ async function buildStarterUpdate(
 }
 
 export async function enqueueStarterUpdate(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: StarterUpdate,
 ): Promise<void> {
   const { message } = await buildStarterUpdate(app, args);
@@ -237,7 +270,8 @@ export async function enqueueStarterUpdate(
 }
 
 export async function starterUpdateInput(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores">,
   args: StarterUpdate,
 ): Promise<InboundMessage | undefined> {
   const senderId = args.sender.childThreadId;

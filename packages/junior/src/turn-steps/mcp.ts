@@ -16,20 +16,18 @@ import {
   McpServiceAccountRequiredError,
 } from "@/chat/mcp/errors";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
-import type { PluginHookRunner } from "@/chat/plugins/hooks/runner";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { PluginHookRunner } from "@/chat/plugin-hooks/runner";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import {
   createMcpAuthOrchestration,
-  type McpAuthorizationPauseError,
-} from "@/chat/services/mcp-auth-orchestration";
-import {
-  toActiveMcpCatalogSummaries,
-  type ActiveMcpCatalogSummary,
-} from "@/chat/tool-support/skill/mcp-tool-summary";
+  type McpSignInPause,
+} from "@/turn-steps/mcp-auth";
+import { toActiveMcpCatalogSummaries } from "@/chat/tool-runtime/mcp-tool-summary";
+import type { ActiveMcpCatalogSummary } from "@/chat/mcp/active-catalog";
 import type { ClaimedTurn } from "@/core/turn/state";
 import type { SignInWaiter } from "./auth-gate";
 import type { McpSignIn } from "./mcp-sign-in";
-import type { TurnRequester } from "./requester";
+import type { TurnRequester } from "@/turn-records/requester";
 import { requestText, type TurnContextDeps } from "./turn-context";
 
 export type TurnMcp = {
@@ -37,7 +35,7 @@ export type TurnMcp = {
   restore(): Promise<ActiveMcpCatalogSummary[]>;
   pendingSignIn(
     provider: string,
-  ): { pause: McpAuthorizationPauseError; waiter: SignInWaiter } | undefined;
+  ): { pause: McpSignInPause; waiter: SignInWaiter } | undefined;
   close(): Promise<void>;
 };
 
@@ -67,7 +65,6 @@ export function openTurnMcp(
     getConfiguration: () => ({}),
     ...signIn?.input,
   });
-  const signInProviders = new Set<string>();
   const manager = new McpToolManager(app, app.catalog.getMcpProviders(), {
     registrations: app.plugins,
     auditAttributes: credentialAuditAttributes(
@@ -75,11 +72,8 @@ export function openTurnMcp(
     ),
     authProviderFactory: mcpAuth.authProviderFactory,
     serviceAccountProviderFactory: mcpAuth.serviceAccountProviderFactory,
-    onAuthorizationRequired: async (provider, _error, context) => {
-      const handled = await mcpAuth.onAuthorizationRequired(provider, context);
-      if (handled) signInProviders.add(provider);
-      return handled;
-    },
+    onAuthorizationRequired: (provider, _error, context) =>
+      mcpAuth.onAuthorizationRequired(provider, context),
     beforeToolCall: (input) =>
       pluginHooks.beforeMcpTool({ ...input, threadId }),
     onToolSuccess: (input) => pluginHooks.afterMcpTool({ ...input, threadId }),
@@ -126,10 +120,8 @@ export function openTurnMcp(
       ].sort((left, right) => left.provider.localeCompare(right.provider));
     },
     pendingSignIn(provider) {
-      const pause = mcpAuth.getPendingPause();
-      return pause && signIn && signInProviders.has(provider)
-        ? { pause, waiter: signIn.waiter }
-        : undefined;
+      const pause = mcpAuth.getPendingPause(provider);
+      return pause && signIn ? { pause, waiter: signIn.waiter } : undefined;
     },
     async close() {
       try {

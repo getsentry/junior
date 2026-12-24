@@ -12,7 +12,7 @@ import { postSlackMessage } from "@/chat/slack/outbound";
 
 import { logAudit, logWarn, runBestEffort } from "@/chat/logging";
 import { rejectCallbackFromOtherBrowser } from "@/handlers/oauth-gateway";
-import { htmlCallbackResponse } from "@/handlers/oauth-html";
+import { htmlCallbackResponse } from "@/callback-page";
 
 import type { AppContext } from "@/app/context-types";
 import {
@@ -26,12 +26,12 @@ import { publishAppHomeView } from "@/chat/slack/app-home";
 import { getSlackClient } from "@/chat/slack/client";
 
 import { recordAuthenticationLinked } from "@/threads/projection";
-import { escapeHtml } from "@/api/html";
+import { escapeHtml } from "@/html-page";
 import {
   getDashboardSettingsLink,
   getDashboardThreadLink,
 } from "@/chat/dashboard-link";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 
 import { relayLocalOAuthCallback } from "@/chat/local/oauth-relay";
 import {
@@ -39,15 +39,15 @@ import {
   upsertLinkedIdentity,
 } from "@/chat/identities/sql";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { readIdentityById } from "@/chat/plugins/viewer";
-import { isNativeIdentityProvider } from "@/chat/identities/identity";
+import { readIdentityById } from "@/chat/identities/viewer";
+import { isNativeIdentityProvider } from "@/records/identity";
 import type { SlackActor, WebActor } from "@/chat/actor";
 import type { PluginProviderAccount } from "@sentry/junior-plugin-api";
 import { lookupSlackUserProfile } from "@/chat/slack/users";
-import { parseSlackUserId } from "@/chat/slack/ids";
+import { parseSlackUserId } from "@/chat/slack-format/ids";
 import { deleteWebAuthorization } from "@/threads/web-authorization";
 import { resumeSignInTurn } from "@/turn-steps/auth-callback";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 interface OAuthCallbackOptions {
   botName: string;
@@ -456,6 +456,9 @@ export async function GET(
     await deleteWebAuthorization(app, {
       actorId: stored.userId,
       threadId: coreTurn.threadId,
+      turnId: coreTurn.turnId,
+      kind: "plugin",
+      provider,
     });
   }
 

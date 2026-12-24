@@ -10,7 +10,7 @@ import {
   historyItemFromPiMessage,
   piMessageFromHistoryItem,
 } from "@/core/history/items";
-import { projectThreadEvents } from "@/chat/pi/thread-events";
+import { projectThreadEvents } from "@/threads/pi-messages";
 import { CORE_HOST_EVENT_TYPES } from "@/core/history/host-event-types";
 
 function event(

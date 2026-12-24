@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type {
   OAuthClientInformationMixed,
   OAuthTokens,
@@ -13,7 +13,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import type { StateAdapter } from "chat";
 import * as z from "zod";
-import { findLegacyWebActorUserId } from "@/threads/legacy-web-actor-id";
+import { findLegacyWebActorUserId } from "@/chat/credentials/legacy-web-actor-id";
 import {
   createEncryptedState,
   readEncryptedState,
@@ -34,11 +34,11 @@ export interface McpAuthSessionState {
   authSessionId: string;
   provider: string;
   userId: string;
-  threadId: string;
+  threadId?: string | undefined;
   destination?: Destination;
   source?: Source;
-  sessionId: string;
-  userMessage: string;
+  sessionId?: string | undefined;
+  userMessage?: string | undefined;
   channelId?: string;
   threadTs?: string;
   toolChannelId?: string | undefined;
@@ -102,11 +102,11 @@ const mcpAuthSessionSchema = z.object({
   authSessionId: z.string(),
   provider: z.string(),
   userId: z.string(),
-  threadId: z.string(),
+  threadId: optionalStoredString,
   destination: destinationSchema.optional(),
   source: sourceSchema.optional(),
-  sessionId: z.string(),
-  userMessage: z.string(),
+  sessionId: optionalStoredString,
+  userMessage: optionalStoredString,
   channelId: optionalStoredString,
   threadTs: optionalStoredString,
   toolChannelId: optionalStoredString,
@@ -177,7 +177,7 @@ function parseStoredCredentials(
 }
 
 async function readMcpAuthSession(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   stateAdapter: StateAdapter,
   authSessionId: string,
 ): Promise<unknown> {
@@ -201,7 +201,7 @@ async function readMcpAuthSession(
 }
 
 async function getConnectedStateAdapter(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
 ) {
   const stateAdapter = app.state;
   await stateAdapter.connect();
@@ -209,7 +209,7 @@ async function getConnectedStateAdapter(
 }
 
 export async function getMcpAuthSession(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   authSessionId: string,
 ): Promise<McpAuthSessionState | undefined> {
   const stateAdapter = await getConnectedStateAdapter(app);
@@ -219,7 +219,7 @@ export async function getMcpAuthSession(
 }
 
 export async function putMcpAuthSession(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   session: McpAuthSessionState,
   ttlMs: number = MCP_AUTH_SESSION_TTL_MS,
 ): Promise<void> {
@@ -243,7 +243,7 @@ export async function putMcpAuthSession(
 }
 
 export async function patchMcpAuthSession(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   authSessionId: string,
   patch: Partial<McpAuthSessionState>,
 ): Promise<McpAuthSessionState> {
@@ -271,7 +271,7 @@ export async function patchMcpAuthSession(
 }
 
 export async function deleteMcpAuthSession(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   authSessionId: string,
 ): Promise<void> {
   const stateAdapter = await getConnectedStateAdapter(app);
@@ -300,7 +300,7 @@ export async function deleteMcpAuthSession(
 }
 
 export async function deleteMcpAuthSessionsForUserProvider(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   userId: string,
   provider: string,
 ): Promise<void> {
@@ -316,7 +316,7 @@ export async function deleteMcpAuthSessionsForUserProvider(
 }
 
 export async function getLatestMcpAuthSessionForUserProvider(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   userId: string,
   provider: string,
 ): Promise<McpAuthSessionState | undefined> {
@@ -344,7 +344,7 @@ export async function getLatestMcpAuthSessionForUserProvider(
 }
 
 export async function getMcpStoredOAuthCredentials(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   userId: string,
   provider: string,
 ): Promise<McpStoredOAuthCredentials | undefined> {
@@ -376,7 +376,7 @@ export async function getMcpStoredOAuthCredentials(
 }
 
 export async function putMcpStoredOAuthCredentials(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   userId: string,
   provider: string,
   value: McpStoredOAuthCredentials,
@@ -390,8 +390,23 @@ export async function putMcpStoredOAuthCredentials(
   );
 }
 
+export async function forgetMcpClientRegistration(
+  app: Pick<BaseContext, "config" | "sql" | "state">,
+  userId: string,
+  provider: string,
+): Promise<void> {
+  const credentials = await getMcpStoredOAuthCredentials(app, userId, provider);
+  if (!credentials?.clientInformation && !credentials?.discoveryState) return;
+  await putMcpStoredOAuthCredentials(
+    app,
+    userId,
+    provider,
+    credentials.tokens ? { tokens: credentials.tokens } : {},
+  );
+}
+
 export async function deleteMcpStoredOAuthCredentials(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   userId: string,
   provider: string,
 ): Promise<void> {
@@ -408,7 +423,7 @@ export async function deleteMcpStoredOAuthCredentials(
 }
 
 export async function getMcpServerSessionId(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   userId: string,
   provider: string,
 ): Promise<string | undefined> {
@@ -419,7 +434,7 @@ export async function getMcpServerSessionId(
 }
 
 export async function putMcpServerSessionId(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   userId: string,
   provider: string,
   sessionId: string,
@@ -437,7 +452,7 @@ export async function putMcpServerSessionId(
 }
 
 export async function deleteMcpServerSessionId(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   userId: string,
   provider: string,
 ): Promise<void> {

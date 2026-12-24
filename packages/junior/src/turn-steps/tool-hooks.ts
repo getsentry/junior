@@ -1,10 +1,12 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import { recordToolExecutionStarted } from "@/threads/projection";
 import { logException } from "@/chat/logging";
 import { exclusiveToolName } from "@/chat/agent/exclusive-tools";
 import { reviewToolActions, type ToolActionReview } from "@/chat/guardian/gate";
 import { guardianSpanAttributes } from "@/chat/guardian/span-attributes";
-import { capToolResult } from "@/chat/tool-support/result-cap";
+import { toolInvocation } from "@/chat/tool-runtime/catalog-tool-call";
+import { capToolResult } from "@/chat/tool-runtime/result-cap";
+import { toolErrorSpanAttributes } from "@/chat/tool-runtime/tool-error-handler";
 import { projectTimedOutToolResult } from "@/chat/tool-support/timed-out-tool-result";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
@@ -13,7 +15,7 @@ import {
   isPiMissingToolResult,
   missingToolText,
   type ToolCallRoutes,
-} from "@/chat/tool-support/missing-tool-result";
+} from "@/chat/tool-runtime/missing-tool-result";
 import type { EngineContext } from "@/core/engine-context";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ToolCall } from "@earendil-works/pi-ai";
@@ -80,7 +82,10 @@ export function turnToolHooks(options: {
       try {
         prepared = await options.prepareCall(call, tool);
       } catch (error) {
-        return { result: errorResult(error) };
+        return {
+          result: errorResult(error),
+          spanAttributes: toolErrorSpanAttributes(error),
+        };
       }
       const before = dispatchedCallSpan(call, prepared);
       let reviews;
@@ -92,7 +97,7 @@ export function turnToolHooks(options: {
         );
       } catch (error) {
         if (!(error instanceof TurnFailedError)) throw error;
-        return { ...before, result: preemptedResult(prepared.toolName, error) };
+        return { ...before, result: preemptedResult(call, error) };
       }
       const review = reviews.get(call.id);
       if (!review) {
@@ -163,7 +168,7 @@ function timedOutResult(): ToolResult {
 }
 
 export async function recordToolStart(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   turn: { threadId: string; turnId: string },
   call: Pick<ToolCall, "id" | "name">,
 ): Promise<void> {
@@ -198,7 +203,8 @@ function explainMissingTool(
     : result;
 }
 
-function preemptedResult(target: string, failed: TurnFailedError): ToolResult {
+function preemptedResult(call: ToolCall, failed: TurnFailedError): ToolResult {
+  const { toolName: target } = toolInvocation(call.name, call.arguments);
   return {
     ...makeStructuredToolOutput({ aborted: true, target }),
     isError: false,

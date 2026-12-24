@@ -1,85 +1,70 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import {
-  BASH_WAITS_REGISTRATION_NAME,
-  bashWaitsRegistration,
-} from "@/chat/bash-waits/registration";
-import { distillationRegistration } from "@/chat/distillation/registration";
-import { DISTILLATION_REGISTRATION_NAME } from "@/chat/distillation/events";
+import type { CoreRegistration } from "@/chat/core-hooks/core-registration";
+import { artifactsRegistration } from "@/artifacts/registration";
+import { automationsRegistration } from "@/automations/registration";
+import { bashWaitsRegistration } from "@/chat/bash-waits/registration";
 import { isDistillationAvailable } from "@/chat/distillation/preference";
-import {
-  EVENT_SEARCH_REGISTRATION_NAME,
-  eventSearchRegistration,
-} from "@/threads/event-embedding";
+import { distillationRegistration } from "@/chat/distillation/registration";
+import { eventSearchRegistration } from "@/threads/event-embedding";
 import { eventEmbeddingModelId } from "@/threads/event-embedding-config";
 import {
   createMemoryRegistration,
-  MEMORY_REGISTRATION_NAME,
   memoryRegistration,
 } from "@/chat/memory/registration";
-import {
-  MENTIONED_PEOPLE_REGISTRATION_NAME,
-  mentionedPeopleRegistration,
-  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
-} from "@/chat/mentioned-people/registration";
-import {
-  NOTIFICATIONS_REGISTRATION_NAME,
-  notificationsTaskRegistration,
-} from "@/chat/notifications/task";
-import { readWebPushConfig } from "@/chat/notifications/web-push";
-import {
-  RELATED_THREADS_REGISTRATION_NAME,
-  relatedThreadsRegistration,
-} from "@/chat/related-threads/registration";
-import {
-  SPACE_INSTRUCTIONS_REGISTRATION_NAME,
-  spaceInstructionsRegistration,
-} from "@/spaces/registration";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
+import { inboxRegistration } from "@/inbox/registration";
+import { mentionedPeopleRegistration } from "@/chat/mentioned-people/registration";
+import { createInboxItemShow } from "@/chat/slack/inbox-item-show";
+import { notificationsRegistration } from "@/chat/notifications/task";
+import { liveActivitiesRegistration } from "@/chat/notifications/live-activities/registration";
+import { relatedThreadsRegistration } from "@/chat/related-threads/registration";
+import { slackMessagesRegistration } from "@/chat/slack/registration";
+import { spaceInstructionsRegistration } from "@/spaces/registration";
 import { todosRegistration } from "@/chat/todos/registration";
-import { TODOS_REGISTRATION_NAME } from "@/chat/todos/types";
-
-const CORE_REGISTRATION_NAMES: ReadonlySet<string> = new Set([
-  BASH_WAITS_REGISTRATION_NAME,
-  DISTILLATION_REGISTRATION_NAME,
-  EVENT_SEARCH_REGISTRATION_NAME,
-  MEMORY_REGISTRATION_NAME,
-  MENTIONED_PEOPLE_REGISTRATION_NAME,
-  NOTIFICATIONS_REGISTRATION_NAME,
-  RELATED_THREADS_REGISTRATION_NAME,
-  SPACE_INSTRUCTIONS_REGISTRATION_NAME,
-  TODOS_REGISTRATION_NAME,
-]);
-
-export function isCoreRegistrationName(name: string): boolean {
-  return CORE_REGISTRATION_NAMES.has(name);
-}
 
 export function coreCliRegistrations(): PluginRegistration[] {
   return [createMemoryRegistration()];
 }
 
-export function apiRoutePrefix(name: string): string {
-  return isCoreRegistrationName(name) ? `/api/${name}` : `/api/plugins/${name}`;
-}
-
 export function coreRegistrations(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    | "apns"
+    | "attachmentStorage"
+    | "catalog"
+    | "config"
+    | "coreRegistrations"
+    | "paths"
+    | "plugins"
+    | "queue"
+    | "skillDiscovery"
+    | "slackAdapter"
+    | "slackWorkspace"
+    | "slackUsers"
+    | "sql"
+    | "state"
+    | "stores"
+    | "threadLinkTypes"
   >,
-): PluginRegistration[] {
+): CoreRegistration[] {
   return [
+    artifactsRegistration(app),
+    automationsRegistration(app),
     bashWaitsRegistration(),
+    ...(isDistillationAvailable(app) ? [distillationRegistration(app)] : []),
     eventSearchRegistration(app, {
       embeddingModelId: eventEmbeddingModelId(app),
+    }),
+    inboxRegistration(app, {
+      show: createInboxItemShow(app, () => app.slackAdapter()),
     }),
     memoryRegistration(app),
     mentionedPeopleRegistration(app),
     relatedThreadsRegistration(app),
+    slackMessagesRegistration(app),
     spaceInstructionsRegistration(app),
     todosRegistration(app),
-    ...(readWebPushConfig(app) ? [notificationsTaskRegistration(app)] : []),
-    ...(isDistillationAvailable(app) ? [distillationRegistration(app)] : []),
+    notificationsRegistration(app),
+    ...(app.apns ? [liveActivitiesRegistration(app)] : []),
   ];
 }

@@ -1,6 +1,6 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import * as z from "zod";
-import { artifactCommentsInput } from "@/artifacts/comments";
+import { artifactCommentsInput } from "@/turn-steps/artifact-comments";
 import {
   EMPTY_USER_INTENT,
   requesterIntentParts,
@@ -13,8 +13,8 @@ import { buildToolActionEvidence } from "@/chat/guardian/evidence";
 import {
   createToolActionReview,
   type ToolActionReview,
-  type ToolActionReviewUnavailableError,
 } from "@/chat/guardian/gate";
+import { type ToolActionReviewUnavailableError } from "@/chat/guardian/errors";
 import {
   countToolActionRejections,
   type ToolActionRejectionCounts,
@@ -23,15 +23,21 @@ import { logException } from "@/chat/logging";
 import {
   findProviderError,
   getProviderErrorAttributes,
-} from "@/chat/services/provider-error";
+} from "@/chat/pi/provider-error";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ToolsWake } from "@/core/tool";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
-import { getWorkspace } from "@/workspaces/store";
-import { codeModeAttemptId } from "@/chat/codemode/result";
+import { getWorkspace } from "@/chat/sandbox/workspaces/store";
+import { codeModeAttemptId } from "@/chat/tool-runtime/codemode-result";
 import { juniorThreadEvents } from "@/db/schema";
-import { inputProvenance, type TurnRequester } from "./requester";
-import { readTurnThread } from "./turn-behavior";
+import {
+  inputProvenance,
+  instructionText,
+  isAutomationRunInput,
+  type SourcedTurnInput,
+  type TurnRequester,
+} from "@/turn-records/requester";
+import { readTurnThread } from "@/turn-records/turn-behavior";
 import type { TurnContextDeps } from "./turn-context";
 
 function failTurn(turnId: string, error: ToolActionReviewUnavailableError) {
@@ -83,6 +89,30 @@ async function readRejectionCounts(
   );
 }
 
+export function requestedText({
+  payload,
+  source,
+}: Pick<SourcedTurnInput, "payload" | "source">): string {
+  if (isAutomationRunInput(source)) {
+    return [
+      payload.automationSkill
+        ? `Run the ${payload.automationSkill} skill.`
+        : "",
+      instructionText(payload, source),
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+  return [
+    payload.runtimeInput?.text ?? payload.text,
+    payload.artifactComments
+      ? artifactCommentsInput(payload.artifactComments).text
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 export async function createTurnToolReview(
   { executor, app }: TurnContextDeps,
   turn: Pick<ClaimedTurn, "turnId" | "threadId">,
@@ -99,18 +129,14 @@ export async function createTurnToolReview(
   const userIntent =
     requesterIntentParts(
       inputs.map((input) => ({
-        text: [
-          input.payload.runtimeInput?.text ?? input.payload.text,
-          input.payload.artifactComments
-            ? artifactCommentsInput(input.payload.artifactComments).text
-            : "",
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
+        text: requestedText(input),
         provenance: inputProvenance(input),
       })),
       requesterActor,
     ).join("\n\n") || EMPTY_USER_INTENT;
+  const automationInput = isAutomationRunInput(requester.source)
+    ? requester.payload.text
+    : undefined;
 
   return createToolActionReview({
     context: {
@@ -124,6 +150,7 @@ export async function createTurnToolReview(
       lead: behavior.promptMode === "lead",
       source: requester.source,
       userIntent: () => userIntent,
+      ...(automationInput ? { automationInput } : undefined),
       evidence: () => buildToolActionEvidence(wake.history),
       ...(requesterActor?.platform !== "system" || watch
         ? {

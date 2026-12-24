@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import {
   credentialAccount,
   credentialAuditAttributes,
@@ -15,19 +16,19 @@ import {
   SandboxEgressCredentialError,
   selectSandboxEgressGrant,
   type SandboxEgressGrantSelection,
-} from "@/chat/sandbox/egress/credentials";
-import { redactSandboxEgressProxyPath } from "@/chat/sandbox/egress/proxy-path";
+} from "@/chat/egress/credentials";
+import { redactSandboxEgressProxyPath } from "@/chat/egress/proxy-path";
 import { responseTextWithinLimit } from "@/chat/egress/response-text";
 import { fetchWithDeadline } from "@/chat/egress/upstream-deadline";
-import type { SandboxCredentialRequest } from "@/chat/sandbox/egress/credential-request";
-import { SANDBOX_EGRESS_AUTH_REQUIRED_MARKER } from "@/chat/sandbox/egress/signals";
+import type { SandboxCredentialRequest } from "@/chat/egress/credential-request";
+import { SANDBOX_EGRESS_AUTH_REQUIRED_MARKER } from "@/chat/egress/signals";
 import {
   clearSandboxEgressCredentialLease,
   setSandboxEgressPermissionDeniedSignal,
   type SandboxEgressCredentialContext,
   type SandboxEgressCredentialLease,
-} from "@/chat/sandbox/egress/session";
-import { type SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
+} from "@/chat/egress/session";
+import { type SandboxEgressTracePropagationConfig } from "@/chat/egress/tracing";
 import {
   EgressAuthRequired,
   EgressPolicyDenied,
@@ -307,7 +308,7 @@ function leaseLogAttributes(input: {
 }
 
 async function recordSandboxPermissionDenied(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   input: {
     credentialContext: SandboxEgressCredentialContext;
     lease: SandboxEgressCredentialLease;
@@ -330,7 +331,7 @@ async function recordSandboxPermissionDenied(
 }
 
 async function recordSandboxPolicyDenied(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   input: {
     credentialContext: SandboxEgressCredentialContext;
     message: string;
@@ -407,7 +408,8 @@ async function forwardWithoutCredential(input: {
 }
 
 export async function executeCredentialedEgressRequest(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   input: {
     activeEgressId: string;
     credentialContext: SandboxEgressCredentialContext;

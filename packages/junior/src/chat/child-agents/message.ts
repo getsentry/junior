@@ -1,19 +1,22 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { ThreadStore } from "@/threads/store";
+import type { AgentRun } from "@/chat/agent/types";
 import type {
-  AgentRun,
-  MessageAgent,
   MessageAgentInput,
-} from "@/chat/agent/types";
+  MessageAgent,
+} from "@/chat/tool-runtime/agent-tools";
 import { actorFromRun } from "@/chat/agent/types";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
+import type { InboundMessage } from "@/turn-inputs/inbound-message";
 import type { Actor } from "@/chat/actor";
-import { labelMentions } from "@/api/mentions";
+import { labelMentions } from "@/chat/identities/mentions";
 import { findChildAgentThreadId } from "./bindings";
-import { readChildThreadSender } from "./child-input";
+import { readChildThreadSender } from "@/threads/sql/child-agents";
 import { AgentMessageTargetError } from "./errors";
 import { agentMessageToParentInput } from "./result";
-import { messageChildAgent, type ChildTurnInbox } from "./create";
+import type { ChildTurnInbox } from "@/turn-inputs/inbound-message";
+import { messageChildAgent } from "./create";
 import { topLevelAgentMessageInput } from "./top-level-message";
 import { PARENT_AGENT_TARGET } from "./types";
 
@@ -29,14 +32,16 @@ export type AgentInbox = (
 ) => Promise<void>;
 
 export function bindMessageAgent(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   run: Pick<
     AgentRun,
     "actor" | "threadId" | "credentialContext" | "dispatch" | "turnId"
-  > & { actorIdentityId?: string | undefined },
+  > & {
+    actorIdentityId?: string | undefined;
+    requesterIdentityId?: string | undefined;
+  },
   options: MessageOptions,
 ): MessageAgent | undefined {
   const actor = actorFromRun(run);
@@ -59,7 +64,7 @@ export function bindMessageAgent(
         actor,
         messageKey: `${run.turnId}:${call.toolCallId}`,
         sender,
-        text: await labelMentions(app, input.text),
+        text: await labelMentions(app.sql, input.text),
       };
       await options.agentInbox(agentMessageToParentInput(message), actor);
       return {
@@ -74,6 +79,7 @@ export function bindMessageAgent(
     if (!childThreadId) {
       const message = {
         messageKey: `${run.turnId}:${call.toolCallId}`,
+        requesterIdentityId: run.requesterIdentityId,
         senderActor: actor,
         senderThreadId: run.threadId,
         text: input.text,
@@ -91,6 +97,9 @@ export function bindMessageAgent(
         actor,
         ...(run.actorIdentityId
           ? { actorIdentityId: run.actorIdentityId }
+          : undefined),
+        ...(run.requesterIdentityId
+          ? { requesterIdentityId: run.requesterIdentityId }
           : undefined),
         childThreadId,
         ...(run.credentialContext

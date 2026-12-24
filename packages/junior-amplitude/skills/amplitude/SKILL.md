@@ -1,6 +1,8 @@
 ---
 name: amplitude
 description: Query read-only Amplitude product analytics. Use when users ask about active users, product usage, events, segmentation, funnels, conversion, retention, charts, dashboards, experiments, cohorts, taxonomy, session replay, feature flags, guides, surveys, feedback, agent analytics, or individual user activity in Amplitude. Do not use for changing Amplitude charts, dashboards, experiments, cohorts, flags, taxonomy, or project configuration.
+metadata:
+  mcp-gateway: true
 ---
 
 # Amplitude Analytics
@@ -61,4 +63,4 @@ Use this skill for read-only product analytics through Amplitude's hosted MCP se
 - Treat event and user properties as potentially sensitive. Return only fields needed to answer the request.
 - Never expose API keys, credential fields, or unrelated conversation and feedback content returned by read tools.
 - Do not fabricate event names, property values, metric definitions, experiment conclusions, or missing data.
-- On authorization failure, let Junior present Amplitude's OAuth flow. On permission failure, report that the connected Amplitude account cannot access the requested scope.
+- On authorization failure, let the person connect their Amplitude account. On permission failure, report that the connected Amplitude account cannot access the requested scope.

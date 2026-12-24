@@ -1,6 +1,8 @@
 ---
 name: octolens
 description: Search and analyze Octolens mentions, keywords, feeds, tags, workspace details, usage, and social-listening trends. Use when users ask about brand mentions, sentiment, share of voice, social listening, monitored keywords, Octolens feeds, or Octolens notification destinations. Do not use for Sentry product telemetry, generic web search, or non-Octolens social data.
+metadata:
+  mcp-gateway: true
 ---
 
 # Octolens

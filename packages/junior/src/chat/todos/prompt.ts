@@ -1,12 +1,12 @@
 import type { PromptHistoryMessage } from "@sentry/junior-plugin-api";
 import { todoRef } from "./tool-output";
 import {
-  isOpenTodoStatus,
   SELF_TODO_ASSIGNEE,
   UPDATE_TODOS_TOOL_NAME,
   type Todo,
   type TodoAssignee,
 } from "./types";
+import { isOpenTodoStatus } from "@/db/schema/todo-status";
 
 const VERSION_LINE = /^To-do version (\d+)\./;
 

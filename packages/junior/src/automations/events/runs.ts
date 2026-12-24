@@ -1,16 +1,18 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { and, eq } from "drizzle-orm";
 import {
   getDispatchThreadId,
   getDispatchRecord,
-} from "@/chat/agent-dispatch/store";
+} from "@/chat/dispatches/store";
 import {
   existingThreadId,
   recordAutomationExecution,
 } from "@/automations/execution-stats";
 import { threadCostOf } from "@/automations/run-cost";
 import { automationVersionOf } from "@/automations/versions";
-import type { EventAutomation } from "@/automations/events/types";
+import type { EventAutomation } from "@/db/event-automation";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorAutomations } from "@/db/schema/automations";
@@ -18,7 +20,12 @@ import { mapBounded } from "@/fan-out";
 
 export async function recordEventAutomationRunStarted(
   db: JuniorDatabase,
-  args: { automation: EventAutomation; dispatchId: string; nowMs: number },
+  args: {
+    automation: EventAutomation;
+    dispatchId: string;
+    fromOutside: boolean;
+    nowMs: number;
+  },
 ): Promise<void> {
   const threadId = getDispatchThreadId({ id: args.dispatchId });
   await db
@@ -30,6 +37,7 @@ export async function recordEventAutomationRunStarted(
       threadId: existingThreadId(threadId),
       costMicroUsd: threadCostOf(threadId),
       startedAtMs: args.nowMs,
+      fromOutside: args.fromOutside,
       status: "running",
     })
     .onConflictDoNothing({ target: juniorAutomationRuns.id });
@@ -38,7 +46,9 @@ export async function recordEventAutomationRunStarted(
 const MISSING_DISPATCH_GRACE_MS = 5 * 60_000;
 
 export async function settleEventAutomationRuns(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   db: JuniorDatabase,
   nowMs: number,
 ): Promise<void> {

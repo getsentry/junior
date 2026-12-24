@@ -9,7 +9,7 @@ import {
   type ThreadSubtreeMembers,
 } from "@/threads/sql/subtree";
 import { listedKind } from "@/threads/sql/listed";
-import { slackAttachmentsVersionQuery } from "@/chat/slack/attachments";
+import { slackAttachmentsVersionQuery } from "@/chat/attachments/slack-records";
 import {
   juniorThreadParticipants,
   juniorThreads,
@@ -18,7 +18,7 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { JUNIOR_VERSION } from "@/version";
-import type { SpaceRef } from "@/spaces/threads";
+import type { SpaceRef } from "@/threads/sql/thread-space";
 import type { ThreadAccess, ThreadAccessReader } from "./access";
 import { readThreadForks } from "./fork-links";
 import { isForkable } from "./kind-behavior";

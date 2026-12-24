@@ -9,7 +9,6 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { MailboxDelivery } from "@/core/turn/place";
 import { juniorThreads } from "./threads";
 import { juniorIdentities } from "./identities";
 import { timestamptz } from "./timestamps";
@@ -21,12 +20,17 @@ export type TurnSource = { kind: string; [field: string]: unknown };
 
 export type TurnInputTraceContext = { trace: string; baggage?: string };
 
+export type MailboxDelivery = "interrupt" | "steer" | "defer";
+
 export const juniorTurnInbox = pgTable(
   "junior_turn_inbox",
   {
     id: uuid("id").primaryKey(),
     threadId: text("conversation_id").notNull(),
     actorIdentityId: text("actor_identity_id").references(
+      () => juniorIdentities.id,
+    ),
+    requesterIdentityId: text("requester_identity_id").references(
       () => juniorIdentities.id,
     ),
     source: jsonb("source").$type<TurnSource>().notNull(),

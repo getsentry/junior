@@ -1,9 +1,9 @@
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import {
   startQuickQuestionBodySchema,
   startQuickQuestionResponseSchema,
 } from "../schema/quick-question";
-import { startQuickQuestion } from "../quick-question";
+import { startQuickQuestion } from "@/threads/actions/quick-question";
 import { threadIdInput } from "./inputs";
 
 export const startQuickQuestionOperation = defineOperation({

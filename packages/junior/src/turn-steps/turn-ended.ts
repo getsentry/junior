@@ -1,70 +1,27 @@
-import type { AppContext } from "@/app/context-types";
-import type { SlackAdapter } from "@chat-adapter/slack";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { abandonPendingReplies } from "@/delivery/abandon-replies";
-import { loadPendingMessageCards } from "@/threads/pending-cards";
 import type { QueueConsumer } from "@/queue/contract";
 import { readTurnEndedWork } from "@/core/turn/ended";
-import { findTurnInputs } from "@/core/turn/inbox";
 import {
   DELIVERY_SEND_WINDOW_MS,
   deliverThread,
   type Delivery,
 } from "@/delivery/deliver";
-import { createSlackSender } from "@/delivery/slack";
 import {
   REPLIES_PENDING_RETRY_SECONDS,
   retryWhileRepliesPending,
 } from "@/delivery/turn-replies";
-import { compat__writeTurnEnded } from "@/delivery/compat__turn-ended";
+import { writeTurnEnded } from "@/delivery/turn-end";
 import { noticeAutomatedTurnLimit } from "@/turn-steps/automated-turn-limit-notice";
 import { recordTurnMetrics } from "@/turn-steps/metrics";
-import { recordRunBlock } from "@/turn-steps/run-answer";
 import { endOpenSignIns } from "@/turn-steps/sign-in-ended";
-import type { HostEngineContext } from "./engine-context";
-import { turnInputPayloadSchema } from "./input-payload";
-import { runDeferredThreadMove } from "@/chat/slack/deferred-thread-move";
-import { inThreadLogContext } from "./step-telemetry";
+import type { HostEngineContext } from "@/turn-records/scheduling";
+import { inThreadLogContext } from "@/turn-records/turn-log-context";
+import { runTurnHooks } from "@/chat/core-hooks/turn-hooks";
 import { publishTurnSettled } from "./turn-settled";
-
-export function createDeploymentDelivery(
-  app: Parameters<typeof loadPendingMessageCards>[0] &
-    Pick<AppContext, "config" | "plugins" | "sql" | "state">,
-  args: {
-    getSlackAdapter: () => SlackAdapter;
-  },
-): Delivery {
-  const sendToSlack = createSlackSender(app, args);
-  return {
-    send: async ({ replyEventSeq, turnId, ...reply }) => {
-      const { destination } = reply;
-      if (destination.platform === "slack") {
-        return sendToSlack({
-          ...reply,
-          destination,
-          ...(replyEventSeq === undefined
-            ? undefined
-            : {
-                cards: await loadPendingMessageCards(
-                  app,
-                  reply.threadId,
-                  replyEventSeq,
-                ),
-                replyAttribution: await turnReplyAttribution(app, turnId),
-              }),
-        });
-      }
-      throw new Error(`No sender for ${destination.platform} Destinations`);
-    },
-  };
-}
-
-async function turnReplyAttribution(
-  app: Pick<AppContext, "sql">,
-  turnId: string,
-) {
-  const [first] = await findTurnInputs({ executor: app.sql }, turnId);
-  return first && turnInputPayloadSchema.parse(first.payload).replyAttribution;
-}
 
 const TURN_ENDED_MAX_ATTEMPTS =
   Math.ceil(DELIVERY_SEND_WINDOW_MS / (REPLIES_PENDING_RETRY_SECONDS * 1000)) +
@@ -73,17 +30,10 @@ const TURN_ENDED_MAX_ATTEMPTS =
 export function turnEndedConsumer(
   engineCtx: HostEngineContext,
   delivery: Delivery,
-  app: Pick<
-    AppContext,
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackAdapter"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
 ): QueueConsumer {
   const bot = app.config.bot;
   return retryWhileRepliesPending(
@@ -121,15 +71,14 @@ export function turnEndedConsumer(
             });
           }
         }
-        await compat__writeTurnEnded(
+        await writeTurnEnded(
           engineCtx,
           message,
           bot.name,
           finalAttempt ? "fail" : "retry",
         );
-        await recordRunBlock(app, engineCtx, message);
         await endOpenSignIns(engineCtx, message);
-        await runDeferredThreadMove(app, message.threadId);
+        await runTurnHooks(app, (hooks) => hooks.ended?.(message));
         if (failed) {
           throw failed.error;
         }

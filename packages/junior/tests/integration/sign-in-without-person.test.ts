@@ -68,8 +68,8 @@ const SANDBOX_COMMAND = {
 const MCP_PROVIDER = {
   via: "an MCP provider",
   plugin: budgetPlugin,
-  step: call("searchMcpTools", {
-    provider: EVAL_MCP_AUTH_PROVIDER,
+  step: call("searchTools", {
+    source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
     intent: "look up the budget",
   }),
   error: "MCP provider connect failed",

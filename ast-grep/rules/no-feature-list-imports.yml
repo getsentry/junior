@@ -1,0 +1,21 @@
+# Only the composition root (`app.ts`, `app/`, `cli/`) imports the feature
+# registration list. It builds the list once on the app context, and the rest
+# of the app reads `app.coreRegistrations`.
+id: no-feature-list-imports
+language: TypeScript
+severity: error
+message: Only the composition root (app.ts, app/, cli/) imports the feature registration list. Pass the registrations in.
+files:
+  - packages/junior/src/**/*.ts
+ignores:
+  - packages/junior/src/app/**
+  - packages/junior/src/cli/**
+rule:
+  any:
+    - kind: import_statement
+    - kind: export_statement
+  not:
+    regex: ^(import|export)\s+type\b
+  has:
+    kind: string
+    regex: core-registrations["']$

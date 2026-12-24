@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { BaseContext } from "@/base-context";
 import { canAccessThread, readThreadAccessFromSql } from "@/threads/access";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { EventMailboxMetadata } from "@/chat/events/mailbox-metadata";
@@ -12,13 +13,13 @@ import {
   TOP_LEVEL_AGENT_USE,
   TOP_LEVEL_AGENT_WRITER,
 } from "@/chat/input-tags";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
+import type { InboundMessage } from "@/turn-inputs/inbound-message";
 import { AgentMessageTargetError } from "./errors";
-import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "./result-event-type";
+import { TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE } from "@/chat/events/agent-event-type";
 import { PARENT_AGENT_TARGET } from "./types";
 
 async function requireTopLevelAgentAccess(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   args: {
     senderThreadId: string;
     to: string;
@@ -82,6 +83,7 @@ function renderTopLevelMessageInput(args: {
 type TopLevelAgentMessage = {
   messageKey: string;
   nowMs?: number;
+  requesterIdentityId?: string | undefined;
   senderActor: Actor;
   senderThreadId: string;
   text: string;
@@ -89,7 +91,7 @@ type TopLevelAgentMessage = {
 };
 
 async function readSenderIdentityId(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   actor: Actor,
 ): Promise<string | undefined> {
   const id = await findActorIdentityId(app.sql.db(), actor);
@@ -97,7 +99,7 @@ async function readSenderIdentityId(
 }
 
 export async function topLevelAgentMessageInput(
-  app: Pick<AppContext, "sql" | "stores">,
+  app: Pick<BaseContext, "sql"> & Pick<ThreadsContext, "stores">,
   args: TopLevelAgentMessage,
 ): Promise<InboundMessage> {
   const [, senderIdentityId] = await Promise.all([
@@ -109,6 +111,9 @@ export async function topLevelAgentMessageInput(
   const summary = `Top-level agent ${args.senderThreadId} sent a message.`;
   const metadata: EventMailboxMetadata = {
     kind: "event",
+    ...(args.requesterIdentityId
+      ? { requesterIdentityId: args.requesterIdentityId }
+      : undefined),
     event: {
       eventKey: inboundMessageId,
       eventType: TOP_LEVEL_AGENT_MESSAGE_EVENT_TYPE,

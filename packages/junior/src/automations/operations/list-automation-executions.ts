@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { readViewerAutomationExecutions } from "@/automations/read";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { automationExecutionListSchema } from "../schema";
 import { automationIdInput } from "./agent-tool";
 import { mapAutomationErrors } from "./errors";

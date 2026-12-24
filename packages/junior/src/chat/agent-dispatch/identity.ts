@@ -1,30 +1,19 @@
-import type { AppContext } from "@/app/context-types";
-import {
-  identityDispatchOptionsSchema,
-  type IdentityDispatchOptions,
-  type IdentityDispatchResult,
-} from "@sentry/junior-plugin-api";
-import { createAndEnqueueThread, webActorFromUser } from "@/threads/web-input";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { IdentityDispatcher } from "@/chat/plugin-hooks/routes";
+import { identityDispatchOptionsSchema } from "@sentry/junior-plugin-api";
+import { webActorFromUser } from "@/chat/actor";
+import { createAndEnqueueThread } from "@/threads/actions/web-input";
 import { findTrustedUser } from "@/chat/identities/trust";
 import { logInfo } from "@/chat/logging";
 
-export type IdentityDispatcher = (
-  plugin: string,
-  options: IdentityDispatchOptions,
-) => Promise<IdentityDispatchResult>;
-
 export function createIdentityDispatcher(
-  app: Pick<
-    AppContext,
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackBotTeamIds"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    SlackWorkspaceContext,
 ): IdentityDispatcher {
   const notLinked = (plugin: string, reason: string) => {
     logInfo("dispatch.identity.not_linked", {

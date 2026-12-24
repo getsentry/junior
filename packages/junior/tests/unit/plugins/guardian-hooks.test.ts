@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { createApp, defineJuniorPlugins } from "@/app";
-import { pluginGuardianContext } from "@/chat/plugins/guardian-context";
-import { unlistedGuardianTools } from "@/chat/plugins/hooks/registry";
+import { pluginGuardianContext } from "@/chat/guardian/guardian-context";
+import { unlistedGuardianTools } from "@/chat/plugins/guardian-tools";
 
 const guardian = async () => ({ target: "Demo", audience: "world" as const });
 

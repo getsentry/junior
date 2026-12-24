@@ -4,7 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it } from "vitest";
-import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt-hook";
+import { getPluginSystemPromptContributions } from "@/chat/plugin-hooks/system-prompt-hook";
 import { buildPluginSystemPromptContributions } from "@/chat/prompt";
 import {
   buildDeploymentSystemPrompt,
@@ -14,7 +14,7 @@ import type { PromptMode } from "@/chat/system-prompt-rules";
 import type {
   BuiltSystemPrompts,
   SystemPromptTable,
-} from "@/chat/system-prompt-table";
+} from "@/chat/system-prompt-types";
 import { setupJuniorNitro } from "@/build/nitro-setup";
 import type { Env } from "@/config/fields";
 import type { JuniorNitroOptions } from "@/nitro";
@@ -178,15 +178,15 @@ describe("juniorNitro system prompts", () => {
       await renderSystemPrompts(tempRoot),
     );
     const table = await importSystemPrompts(named.systemPrompts);
-    const identity = (sections: { name: string; text: string }[]) =>
-      sections.find((section) => section.name === "identity");
+    const threadSection = (sections: { name: string; text: string }[]) =>
+      sections.find((section) => section.name === "thread");
 
     expect(named.config).toContain('export const botName = "Junior";');
     expect(named.config).toContain('export const botSlackName = "jr";');
-    expect(identity(table.slack.conversation)?.text).toContain(
+    expect(threadSection(table.slack.conversation)?.text).toContain(
       "Your name is `Junior`. Your Slack username is `jr`.",
     );
-    expect(identity(table.local.conversation)?.text).toContain(
+    expect(threadSection(table.local.conversation)?.text).toContain(
       "Your assistant name is `Junior`.",
     );
     const configured = useConfig(testApp(), {
@@ -202,8 +202,8 @@ describe("juniorNitro system prompts", () => {
           configured.config.bot,
         ),
       );
-      expect(identity(sections)).not.toEqual(
-        identity(unnamed[platform].conversation),
+      expect(threadSection(sections)).not.toEqual(
+        threadSection(unnamed[platform].conversation),
       );
     }
   });

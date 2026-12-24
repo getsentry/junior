@@ -32,26 +32,25 @@ function expectWarning(eventName: string, attributes: Record<string, unknown>) {
   );
 }
 
-import {
-  applyPluginFormatMarkdown,
-  getPluginUserPromptContributions,
-} from "@/chat/plugins/hooks/prompt";
+import { getPluginUserPromptContributions } from "@/chat/plugin-hooks/prompt";
+import { applyPluginFormatMarkdown } from "@/chat/plugins/format-markdown";
 import {
   getPluginOperationalReports,
   getPluginProfileReports,
-} from "@/chat/plugins/hooks/reports";
+} from "@/chat/plugin-hooks/reports";
 import {
   getPluginApiRoutes,
   getPluginRoutes,
   getPluginSlackFooterLink,
-} from "@/chat/plugins/hooks/routes";
-import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
-import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt-hook";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+} from "@/chat/plugin-hooks/routes";
+import { createPluginHookRunner } from "@/chat/plugin-hooks/runner";
+import { getPluginTools } from "@/chat/plugin-hooks/tools";
+import { getPluginSystemPromptContributions } from "@/chat/plugin-hooks/system-prompt-hook";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import type {
   SandboxCommandInput,
   SandboxSession,
@@ -1180,7 +1179,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const publish = vi.fn(async (_event: Event) => {});
+    const publish = vi.fn(async (_event: Event) => ({ startedWork: false }));
     const routes = getPluginRoutes({
       app: builtApp,
       sendPluginTask: createVercelPluginTaskSender(builtApp),
@@ -1239,7 +1238,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const publish = vi.fn(async () => {});
+    const publish = vi.fn(async () => ({ startedWork: false }));
     const [route] = getPluginRoutes({
       app: builtApp,
       sendPluginTask: createVercelPluginTaskSender(builtApp),
@@ -1308,7 +1307,7 @@ describe("agent plugin hooks", () => {
         }),
       ],
     });
-    const publish = vi.fn(async () => {});
+    const publish = vi.fn(async () => ({ startedWork: false }));
     const [route] = getPluginRoutes({
       app: builtApp,
       sendPluginTask: createVercelPluginTaskSender(builtApp),
@@ -1350,7 +1349,7 @@ describe("agent plugin hooks", () => {
         app: builtApp,
         sendPluginTask: createVercelPluginTaskSender(builtApp),
         dispatchForIdentity,
-        events: { publish: async () => {} },
+        events: { publish: async () => ({ startedWork: false }) },
       }),
     ).toThrow(
       'Plugin route "/demo" from plugin "agent-demo" has invalid method "TRACE"',
@@ -1385,7 +1384,7 @@ describe("agent plugin hooks", () => {
         app: builtApp,
         sendPluginTask: createVercelPluginTaskSender(builtApp),
         dispatchForIdentity,
-        events: { publish: async () => {} },
+        events: { publish: async () => ({ startedWork: false }) },
       }),
     ).toThrow(
       'Plugin route "/demo" from plugin "agent-demo" must not combine ALL with explicit methods',
@@ -1425,7 +1424,7 @@ describe("agent plugin hooks", () => {
         app: builtApp,
         sendPluginTask: createVercelPluginTaskSender(builtApp),
         dispatchForIdentity,
-        events: { publish: async () => {} },
+        events: { publish: async () => ({ startedWork: false }) },
       }),
     ).toThrow(
       'Plugin route "/demo" conflicts with an ALL route for the same path',

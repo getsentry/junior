@@ -5,11 +5,12 @@ import {
   createWebSource,
   type PluginEmbedder,
 } from "@sentry/junior-plugin-api";
-import { recordWebThreadActivity, webActorFromUser } from "@/threads/web-input";
+import { webActorFromUser } from "@/chat/actor";
+import { recordWebThreadActivity } from "@/threads/actions/web-input";
 import { embedThreadEvents } from "@/threads/event-embedding";
 import { storeThreadEventLexemes } from "@/threads/event-lexemes";
 import { createSearchThreadEventsTool } from "@/chat/tools/search-thread-events";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { juniorThreadEventEmbeddings, juniorThreadEvents } from "@/db/schema";
 import { useAppContext } from "../fixtures/app-context";
 

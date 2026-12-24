@@ -1,6 +1,13 @@
+import type { AgentAttachment } from "@/chat/attachments/agent-attachment";
+import type {
+  AgentTurnSurface,
+  MessageAgent,
+  SpawnAgent,
+} from "@/chat/tool-runtime/agent-tools";
+import type { AgentInstructionInput } from "@/chat/agent/instruction-input";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import type { TurnWatch } from "@/chat/events/watch-creator";
-import type { SwitchSandbox } from "@/workspaces/pending-switch";
+import type { SwitchSandbox } from "@/chat/sandbox/workspaces/pending-switch";
 import type { AgentTools } from "@/threads/kind-behavior";
 import type {
   Destination,
@@ -9,42 +16,29 @@ import type {
   SystemActor,
   TaskOutcome,
 } from "@sentry/junior-plugin-api";
-import type { Location } from "@/threads/location";
+import type { Location } from "@/records/location";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import type { CredentialContext } from "@/chat/credentials/context";
 import type { PiMessage } from "@/core/model/pi-messages";
 import type { Actor } from "@/chat/actor";
 import type { SandboxRef } from "@/chat/sandbox/ref";
-import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
-import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
+import type { SandboxEgressTracePropagationConfig } from "@/chat/egress/tracing";
+import type { SandboxEgressSignalTransport } from "@/chat/egress/signals";
 import type { OAuthAuthorization } from "@/chat/oauth-authorization";
-import type { SlackChannelContext } from "@/chat/slack/channel-context";
-import type { ThreadPendingAuthState } from "@/chat/state/thread";
-import type { ThreadMessageProvenance } from "@/threads/provenance";
+import type { SlackChannelContext } from "@/chat/slack-format/channel-context";
+import type { ThreadMessageProvenance } from "@/chat/provenance";
 import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
-import type { SlackActionToken } from "@/chat/slack/action-token";
+import type { SlackActionToken } from "@/chat/slack-format/action-token";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
-import type { AgentType } from "@/chat/child-agents/agent-types";
-import type { ChildAgentKind } from "@/chat/child-agents/types";
 import type {
   ImageGenerateToolDeps,
   ViewImageToolDeps,
   WebFetchToolDeps,
   WebSearchToolDeps,
-} from "@/chat/tool-support/types";
+} from "@/chat/tool-runtime/types";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
-
-export type AgentTurnSurface = "slack" | "api" | "scheduler" | "internal";
-
-export type AgentAttachment = {
-  attachmentId?: string;
-  data?: Buffer;
-  mediaType: string;
-  filename?: string;
-  promptText?: string;
-};
+import type { BackgroundCompactionQueue } from "@/chat/compaction/background-compaction-queue";
 
 export type AgentInstructionActor = {
   authorId?: string;
@@ -66,49 +60,6 @@ type AgentSteeringMessage = {
   attachments?: AgentAttachment[];
   storedAttachments?: readonly MessageAttachment[];
 };
-
-export type SpawnAgentInput = {
-  agentType?: AgentType;
-  fork?: boolean;
-  kind?: ChildAgentKind;
-  name?: string;
-  reasoningLevel?: TurnReasoningLevel;
-  task: string;
-  title?: string;
-};
-
-export type SpawnAgentResult = {
-  childThreadId: string;
-};
-
-export type SpawnAgent = (
-  input: SpawnAgentInput,
-  options: { signal?: AbortSignal; toolCallId: string },
-) => Promise<SpawnAgentResult>;
-
-export type MessageAgentInput = {
-  to: string;
-  text: string;
-};
-
-export type MessageAgentResult = {
-  threadId: string;
-  delivery: "noted" | "queued" | "started";
-};
-
-export type MessageAgent = (
-  input: MessageAgentInput,
-  options: { signal?: AbortSignal; toolCallId: string },
-) => Promise<MessageAgentResult>;
-
-type AgentInstructionInput =
-  | { kind: "person"; text: string }
-  | { kind: "runtime"; text: string; requestText?: string };
-
-export type RuntimeInstructionInput = Extract<
-  AgentInstructionInput,
-  { kind: "runtime" }
->;
 
 type AgentInstruction = {
   text: string;
@@ -138,12 +89,7 @@ export type AgentDispatch = {
   declaresResult?: boolean;
 };
 
-export const AGENT_RUN_FEATURES = ["interactive-auth"] as const;
-
-type AgentFeature = (typeof AGENT_RUN_FEATURES)[number];
-
 type AgentRunState = {
-  pendingAuth?: ThreadPendingAuthState | undefined;
   sandboxRef?: SandboxRef | undefined;
 };
 
@@ -164,9 +110,6 @@ type AgentDurability = {
         accept: (messages: AgentSteeringMessage[]) => Promise<void>,
       ) => Promise<AgentSteeringMessage[]>)
     | undefined;
-  recordPendingAuth?: (
-    pendingAuth: ThreadPendingAuthState | undefined,
-  ) => void | Promise<void>;
   onSandboxRefChanged?: (sandboxRef: SandboxRef) => void | Promise<void>;
 };
 
@@ -238,13 +181,6 @@ export type AgentRun = {
   toolChannelId?: string | undefined;
 
   authorization?: OAuthAuthorization | undefined;
-
-  /*
-   * TODO(dcramer): Issues #881 and #883 track a path for child agents to force
-   * interactive auth when a delegated tool requires credentials the parent can
-   * already request. Children currently disable it.
-   */
-  disabledFeatures?: readonly AgentFeature[] | undefined;
   deadlineAtMs?: number | undefined;
   signal?: AbortSignal | undefined;
   reasoning?: TurnReasoningLevel;

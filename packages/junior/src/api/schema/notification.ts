@@ -1,13 +1,14 @@
 import * as z from "zod";
-import { isPushServiceEndpoint } from "../../chat/notifications/push-endpoint";
-import { notificationScheduleSchema } from "../../chat/notifications/schedule";
+import { apnsTokenSchema } from "@/chat/apns-token";
+import { isPushServiceEndpoint } from "@/net/push-service";
+import { notificationScheduleSchema } from "../../db/notification-schedule";
 
 export { notificationScheduleSchema };
 export {
   DEFAULT_NOTIFICATION_SCHEDULE,
   isWithinNotificationSchedule,
 } from "../../chat/notifications/schedule";
-export type { NotificationSchedule } from "../../chat/notifications/schedule";
+export type { NotificationSchedule } from "../../db/notification-schedule";
 
 const notificationTimezoneSourceSchema = z.enum([
   "manual",
@@ -16,6 +17,21 @@ const notificationTimezoneSourceSchema = z.enum([
   "default",
 ]);
 
+export const pushDeviceSchema = z
+  .object({
+    addedAt: z.string(),
+    endpoint: z.string().optional(),
+    id: z.string().min(1),
+    kind: z.enum(["web", "apns"]),
+    name: z.string().optional(),
+    token: z.string().optional(),
+  })
+  .strict();
+
+export type PushDevice = z.output<typeof pushDeviceSchema>;
+
+export const pushDeviceParamsSchema = pushDeviceSchema.pick({ id: true });
+
 export const notificationSettingsSchema = z
   .object({
     publicKey: z.string().min(1).optional(),
@@ -23,7 +39,7 @@ export const notificationSettingsSchema = z
     timezone: z.string().min(1),
     timezoneSource: notificationTimezoneSourceSchema,
     slackPausedNow: z.boolean().optional(),
-    deviceCount: z.number().int().nonnegative(),
+    devices: z.array(pushDeviceSchema),
   })
   .strict();
 
@@ -48,6 +64,18 @@ export const pushSubscriptionBodySchema = z
 export const pushSubscriptionDeleteBodySchema = z
   .object({ endpoint: z.string().url().max(2048) })
   .strict();
+
+export const apnsTokenBodySchema = apnsTokenSchema.extend({
+  kind: z
+    .enum(["apns", "apns_widget", "apns_live_activity_start"])
+    .default("apns"),
+  deviceName: z.string().min(1).max(255).optional(),
+});
+
+export const apnsTokenDeleteBodySchema = apnsTokenBodySchema.pick({
+  kind: true,
+  token: true,
+});
 
 export const testNotificationResponseSchema = z
   .object({ delivered: z.number().int().nonnegative() })

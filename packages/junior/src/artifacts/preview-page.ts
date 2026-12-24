@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { escapeHtml, renderHtmlPage } from "@/api/html";
+import { escapeHtml, renderHtmlPage } from "@/html-page";
 import { ARTIFACT_SIGN_IN_BLOCKED_MESSAGE } from "./open-path";
 
 export function notRunningPage(args: {

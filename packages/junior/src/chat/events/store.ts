@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createHash } from "node:crypto";
 import type { Lock, StateAdapter } from "chat";
 import {
@@ -51,6 +51,7 @@ const subscriptionSchema = z
     identifier: z.string().min(1),
     quietEvents: z.array(eventTypeSchema).min(1).optional(),
     quietWakes: z.number().int().positive().optional(),
+    requesterIdentityId: z.string().min(1).optional(),
     resourceType: z.string().min(1),
     status: subscriptionStatusSchema,
     switchesWorkspace: z.literal(true).optional(),
@@ -74,6 +75,7 @@ export interface CreateWatchInput {
   namespace: string;
   identifier: string;
   quietEvents?: readonly string[] | undefined;
+  requesterIdentityId?: string | undefined;
   resourceType: string;
   switchesWorkspace?: true | undefined;
 }
@@ -353,7 +355,7 @@ export function turnEvents(
 }
 
 export async function createWatch(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: CreateWatchInput,
   options: { nowMs?: number; state?: StateAdapter | undefined } = {},
 ): Promise<Watch> {
@@ -401,6 +403,9 @@ export async function createWatch(
     namespace: input.namespace,
     identifier: input.identifier,
     ...(quietEvents.length > 0 ? { quietEvents } : undefined),
+    ...(input.requesterIdentityId
+      ? { requesterIdentityId: input.requesterIdentityId }
+      : undefined),
     resourceType: input.resourceType,
     status: "active",
     ...(input.switchesWorkspace ? { switchesWorkspace: true } : undefined),
@@ -423,7 +428,7 @@ export async function createWatch(
 }
 
 export async function createTimerWatch(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: {
     threadId: string;
     creator?: WatchCreator | undefined;
@@ -432,6 +437,7 @@ export async function createTimerWatch(
     afterMs: number;
     intent: string;
     quietWakes?: number | undefined;
+    requesterIdentityId?: string | undefined;
   },
 ): Promise<Watch> {
   const state = app.state;
@@ -462,6 +468,9 @@ export async function createTimerWatch(
       ...(input.creator ? { creator: input.creator } : undefined),
       ...(credentialSubject ? { credentialSubject } : undefined),
       ...(input.quietWakes ? { quietWakes: input.quietWakes } : undefined),
+      ...(input.requesterIdentityId
+        ? { requesterIdentityId: input.requesterIdentityId }
+        : undefined),
       id,
       firesAtMs,
       expiresAtMs,
@@ -506,7 +515,7 @@ export async function createTimerWatch(
 }
 
 export async function getTimerWatch(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   input: { threadId: string; identifier: string },
 ): Promise<Watch | undefined> {
   return await getWatch(app, {
@@ -520,7 +529,7 @@ export async function getTimerWatch(
 }
 
 export async function takeDueTimerWatches(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   nowMs: number,
 ): Promise<Watch[]> {
   const state = app.state;
@@ -574,7 +583,7 @@ export async function listWatches(
 }
 
 export async function listThreadsWithWatches(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: {
     threadIds: readonly string[];
   },
@@ -604,7 +613,7 @@ export async function listThreadsWithWatches(
 }
 
 export async function getWatch(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   input: {
     id: string;
     state?: StateAdapter;
@@ -616,7 +625,7 @@ export async function getWatch(
 }
 
 export async function cancelWatch(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: {
     threadId: string;
     id: string;
@@ -667,7 +676,7 @@ export async function cancelWatch(
 }
 
 export async function cancelSubscriptions(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: {
     threadId: string;
     nowMs?: number;
@@ -688,7 +697,7 @@ export async function cancelSubscriptions(
 }
 
 export async function collectEventMatchKeys(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: {
     eventTypes: string[];
     identifiers: string[];
@@ -735,7 +744,7 @@ export async function collectEventMatchKeys(
 }
 
 export async function findMatchingWatches(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: {
     data?: EventData | undefined;
     eventType: string;
@@ -767,7 +776,7 @@ export async function findMatchingWatches(
 }
 
 export async function deliverWatch(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: {
     data?: EventData | undefined;
     deliver: (subscription: Watch) => Promise<boolean>;
@@ -855,7 +864,7 @@ async function completeWatch(
 }
 
 export async function completeResourceWatches(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: {
     identifier: string;
     namespace: string;

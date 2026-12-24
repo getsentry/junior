@@ -6,13 +6,13 @@ import { describe, expect, it } from "vitest";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { recordCodeChange } from "@/chat/code/store";
 import { runThreadEmbeddingBackfill } from "@/threads/embedding-backfill";
-import { createPluginThreads } from "@/threads/plugin-search";
+import { createPluginThreads } from "@/chat/related-threads/plugin-threads";
 import {
   createPluginEmbedder,
   createPluginReranker,
-} from "@/chat/plugins/model";
-import { createPluginAnnotations } from "@/chat/plugins/annotations";
-import { parseSlackTeamId } from "@/chat/slack/ids";
+} from "@/chat/plugin-hooks/model";
+import { createPluginAnnotations } from "@/threads/annotations";
+import { parseSlackTeamId } from "@/chat/slack-format/ids";
 import { createSlackThreadSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { juniorThreadEmbeddings, juniorThreads } from "@/db/schema";

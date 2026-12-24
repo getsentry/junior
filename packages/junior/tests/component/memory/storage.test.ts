@@ -141,7 +141,7 @@ function memoryHeartbeatContext(args: {
     inboxItems: { forThread: vi.fn() },
     state: args.state ?? memoryState,
     tasks: { start: vi.fn() },
-    users: { findLinkedIdentityIds: vi.fn(), readIdentity: vi.fn() },
+    users: { findIdentityIds: vi.fn(), readIdentity: vi.fn() },
   };
 }
 
@@ -589,6 +589,7 @@ function processSessionContext(
         async emit() {},
       } satisfies MemoryTaskContext["events"]),
     id: "plugin-task-memory",
+    tasks: { async start() {} },
     log: noopLogger,
     model:
       overrides.model ??
@@ -602,7 +603,7 @@ function processSessionContext(
     plugin: { name: "memory" },
     run,
     state: memoryState,
-    threadId: overrides.threadId ?? slackContext().threadId,
+    threadId: completedRun().threadId,
     turnEvents: overrides.turnEvents ?? recalledTurnEvents([]),
     turnId: overrides.turnId ?? "slack-turn-1",
     ...overrides,

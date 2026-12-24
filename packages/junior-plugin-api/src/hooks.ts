@@ -8,6 +8,7 @@ import type {
 import type {
   EgressHookContext,
   EgressResponseHookContext,
+  FindAccountHookContext,
   IssueCredentialHookContext,
   PluginCredentialResult,
   PluginGrant,
@@ -32,6 +33,7 @@ import type {
 } from "./operations";
 import type {
   AfterMcpToolHookContext,
+  Audience,
   BeforeMcpToolHookContext,
   GuardianContext,
   GuardianResult,
@@ -56,6 +58,7 @@ import type {
 export interface PluginGuardianCall {
   tool: string;
   input: Record<string, unknown>;
+  audience?: Audience | undefined;
 }
 
 export interface GuardianFactsContext extends GuardianContext {
@@ -207,6 +210,9 @@ export interface PluginHooks {
     | Promise<PluginProviderAccount | undefined>
     | PluginProviderAccount
     | undefined;
+  findAccount?(
+    ctx: FindAccountHookContext,
+  ): Promise<PluginProviderAccount | undefined>;
   searchUsers?(
     ctx: SearchUsersHookContext,
   ): Promise<PluginProviderAccount[]> | PluginProviderAccount[];

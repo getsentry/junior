@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { PluginCache } from "@sentry/junior-plugin-api";
 import {
   createBatchedReads,
@@ -7,7 +7,7 @@ import {
 import { createCache } from "@/chat/state/cache";
 
 export function createPluginCache(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   plugin: string,
   onStale?: (storedAtMs: number) => void,
   reads?: BatchedReads,

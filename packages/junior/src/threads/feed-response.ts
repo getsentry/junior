@@ -1,6 +1,6 @@
 import type { ThreadFeed, ThreadFeedItem } from "./schema/feed";
 import { metrics } from "@/chat/sentry";
-import type { SerializedResponse } from "@/api/http";
+import type { SerializedResponse } from "@/operations/http";
 
 function countThreads(rows: readonly ThreadFeedItem[]): number {
   let count = 0;

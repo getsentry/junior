@@ -1,6 +1,11 @@
-import type { AppContext } from "@/app/context-types";
-import { automationTaskText } from "@/automations/task";
-import { slackMention } from "@/chat/slack/mrkdwn";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SkillsContext } from "@/chat/skills-context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
+import { automationTaskText } from "@/db/automation-task";
+import { slackMention } from "@/chat/slack-format/mention";
 import { createHash } from "node:crypto";
 import {
   EVENT_SUMMARY_MAX_LENGTH,
@@ -12,9 +17,9 @@ import {
 import {
   dispatchEventAutomation,
   eventAutomationDispatchId,
-} from "@/chat/agent-dispatch/context";
+} from "@/automations/dispatch";
 import { automationReplyAttribution } from "@/automations/reply-attribution";
-import { listOpenAutomationQuestions } from "@/inbox/automation-questions";
+import { listOpenAutomationQuestions } from "@/automations/open-questions";
 import { renderTaskInput } from "@/chat/task-input";
 import { effectiveTaskOutcomes } from "@/chat/task-outcomes";
 import {
@@ -27,22 +32,17 @@ import {
   eventAutomationRunLimitReason,
 } from "@/automations/events/run-limit";
 import { notifyAutomationBlocked } from "@/automations/blocked-notice";
-import {
-  findAutomationSkill,
-  missingAutomationSkillReason,
-} from "@/automations/skill";
+import { findAutomationSkill } from "@/automations/skill";
+import { missingAutomationSkillReason } from "@/chat/skills";
 import {
   slackChannelMessageReplyThreadTs,
   slackChannelMessageRunsAutomation,
-} from "@/chat/slack/channel-message-events";
+} from "@/chat/events/slack-channel-messages";
+import type { AuthorTrust } from "@/chat/author-trust";
 import { logWarn } from "@/chat/logging";
 import { captureMessage } from "@/chat/sentry";
-import type { EventAutomation } from "@/automations/events/types";
-import {
-  eventAuthorText,
-  resolveEventAuthor,
-  type AuthorTrust,
-} from "@/chat/identities/trust";
+import type { EventAutomation } from "@/db/event-automation";
+import { eventAuthorText, resolveEventAuthor } from "@/chat/identities/trust";
 import { eventGuidance, type EventCatalog } from "@/chat/events/catalog";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 
@@ -63,6 +63,7 @@ function eventInput(
   outcomes: TaskOutcome[],
   catalog: EventCatalog,
   author: AuthorTrust,
+  fromOutside: boolean,
   openQuestions: ReadonlyArray<{ id: string; title: string }>,
 ): string {
   const guidance = eventGuidance(catalog, event.namespace, event.eventType);
@@ -82,26 +83,21 @@ function eventInput(
     authorText: eventAuthorText(author),
     externalText: event.untrustedText,
     externalTextMaxLength: EVENT_TEXT_MAX_LENGTH,
+    fromOutside,
   });
 }
 
 export async function ingestEventAutomations(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "queue"
-    | "skillDiscovery"
-    | "slackBotTeamIds"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "paths" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    SkillsContext &
+    SlackWorkspaceContext &
+    CoreHooksContext,
   input: unknown,
   options: {
+    admit?: () => Promise<boolean>;
+    author: AuthorTrust;
     nowMs?: number;
     teamId: string;
   },
@@ -120,7 +116,11 @@ export async function ingestEventAutomations(
     slackChannelMessageRunsAutomation(event, task),
   );
   if (tasks.length === 0) return { dispatched: 0 };
-  const author = await resolveEventAuthor(app, event);
+  if (options.admit && !(await options.admit())) return { dispatched: 0 };
+  const { author } = options;
+  const openedBy = await resolveEventAuthor(app, event, event.openedBy);
+  const fromOutside =
+    author.status === "untrusted" || openedBy.status === "untrusted";
   let dispatched = 0;
   const errors: unknown[] = [];
   /* oxlint-disable no-await-in-loop -- Each dispatch takes the shared pending-append index lock, which does not wait. */
@@ -187,7 +187,7 @@ export async function ingestEventAutomations(
         : task.destination;
       const outcomes = effectiveTaskOutcomes(task.outcomes, destination);
       const credentialSubject =
-        task.credentialMode === "creator"
+        task.credentialMode === "creator" && !fromOutside
           ? {
               type: "user" as const,
               userId: task.createdBy.slackUserId,
@@ -198,6 +198,7 @@ export async function ingestEventAutomations(
       await recordEventAutomationRunStarted(db, {
         automation: task,
         dispatchId: eventAutomationDispatchId(idempotencyKey),
+        fromOutside,
         nowMs,
       });
       const dispatch = await dispatchEventAutomation(app, {
@@ -214,6 +215,7 @@ export async function ingestEventAutomations(
             outcomes,
             catalog,
             author,
+            fromOutside,
             await listOpenAutomationQuestions(db, task.id),
           ),
           ...(skill ? { skill } : undefined),

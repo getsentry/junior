@@ -1,4 +1,5 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { AppContext } from "@/app/context-types";
+import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import {
   automationEditSchema,
@@ -10,28 +11,31 @@ import {
   readViewerAutomationSummary,
   ViewerTaskNotFoundError,
 } from "@/automations/read";
-import { mcpAutomation, mcpAutomationSchema } from "../automation";
+import {
+  mcpAutomation,
+  mcpAutomationSchema,
+} from "@/automations/operations/mcp-automation";
 import {
   mcpToolError,
   mcpToolResult,
   type McpToolContext,
-} from "../tool-context";
+} from "@/operations/mcp-tool-context";
 
 const RECENT_RUN_LIMIT = 10;
 
 export function registerGetAutomationTool(
   server: McpServer,
-  { app, user }: McpToolContext,
+  { app, user }: McpToolContext<AppContext>,
 ): void {
   server.registerTool(
     "getAutomation",
     {
       title: "Get automation",
       description: `Get one automation, its exact settings and their revision, and its ${RECENT_RUN_LIMIT} newest runs. Pass the settings kind and revision to updateAutomation.`,
-      inputSchema: {
+      inputSchema: z.object({
         id: z.string().min(1).describe("Automation id from searchAutomations."),
-      },
-      outputSchema: {
+      }),
+      outputSchema: z.object({
         automation: mcpAutomationSchema,
         settings: automationEditSchema.describe(
           "The values that updateAutomation changes, with the revision that a change needs.",
@@ -46,7 +50,7 @@ export function registerGetAutomationTool(
             })
             .strict(),
         ),
-      },
+      }),
       annotations: {
         destructiveHint: false,
         idempotentHint: true,

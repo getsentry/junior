@@ -80,6 +80,7 @@ export interface PluginTaskContext extends PluginContext {
     load(): Promise<PluginRunContext>;
   };
   state: PluginState;
+  tasks: PluginTaskStarter;
   threadId: string;
   turnEvents: PluginTurnEventReader;
   turnId: string;
@@ -88,6 +89,7 @@ export interface PluginTaskContext extends PluginContext {
 export interface PluginSessionTaskDefinition {
   everyTurn?: boolean;
   payload?: undefined;
+  trigger?: "turn_started" | "turn_completed" | "turn_ended";
   run(ctx: PluginTaskContext): Promise<void> | void;
 }
 

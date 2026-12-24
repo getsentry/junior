@@ -1,6 +1,6 @@
 import { type AppContext } from "@/app/context";
 import { setThreadStatus } from "@/threads/sql/stored-status";
-import { turnStartedKey } from "@/threads/turn-keys";
+import { turnStartedKey } from "@/core/turn/started";
 
 export async function recordTurnStart(
   app: AppContext,
@@ -15,7 +15,6 @@ export async function recordTurnStart(
         type: "turn_started",
         turnId,
         inputMessageIds: [`${turnId}:input`],
-        surface: "internal",
       },
     },
   ]);

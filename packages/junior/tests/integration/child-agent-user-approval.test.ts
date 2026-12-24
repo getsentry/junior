@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readRootThread } from "@/chat/child-agents/root-thread";
-import { webActorFromUser } from "@/threads/web-input";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { webActorFromUser } from "@/chat/actor";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import {
   resolveActorIdentityId,
   SYSTEM_IDENTITY_ID,
@@ -51,7 +51,7 @@ async function recordRootMessage(
     ...(message.eventType ? { eventType: message.eventType } : undefined),
     ...(message.source ? { source: message.source } : undefined),
     ...(message.role === "user" && !message.untrusted
-      ? { trustedAuthor: true }
+      ? { trustedAuthor: true as const }
       : undefined),
   };
   await testApp().stores.events.append(threadId, [

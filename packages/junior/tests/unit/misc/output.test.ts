@@ -3,7 +3,7 @@ import { slackOutputPolicy, splitSlackReplyText } from "@/chat/slack/output";
 import {
   ensureBlockSpacing,
   normalizeSlackReplyMarkdown,
-} from "@/chat/slack/mrkdwn";
+} from "@/chat/slack/reply-markdown";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();

@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
+import type { BaseContext } from "@/base-context";
 import {
   definePluginTool,
   PluginToolInputError,
@@ -22,17 +24,17 @@ import {
   todoRef,
   todoRefSchema,
 } from "@/chat/todos/tool-output";
+import { SELF_TODO_ASSIGNEE, type Todo } from "@/chat/todos/types";
+import { isOpenTodoStatus } from "@/db/schema/todo-status";
+import type { ClosedTodoStatus } from "@/db/schema/todo-status";
+import { TODO_STATUSES } from "@/db/schema/todo-status";
 import {
-  isOpenTodoStatus,
-  TODO_STATUSES,
-  SELF_TODO_ASSIGNEE,
-  type ClosedTodoStatus,
-  type Todo,
-} from "@/chat/todos/types";
-import { resolveAssignee, type FindMentionedUserId } from "@/inbox/assignees";
+  resolveAssignee,
+  type FindMentionedUserId,
+} from "@/chat/tool-runtime/assignee";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 
 const MAX_TODOS_PER_CALL = 50;
 
@@ -139,7 +141,7 @@ function outputTodoWithAssignee(todo: Todo) {
 }
 
 async function resolveTodoAssignee(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   context: Pick<ToolRuntimeContext, "threadId">,
   value: string,
   findMentionedUserId: FindMentionedUserId,
@@ -192,7 +194,7 @@ function closedStatus(update: TodoUpdateInput): ClosedTodoStatus {
 }
 
 async function splitParentUpdates(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
   update: TodoUpdateInput[],
 ) {
@@ -209,7 +211,9 @@ async function splitParentUpdates(
 }
 
 async function updateTodos(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   context: Pick<ToolRuntimeContext, "threadId">,
   findMentionedUserId: FindMentionedUserId,
   input: z.output<typeof updateTodosInputSchema>,
@@ -293,7 +297,9 @@ async function updateTodos(
 }
 
 export function createUpdateTodosTool(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   context: Pick<ToolRuntimeContext, "threadId"> | undefined,
   findMentionedUserId: FindMentionedUserId,
 ) {

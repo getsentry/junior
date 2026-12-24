@@ -1,0 +1,5 @@
+[
+  "packages/junior/src/chat/mcp/tool-manager.ts -> packages/junior/src/chat/tool-support/tool-input-error.ts",
+  "packages/junior/src/chat/mcp/tool-result-content.ts -> packages/junior/src/chat/pi/token-estimate.ts",
+  "packages/junior/src/mcp-gateway/provider-session.ts -> packages/junior/src/chat/tool-support/tool-input-error.ts"
+]

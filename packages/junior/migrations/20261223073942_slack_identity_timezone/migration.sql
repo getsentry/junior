@@ -1,0 +1,1 @@
+ALTER TABLE "junior_identities" ADD COLUMN "timezone" text;

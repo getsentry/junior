@@ -1,6 +1,6 @@
 import { defineThreadEvent } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import type { AgentHistoryEntry } from "@/core/history/read";
 
 export const DISTILLATION_REGISTRATION_NAME = "distillation";
@@ -29,7 +29,7 @@ export function fitsObservationLimit(observations: string): boolean {
 }
 
 export async function loadObservations(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   threadId: string,
   historyVersion: number,
 ): Promise<RecordedObservations | undefined> {

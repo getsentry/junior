@@ -9,7 +9,7 @@ import type { AppContext } from "@/app/context";
 import {
   SandboxEgressCredentialError,
   sandboxEgressCredentialLease,
-} from "@/chat/sandbox/egress/credentials";
+} from "@/chat/egress/credentials";
 import type { PluginOAuthConfig } from "@/chat/plugins/types";
 import {
   createTestAppContext,

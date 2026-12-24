@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-sentry",
-  "version": "0.357.0",
+  "version": "0.363.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -29,10 +29,10 @@
     "build": "tsdown",
     "prepack": "pnpm run build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
-    "@sentry/api": "3.2.0",
+    "@sentry/api": "catalog:",
     "@sentry/junior-plugin-api": "workspace:*",
     "mdast-util-from-markdown": "catalog:",
     "mdast-util-gfm": "catalog:",

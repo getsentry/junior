@@ -38,8 +38,8 @@ const call = (name: string, args: Record<string, unknown>) => ({
   text: "",
   toolCalls: [{ name, arguments: args }],
 });
-const searchBudget = call("searchMcpTools", {
-  provider: EVAL_MCP_AUTH_PROVIDER,
+const searchBudget = call("searchTools", {
+  source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
   intent: "look up the budget",
 });
 const listIssues = call("evalOauth_issues", {});
@@ -61,7 +61,7 @@ async function readAuthorization(fixture: Fixture, id: string) {
         { method: "GET" },
       )
     ).json(),
-  ).authorization;
+  ).authorizations?.[0];
 }
 
 async function waitingWebThread(fixture: Fixture) {
@@ -198,7 +198,7 @@ describe("a new message during a sign-in wait", { timeout: 60_000 }, () => {
                 { method: "GET" },
               )
             ).json(),
-          ).authorization;
+          ).authorizations?.[0];
         expect(await readAuthorization()).toBeTruthy();
         await fixture.webMessage({ text: DROP, threadId: id });
         await fixture.drain();

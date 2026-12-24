@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { calculateContextCompactionTriggerTokens } from "@/chat/services/context-budget";
+import { calculateContextCompactionTriggerTokens } from "@/chat/pi/context-budget";
 import {
   messageTexts,
   type AgentPrompt,
@@ -133,7 +133,7 @@ describe("Compaction at a Turn's end", { timeout: 60_000 }, () => {
       expect(events.filter(({ type }) => type === "compaction")).toEqual([]);
       expect(
         events.find(({ type }) => type === "turn_failed")?.payload,
-      ).toMatchObject({ failureCode: "model_execution_failed" });
+      ).toMatchObject({ failureCode: "model_failed" });
       expect(statusTexts().join("\n")).not.toMatch(/compact/i);
     });
   });

@@ -1,4 +1,4 @@
-import { createCachedReport } from "@/api/cached-report";
+import { createCachedReport } from "@/reporting/cached-report";
 import { readThreadStatsFromSql } from "./stats.query";
 import { threadStatsReportSchema } from "./schema/stats";
 

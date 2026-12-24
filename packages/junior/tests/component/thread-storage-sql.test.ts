@@ -8,12 +8,12 @@ import {
   threadEventSchema,
   newThreadEventSchema,
 } from "@/threads/history";
-import { purgeThread } from "@/threads/retention";
+import { purgeThread } from "@/threads/actions/retention";
 import {
   hydrateThreadMessages,
   persistThreadMessageWindow,
 } from "@/threads/messages";
-import { coerceThreadState } from "@/chat/state/thread";
+import { coerceThreadState } from "@/threads/thread-state";
 import { migrateSchema } from "@/threads/sql/migrations";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";
@@ -34,7 +34,7 @@ import {
   recordSkillLoaded,
   recordToolExecutionStarted,
 } from "@/threads/projection";
-import { trimThreadMessages } from "@/chat/services/thread-memory";
+import { trimThreadMessages } from "@/threads/thread-memory";
 import { projectThreadMessages } from "@/threads/message-projection";
 import { recordToolStart } from "@/turn-steps/tool-hooks";
 import { useAppContext } from "../fixtures/app-context";
@@ -101,7 +101,7 @@ it("rejects unknown fields and legacy agent-step writes", () => {
     threadEventDataSchema.safeParse({
       type: "message_metadata_updated",
       messageId: "m1",
-      meta: { imagesHydrated: true },
+      meta: { replied: true },
     }).success,
   ).toBe(false);
   expect(

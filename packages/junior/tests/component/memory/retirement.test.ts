@@ -185,6 +185,8 @@ function taskContext(args: {
         return run;
       },
     },
+    tasks: { async start() {} },
+    threadId: runtime.threadId,
     state: {
       async delete(key) {
         values.delete(key);
@@ -202,7 +204,6 @@ function taskContext(args: {
         return { acquired: true, value: await callback() };
       },
     },
-    threadId: run.threadId,
     turnEvents: {
       async list({ eventName }) {
         if (eventName !== "memories_recalled" || !args.recalledIds) return [];

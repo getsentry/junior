@@ -8,7 +8,7 @@ import {
   requestAttachmentDeletion,
   storeAttachment,
 } from "@/chat/attachments/store";
-import { matchSlackAttachments } from "@/chat/slack/attachments";
+import { matchSlackAttachments } from "@/chat/attachments/slack-records";
 import { urlAttachmentId } from "@/threads/message-links";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";
@@ -42,6 +42,19 @@ describe("url Attachments", () => {
           mimeType: "image/png",
         },
         nowMs,
+        storage,
+      });
+      await storeAttachment({
+        threadId,
+        db: testApp().sql,
+        file: {
+          bytes: 5,
+          deferred: true,
+          filename: "unopened.png",
+          mimeType: "image/png",
+          source: { id: "F0UNOPENED", provider: "slack" },
+        },
+        nowMs: nowMs + 1,
         storage,
       });
       await testApp().stores.events.append(threadId, [

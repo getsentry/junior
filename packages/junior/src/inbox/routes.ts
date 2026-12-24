@@ -1,20 +1,21 @@
 import { Hono } from "hono";
-import { jsonResponse } from "@/api/http";
-import type { JuniorApiEnv } from "@/api/route";
-import { apiErrorSchema } from "@/api/schema/response";
+import { jsonResponse } from "@/operations/http";
+import type { JuniorApiEnv } from "@/operations/route-env";
+import { apiErrorSchema } from "@/operations/schema/response";
 import {
   inboxItemActionSchema,
   inboxItemParamsSchema,
   inboxItemSchema,
 } from "@/inbox/schema";
-import { validateRequest } from "@/api/validation";
-import { requireViewer } from "@/api/viewer";
-import { inboxItemReaderForUser } from "@/inbox/access";
-import { actOnInboxItem, InboxItemActionError } from "@/inbox/actions";
+import { validateRequest } from "@/operations/validation";
+import { requireViewer } from "@/operations/viewer";
+import { inboxItemReaderForUser } from "@/inbox-items/access";
+import { actOnInboxItem } from "@/inbox/actions";
+import { InboxItemActionError } from "@/inbox-items/action-error";
 import type { InboxItemDelivery } from "@/inbox/changes";
-import { clearInboxWakeReasons } from "@/inbox/snoozes/store";
-import type { OperationServices } from "@/api/operation";
-import { INBOX_ITEM_ERROR_STATUS } from "./actions";
+import { clearInboxWakeReasons } from "@/inbox-items/snoozes";
+import type { OperationServices } from "@/operations/operation";
+import { INBOX_ITEM_ERROR_STATUS } from "@/inbox-items/action-error";
 import { inboxItemPayloads } from "./payload";
 
 function actionErrorResponse(error: unknown): Response {

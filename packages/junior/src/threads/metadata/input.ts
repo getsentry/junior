@@ -1,12 +1,14 @@
-import type { AppContext } from "@/app/context-types";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { CodeChangeState } from "@sentry/junior-plugin-api";
 import { arrayContains, eq } from "drizzle-orm";
 import type { ThreadReportEvent } from "@/threads/schema/thread";
 import { readThreadEventPage } from "@/threads/event-page";
-import { annotationLabel } from "@/api/objects/live-annotations";
-import { codeChangeUrl } from "@/chat/code/links";
+import { annotationLabel } from "@/chat/object-cards/live-annotations";
+import { codeChangeUrl } from "@/chat/plugins/code-links";
 import { createSqlStore } from "@/threads/sql/store";
-import { listThreadAnnotations } from "@/chat/plugins/annotations";
+import { listThreadAnnotations } from "@/threads/annotations";
 import { juniorCodeChanges, juniorCodeRepositories } from "@/db/schema";
 import {
   transcriptEntriesFromReportEvents,
@@ -33,10 +35,8 @@ export type ThreadMetadataInput = {
 };
 
 async function readReportEventsThrough(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   throughSeq: number,
 ): Promise<ThreadReportEvent[]> {
@@ -61,10 +61,9 @@ async function readReportEventsThrough(
 }
 
 export async function threadMetadataInputFromSql(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   throughSeq: number,
 ): Promise<ThreadMetadataInput> {

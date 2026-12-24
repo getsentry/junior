@@ -1,17 +1,22 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { TurnStepsContext } from "@/chat/core-hooks/engine-app-context";
+import type { BaseContext } from "@/base-context";
 import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
 import { randomUUID } from "node:crypto";
-import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
-import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
+import type {
+  AssistantMessage,
+  ThinkingLevel,
+} from "@earendil-works/pi-ai/compat";
+import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/blocked-report";
 import { logInfo, logWarn, withSpan } from "@/chat/logging";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import type { ToolDefinitionsKey } from "@/chat/tool-support/registry";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { metrics } from "@/chat/sentry";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
-import type { ThinkingLevel } from "@earendil-works/pi-ai/compat";
 import { mapBounded } from "@/fan-out";
-import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
+import { estimateRequestOverheadTokens } from "@/chat/pi/token-estimate";
 import { usdToMicroUsd } from "@/db/micro-usd";
 import {
   chooseIdleCompaction,
@@ -34,6 +39,7 @@ import {
 import {
   definitionsChanged,
   publishDefinitions,
+  type ToolDefinitionsSource,
   type IdleDefinitions,
 } from "./definitions";
 import { sendCacheWarmingHorizon } from "./horizon";
@@ -148,7 +154,7 @@ const snapshotAttributes = (size: SnapshotSize) => ({
 });
 
 async function scheduleWarmup(
-  app: Pick<AppContext, "config" | "queue">,
+  app: Pick<BaseContext, "config" | "queue">,
   message: Omit<
     Extract<CacheWarmupMessage, { kind: "warmup" }>,
     "cacheExpiresAtMs"
@@ -199,24 +205,16 @@ async function recordGap(
 }
 
 async function startIdlePeriod(
-  app: Pick<
-    AppContext,
-    | "builtSystemPrompts"
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "paths"> &
+    Pick<ThreadsContext, "stores"> &
+    PluginsContext &
+    Pick<TurnStepsContext, "builtSystemPrompts">,
   state: ConnectedState,
   threadId: string,
   request: ModelRequest,
   message: AssistantMessage,
   turn: CacheWarmingTurn & Pick<GapSegmentInput, "endedTurns">,
-  definitionsKey: ToolDefinitionsKey,
+  definitionsSource: ToolDefinitionsSource,
   turnEnding: TurnEnding,
 ): Promise<IdlePeriod | undefined> {
   const { watches, waitingOn } = await readPendingWork(
@@ -231,7 +229,7 @@ async function startIdlePeriod(
     generation: randomUUID(),
     sinceMs: request.startedAtMs,
   };
-  const definitions = await publishDefinitions(app, state, definitionsKey);
+  const definitions = await publishDefinitions(app, state, definitionsSource);
   const prefixTokens = cachedPrefixTokens(message);
   const ttlMs = cacheTtlMs(request);
   if (ttlMs === undefined || prefixTokens < MIN_WARMUP_PREFIX_TOKENS) {
@@ -317,7 +315,7 @@ async function startIdlePeriod(
 }
 
 async function recordSavings(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   idle: IdlePeriod,
   request: ModelRequest,
   message: AssistantMessage,
@@ -349,22 +347,13 @@ async function recordSavings(
 }
 
 export async function recordModelCall(
-  app: Pick<
-    AppContext,
-    | "builtSystemPrompts"
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "queue"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue" | "paths"> &
+    Pick<ThreadsContext, "stores"> &
+    PluginsContext &
+    Pick<TurnStepsContext, "builtSystemPrompts">,
   threadId: string,
   turn: CacheWarmingTurn,
-  definitionsKey: ToolDefinitionsKey,
+  definitionsSource: ToolDefinitionsSource,
   request: ModelRequest,
   message: AssistantMessage,
   turnEnding: TurnEnding | undefined,
@@ -403,7 +392,7 @@ export async function recordModelCall(
         request,
         message,
         { ...turn, endedTurns },
-        definitionsKey,
+        definitionsSource,
         turnEnding,
       )
     : undefined;
@@ -433,7 +422,7 @@ export async function recordModelCall(
 }
 
 export async function stopIdleWarmups(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   threadId: string,
 ): Promise<void> {
   try {
@@ -456,17 +445,10 @@ export interface CacheWarmingTurn {
 }
 
 export async function runCacheWarmup(
-  app: Pick<
-    AppContext,
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-    | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations"> &
+    GatewayProvidersContext,
   message: CacheWarmupMessage,
 ): Promise<void> {
   const { threadId } = message;

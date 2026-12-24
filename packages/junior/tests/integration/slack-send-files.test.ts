@@ -6,16 +6,16 @@ import type { AttachmentWrite } from "@/chat/attachments/storage";
 import { pauseThreadDelivery } from "@/threads/delivery-pause";
 import { migrateSchema } from "@/threads/sql/migrations";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack/ids";
+import { parseSlackChannelId, parseSlackTeamId } from "@/chat/slack-format/ids";
 import { createSlackSendFilesTool } from "@/chat/slack/tools/send-files";
 import type {
   SlackPostTarget,
   SlackToolContext,
-} from "@/chat/slack/tool-support/context";
-import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+} from "@/chat/tool-runtime/slack-context";
+import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { readSandboxFileUpload } from "@/chat/sandbox/file-uploads";
-import type { ToolState } from "@/chat/tool-support/types";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import { juniorAttachments } from "@/db/schema";
 import { createJuniorSqlFixture } from "../fixtures/sql";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";

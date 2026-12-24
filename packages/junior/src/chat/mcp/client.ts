@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Client } from "@modelcontextprotocol/sdk/client";
 import {
@@ -92,12 +92,12 @@ export class PluginMcpClient {
   private listedTools?: ListedTool[] | undefined;
   private readonly resourceHost?: string | undefined;
 
-  private readonly app: Pick<AppContext, "config" | "sql" | "state">;
+  private readonly app: Pick<BaseContext, "config" | "sql" | "state">;
   private readonly plugin: PluginDefinition;
   private readonly options: PluginMcpClientOptions;
 
   constructor(
-    app: Pick<AppContext, "config" | "sql" | "state">,
+    app: Pick<BaseContext, "config" | "sql" | "state">,
     plugin: PluginDefinition,
     options: PluginMcpClientOptions = {},
   ) {

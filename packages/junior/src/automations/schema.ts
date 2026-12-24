@@ -1,10 +1,10 @@
 import { scheduleIntentSchema } from "@/automations/schedules/schedule-intent";
-import { scheduledAutomationSchema } from "@/automations/schedules/types";
+import { scheduledAutomationSchema } from "@/db/scheduled-automation";
 import {
   eventAutomationPrincipalSchema,
   eventAutomationSchema,
   eventAutomationTriggerSchema,
-} from "@/automations/events/types";
+} from "@/db/event-automation";
 import { automationKindEditSchema } from "@/automations/edit-schema";
 import {
   eventMatchFieldsSchema,
@@ -14,12 +14,12 @@ import {
   type EventTriggerDescription,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
-import { nextCursorSchema } from "../api/schema/page";
+import { nextCursorSchema } from "../operations/schema/page";
 import {
   automationSkillNameSchema,
   automationTaskSchema,
-} from "@/automations/task";
-import { actorIdentitySchema } from "../threads/schema/thread";
+} from "@/db/automation-task";
+import { actorIdentitySchema } from "@/chat/identities/schema/actor-identity";
 
 const automationDestinationSchema = z
   .object({

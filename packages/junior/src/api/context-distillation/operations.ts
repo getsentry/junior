@@ -1,20 +1,20 @@
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   isDistillationAvailable,
   readDistillationPreference,
   saveDistillationPreference,
 } from "@/chat/distillation/preference";
-import { throwApiError } from "../http";
+import { throwApiError } from "@/operations/http";
 import {
   defineOperation,
   readAnnotations,
   type SignedInOperation,
   writeAnnotations,
-} from "../operation";
-import { contextDistillationSchema } from "../schema/context-distillation";
+} from "@/operations/operation";
+import { contextDistillationSchema } from "@/chat/distillation/schema";
 
-function requireAvailable(app: AppContext): void {
+function requireAvailable(app: Pick<BaseContext, "config">): void {
   if (!isDistillationAvailable(app)) {
     throwApiError(404, "Resource not found.");
   }

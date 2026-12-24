@@ -1,3 +1,4 @@
+import { slackFileTarget } from "@/chat/slack/channel-audience";
 import { addListItems } from "@/chat/slack/tool-support/list/api";
 import { slackListIdParam } from "@/chat/slack/tool-support/list/params";
 import {
@@ -9,7 +10,7 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { createOperationKey } from "@/chat/tool-support/idempotency";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolState } from "@/chat/tool-support/types";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import { SLACK_TOOL_SOURCE } from "@/chat/slack/tool-support/tool-source";
 import type { AppContext } from "@/app/context-types";
 
@@ -49,6 +50,9 @@ export function createSlackListAddItemsTool(
 ) {
   return zodTool({
     ...slackListAddItemsToolDefinition,
+    guardian: async ({ list_id }) => ({
+      target: await slackFileTarget(app, "list", list_id),
+    }),
     execute: async ({ list_id, items, assignee_user_id, due_date }) => {
       const parsedAssigneeUserId =
         assignee_user_id === undefined

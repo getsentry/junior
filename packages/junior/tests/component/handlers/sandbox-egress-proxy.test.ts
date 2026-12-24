@@ -18,15 +18,15 @@ import {
   buildSandboxEgressNetworkPolicy,
   matchesSandboxEgressDomain,
   resolveSandboxCommandEnvironment,
-} from "@/chat/sandbox/egress/policy";
+} from "@/chat/egress/policy";
 import {
   isVercelSandboxEgressRequest,
   proxyVercelSandboxEgressRequest,
-} from "@/chat/sandbox/egress/vercel";
-import { createSandboxEgressCredentialToken } from "@/chat/sandbox/egress/session";
-import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/sandbox/egress/proxy-path";
+} from "@/chat/egress/vercel";
+import { createSandboxEgressCredentialToken } from "@/chat/egress/session";
+import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/egress/proxy-path";
 import type { CredentialSubject } from "@/chat/credentials/context";
-import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
+import type { SandboxEgressTracePropagationConfig } from "@/chat/egress/tracing";
 import { ALL } from "@/handlers/sandbox-egress-proxy";
 import type { InlinePluginManifestDefinition } from "@/chat/plugins/types";
 import {

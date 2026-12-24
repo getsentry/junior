@@ -12,8 +12,8 @@ import {
 import { juniorAutomationRuns } from "./automation-runs";
 import { juniorDestinations } from "./destinations";
 import { juniorIdentities } from "./identities";
-import type { EventAutomationRecord } from "@/automations/events/types";
-import type { ScheduledAutomationRecord } from "@/automations/schedules/types";
+import type { EventAutomationRecord } from "@/db/event-automation";
+import type { ScheduledAutomationRecord } from "@/db/scheduled-automation";
 
 export function automationSearchDocument(table: {
   identifier: AnyPgColumn;

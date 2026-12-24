@@ -1,5 +1,6 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import {
   DISTILLATION_REGISTRATION_NAME,
   observationsRecordedEvent,
@@ -8,7 +9,7 @@ import { observeCompletedTurn } from "./observe";
 import { distillationTurnStartSummary } from "./turn-start";
 
 export function distillationRegistration(
-  app: Pick<AppContext, "config" | "sql" | "stores">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<ThreadsContext, "stores">,
 ): PluginRegistration {
   return {
     manifest: {

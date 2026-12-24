@@ -1,4 +1,4 @@
-import type { ScheduledAutomationPrincipal } from "./types";
+import type { ScheduledAutomationPrincipal } from "@/db/scheduled-automation";
 
 const SLACK_USER_ID_PATTERN = /^[UW][A-Z0-9]{5,}$/;
 

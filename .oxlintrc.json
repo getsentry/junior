@@ -224,7 +224,7 @@
       "files": [
         "packages/junior/src/chat/cache-warming/recorder.ts",
         "packages/junior/src/chat/pi/chat-span.ts",
-        "packages/junior/src/chat/sandbox/egress/vercel.ts"
+        "packages/junior/src/chat/egress/vercel.ts"
       ],
       "rules": {
         "junior/no-service-fallback": "off"
@@ -254,14 +254,14 @@
     },
     {
       "files": [
-        "packages/junior/src/api/html.ts",
+        "packages/junior/src/html-page.ts",
         "packages/junior/src/artifacts/preview-page.ts",
         "packages/junior/src/api/acp/authorization-page.ts",
         "packages/junior/src/api/oauth/consent-page.ts",
         "packages/junior/src/api/oauth/page.ts",
-        "packages/junior/src/handlers/oauth-html.ts",
+        "packages/junior/src/callback-page.ts",
         "packages/junior/src/chat/slack/tool-support/canvas/html.ts",
-        "packages/junior/src/chat/slack/mrkdwn.ts",
+        "packages/junior/src/chat/slack-format/mrkdwn.ts",
         "packages/junior-google/src/setup-routes.ts"
       ],
       "rules": {
@@ -396,7 +396,7 @@
       "files": [
         "packages/junior/src/chat/pi/**",
         "packages/junior/src/chat/core-model.ts",
-        "packages/junior/src/chat/plugins/model.ts"
+        "packages/junior/src/chat/plugin-hooks/model.ts"
       ],
       "rules": {
         "no-restricted-imports": "off"

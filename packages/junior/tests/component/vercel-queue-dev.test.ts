@@ -1,4 +1,4 @@
-import { getRegistrations } from "@/chat/plugins/hooks/registry";
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { http, HttpResponse, passthrough } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AppContext } from "@/app/context";
@@ -269,8 +269,8 @@ describe("Turn wake Vercel queue integration", () => {
     const engineCtx = createEngineContext(configured);
     const callback = engineCtx.queue.createCallback(
       await turnWakeConsumer(engineCtx, {
+        listToolDefinitions: staticToolDefinitions,
         app: configured,
-        registrations: getRegistrations(configured),
         client: (wrapSend) => createGatewayModelClient(configured, wrapSend),
         bot: configured.config.bot,
         delivery: createRecordingDelivery().delivery,
@@ -279,7 +279,7 @@ describe("Turn wake Vercel queue integration", () => {
             client,
             definitions: [],
             onSilentEnd: () => Promise.resolve([]),
-            waitBeforeRequest: () => Promise.resolve(undefined),
+            beforeRequest: () => Promise.resolve(),
             afterReply: () => Promise.resolve([]),
             close: () => {},
           }),

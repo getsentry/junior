@@ -1,5 +1,9 @@
-import type { AppContext } from "@/app/context-types";
-import type { OwnedObjectAnnotation } from "@sentry/junior-plugin-api";
+import type { BaseContext } from "@/base-context";
+import type {
+  OwnedObjectAnnotation,
+  PluginMcpConfig,
+  PluginRegistration,
+} from "@sentry/junior-plugin-api";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import {
@@ -16,18 +20,14 @@ import {
   setSpanAttributes,
   withSpan,
 } from "@/chat/logging";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import { toGenAiPayloadMetadata } from "@/chat/thread-privacy";
 import {
-  serviceAccountAllows,
   serviceAccountOnly,
-} from "@/chat/credentials/service-account";
-import type {
-  PluginMcpConfig,
-  PluginRegistration,
-} from "@sentry/junior-plugin-api";
+  serviceAccountAllows,
+} from "@/chat/plugins/service-account-rules";
 import type { PluginDefinition } from "@/chat/plugins/types";
-import { unlistedGuardianTools } from "@/chat/plugins/hooks/registry";
+import { unlistedGuardianTools } from "@/chat/plugins/guardian-tools";
 import { toolErrorReason } from "@/chat/tool-support/tool-input-error";
 import { FAN_OUT_CONCURRENCY } from "@/fan-out";
 import {
@@ -41,6 +41,7 @@ import {
   getMcpAwareErrorType,
   getMcpProviderErrorAttributes,
   McpServiceAccountRequiredError,
+  McpServiceAccountToolError,
   McpToolError,
   McpToolResultError,
 } from "./errors";
@@ -226,11 +227,11 @@ export class McpToolManager {
   private readonly toolsByProvider = new Map<string, ManagedMcpTool[]>();
   private readonly forgottenClients: PluginMcpClient[] = [];
 
-  private readonly app: Pick<AppContext, "config" | "sql" | "state">;
+  private readonly app: Pick<BaseContext, "config" | "sql" | "state">;
   private readonly options: McpToolManagerOptions;
 
   constructor(
-    app: Pick<AppContext, "config" | "sql" | "state">,
+    app: Pick<BaseContext, "config" | "sql" | "state">,
     plugins: PluginDefinition[],
     options: McpToolManagerOptions = {},
   ) {
@@ -261,6 +262,10 @@ export class McpToolManager {
         description: plugin.manifest.description,
         active: this.activeProviders.has(provider),
       }));
+  }
+
+  isAuthorizationPending(provider: string): boolean {
+    return this.authorizationPendingProviders.has(provider);
   }
 
   async activateProvider(
@@ -485,8 +490,9 @@ export class McpToolManager {
       ? undefined
       : await this.options.authProviderFactory?.(plugin);
     if (!authProvider) {
-      throw new McpToolError(
-        `${plugin.manifest.displayName} tool ${tool.name} is not available: the shared ${plugin.manifest.displayName} account cannot use it`,
+      throw new McpServiceAccountToolError(
+        plugin.manifest.displayName,
+        tool.name,
       );
     }
     const actorClient = this.newClient(plugin, authProvider);
@@ -731,7 +737,7 @@ export class McpToolManager {
   }
 
   getResolvedActiveTools(
-    options: { provider?: string } = {},
+    options: { provider?: string; withWrapped?: boolean } = {},
   ): ManagedMcpTool[] {
     const resolved: ManagedMcpTool[] = [];
 
@@ -745,7 +751,7 @@ export class McpToolManager {
       );
       resolved.push(
         ...(this.toolsByProvider.get(provider) ?? []).filter(
-          (tool) => !wrappedTools.has(tool.rawName),
+          (tool) => options.withWrapped || !wrappedTools.has(tool.rawName),
         ),
       );
     }

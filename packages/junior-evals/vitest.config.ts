@@ -25,6 +25,7 @@ export default defineConfig({
       "@": path.resolve(juniorPackageRoot, "src"),
       "@sentry/junior-github": pluginSource("junior-github"),
       "@sentry/junior-google": pluginSource("junior-google"),
+      "@sentry/junior-mcp-gateway": pluginSource("junior-mcp-gateway"),
       "@sentry/junior-plugin-api": path.resolve(
         pluginApiPackageRoot,
         "src/index.ts",

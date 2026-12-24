@@ -16,11 +16,11 @@ import {
   juniorThreads,
   juniorMessageAttachments,
 } from "@/db/schema";
-import type { SandboxFileUpload } from "@/chat/sandbox/file-uploads";
+import type { SandboxFileUpload } from "@/chat/attachments/sandbox-file-upload";
 import {
   threadDetailTouch,
   touchThreadDetail,
-} from "@/threads/sql/detail-version";
+} from "@/db/thread-detail-version";
 import { mapBounded } from "@/fan-out";
 import {
   AttachmentSourceUnavailableError,
@@ -292,6 +292,34 @@ async function reuseLiveAttachment(args: {
   return { id: args.id };
 }
 
+async function storeUnopenedAttachment(args: {
+  db: JuniorSqlDatabase;
+  file: WritableAttachmentFile;
+  id: string;
+  storage: AttachmentStorage;
+  threadId: string;
+}): Promise<void> {
+  const { db, file, id, storage, threadId } = args;
+  const attachment = await readLiveAttachment({
+    attachmentId: id,
+    threadId,
+    db,
+  });
+  if (!attachment?.source) throw new Error(`Attachment ${id} has no source`);
+  await storeDeferredAttachment({
+    attachment: { ...attachment, source: attachment.source },
+    db,
+    file:
+      "data" in file
+        ? {
+            bytes: file.data.byteLength,
+            open: async () => bufferBody(file.data),
+          }
+        : file,
+    storage,
+  });
+}
+
 export async function storeAttachment(args: {
   threadId: string;
   db: JuniorSqlDatabase;
@@ -339,6 +367,9 @@ export async function storeAttachment(args: {
     }
     if (existing.deleteRequestedAt === null) {
       await assertThreadNotPurged(args.db, args.threadId);
+      if (existing.storageKey === null && !("deferred" in args.file)) {
+        await storeUnopenedAttachment({ ...args, id, file: args.file });
+      }
       return { id: existing.id };
     }
   }

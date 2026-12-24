@@ -3,9 +3,8 @@ import { desc, eq } from "drizzle-orm";
 import type { Context } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AppContext } from "@/app/context";
-import { coreRegistrations } from "@/chat/plugins/core-registrations";
-import { processPluginTask } from "@/chat/plugins/task-runner";
-import { estimateMessagesTokens } from "@/chat/services/token-estimate";
+import { processPluginTask } from "@/turn-steps/plugin-task-runner";
+import { estimateMessagesTokens } from "@/chat/pi/token-estimate";
 import { appendAgentHistory } from "@/core/history/write";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
@@ -17,10 +16,7 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import { turnCompaction } from "@/turn-steps/compaction";
-import {
-  contextProvenance,
-  instructionProvenanceFor,
-} from "@/threads/provenance";
+import { contextProvenance, instructionProvenanceFor } from "@/chat/provenance";
 import { installGateway } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { patchConfig } from "../fixtures/config";
@@ -203,7 +199,6 @@ function turnStartStep(app: AppContext, requests: Context[]): Step {
     beforeModelCall: turnCompaction({
       app,
       client,
-      registrations: coreRegistrations(app),
       bot: { contextWindowTokens: 1_000_000 },
     }),
   };

@@ -6,8 +6,11 @@ import {
   text,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import type { InboxItemNoticeRequest, InboxItemRequest } from "@/inbox/request";
-import type { UserInputAnswer } from "@/inbox/user-input-request";
+import type {
+  InboxItemNoticeRequest,
+  InboxItemRequest,
+} from "@/questions/request";
+import type { UserInputAnswer } from "@/questions/user-input-request";
 import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";

@@ -63,18 +63,18 @@ describe("guardianMessages", () => {
         from: "context",
         text: "[The agent of Thread conv-lead sent this brief:]",
       },
-      { from: "instruction", text, brief: true },
+      { from: "instruction", text },
     ]);
   });
 
   it("keeps the whole input when it holds more than agent messages", () => {
     const input = `${agentMessage("Close #301.")}\nextra`;
     expect(guardianMessages(proposal(input))).toEqual([
-      { from: "instruction", text: input, brief: true },
+      { from: "instruction", text: input },
     ]);
   });
 
-  it("marks a parent agent's briefs, and only them, in a Run that it started", () => {
+  it("gives a child agent the root Thread's people and its brief as instructions", () => {
     const base = proposal("Fix it and open a PR. Keep the API unchanged.");
     const child: ToolActionProposal = {
       ...base,
@@ -88,19 +88,18 @@ describe("guardianMessages", () => {
       },
     };
     expect(guardianMessages(child)).toEqual([
-      { from: "instruction", text: "Fix the export timeout.", brief: true },
+      { from: "instruction", text: "Fix the export timeout." },
       { from: "instruction", text: "don't merge it yet" },
       {
         from: "instruction",
         text: "Fix it and open a PR. Keep the API unchanged.",
-        brief: true,
       },
     ]);
   });
 
   it("makes the Watch intent the instruction and labels the Event author", () => {
     const person = { platform: "slack", teamId: "T1", userId: "U1" } as const;
-    const event = (byCreator: boolean, verified: boolean, person = true) => ({
+    const event = (verified: boolean, person = true) => ({
       instructions: "Maintain acme/app#1. Fix review feedback and push.",
       about: "GitHub PR acme/app#1",
       trustedSummary: "A review comment was posted.",
@@ -109,21 +108,19 @@ describe("guardianMessages", () => {
         verified,
         ...(person ? { authorId: "U2" } : undefined),
       },
-      ...(byCreator ? { authorIsCreator: true as const } : undefined),
     });
     const lines = (
       creator: NonNullable<ToolActionProposal["context"]["watch"]>["creator"],
-      byCreator: boolean,
       verified: boolean,
       person = true,
     ) =>
       guardianMessages(
         watchProposal({
           creator,
-          events: [event(byCreator, verified, person)],
+          events: [event(verified, person)],
         }),
       );
-    expect(lines({ actor: person, plugin: "github" }, false, true)).toEqual([
+    expect(lines({ actor: person, plugin: "github" }, true)).toEqual([
       {
         from: "instruction",
         text: "Watch intent (github plugin): Maintain acme/app#1. Fix review feedback and push.",
@@ -134,12 +131,8 @@ describe("guardianMessages", () => {
       },
       { from: "instruction", text: "rename the flag" },
     ]);
-    expect(lines({ actor: person }, true, true).at(-1)?.from).toBe(
-      "instruction",
-    );
+    expect(lines({ actor: person }, true).at(-1)?.from).toBe("instruction");
+    expect(lines({ actor: person }, false).at(-1)?.from).toBe("context");
     expect(lines({ actor: person }, true, false).at(-1)?.from).toBe("context");
-    expect(lines({ actor: person }, false, true, false).at(-1)?.from).toBe(
-      "context",
-    );
   });
 });

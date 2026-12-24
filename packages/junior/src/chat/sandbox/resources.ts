@@ -1,7 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 export function getSandboxResources(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   workspace?: {
     vcpus: number | null;
   },

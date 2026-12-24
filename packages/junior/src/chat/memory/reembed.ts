@@ -14,12 +14,13 @@ import {
   juniorMemoryMemories,
 } from "@/db/schema/memory";
 import { refreshEmbeddings, type EmbeddingRefresh } from "@/db/embeddings";
+import { withStatementTimeout } from "@/db/statement-timeout";
 import {
   EMBEDDING_METRIC,
   hashEmbeddedContent,
   type MemoryEmbeddingProvider,
 } from "./embedding";
-import { MEMORY_EMBEDDING_DIMENSIONS } from "./types";
+import { MEMORY_EMBEDDING_DIMENSIONS } from "@/db/memory";
 import { normalizeContent, type MemoryDb } from "./store";
 
 async function listMissingVectors(args: {
@@ -64,10 +65,7 @@ async function listMissingVectors(args: {
     )
     .orderBy(asc(juniorMemoryMemories.id))
     .limit(args.limit);
-  return await args.db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT set_config('statement_timeout', ${String(args.timeoutMs)}, true)`,
-    );
+  return await withStatementTimeout(args.db, args.timeoutMs, async (tx) => {
     return await tx
       .select({
         content: juniorMemoryMemories.content,

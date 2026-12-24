@@ -8,12 +8,16 @@ import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   PERSON_TEXT,
   SPARE_STEPS,
+  calls,
   rootResults,
   startAgent,
 } from "../fixtures/agent-teams";
+import { heldReply } from "../fixtures/ai-gateway";
 import { createEngineFixture, type ThreadEvent } from "../fixtures/engine";
+import { evalOAuthPlugin } from "../fixtures/eval-oauth-plugin";
 import { mockGuardianModel } from "../fixtures/guardian-model";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
+import { TEST_USER_ID } from "../fixtures/slack/factories/ids";
 import {
   objectLinks,
   ticket,
@@ -171,6 +175,88 @@ describe("Reply cards", { timeout: 60_000 }, () => {
         replyCardRefs(await fixture.events(fixture.threadId(THREAD_TS))),
       ).toEqual([undefined, [ticketRef]]);
     });
+
+    it("posts a child's card with the reply after a sign-in when the result's own Turn ends without a reply", async () => {
+      mockGuardianModel(["allow", "allow"]);
+      vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
+      vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
+      const fixture = await createEngineFixture({
+        plugins: [ticketsPlugin, evalOAuthPlugin],
+      });
+      fixture.model.reply(
+        calls(startAgent({ task: "TASK-CARD." }), {
+          name: "evalOauth_issues",
+          arguments: {},
+        }),
+        call("noReply", {}),
+        DONE,
+        ...SPARE_STEPS,
+      );
+      fixture.model.replyIn(
+        "TASK-CARD",
+        call("tickets_file", {}),
+        call("reportBlocked", { missing: "A person." }),
+        ...SPARE_STEPS,
+      );
+      await fixture.mention({ text: "File the ticket.", ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
+      await fixture.drain();
+      expect(fixture.slackPosts(THREAD_TS)).not.toContain(CARD_POST);
+
+      const [link] = slackApiOutbox.authorizationLinks(TEST_USER_ID);
+      await fixture.approve(link!);
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(CARD_POST);
+      expect(
+        replyCardRefs(await fixture.events(fixture.threadId(THREAD_TS))),
+      ).toEqual([undefined, [ticketRef]]);
+    });
+
+    it("posts the cards of two children whose results start one Turn, oldest result first", async () => {
+      mockGuardianModel(["allow", "allow", "allow", "allow"]);
+      const fixture = await createEngineFixture({ plugins: [ticketsPlugin] });
+      const slow = heldReply(call("tickets_file", { key: "TICKET-2" }));
+      fixture.model.reply(
+        calls(
+          startAgent({ task: "TASK-FAST." }),
+          startAgent({ task: "TASK-SLOW." }),
+        ),
+        "Started.",
+        DONE,
+        ...SPARE_STEPS,
+      );
+      const blocked = call("reportBlocked", { missing: "A person." });
+      fixture.model.replyIn(
+        "TASK-FAST",
+        call("tickets_file", {}),
+        blocked,
+        ...SPARE_STEPS,
+      );
+      fixture.model.replyIn("TASK-SLOW", slow.step, blocked, ...SPARE_STEPS);
+      const root = fixture.threadId(THREAD_TS);
+      const released = vi
+        .waitFor(
+          async () => {
+            expect(
+              (await fixture.events(root)).map(({ type }) => type),
+            ).toContain("subagent_ended");
+          },
+          { timeout: 10_000 },
+        )
+        .then(() => slow.release());
+      await fixture.mention({ text: "File the tickets.", ts: THREAD_TS });
+      await fixture.drain();
+      await released;
+      await fixture.advanceTime((2 * DEFAULT_EVENT_WAIT_MS) / 1000);
+      await fixture.drain();
+
+      expect(replyCardRefs(await fixture.events(root))).toEqual([
+        undefined,
+        [ticketRef, { ...ticketRef, key: "TICKET-2" }],
+      ]);
+    });
   });
 
   describe("agent-teams:spawn-thread-card", () => {
@@ -230,8 +316,8 @@ describe("Reply cards", { timeout: 60_000 }, () => {
         plugins: [mcpTicketsPlugin],
       });
       fixture.model.reply(
-        call("searchMcpTools", { provider: "tickets", intent: "file it" }),
-        call("callMcpTool", { tool_name: "mcp__tickets__file", arguments: {} }),
+        call("searchTools", { source: "mcp:tickets", intent: "file it" }),
+        call("executeTool", { tool_name: "mcp__tickets__file", arguments: {} }),
         DONE,
       );
       await fixture.mention({ text: "File the ticket.", ts: THREAD_TS });
@@ -257,8 +343,8 @@ describe("Reply cards", { timeout: 60_000 }, () => {
       });
       const fixture = await createEngineFixture({ plugins: [failingPlugin] });
       fixture.model.reply(
-        call("searchMcpTools", { provider: "tickets", intent: "file it" }),
-        call("callMcpTool", { tool_name: "mcp__tickets__file", arguments: {} }),
+        call("searchTools", { source: "mcp:tickets", intent: "file it" }),
+        call("executeTool", { tool_name: "mcp__tickets__file", arguments: {} }),
         DONE,
       );
       await fixture.mention({ text: "File the ticket.", ts: THREAD_TS });

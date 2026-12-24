@@ -5,9 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 import { migrateSchema } from "@/threads/sql/migrations";
 import type { JuniorSqlMigrationExecutor } from "@/db/db";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
+import { createAppSql } from "@/chat/db";
+import { loadConfig } from "@/config";
 import { juniorThreadEvents, juniorSqlSchema as schema } from "@/db/schema";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { projectThreadEvents } from "@/chat/pi/thread-events";
+import { projectThreadEvents } from "@/threads/pi-messages";
 import {
   buildJuniorSqlThread,
   createEmptyJuniorPostgresFixture,
@@ -19,7 +21,6 @@ import {
   insertLegacyThread,
   insertLegacyThreadEvent,
   RETIRED_INBOX_ITEM_COLUMNS,
-  RETIRED_THREAD_COLUMNS,
 } from "../fixtures/thread-sql-migrations";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -485,12 +486,6 @@ ORDER BY c.table_name ASC, c.ordinal_position ASC
           (column) => !RETIRED_INBOX_ITEM_COLUMNS.includes(column),
         ),
       );
-      actual.set(
-        "junior_threads",
-        (actual.get("junior_threads") ?? []).filter(
-          (column) => !RETIRED_THREAD_COLUMNS.includes(column),
-        ),
-      );
       expect(actual).toEqual(expected);
       expect(actual.has("junior_conversation_inbound_messages")).toBe(false);
 
@@ -654,7 +649,7 @@ VALUES ('host-migration', 9999999999999)
   });
 
   it.skipIf(!hasJuniorPostgresTestDatabase())(
-    "cancels runtime queries after the configured statement timeout",
+    "cancels runtime queries after the configured statement timeout, and turns off a role default only for migration sessions",
     async () => {
       const fixture = await createEmptyJuniorPostgresFixture();
       const executor = createPostgresJuniorSqlExecutor({
@@ -666,6 +661,38 @@ VALUES ('host-migration', 9999999999999)
         await expect(
           executor.query("SELECT pg_sleep(0.05)"),
         ).rejects.toMatchObject({ code: "57014" });
+
+        await executor.execute(
+          `ALTER ROLE CURRENT_USER IN DATABASE "${fixture.databaseName}" SET statement_timeout = 10`,
+        );
+        const runtime = createAppSql(
+          loadConfig({
+            env: {
+              DATABASE_URL: fixture.connectionString,
+              JUNIOR_ENCRYPTION_KEY_ID: process.env["JUNIOR_ENCRYPTION_KEY_ID"],
+              JUNIOR_ENCRYPTION_KEYS: process.env["JUNIOR_ENCRYPTION_KEYS"],
+              JUNIOR_SQL_STATEMENT_TIMEOUT_MS: "0",
+            },
+          }).sql,
+        );
+        const migration = createPostgresJuniorSqlExecutor({
+          connectionString: fixture.connectionString,
+          migrationSession: true,
+        });
+        try {
+          await expect(
+            runtime.query("SELECT pg_sleep(0.05)"),
+          ).rejects.toMatchObject({ code: "57014" });
+          await expect(
+            migration.query("SELECT pg_sleep(0.05)"),
+          ).resolves.toHaveLength(1);
+        } finally {
+          await runtime.close();
+          await migration.close();
+          await executor.execute(
+            `ALTER ROLE CURRENT_USER IN DATABASE "${fixture.databaseName}" RESET statement_timeout`,
+          );
+        }
       } finally {
         await executor.close();
         await fixture.close();

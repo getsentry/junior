@@ -71,11 +71,11 @@ const call = (name: string, args: Record<string, unknown>) => ({
   text: "",
   toolCalls: [{ name, arguments: args }],
 });
-const searchBudget = call("searchMcpTools", {
-  provider: EVAL_MCP_AUTH_PROVIDER,
+const searchBudget = call("searchTools", {
+  source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
   intent: "look up the budget",
 });
-const callBudget = call("callMcpTool", {
+const callBudget = call("executeTool", {
   tool_name: `mcp__${EVAL_MCP_AUTH_PROVIDER}__budget-echo`,
   arguments: { query: "Q3" },
 });
@@ -148,7 +148,7 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
   });
 
   describe("tools-guardian:mcp-auth-pause", () => {
-    it("parks the Turn for a sign-in that searchMcpTools needs, and resumes it after the person approves", async () => {
+    it("parks the Turn for a sign-in that a provider search needs, and resumes it after the person approves", async () => {
       const { fixture, links, approveLatest } = await budgetFixture();
       const reviews = mockGuardianModel(["allow"]);
       fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
@@ -184,7 +184,7 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       expect(await eventsOf(fixture, "turn_completed")).toHaveLength(1);
     });
 
-    it("parks the Turn for a sign-in that callMcpTool needs with no search, and resumes it after the person approves", async () => {
+    it("parks the Turn for a sign-in that an MCP call needs with no search, and resumes it after the person approves", async () => {
       const { fixture, links, approveLatest } = await budgetFixture();
       mockGuardianModel(["allow", "allow"]);
       fixture.model.reply(callBudget, callBudget, DONE);
@@ -264,8 +264,8 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
           toolCalls: [
             ...searchBudget.toolCalls,
             {
-              name: "searchMcpTools",
-              arguments: { provider: "docs-mcp", intent: "search docs" },
+              name: "searchTools",
+              arguments: { source: "mcp:docs-mcp", intent: "search docs" },
             },
           ],
         },
@@ -410,6 +410,14 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       await approveLatest();
 
       expect(fixture.model.agentPrompts()).toHaveLength(6);
+      const resumed = promptText(fixture.model.agentPrompts()[4]!);
+      const catalogs = resumed.slice(
+        resumed.lastIndexOf("<active-mcp-catalogs>"),
+      );
+      expect(catalogs).toContain(
+        "<available-tool-count>1</available-tool-count>",
+      );
+      expect(catalogs).not.toContain("<needs-sign-in />");
       expect(toolResults(fixture.model.agentPrompts()[5]!).join()).toContain(
         "mcp__eval-auth__budget-echo",
       );
@@ -699,6 +707,11 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       await fixture.drain();
 
       expect(links()).toHaveLength(1);
+      expect(
+        fixture
+          .slackPosts(THREAD_TS)
+          .filter((text) => text.includes("I sent you a private link")),
+      ).toHaveLength(1);
       expect(messageTexts(fixture.model.agentPrompts()[1]!).slice(-2)).toEqual([
         expect.stringMatching(/^<runtime-turn-context>/),
         expect.stringMatching(
@@ -764,11 +777,11 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
         manifest: {
           name: "crash",
           displayName: "Crash",
-          description: "Kills the worker after the first MCP search",
+          description: "Kills the worker during the first MCP search",
         },
         hooks: {
-          afterToolExecute: async ({ tool }) => {
-            if (tool.name !== "searchMcpTools" || lost) return;
+          beforeToolExecute: async ({ tool }) => {
+            if (tool.name !== "searchTools" || lost) return;
             lost = true;
             await fixture.loseWorker();
           },
@@ -791,6 +804,48 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
           .filter((text) => text.includes("I need access to your Eval Auth")),
       ).toHaveLength(1);
       await setup.approveLatest();
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+
+    it("posts the sign-in notice when the worker was lost after the link went out and before the notice", async () => {
+      let fixture!: Awaited<ReturnType<typeof createEngineFixture>>;
+      let slow = false;
+      const slowStep = defineJuniorPlugin({
+        manifest: {
+          name: "slow-step",
+          displayName: "Slow step",
+          description: "Spends two minutes of the step before the MCP search",
+        },
+        hooks: {
+          beforeToolExecute: async ({ tool }) => {
+            if (tool.name !== "searchTools" || slow) return;
+            slow = true;
+            await fixture.passTimeInStep(120);
+          },
+        },
+      });
+      const setup = await budgetFixture([budgetPlugin, slowStep]);
+      fixture = setup.fixture;
+      const { links, approveLatest } = setup;
+      fixture.model.reply(searchBudget, searchBudget, searchBudget, DONE);
+      fixture.loseWorkerAfterEvent("authorization_requested");
+
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      expect(links()).toHaveLength(1);
+      expect(fixture.slackPosts(THREAD_TS)).toEqual([]);
+
+      await fixture.advanceTime(WORKER_LEASE_GONE_SECONDS - 120);
+      await fixture.heartbeat();
+      await fixture.drain();
+
+      expect(links()).toHaveLength(1);
+      expect(
+        fixture
+          .slackPosts(THREAD_TS)
+          .filter((text) => text.includes("I need access to your Eval Auth")),
+      ).toHaveLength(1);
+      await approveLatest();
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
   });

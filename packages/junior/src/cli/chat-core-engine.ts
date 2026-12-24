@@ -1,13 +1,18 @@
 import { randomUUID } from "node:crypto";
+import { INPUT_MESSAGE_PAYLOAD_FIELD } from "@/core/turn/input-messages";
+import { inputMessageOf } from "@/turn-records/input-message";
 import { setTimeout as sleep } from "node:timers/promises";
 import { localDestinationSchema } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
+import { createToolsFor } from "@/app/tool-support/create-tools";
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
 import { startLocalOAuthCallbackServer } from "@/chat/local/oauth-callback-server";
 import { createLocalOAuthState } from "@/chat/local/oauth-relay";
 import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
+import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
 import { destinationKey } from "@/chat/destination";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
 import { threadEventText } from "@/threads/event-text";
@@ -25,17 +30,16 @@ import {
 } from "@/turn-steps/consumer";
 // ast-grep-ignore: no-engine-context-outside-root -- the composition root
 import { createEngineContext } from "@/turn-steps/engine-context";
-import { turnGroupKey } from "@/turn-steps/group-key";
+import { turnGroupKey } from "@/turn-inputs/group-key";
+import { saveSlackUserNames } from "@/chat/slack/user";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { createTurnTools } from "@/turn-steps/tools";
-import type { TurnInputPayload } from "@/turn-steps/input-payload";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
-import type { SandboxEgressSignalTransport } from "@/chat/sandbox/egress/signals";
-// ast-grep-ignore: no-feature-list-imports -- the composition root
-import { coreRegistrations } from "@/chat/plugins/core-registrations";
+import type { TurnInputPayload } from "@/turn-records/input-payload";
+import type { HostEngineContext } from "@/turn-records/scheduling";
+import type { SandboxEgressSignalTransport } from "@/chat/egress/signals";
 
 const LOCAL_ACTOR: TurnInputPayload["actor"] = {
   fullName: "Local CLI",
@@ -171,18 +175,21 @@ export async function startCoreChatSession(
       client: (wrapSend) => createGatewayModelClient(app, wrapSend),
       bot: config.bot,
       delivery,
-      registrations: [...app.plugins, ...coreRegistrations(app)],
+      listToolDefinitions: staticToolDefinitions,
       tools: createTurnTools(
         {
           executor: engineCtx.executor,
           app,
+          createTools: createToolsFor(app),
           sandboxEgressSignals: args.sandboxEgressSignals,
+          deliverSlackSignIn,
           localSignIn: {
             callback: "loopback",
             createState: () => createLocalOAuthState(app, signInCallback.port),
             deliver: async (request) => {
               signInCallback.beginAuthorization(request.authorizationUrl);
               await args.deliverSignInLink(request);
+              return "in_context";
             },
           },
         },
@@ -194,7 +201,10 @@ export async function startCoreChatSession(
     turnEndedConsumer(engineCtx, delivery, app),
   );
   const settled = new Set<string>();
-  const turnEndTasks = turnEndTasksConsumer(app, engineCtx);
+  const turnEndTasks = turnEndTasksConsumer(app, engineCtx, {
+    saveSlackUserNames: (teamId, userIds) =>
+      saveSlackUserNames(app, teamId, userIds),
+  });
   const markSettled = readTurnSettledMessages(engineCtx, async ({ turnId }) => {
     settled.add(turnId);
   });
@@ -263,7 +273,15 @@ export async function startCoreChatSession(
         ...input,
         actorIdentityId: SYSTEM_IDENTITY_ID,
         groupKey: turnGroupKey(SYSTEM_IDENTITY_ID, source),
-        payload: { text: message, actor: LOCAL_ACTOR },
+        payload: {
+          text: message,
+          actor: LOCAL_ACTOR,
+          [INPUT_MESSAGE_PAYLOAD_FIELD]: inputMessageOf({
+            facts: { text: message, actor: LOCAL_ACTOR },
+            source,
+            visible: { authorIdentityId: SYSTEM_IDENTITY_ID },
+          }),
+        },
         sentAt: new Date(),
         source,
         destination,

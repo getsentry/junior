@@ -1,7 +1,7 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { threadChildAgentsReportSchema } from "@/api/schema/child-agent";
+import { threadChildAgentsReportSchema } from "@/threads/schema/child-agents";
 import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
@@ -307,9 +307,9 @@ describe("child agent stop trees", { timeout: 120_000 }, () => {
         fixture.model.replyIn(
           "SIGN-IN-ASK",
           calls({
-            name: "searchMcpTools",
+            name: "searchTools",
             arguments: {
-              provider: EVAL_MCP_AUTH_PROVIDER,
+              source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
               intent: "look up the budget",
             },
           }),
@@ -324,7 +324,7 @@ describe("child agent stop trees", { timeout: 120_000 }, () => {
               {},
             )
           ).json(),
-        ).authorization;
+        ).authorizations?.[0];
       await fixture.webMessage({
         text: "/eval-auth SIGN-IN-ASK",
         threadId,

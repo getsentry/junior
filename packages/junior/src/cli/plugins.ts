@@ -9,9 +9,8 @@ import type {
 } from "@sentry/junior-plugin-api";
 import { resolveAppPaths } from "@/chat/discovery";
 import { createPluginLogger } from "@/chat/plugins/logging";
-// ast-grep-ignore: no-feature-list-imports -- the composition root
 import { coreCliRegistrations } from "@/chat/plugins/core-registrations";
-import { validatePlugins } from "@/chat/plugins/hooks/registry";
+import { validatePlugins } from "@/chat/plugins/registrations";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import {
   validatePluginEgressCredentialHooks,
@@ -68,8 +67,10 @@ function writeStream(
   });
 }
 
-export async function loadCliPluginSet(): Promise<JuniorPluginSet | undefined> {
-  return await loadAppPluginSet(process.cwd(), async (moduleRef) =>
+export async function loadCliPluginSet(
+  rootDir: string = process.cwd(),
+): Promise<JuniorPluginSet | undefined> {
+  return await loadAppPluginSet(rootDir, async (moduleRef) =>
     pluginCliLoader.import<Record<string, unknown>>(moduleRef.importPath),
   );
 }

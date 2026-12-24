@@ -9,7 +9,7 @@ import {
   CODE_MODE_CALL_STATUS_TEXT,
   CODEMODE_TOOL_NAME,
   type CodeModeCallStatus,
-} from "@/chat/codemode/result";
+} from "@/chat/tool-runtime/codemode-result";
 import {
   serializeError,
   toJsonValue,
@@ -111,11 +111,13 @@ export function mcpToolCallsOf(
   toolName: string,
   ...results: Array<{ toolCalls: ToolCall[] }>
 ): ToolCall[] {
-  return toolCallsOf("callMcpTool", ...results).filter(
-    (call) =>
-      (call.input as { tool_name?: unknown } | undefined)?.tool_name ===
-      toolName,
-  );
+  return ["executeTool", "callMcpTool"]
+    .flatMap((name) => toolCallsOf(name, ...results))
+    .filter(
+      (call) =>
+        (call.input as { tool_name?: unknown } | undefined)?.tool_name ===
+        toolName,
+    );
 }
 
 export function completedMcpToolCalls(
@@ -267,9 +269,9 @@ export async function readAuthorizationPrompt(
       `Pending messages returned ${response.status}: ${await response.text()}`,
     );
   }
-  const { authorization } = threadPendingMessagesReportSchema.parse(
-    await response.json(),
-  );
+  const [authorization] =
+    threadPendingMessagesReportSchema.parse(await response.json())
+      .authorizations ?? [];
   return authorization
     ? { label: authorization.label, url: authorization.authorizationUrl }
     : undefined;

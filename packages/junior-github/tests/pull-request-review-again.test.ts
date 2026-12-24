@@ -608,7 +608,9 @@ describe("review again after a change request", () => {
     const calls: InboxItemCall[] = [];
     const state = memoryState();
     const github: GitHubState = {
+      codeOwners: "* @getsentry/owners",
       draft: true,
+      files: ["src/index.ts"],
       mergeableStates: ["blocked"],
       merged: false,
       requestedReviewers: ["requester"],

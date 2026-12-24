@@ -1,7 +1,5 @@
-import type {
-  SandboxProvider,
-  SandboxProviderServices,
-} from "@/chat/sandbox/provider";
+import type { SandboxProviderServices } from "@/chat/sandbox/provider";
+import type { SandboxProvider } from "@/chat/sandbox/provider-types";
 import {
   createVercelSandboxProvider,
   type VercelSandboxSdk,

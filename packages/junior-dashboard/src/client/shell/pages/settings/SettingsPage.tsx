@@ -35,6 +35,7 @@ import { InlineError } from "../../../components/InlineError";
 import { AnchorHeading } from "../../../components/layout/AnchorHeading";
 import { Card } from "../../../components/layout/Card";
 import { NotificationSettingsCard } from "../../../notifications/NotificationSettingsCard";
+import { LiveActivitySettingsCard } from "../../../live-activities/LiveActivitySettingsCard";
 import {
   DashboardApiError,
   fetchDashboardJson,
@@ -152,6 +153,7 @@ function GeneralSettings({ identity }: SettingsPageProps) {
       </form>
       <AutoArchiveSettings identity={identity} />
       <NotificationSettingsCard />
+      <LiveActivitySettingsCard />
       <CustomizationForm />
       <ContextDistillationSettings />
     </SettingsSection>

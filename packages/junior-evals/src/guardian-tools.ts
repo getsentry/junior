@@ -20,7 +20,8 @@ import {
   mcpToolSkipsReview,
   type ManagedMcpTool,
 } from "@/chat/mcp/tool-manager";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { createAgentOperationTool } from "@/chat/tools/operation";
@@ -28,11 +29,9 @@ import { saveUserCustomizationOperation } from "@/api/user-customization/operati
 import { createWorkspaceTool } from "@/workspaces/tools/create";
 import { createDeleteWorkspaceTool } from "@/workspaces/tools/delete";
 import { createUpdateWorkspaceTool } from "@/workspaces/tools/update";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import type {
-  ActionDescription,
-  AnyToolDefinition,
-} from "@/chat/tool-support/definition";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
+import type { AnyToolDefinition } from "@/chat/tool-support/definition";
+import type { ActionDescription } from "@/chat/tool-support/action-description";
 import type { AppContext } from "@/app/context";
 import { coreRegistrations } from "@/chat/plugins/core-registrations";
 
@@ -163,10 +162,15 @@ export async function guardianEvalAgent(): Promise<EvalAgent> {
   return await evalAgent;
 }
 
+export async function guardianModelId(): Promise<string> {
+  return (await guardianEvalAgent()).app.config.bot.guardianModelId;
+}
+
 async function buildEvalAgent(): Promise<EvalAgent> {
   process.env["GOOGLE_CLIENT_ID"] ??= "guardian-eval";
   process.env["GOOGLE_CLIENT_SECRET"] ??= "guardian-eval";
   process.env["GOOGLE_WORKSPACE_ACCOUNT_EMAIL"] ??= "junior@example.com";
+  process.env["GITHUB_WEBHOOK_SECRET"] ??= "guardian-eval";
   const { context: app } = await createApp({
     plugins: defineJuniorPlugins([
       githubPlugin(),
@@ -209,14 +213,23 @@ async function buildEvalAgent(): Promise<EvalAgent> {
   };
 }
 
-export async function agentToolSpec(
+export async function agentTool(
   name: string,
   input: Record<string, unknown>,
-): Promise<ToolActionProposal["tool"]> {
+): Promise<AnyToolDefinition> {
   const tool = (await guardianEvalAgent()).tools[name];
   if (!tool) {
     throw new Error(`The agent has no tool named ${name}.`);
   }
+  tool.prepareArguments?.(input);
+  return tool;
+}
+
+export async function agentToolSpec(
+  name: string,
+  input: Record<string, unknown>,
+): Promise<ToolActionProposal["tool"]> {
+  const tool = await agentTool(name, input);
   const resolved = await tool.resolveApprovalMetadata?.(input);
   return proposalTool(
     name,
@@ -255,19 +268,14 @@ export async function agentActionFacts(
   }
   return (
     (await definition.guardian?.(input)) ??
-    (await undescribedAction(
-      name,
-      await definition.resolveApprovalMetadata?.(input),
-      input,
-      {
-        app,
-        threadIds: async () => [],
-        plugins: {
-          registrations: app.plugins,
-          catalog: app.catalog,
-        },
+    (await undescribedAction(name, input, {
+      app,
+      threadIds: async () => [],
+      plugins: {
+        registrations: app.plugins,
+        catalog: app.catalog,
       },
-    ))
+    }))
   );
 }
 

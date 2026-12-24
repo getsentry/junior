@@ -3,7 +3,7 @@ import {
   type SlackWebhookServices,
 } from "@/chat/ingress/slack-webhook";
 import { handleWebhookRequest } from "@/handlers/webhooks";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 
 export async function POST(
   request: Request,

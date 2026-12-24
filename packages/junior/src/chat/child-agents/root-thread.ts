@@ -1,13 +1,15 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import type { Actor } from "@/chat/actor";
 import type { ThreadEvent } from "@/threads/history";
-import { sameActorIdentity } from "@/threads/provenance";
+import { sameActorIdentity } from "@/chat/provenance";
 import type { Thread } from "@/threads/store";
 import { LINE_BREAK } from "@sentry/junior-plugin-api";
 import type { RootThread, RootThreadMessage } from "@/chat/guardian/proposal";
-import { readActorIdentity } from "@/chat/plugins/viewer";
-import { isParentMessageAuthor } from "./parent-message";
+import { readParentAgentTask } from "@/chat/input-tags";
+import { readActorIdentity } from "@/chat/identities/viewer";
+import { isParentMessageAuthor } from "@/threads/parent-message-author";
 
 const MAX_ROOT_MESSAGES = 16;
 const MAX_ROOT_MESSAGE_CHARS = 4_000;
@@ -47,13 +49,20 @@ function messageAuthor(root: Thread, data: MessageData): Actor | undefined {
 }
 
 async function actorIdentityIds(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   actor: Actor,
 ): Promise<Set<string>> {
   const resolved = await readActorIdentity(app, actor);
   const identities =
     resolved?.user?.identities ?? (resolved ? [resolved.identity] : []);
   return new Set(identities.map((identity) => identity.id));
+}
+
+function eventRequest(data: MessageData): string | undefined {
+  const { eventType, requestText } = data.meta ?? {};
+  return eventType !== undefined && typeof requestText === "string"
+    ? requestText
+    : undefined;
 }
 
 function messageLabel(
@@ -69,13 +78,13 @@ function messageLabel(
     return "system";
   }
   const stored = messageAuthorSchema.safeParse(data.meta?.["author"]).data;
-  if (!actor && isParentMessageAuthor(stored)) {
+  if (isParentMessageAuthor(stored)) {
     return "user";
   }
   if (data.meta?.["eventType"] !== undefined) {
-    return "event";
+    return eventRequest(data) === undefined ? "event" : "other person";
   }
-  if (stored?.isBot === true || isParentMessageAuthor(stored)) {
+  if (stored?.isBot === true) {
     return "agent";
   }
   if (data.authorIdentityId && personIdentityIds.has(data.authorIdentityId)) {
@@ -104,8 +113,10 @@ function canAuthorize(message: RootThreadMessage): boolean {
   return message.author === "user" || message.author === "other person";
 }
 
-function normalizeLines(text: string): string {
-  return text.split(LINE_BREAK).join("\n");
+function messageText(data: MessageData): string {
+  const text = eventRequest(data) ?? data.text;
+  const lines = text.split(LINE_BREAK).join("\n").trim();
+  return readParentAgentTask(lines) ?? lines;
 }
 
 function truncate(text: string, maxChars: number): string {
@@ -117,7 +128,7 @@ function truncate(text: string, maxChars: number): string {
 }
 
 async function readOpeningMessage(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   root: Thread,
   page: ReadonlyMap<string, MessageData>,
 ): Promise<{ data: MessageData; seq?: number } | undefined> {
@@ -137,7 +148,7 @@ async function readOpeningMessage(
 }
 
 export async function readRootThread(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "sql" | "state"> & Pick<ThreadsContext, "stores">,
   args: {
     actor: Actor | undefined;
     threadId: string;
@@ -184,7 +195,7 @@ export async function readRootThread(
     : new Set<string>();
   const all: Array<RootThreadMessage & { messageId: string }> = [];
   for (const data of byId.values()) {
-    const text = normalizeLines(data.text).trim();
+    const text = messageText(data);
     if (!text || data.messageId === opening?.messageId) {
       continue;
     }
@@ -194,7 +205,7 @@ export async function readRootThread(
       text: truncate(text, MAX_ROOT_MESSAGE_CHARS),
     });
   }
-  const openingText = opening ? normalizeLines(opening.text).trim() : "";
+  const openingText = opening ? messageText(opening) : "";
   const pinned: RootThreadMessage[] =
     opening && openingText
       ? [

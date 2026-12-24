@@ -1,3 +1,4 @@
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import * as z from "zod";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import {
@@ -8,7 +9,7 @@ import {
 import {
   assertCanReadThreadEvents,
   stripReplacementHistory,
-} from "@/threads/event-access";
+} from "@/chat/tool-runtime/thread-event-access";
 import {
   DEFAULT_EVENT_SEARCH_LIMIT,
   searchThreadEventText,
@@ -18,7 +19,7 @@ import { THREADS_TOOL_SOURCE } from "@/threads/tool-source";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 
 const MAX_LIMIT = 100;
 const MAX_EVENT_DATA_BYTES = 4_000;
@@ -254,7 +255,7 @@ function projectEvent(
     otherThreadId?: string | undefined;
   },
 ) {
-  const { data } = event;
+  const data = labeledEventData(event.data);
   const envelope = {
     seq: event.seq,
     created_at: new Date(event.createdAtMs).toISOString(),
@@ -304,6 +305,12 @@ function projectEvent(
         }
       : undefined),
   };
+}
+
+function labeledEventData(data: ThreadEvent["data"]): ThreadEvent["data"] {
+  if (data.type !== "turn_failed") return data;
+  const { failureCode: _code, failureReason: _reason, ...rest } = data;
+  return { ...rest, ...turnFailureLabels(data) };
 }
 
 function identityField(key: "tool_call_id" | "tool_name", value: unknown) {

@@ -1,7 +1,9 @@
 import { bindPluginTool } from "@sentry/junior-testing/plugin-tool";
 import { PluginToolInputError } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
+import { readCheckouts } from "../src/checkouts.js";
 import { gitHubCloneRepositoryTool } from "../src/tools/clone-repository.js";
+import { memoryCache } from "./plugin-harness.js";
 
 function context(
   run: ReturnType<typeof vi.fn>,
@@ -9,7 +11,9 @@ function context(
   active = vi.fn().mockResolvedValue(undefined),
 ) {
   return {
+    cache: memoryCache(),
     log: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
+    threadId: "conversation-1",
     sandbox: {
       root: "/vercel/sandbox",
       juniorRoot: "/vercel/sandbox/.junior",
@@ -41,10 +45,8 @@ describe("cloneRepository", () => {
       .mockResolvedValueOnce({ exitCode: 1, stdout: "", stderr: "" })
       .mockResolvedValueOnce({ exitCode: 0, stdout: "", stderr: "" });
     const findByRepository = vi.fn().mockResolvedValue([]);
-    const tool = bindPluginTool(
-      gitHubCloneRepositoryTool,
-      context(run, findByRepository),
-    );
+    const ctx = context(run, findByRepository);
+    const tool = bindPluginTool(gitHubCloneRepositoryTool, ctx);
 
     const result = await tool.execute(
       { repo: "getsentry/junior", directory: "repos/junior" },
@@ -78,6 +80,9 @@ describe("cloneRepository", () => {
       path: "/vercel/sandbox/repos/junior",
       repo: "getsentry/junior",
     });
+    await expect(readCheckouts(ctx.cache, ["conversation-1"])).resolves.toEqual(
+      [["getsentry/junior"]],
+    );
   });
 
   it("rejects matching Workspaces as a tool input error before cloning", async () => {
@@ -295,6 +300,27 @@ describe("cloneRepository", () => {
         error: "workspace lookup failed",
       },
     );
+    expect(run).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps the checkout when the cache does not answer", async () => {
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce({ exitCode: 0, stdout: "", stderr: "" })
+      .mockResolvedValueOnce({ exitCode: 1, stdout: "", stderr: "" })
+      .mockResolvedValueOnce({ exitCode: 0, stdout: "", stderr: "" });
+    const ctx = {
+      ...context(run),
+      cache: { update: vi.fn().mockRejectedValue(new Error("no connection")) },
+    };
+    const tool = bindPluginTool(gitHubCloneRepositoryTool, ctx);
+
+    await expect(
+      tool.execute({ repo: "getsentry/junior" }, {}),
+    ).resolves.toMatchObject({
+      path: "/vercel/sandbox/repos/junior",
+      repo: "getsentry/junior",
+    });
     expect(run).toHaveBeenCalledTimes(3);
   });
 });

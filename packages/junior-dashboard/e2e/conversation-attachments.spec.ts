@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "./test";
 import { desktop, mobile, screenshot } from "./screenshot";
+import { centerFittedFrame, expectFrameToFitPage } from "./html-page-frame";
 import { scrollTranscriptUntil } from "./inbox/scroll-until";
 
 const DASHBOARD_QA_ROOT_THREAD_ID = "internal:dashboard-qa";
@@ -55,7 +56,7 @@ test("downloads a large Slack file on request", async ({ page, dashboard }) => {
     "up",
   );
   await recording.scrollIntoViewIfNeeded();
-  await expect(page.getByText("Too large to preview")).toHaveCount(2);
+  await expect(page.getByText("In Slack", { exact: true })).toHaveCount(2);
   await expect(
     page.getByRole("link", { name: /standup-recording/ }),
   ).toHaveCount(0);
@@ -206,6 +207,7 @@ test("renders an HTML page that Junior sends inline", async ({
   await expect(
     content.getByRole("heading", { name: "No automations yet" }),
   ).toBeVisible();
+  await centerFittedFrame(frame);
   await expect(
     content.getByRole("link", { name: "Read about automations" }),
   ).toBeInViewport();
@@ -213,6 +215,7 @@ test("renders an HTML page that Junior sends inline", async ({
   await expect(
     content.getByRole("heading", { name: "Set up your first automation" }),
   ).toBeVisible();
+  await expectFrameToFitPage(frame);
   await expect(
     content.getByRole("link", { name: "Read about automations" }),
   ).toBeInViewport();

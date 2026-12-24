@@ -1,15 +1,12 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import * as acp from "@agentclientprotocol/sdk";
-import { eq } from "drizzle-orm";
-import { juniorTurnInbox } from "@/db/schema";
 import type { AppContext } from "@/app/context";
 import type { StateAdapter } from "chat";
-import type { Hono } from "hono";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createAcpBridge, type AcpBridge } from "@/cli/acp-bridge/bridge";
 import {
@@ -27,12 +24,16 @@ import {
   setupAgent,
   signInAndSave,
 } from "@/cli/acp-bridge/setup";
+import { refreshConnection } from "@/cli/acp-bridge/refresh";
+import { desktopNotification } from "@/cli/acp-bridge/loopback";
 import { createThreadFixture } from "../fixtures/thread";
 import {
   ACP_TEST_URL,
   authorizeFromElicitation,
   createAcpTestApp,
 } from "../fixtures/acp-http";
+import { deferred } from "../fixtures/thread-work";
+import { attachClient, cuttableFetch } from "../fixtures/acp-bridge";
 import { useAppContext } from "../fixtures/app-context";
 import { useAcceptingQueue } from "../fixtures/accepting-queue";
 
@@ -40,75 +41,6 @@ const queueUrl = useAcceptingQueue();
 const testApp = useAppContext(() => ({
   options: { queue: { apiUrl: queueUrl() } },
 }));
-
-type StreamKind = "connection" | "session";
-
-type CuttableFetch = {
-  cut: (kind: StreamKind) => number;
-  opened: (kind: StreamKind) => number;
-  fetch: typeof globalThis.fetch;
-};
-
-function cuttableFetch(app: Hono): CuttableFetch {
-  const open = new Set<{ cut: () => void; session: boolean }>();
-  const openedCount = { connection: 0, session: 0 };
-  const streamsOf = (kind: StreamKind) =>
-    [...open].filter((entry) => entry.session === (kind === "session"));
-  return {
-    opened: (kind) => openedCount[kind],
-    cut: (kind) => {
-      const targets = streamsOf(kind);
-      for (const entry of targets) entry.cut();
-      return targets.length;
-    },
-    fetch: async (input, init) => {
-      const response = await app.fetch(new Request(input, init));
-      if (init?.method !== "GET" || !response.body) return response;
-      const reader = response.body.getReader();
-      let output!: ReadableStreamDefaultController<Uint8Array>;
-      const entry = {
-        cut: () => {
-          open.delete(entry);
-          void reader.cancel().catch(() => undefined);
-          try {
-            output.close();
-          } catch {}
-        },
-        session: new Headers(init.headers).has("Acp-Session-Id"),
-      };
-      open.add(entry);
-      openedCount[entry.session ? "session" : "connection"] += 1;
-      init.signal?.addEventListener("abort", entry.cut, { once: true });
-      const body = new ReadableStream<Uint8Array>({
-        start: (controller) => {
-          output = controller;
-        },
-        pull: async (controller) => {
-          const next = await reader.read().catch(() => ({
-            done: true as const,
-            value: undefined,
-          }));
-          try {
-            if (next.done) {
-              open.delete(entry);
-              controller.close();
-            } else {
-              controller.enqueue(next.value);
-            }
-          } catch {}
-        },
-        cancel: async () => {
-          open.delete(entry);
-          await reader.cancel().catch(() => undefined);
-        },
-      });
-      return new Response(body, {
-        headers: response.headers,
-        status: response.status,
-      });
-    },
-  };
-}
 
 function startBridge(args: {
   appContext: AppContext;
@@ -146,35 +78,6 @@ function startBridge(args: {
   });
   onTestFinished(() => bridge.close());
   return { bridge, logs, signIns };
-}
-
-type AttachedClient = {
-  attached: Promise<void>;
-  end: () => void;
-  input: WritableStream<Uint8Array>;
-  output: ReadableStream<Uint8Array>;
-};
-
-function attachClient(bridge: AcpBridge): AttachedClient {
-  let inputController!: ReadableStreamDefaultController<Uint8Array>;
-  const bridgeInput = new ReadableStream<Uint8Array>({
-    start: (controller) => {
-      inputController = controller;
-    },
-  });
-  const fromBridge = new TransformStream<Uint8Array, Uint8Array>();
-  return {
-    attached: bridge.attach(acp.ndJsonStream(fromBridge.writable, bridgeInput)),
-    end: () => {
-      try {
-        inputController.close();
-      } catch {}
-    },
-    input: new WritableStream<Uint8Array>({
-      write: (chunk) => inputController.enqueue(chunk),
-    }),
-    output: fromBridge.readable,
-  };
 }
 
 async function withBridgeClient<T>(
@@ -242,27 +145,17 @@ async function createBridgeTarget() {
   return { app, appContext, fixture };
 }
 
-async function queuePrompt(
+function queuePrompt(
   context: acp.ClientContext,
   sessionId: string,
   text: string,
-): Promise<{ settled: Promise<unknown> }> {
-  const prompt = context
+) {
+  return context
     .request(acp.methods.agent.session.prompt, {
       sessionId,
       prompt: [{ type: "text", text }],
     })
     .catch((error: unknown) => error);
-  await vi.waitFor(async () => {
-    await expect(
-      testApp()
-        .sql.db()
-        .select({ id: juniorTurnInbox.id })
-        .from(juniorTurnInbox)
-        .where(eq(juniorTurnInbox.threadId, sessionId)),
-    ).resolves.toHaveLength(1);
-  });
-  return { settled: prompt };
 }
 
 async function loadSession(
@@ -330,6 +223,12 @@ describe("ACP stdio bridge", () => {
       state: appContext.state,
       store: await tempConnectionStore(),
     });
+    const desktop = attachClient(bridge);
+    const writer = desktop.input.getWriter();
+    await writer.write(
+      new TextEncoder().encode(JSON.stringify(desktopNotification) + "\n"),
+    );
+    writer.releaseLock();
     const attached = attachClient(bridge);
     try {
       await signInAndSave({
@@ -353,7 +252,8 @@ describe("ACP stdio bridge", () => {
       });
     } finally {
       attached.end();
-      await attached.attached;
+      desktop.end();
+      await Promise.all([attached.attached, desktop.attached]);
     }
     expect(await savedEndpoint(configDir)).toBe(url);
     expect((await fs.stat(path.join(configDir, "acp-url"))).mode & 0o777).toBe(
@@ -501,14 +401,8 @@ describe("ACP stdio bridge", () => {
         store: await tempConnectionStore(),
       });
       const elicitations: acp.CreateElicitationRequest[] = [];
-      let elicit!: (params: acp.CreateElicitationRequest) => void;
-      const elicited = new Promise<acp.CreateElicitationRequest>((resolve) => {
-        elicit = resolve;
-      });
-      let join!: () => void;
-      const joined = new Promise<void>((resolve) => {
-        join = resolve;
-      });
+      const elicited = deferred<acp.CreateElicitationRequest>();
+      const joined = deferred();
       const signIn = (context: acp.ClientContext) =>
         context.request(acp.methods.agent.authenticate, { methodId: "junior" });
       const initialize = (context: acp.ClientContext) =>
@@ -522,12 +416,12 @@ describe("ACP stdio bridge", () => {
         async (context) => {
           await initialize(context);
           void signIn(context).catch(() => undefined);
-          await joined;
+          await joined.promise;
         },
         {
           onElicitation: async (params) => {
             elicitations.push(params);
-            elicit(params);
+            elicited.resolve(params);
             if (answered) return { action: "accept" };
             return await new Promise<never>(() => undefined);
           },
@@ -536,16 +430,16 @@ describe("ACP stdio bridge", () => {
       const loaded = await withBridgeClient(
         bridge,
         async (context) => {
-          await elicited;
+          await elicited.promise;
           await initialize(context);
           const signedIn = signIn(context);
           await initialize(context);
-          join();
+          joined.resolve();
           await leaving;
           if (answered) {
             await authorizeFromElicitation(appContext, {
               email: fixture.actor.email,
-              params: await elicited,
+              params: await elicited.promise,
               state: appContext.state,
             });
           }
@@ -572,6 +466,65 @@ describe("ACP stdio bridge", () => {
         ),
       ).toHaveLength(prompts);
       expect(signIns).toHaveLength(0);
+    },
+  );
+
+  it.each([true, false])(
+    "replaces an unfinished browser sign-in after the client leaves (daemon restarted: %s)",
+    async (restart) => {
+      const { app, appContext, fixture } = await createBridgeTarget();
+      const store = await tempConnectionStore();
+      const accepted = deferred<number>();
+      const start = () =>
+        startBridge({
+          appContext,
+          email: fixture.actor.email,
+          fetch: cuttableFetch(app, (message, status) => {
+            if ("result" in message) accepted.resolve(status);
+          }).fetch,
+          state: appContext.state,
+          store,
+        });
+      const first = start();
+      const challenge = deferred<acp.CreateElicitationRequest>();
+      const original = await withBridgeClient(
+        first.bridge,
+        async (context) => {
+          await context.request(acp.methods.agent.initialize, {
+            protocolVersion: acp.PROTOCOL_VERSION,
+            clientCapabilities: { elicitation: { url: {} } },
+          });
+          void context
+            .request(acp.methods.agent.authenticate, { methodId: "junior" })
+            .catch(() => undefined);
+          const params = await challenge.promise;
+          await expect(accepted.promise).resolves.toBe(202);
+          if (restart) first.bridge.close();
+          return params;
+        },
+        {
+          onElicitation: async (params) => {
+            challenge.resolve(params);
+            return { action: "accept" };
+          },
+        },
+      );
+      const next = restart ? start() : first;
+      await withBridgeClient(next.bridge, async (context) => {
+        await initializeWithoutElicitation(context);
+        await context.request(acp.methods.agent.authenticate, {
+          methodId: "junior",
+        });
+        await newSession(context);
+      });
+      expect(next.signIns).toHaveLength(1);
+      await expect(
+        authorizeFromElicitation(appContext, {
+          email: fixture.actor.email,
+          params: original,
+          state: appContext.state,
+        }),
+      ).rejects.toThrow("ACP test authorization expired");
     },
   );
 
@@ -647,6 +600,13 @@ describe("ACP stdio bridge", () => {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientCapabilities: { elicitation: { url: {} } },
         });
+        await expect(newSession(context)).rejects.toMatchObject({
+          code: acp.RequestError.authRequired().code,
+        });
+        expect(elicitations).toHaveLength(0);
+        await context.request(acp.methods.agent.authenticate, {
+          methodId: "junior",
+        });
         const own = await newSession(context);
         const other = await withBridgeClient(first.bridge, async (second) => {
           await initializeWithoutElicitation(second);
@@ -689,6 +649,131 @@ describe("ACP stdio bridge", () => {
       second.logs.filter((line) => line.includes("stream unavailable")),
     ).toHaveLength(1);
     expect(second.signIns).toHaveLength(0);
+  });
+
+  it("rotates once across restarts and keeps active sign-ins past 30 days", async () => {
+    const { app, appContext, fixture } = await createBridgeTarget();
+    const store = await tempConnectionStore();
+    const posted = deferred<number>();
+    const start = () =>
+      startBridge({
+        appContext,
+        email: fixture.actor.email,
+        fetch: cuttableFetch(app, (message, status) => {
+          if (
+            "method" in message &&
+            message.method === acp.methods.agent.session.prompt
+          )
+            posted.resolve(status);
+        }).fetch,
+        state: appContext.state,
+        store,
+      });
+    const day = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const first = start();
+    const id = await withBridgeClient(first.bridge, async (context) => {
+      await initializeWithoutElicitation(context);
+      return await newSession(context);
+    });
+    const original = await store.load();
+    expect(original?.refreshToken).toBeTruthy();
+    expect(original?.expiresAtMs).toBe(now + day / 24);
+    first.bridge.close();
+    vi.setSystemTime(now + 25 * day);
+    const next = start();
+    await withBridgeClient(next.bridge, async (context) => {
+      await initializeWithoutElicitation(context);
+      await Promise.all([loadSession(context, id), newSession(context)]);
+      expect(next.signIns).toHaveLength(0);
+      const rotated = await store.load();
+      expect(rotated?.refreshToken).toBeTruthy();
+      expect(rotated?.refreshToken).not.toBe(original?.refreshToken);
+      expect(rotated?.cookie).not.toBe(original?.cookie);
+      void queuePrompt(context, id, "Keep this connection active.");
+      await expect(posted.promise).resolves.toBe(202);
+    });
+    next.bridge.close();
+    vi.setSystemTime(now + 32 * day);
+    const last = start();
+    await withBridgeClient(last.bridge, async (context) => {
+      await initializeWithoutElicitation(context);
+      await newSession(context);
+      expect(last.signIns).toHaveLength(0);
+      vi.setSystemTime(now + 56 * day);
+      await newSession(context);
+      expect(last.signIns).toHaveLength(1);
+    });
+  });
+
+  it("rejects token replay and revokes an idle installation after access expires", async () => {
+    const { app, appContext, fixture } = await createBridgeTarget();
+    const store = await tempConnectionStore();
+    const { fetch } = cuttableFetch(app);
+    const { bridge } = startBridge({
+      appContext,
+      email: fixture.actor.email,
+      fetch,
+      state: appContext.state,
+      store,
+    });
+    const now = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    await withBridgeClient(bridge, async (context) => {
+      await initializeWithoutElicitation(context);
+      await newSession(context);
+      const first = await store.load();
+      if (!first?.refreshToken) throw new Error("Missing refresh credential");
+      const refresh = (stored: typeof first) =>
+        refreshConnection(
+          ACP_TEST_URL,
+          stored,
+          fetch,
+          new AbortController().signal,
+        );
+      expect(
+        await refresh({ ...first, connectionId: randomUUID() }),
+      ).toBeUndefined();
+      vi.setSystemTime(now + 56 * 60 * 1000);
+      await Promise.all([newSession(context), newSession(context)]);
+      const rotated = await store.load();
+      if (!rotated) throw new Error("Missing rotated connection");
+      expect(rotated.refreshToken).not.toBe(first.refreshToken);
+      expect(await refresh(first)).toBeUndefined();
+      expect(await refresh(rotated)).toBeUndefined();
+      await newSession(context);
+      const current = await store.load();
+      if (!current) throw new Error("Missing new sign-in");
+      expect(current.connectionId).not.toBe(first.connectionId);
+      vi.setSystemTime(now + 3 * 60 * 60 * 1000);
+      await context.request("_junior/acp/logout", {});
+      expect(await store.load()).toBeUndefined();
+      expect(await refresh(current)).toBeUndefined();
+      await newSession(context);
+      const latest = await store.load();
+      if (!latest) throw new Error("Missing latest sign-in");
+      const updated = await refresh({ ...latest, initializeResult: {} });
+      if (!updated) throw new Error("Missing updated sign-in");
+      expect(updated.initializeResult).toEqual(first.initializeResult);
+      const unreadable = await refreshConnection(
+        ACP_TEST_URL,
+        updated,
+        async (input, init) => {
+          const { headers, status } = await fetch(input, init);
+          return new Response("{", { headers, status });
+        },
+        new AbortController().signal,
+      );
+      expect(unreadable?.initializeResult).toEqual(first.initializeResult);
+      expect(unreadable?.refreshToken).not.toBe(updated.refreshToken);
+    });
   });
 
   it("takes over the streams of a process that stopped without closing them", async () => {
@@ -767,7 +852,7 @@ describe("ACP stdio bridge", () => {
       expect(transport.cut("connection")).toBe(1);
       await expect(newSession(context)).resolves.toMatch(/^local:acp:/);
 
-      const waiting = await queuePrompt(
+      const waiting = queuePrompt(
         context,
         sessionId,
         "Prompt during a stream cut.",
@@ -785,7 +870,7 @@ describe("ACP stdio bridge", () => {
         "HTTP 400",
       );
       await expect(
-        Promise.race([waiting.settled, Promise.resolve("waiting")]),
+        Promise.race([waiting, Promise.resolve("waiting")]),
       ).resolves.toBe("waiting");
 
       const stopped = await newSession(context);

@@ -1,4 +1,4 @@
-import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/events/agent-event-type";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";
 import {
@@ -65,9 +65,11 @@ export function watchTurnContext(args: {
   doneBy?: { handle: string; mention: string };
   eventType: string;
   externalText?: string;
+  guidance?: string;
   identifier: string;
   intent: string;
   trustedSummary: string;
+  verifiedDetails?: Record<string, unknown>;
 }): ToolActionProposal["context"] {
   const userIntent = renderTaskInput({
     about: args.about,
@@ -77,6 +79,8 @@ export function watchTurnContext(args: {
     instructions: args.intent,
     source: "github",
     trustedSummary: args.trustedSummary,
+    guidance: args.guidance,
+    verifiedDetails: args.verifiedDetails,
     ...(args.externalText ? { externalText: args.externalText } : undefined),
   });
   const person = slackContext("").actor;
@@ -94,11 +98,6 @@ export function watchTurnContext(args: {
           instructions: args.intent,
           trustedSummary: args.trustedSummary,
           ...(args.authorText ? { authorText: args.authorText } : undefined),
-          ...(args.authorText?.verified &&
-          "userId" in person &&
-          args.authorText.authorId === person.userId
-            ? { authorIsCreator: true as const }
-            : undefined),
           ...(args.doneBy ? { doneBy: args.doneBy } : undefined),
           ...(args.externalText
             ? { externalText: args.externalText }

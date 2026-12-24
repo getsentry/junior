@@ -1,30 +1,24 @@
-import type { AppContext } from "@/app/context-types";
-import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
-import { createEventAppPublisher } from "@/chat/events/app-publisher";
-import { createPluginEventPublisher } from "@/chat/plugins/hooks/routes";
-import { basePluginContext } from "@/chat/plugins/hook-context";
-import { createPluginState } from "@/chat/plugins/state";
-import { createPluginThreadWatches } from "@/chat/plugins/watches";
-import { inboxItemPlugin } from "./access";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
+import { createEventAppPublisher } from "@/chat/events/delivery/app-publisher";
+import { createPluginEventPublisher } from "@/chat/plugin-hooks/routes";
+import { basePluginContext } from "@/chat/plugins/base-plugin-context";
+import { createPluginState } from "@/chat/plugin-hooks/state";
+import { createPluginThreadWatches } from "@/chat/plugin-hooks/watches";
+import { inboxItemPlugin } from "@/inbox-items/access";
 import type { InboxItemDelivery } from "./changes";
 import { createPluginInboxItems } from "./plugin";
-import { ownerThreadId, type InboxItem } from "./store";
+import { ownerThreadId, type InboxItem } from "@/inbox-items/store";
 
 export async function runPluginInboxItemAction(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "queue"
-    | "skillDiscovery"
-    | "slackBotTeamIds"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "pluginServices"> &
+    SlackWorkspaceContext &
+    CoreHooksContext,
   args: {
     action: string;
     delivery: InboxItemDelivery;
@@ -43,7 +37,7 @@ export async function runPluginInboxItemAction(
   await hook({
     ...basePluginContext(app, plugin),
     action: args.action,
-    codeChanges: createPluginCodeChanges(app, pluginName),
+    codeChanges: app.pluginServices.codeChanges(pluginName),
     threadId,
     subject: {
       id: item.subject.id,

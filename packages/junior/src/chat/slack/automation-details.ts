@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { automationCardStatus } from "@/automations/card";
-import { automationTaskText } from "@/automations/task";
+import { automationTaskText } from "@/db/automation-task";
 import type { SlackEvent } from "@slack/types";
 import * as z from "zod";
 import type { AutomationSummary } from "@/automations/schema";
@@ -9,7 +9,7 @@ import {
   getDashboardThreadLink,
   getDashboardTaskLink,
 } from "@/chat/dashboard-link";
-import { readActorIdentity } from "@/chat/plugins/viewer";
+import { readActorIdentity } from "@/chat/identities/viewer";
 import {
   slackEntitySchema,
   slackExternalRefIdSchema,

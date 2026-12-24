@@ -1,27 +1,26 @@
-import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { BotConfig } from "@/chat/config";
-import { threadMessageProvenanceSchema } from "@/threads/provenance";
+import { threadMessageProvenanceSchema } from "@/chat/provenance";
 import {
   CONTEXT_COMPACTION_PROMPT_NAME,
   summarizeContext,
-} from "@/chat/agent/context-summary";
+} from "@/chat/compaction/context-summary";
 import { logException } from "@/chat/logging";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
   ContextInputLimitExceededError,
   type ActiveContextCompactionArgs,
-} from "@/chat/services/context-compaction";
-import { compactionReplacementSchema } from "@/chat/services/compaction-event";
+} from "@/chat/compaction/context-compaction";
+import { compactionReplacementSchema } from "@/threads/compaction-event";
 import type {
   CompactionPlan,
   CompactionWrite,
-} from "@/chat/services/context-compaction-plan";
-import { compactWithPreparedSummary } from "@/chat/services/context-compaction-swap";
-import { compactWithTurnStartSummary } from "@/chat/services/context-compaction-turn-start";
-import type { BackgroundCompactionQueue } from "@/chat/services/background-compaction-queue";
-import { estimateRequestOverheadTokens } from "@/chat/services/token-estimate";
+} from "@/chat/compaction/context-compaction-plan";
+import { compactWithPreparedSummary } from "@/chat/compaction/context-compaction-swap";
+import { compactWithTurnStartSummary } from "@/chat/compaction/context-compaction-turn-start";
+import type { BackgroundCompactionQueue } from "@/chat/compaction/background-compaction-queue";
+import { estimateRequestOverheadTokens } from "@/chat/pi/token-estimate";
 import type { ModelClient } from "@/core/model/client";
-import { foldLeadingSystemMessages } from "@/core/prompt/system-messages";
+import { foldCurrentSystemMessage } from "@/core/prompt/system-messages";
 import type { AdvanceTurnOptions, ModelCallRequest } from "@/core/turn/advance";
 import { TurnFailedError } from "@/core/turn/failure";
 import type { ClaimedTurn, TurnFailure } from "@/core/turn/state";
@@ -35,7 +34,6 @@ type CompactionDeps = {
   app: ActiveContextCompactionArgs["app"] & TurnBackgroundCompactionDeps["app"];
   client: ModelClient;
   bot: Pick<BotConfig, "contextWindowTokens">;
-  registrations: readonly PluginRegistration[];
   backgroundCompactionQueue?: BackgroundCompactionQueue;
   onCompactionStart?: (turn: ClaimedTurn) => void | Promise<void>;
 };
@@ -67,12 +65,7 @@ export function turnCompaction(
           choose,
         );
         if (!plan && args.mode === "blocking") {
-          await compactWithTurnStartSummary(
-            args,
-            deps.registrations,
-            turn.turnId,
-            choose,
-          );
+          await compactWithTurnStartSummary(args, turn.turnId, choose);
         }
       }
     } catch (error) {
@@ -168,7 +161,7 @@ async function sendSummaryRequest(
   maxTokens: number,
   signal: AbortSignal,
 ) {
-  const folded = foldLeadingSystemMessages(request.baseSystemPrompt, messages);
+  const folded = foldCurrentSystemMessage(request.baseSystemPrompt, messages);
   const reply = await client.complete(
     {
       model: request.model,

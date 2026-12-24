@@ -7,10 +7,11 @@ import {
 import { encodeAnnotationRef } from "./annotation-ref";
 import type { SlackCard } from "./cards";
 import type { SlackEntity } from "./work-object";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { renderSlackAutomationCard } from "./automation-card";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
-import { escapeSlackMrkdwnText, formatSlackLink } from "./mrkdwn";
+import {
+  escapeSlackMrkdwnText,
+  formatSlackLink,
+} from "@/chat/slack-format/mrkdwn";
 import type { AppContext } from "@/app/context-types";
 
 function descriptionPreview(value: string | undefined): string {

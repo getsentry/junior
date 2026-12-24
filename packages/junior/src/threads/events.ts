@@ -1,20 +1,27 @@
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import {
   artifactCommentsSchema,
   type ArtifactComments,
-} from "@/artifacts/comments";
-import type { AppContext } from "@/app/context-types";
+} from "@/threads/artifact-comments";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
-import { legacyIsInheritedForkHistory } from "@/chat/child-agents/fork-history";
-import { isParentMessageAuthor } from "@/chat/child-agents/parent-message";
+import { legacyIsInheritedForkHistory } from "@/threads/legacy-fork-history";
+import { isParentMessageAuthor } from "@/threads/parent-message-author";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import { readMessageCardRefs } from "@/threads/cards";
+import {
+  legacyMessageCards,
+  legacyParentAgentInvocationId,
+  legacyQuietReply,
+} from "@/threads/message-meta";
 import type { ThreadEvent } from "@/threads/history";
 import { renderJuniorNativeThreadEvent } from "@/threads/structured-events";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { renderPluginThreadEvent } from "@/chat/plugins/thread-events";
-import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
+import { renderPluginThreadEvent } from "@/threads/plugin-events";
+import { inboxItemChangeRecordSchema } from "@/threads/inbox-item-change";
 import { buildSentryEventUrl } from "@/chat/sentry-links";
-import { compactionDetailsSchema } from "@/chat/services/context-compaction-plan";
+import { compactionDetailsSchema } from "@/threads/compaction-event";
 import * as z from "zod";
 import { threadEventModel, threadEventModelCall } from "./event-model";
 import {
@@ -352,10 +359,8 @@ const TURN_COMPLETED_STATES = {
 >;
 
 function reportEventData(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   args: {
     canExposePayload: boolean;
     data: ThreadEvent["data"];
@@ -384,7 +389,7 @@ function reportEventData(
         ? reportMessageActorIdentity(data)
         : undefined;
       const parentInput = reportParentAgentInput({
-        agentInvocationId: data.meta?.["agentInvocationId"],
+        agentInvocationId: legacyParentAgentInvocationId(data.meta),
         authorUserId: reportingMessageAuthorSchema.safeParse(
           data.meta?.["author"],
         ).data?.userId,
@@ -432,24 +437,25 @@ function reportEventData(
         ...(typeof data.meta?.["explicitMention"] === "boolean"
           ? { explicitMention: data.meta["explicitMention"] }
           : undefined),
-        ...(data.meta?.["quiet"] === true
-          ? { quiet: true as const }
-          : undefined),
+        ...(legacyQuietReply(data.meta) ? { quiet: true as const } : undefined),
         ...(args.canExposePayload &&
         typeof data.meta?.["trustedSummary"] === "string"
           ? { trustedSummary: data.meta["trustedSummary"] }
           : undefined),
         ...(args.canExposePayload ? reportMessageEvents(data.meta) : undefined),
         ...(args.canExposePayload &&
-        (data.meta?.["cards"] || data.meta?.["objectCards"])
-          ? { cards: readMessageCardRefs(data.meta) }
+        (legacyMessageCards(data.meta) || data.meta?.objectCards)
+          ? {
+              cards: readMessageCardRefs({
+                cards: legacyMessageCards(data.meta),
+                objectCards: data.meta?.objectCards,
+              }),
+            }
           : undefined),
         ...(args.canExposePayload
           ? {
               text:
-                parentInput && typeof data.meta?.["requestText"] === "string"
-                  ? data.meta["requestText"]
-                  : data.text,
+                (parentInput ? data.meta?.requestText : undefined) ?? data.text,
               ...(data.meta?.["attachments"]
                 ? {
                     attachments: readMessageAttachments(
@@ -543,10 +549,7 @@ function reportEventData(
         type: "turn_lifecycle",
         turnId: data.turnId,
         state: "failed",
-        failureCode: data.failureCode,
-        ...(data.failureReason
-          ? { failureReason: data.failureReason }
-          : undefined),
+        ...turnFailureLabels(data),
         ...(eventId ? { eventId } : undefined),
         ...(sentryEventUrl ? { sentryEventUrl } : undefined),
       };
@@ -587,10 +590,8 @@ function childKind(
 }
 
 export function projectThreadReportEventPage(args: {
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >;
+  app: Pick<BaseContext, "config"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">;
   canExposePayload: boolean;
   threadIds?: ReadonlySet<string>;
   events: ThreadEvent[];

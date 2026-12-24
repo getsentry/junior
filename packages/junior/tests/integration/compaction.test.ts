@@ -12,8 +12,9 @@ import {
   calculateContextCompactionTriggerTokens,
   calculateContextInputLimitTokens,
   getAgentBackgroundCompactionMarkTokens,
-} from "@/chat/services/context-budget";
-import { estimateMessagesTokens } from "@/chat/services/token-estimate";
+  getAgentIdleCompactionMarkTokens,
+} from "@/chat/pi/context-budget";
+import { estimateMessagesTokens } from "@/chat/pi/token-estimate";
 import {
   AGENT_MODEL,
   heldReply,
@@ -44,6 +45,7 @@ function limits(contextWindow: number) {
       AGENT_MODEL,
       contextWindow,
     ),
+    idleMark: getAgentIdleCompactionMarkTokens(AGENT_MODEL, contextWindow),
   };
 }
 
@@ -436,6 +438,7 @@ describe("Compaction", { timeout: 60_000 }, () => {
           ),
         },
         ANSWER,
+        `<summary>${SUMMARY}</summary>`,
       );
       await mention(FIRST_ASK, THREAD_TS);
       await fixture.drain();
@@ -444,8 +447,7 @@ describe("Compaction", { timeout: 60_000 }, () => {
       await fixture.drain();
 
       const prompts = fixture.model.agentPrompts();
-      expect(prompts.filter(isSummaryRequest)).toHaveLength(0);
-      expect(prompts).toHaveLength(2);
+      expect(isSummaryRequest(prompts[1]!)).toBe(false);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
       expect(await compactions()).toHaveLength(0);
     });
@@ -496,9 +498,9 @@ describe("Compaction", { timeout: 60_000 }, () => {
           event.type === "compaction_prepared",
       );
 
-    it("prepares a summary after a Turn's last reply at the background mark, with that request's prefix", async () => {
+    it("prepares a summary after a Turn's last reply at the idle mark, with that request's prefix", async () => {
       const { fixture } = await secondTurnAt(
-        between(LIMITS.backgroundMark, LIMITS.trigger),
+        between(LIMITS.idleMark, LIMITS.backgroundMark),
         ANSWER,
         `<summary>${SUMMARY}</summary>`,
       );
@@ -559,10 +561,20 @@ describe("Compaction", { timeout: 60_000 }, () => {
       expect(summary!.tools).toEqual(turn!.tools);
     });
 
-    it("requests nothing after a last reply below the background mark", async () => {
-      const { fixture } = await secondTurnAt(LIMITS.backgroundMark / 2, ANSWER);
+    it("requests nothing after a last reply below the idle mark", async () => {
+      const { fixture } = await secondTurnAt(LIMITS.idleMark * 0.8, ANSWER);
 
       expect(fixture.model.agentPrompts()).toHaveLength(2);
+      expect(await backgroundFacts(fixture)).toEqual([]);
+    });
+
+    it("requests nothing below the background mark while JUNIOR_IDLE_COMPACTION_ENABLED is false", async () => {
+      vi.stubEnv("JUNIOR_IDLE_COMPACTION_ENABLED", "false");
+      const { fixture } = await secondTurnAt(
+        between(LIMITS.idleMark, LIMITS.backgroundMark),
+        ANSWER,
+      );
+
       expect(await backgroundFacts(fixture)).toEqual([]);
     });
 

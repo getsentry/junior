@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { installTestClock } from "@sentry/junior-testing/clock";
 import { describe, expect, it } from "vitest";
-import { getDispatchStorageKey } from "@/chat/agent-dispatch/store";
+import { getDispatchStorageKey } from "@/chat/dispatches/store";
 import { AGENT_DISPATCH_MAX_AGE_MS } from "@/chat/agent-dispatch/work";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { useAppContext } from "../fixtures/app-context";

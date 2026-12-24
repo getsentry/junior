@@ -41,6 +41,7 @@ jobs:
       ios: ${{ steps.filter.outputs.ios }}
       full: ${{ steps.filter.outputs.repo == 'true' || steps.filter.outputs.changes == '[]' }}
       plugins: ${{ steps.filter.outputs.plugins }}
+      prompt_tokens: ${{ steps.filter.outputs.prompt_tokens }}
       release: ${{ steps.filter.outputs.release }}
       workflows: ${{ steps.filter.outputs.workflows }}
     steps:
@@ -67,11 +68,13 @@ jobs:
               - .github/actions/**
             core:
               - packages/junior/**
+              - packages/junior-mcp-gateway/**
               - packages/junior-plugin-api/**
               - packages/junior-testing/**
             dashboard:
               - packages/junior-dashboard/**
               - packages/junior/**
+              - packages/junior-mcp-gateway/**
               - packages/junior-plugin-api/**
               - scripts/check-dashboard-bundle-size*.mjs
               - scripts/dashboard-bundle-size-baseline.json
@@ -84,6 +87,7 @@ jobs:
             example:
               - apps/example/**
               - packages/junior/**
+              - packages/junior-mcp-gateway/**
               - packages/junior-plugin-api/**
             ios:
               - apps/ios/**
@@ -127,6 +131,8 @@ jobs:
               - packages/junior-vercel/**
               - packages/junior-vimeo/**
               - packages/junior-xdotcom/**
+            prompt_tokens:
+              - scripts/prompt-tokens-baseline.json
             repo:
               - package.json
               - pnpm-lock.yaml
@@ -187,6 +193,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
       - run: pnpm skills:check
+      # `junior check` loads the built output of every plugin that the example
+      # app uses, and checks their skills.
+      - run: pnpm --filter "@sentry/junior-example^..." run build
+      - run: pnpm cli -- check
 
   lint:
     name: lint / workspace
@@ -710,6 +720,42 @@ jobs:
           JUNIOR_SKIP_SNAPSHOT: "1"
           REDIS_URL: redis://localhost:6379
 
+  prompt-tokens:
+    name: check / prompt tokens
+    runs-on: ubuntu-24.04
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.example == 'true' || needs.changes.outputs.plugins == 'true' || needs.changes.outputs.prompt_tokens == 'true' || needs.changes.outputs.full == 'true'
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgres://junior:junior@localhost:5432/junior
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: junior
+          POSTGRES_PASSWORD: junior
+          POSTGRES_USER: junior
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U junior -d junior"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      # The measurement Turn loads every plugin that the example app uses.
+      - run: pnpm --filter "@sentry/junior-example^..." run build
+      - run: node --test scripts/prompt-tokens.test.mjs scripts/prompt-tokens-check.test.mjs
+      # Fails when the always-on prompt leaves the budget in
+      # scripts/prompt-tokens-baseline.json.
+      - run: pnpm prompt-tokens --check
+
   docs-check:
     name: check / docs
     runs-on: ubuntu-24.04
@@ -804,6 +850,7 @@ jobs:
       - dashboard-screenshots
       - build-packages
       - build-example
+      - prompt-tokens
       - docs-check
       - pack-release-artifacts
       - workflow-lint

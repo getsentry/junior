@@ -1,6 +1,8 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { appendThreadMessageForViewer } from "@/threads/create";
+import type { McpServer } from "@modelcontextprotocol/server";
+import * as z from "zod";
+import { appendThreadMessageForViewer } from "@/threads/actions/create";
 import { readThreadLastEventSeq } from "@/threads/event-page";
 import { threadPendingMessageDeliverySchema } from "@/threads/schema/pending-messages";
 import {
@@ -10,18 +12,18 @@ import {
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
   readSentMessageFollowUp,
-} from "../thread";
+} from "@/threads/operations/mcp-thread";
 import {
   apiToolError,
-  isThreadParticipant,
   mcpToolError,
   mcpToolResult,
   type McpToolContext,
-} from "../tool-context";
+} from "@/operations/mcp-tool-context";
+import { isThreadParticipant } from "@/threads/access";
 
 export function registerSendMessageTool(
   server: McpServer,
-  { app, attachmentStorage, user }: McpToolContext,
+  { app, attachmentStorage, user }: McpToolContext<AppContext>,
 ): void {
   server.registerTool(
     "sendMessage",
@@ -29,7 +31,7 @@ export function registerSendMessageTool(
       title: "Send message",
       description:
         "Send a message as you to one of your threads. The agent answers in the background. When a turn is running, the message waits for it unless `delivery` is `interrupt`. Returns the messages that no turn has read yet and a `cursor`. Pass the `cursor` as `after` to getThread to read the reply.",
-      inputSchema: {
+      inputSchema: z.object({
         threadId: mcpThreadIdSchema,
         message: mcpMessageTextSchema,
         idempotencyKey: mcpIdempotencyKeySchema,
@@ -38,7 +40,7 @@ export function registerSendMessageTool(
           .describe(
             "`defer` waits for the running turn to end. `interrupt` joins the running turn at its next safe step. Use it to correct or add to the work in progress.",
           ),
-      },
+      }),
       outputSchema: mcpToolAcceptedMessageSchema,
       annotations: {
         destructiveHint: false,

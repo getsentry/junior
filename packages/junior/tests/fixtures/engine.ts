@@ -1,4 +1,4 @@
-import type { ArtifactComments } from "@/artifacts/comments";
+import type { ArtifactComments } from "@/threads/artifact-comments";
 import * as z from "zod";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ExperimentalFeature } from "@/config/experimental";
@@ -19,7 +19,10 @@ import {
 } from "@/chat/events/store";
 import { resolveAppPaths } from "@/chat/discovery";
 import { buildSystemPrompts } from "@/chat/system-prompt-table";
-import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
+import {
+  resolveViewerUser,
+  setUserAdminFromSql,
+} from "@/chat/identities/viewer";
 import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
@@ -33,8 +36,12 @@ import { freeLocalPort } from "./local-port";
 import { engineAutomations } from "./engine-automations";
 import { engineWorkspaceSnapshots } from "./engine-workspace-snapshots";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
-import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
+import { executeSandboxEgressRequest } from "@/chat/egress/proxy";
 import { createPluginTaskDedupe } from "./plugin-task-queue";
+import {
+  createVercelPluginTaskSender,
+  type PluginTaskQueueMessage,
+} from "@/chat/plugins/task-queue";
 import { holdCoreWakes, moveCoreTimesBack } from "./engine-clock";
 import { createDashboardRequest } from "./engine-dashboard-api";
 import { createEngineHolds } from "./engine-holds";
@@ -74,7 +81,7 @@ const ADMIN_EMAIL = "admin@example.com";
 
 const SLACK_TEAM_ID = "T123";
 const SCHEDULER_SECRET = "parity-scheduler-secret";
-const WEB_VIEWER_EMAIL = "alice@example.com";
+export const WEB_VIEWER_EMAIL = "alice@example.com";
 export const OTHER_WEB_VIEWER_EMAIL = "bob@example.com";
 const IDLE_TIMEOUT_MS = 10_000;
 
@@ -145,6 +152,9 @@ export async function createEngineFixture({
   const backgroundTasks = createBackgroundTasks();
   const { errors, tasks: background, track } = backgroundTasks;
   let egressApp: Parameters<typeof executeSandboxEgressRequest>[0] | undefined;
+  let beforePluginTask:
+    | ((message: PluginTaskQueueMessage) => Promise<void>)
+    | undefined;
   const sandbox = createLocalSandboxProvider({
     egress: async (request) => {
       if (!egressApp) throw new Error("The app is not deployed yet");
@@ -187,8 +197,21 @@ export async function createEngineFixture({
       const firstSend = createPluginTaskDedupe();
       return {
         send: async (message, options) => {
+          if (options?.delaySeconds) {
+            await createVercelPluginTaskSender(deployed.context)(
+              message,
+              options,
+            );
+            return;
+          }
           if (firstSend(message, options)) {
-            track(consume(message), `task ${message.plugin}/${message.name}`);
+            track(
+              (async () => {
+                await beforePluginTask?.(message);
+                await consume(message);
+              })(),
+              `task ${message.plugin}/${message.name}`,
+            );
           }
         },
       };
@@ -439,6 +462,24 @@ export async function createEngineFixture({
     advanceTime,
     heartbeat,
     loseWorker: lostWorkers.loseWorker,
+    passTimeInStep: async (seconds: number) => {
+      installTestClock().set(Date.now() + seconds * 1000);
+      await moveCoreTimesBack(deployed.context, seconds);
+      await coreWakes.sendDue();
+    },
+    loseWorkerAfterEvent: (type: string) => {
+      const events = deployed.context.stores.events;
+      const append = events.append.bind(events);
+      let lost = false;
+      events.append = async (threadId, rows, options) => {
+        const appended = await append(threadId, rows, options);
+        if (!lost && rows.some((row) => row.data.type === type)) {
+          lost = true;
+          await lostWorkers.loseWorker();
+        }
+        return appended;
+      };
+    },
     loseNextReplySend: lostReplies.loseNextReplySend,
     turnOffCacheWarming: () => {
       deployed.context.config.cacheWarmingEnabled = false;
@@ -696,6 +737,12 @@ export async function createEngineFixture({
         if (started.length === 0) break;
         await Promise.allSettled(started);
       }
+    },
+    beforeWakes: holds.beforeWakes,
+    beforePluginTasks: (
+      run: (message: PluginTaskQueueMessage) => Promise<void>,
+    ) => {
+      beforePluginTask = run;
     },
     wakesWait: holds.wakes,
     postsWait: holds.posts,

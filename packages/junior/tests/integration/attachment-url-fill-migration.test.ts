@@ -81,7 +81,7 @@ describe("attachment url fill migration", () => {
           visibility: "public",
         });
       }
-      const mentions = [undefined, false, true, "false", undefined];
+      const mentions = [undefined, false, true, "false" as const, undefined];
       for (const [index, text] of texts.entries()) {
         const explicitMention = mentions[index % mentions.length];
         await testApp().stores.events.append(recentId, [

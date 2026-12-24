@@ -1,28 +1,29 @@
 import { destinationSchema } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
-import { ToolActionReviewUnavailableError } from "@/chat/guardian/gate";
+import type { BaseContext } from "@/base-context";
+import { ToolActionReviewUnavailableError } from "@/chat/guardian/errors";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import {
   createProviderError,
   isProviderErrorKind,
   type ProviderErrorKind,
-} from "@/chat/services/provider-error";
+} from "@/chat/pi/provider-error";
 import {
   buildProviderFailureResponse,
   buildTurnFailureResponse,
-} from "@/chat/services/turn-failure-response";
-import { buildTurnLimitResponse } from "@/chat/services/turn-limit";
+} from "@/turn-records/turn-failure-response";
+import { buildTurnLimitResponse } from "@/chat/tool-runtime/turn-limit";
 import { TIME_LIMIT_FAILURE_REASON } from "@/core/turn/failure";
 import { findTurnPlace, findTurnSource } from "@/core/turn/inbox";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import { addOutboxRows } from "@/core/turn/outbox";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
-import { compat__writeFailureNotice } from "@/delivery/compat__turn-ended";
-import { REPLY_REFUSED_FAILURE_REASON } from "@/delivery/reply-failed";
-import { turnFailureLabels } from "./turn-failure";
-import { inputSource } from "./input-source";
-import type { HostEngineContext } from "./engine-context";
+import { writeFailureNotice } from "@/delivery/turn-notices";
+import {
+  REPLY_REFUSED_FAILURE_REASON,
+  turnFailureLabels,
+} from "@/threads/turn-failure-labels";
+import { inputSource } from "@/turn-records/input-source";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 export async function getsFailureNotice(
   engineCtx: Pick<HostEngineContext, "executor">,
@@ -50,7 +51,7 @@ export async function getsFailureNotice(
 }
 
 export async function recordFailureNotice(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   engineCtx: Pick<HostEngineContext, "executor" | "state">,
   message: { threadId: string; turnId: string },
 ): Promise<void> {
@@ -69,7 +70,7 @@ export async function recordFailureNotice(
   const text = failureNoticeText(app, turn, eventId, failedReply?.text);
   const { executor } = engineCtx;
   const place = await findTurnPlace({ executor }, turn.turnId);
-  const eventSeq = await compat__writeFailureNotice(
+  const eventSeq = await writeFailureNotice(
     { executor, state: engineCtx.state },
     {
       botName: bot.name,
@@ -88,7 +89,7 @@ export async function recordFailureNotice(
 }
 
 function failureNoticeText(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   turn: TurnRecord,
   eventId: string,
   failedText: string | undefined,

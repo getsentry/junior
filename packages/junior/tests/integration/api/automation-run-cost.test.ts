@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { describe, expect, test } from "vitest";
 import { createJuniorApi } from "@/api";
 import { threadUsageCostExpr } from "@/threads/aggregate";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   automationExecutionListSchema,
   automationSummarySchema,
@@ -14,7 +14,7 @@ import { createSqlStore } from "@/threads/sql/store";
 import {
   resolveViewerUser,
   resolveViewerUserFromSql,
-} from "@/chat/plugins/viewer";
+} from "@/chat/identities/viewer";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorThreads } from "@/db/schema/threads";

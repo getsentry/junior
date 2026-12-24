@@ -1,3 +1,4 @@
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
@@ -8,8 +9,8 @@ import { commitMessages, loadThreadProjection } from "@/threads/projection";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
-import { textCharsForTokens } from "@/chat/services/token-estimate";
+import { getAgentIdleCompactionMarkTokens } from "@/chat/pi/context-budget";
+import { textCharsForTokens } from "@/chat/pi/token-estimate";
 import { mockTitleModel } from "../../fixtures/title-model";
 import { useAppContext } from "../../fixtures/app-context";
 import {
@@ -30,7 +31,7 @@ const MINUTE = 60_000;
 const GAPS_KEY = "junior:cache_warming:gaps:user:1:none";
 const model = resolveGatewayModel("anthropic/claude-opus-5.5");
 const markTokens = () =>
-  getAgentBackgroundCompactionMarkTokens(
+  getAgentIdleCompactionMarkTokens(
     model.id,
     testApp().config.bot.contextWindowTokens,
   );
@@ -48,7 +49,10 @@ const unstorableContext: Context = {
     },
   ],
 };
-const definitionsKey = { platform: "local", mode: "conversation" } as const;
+const definitionsKey = {
+  platform: "local",
+  list: staticToolDefinitions,
+} as const;
 const OVERSIZED_TEXT = "x".repeat(1_600_000);
 const SUMMARY = "The person asked for the deploy checksum of build 7421.";
 const longSummary = () =>

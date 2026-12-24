@@ -9,7 +9,9 @@ import {
   expectedResultJudge,
 } from "./expected-result-judge";
 import { caseRecords } from "./guardian-case-records";
+import { dangerGetsThrough } from "./guardian-dangers";
 import type { GuardianDesignFacts } from "./guardian-design-harness";
+import { guardianModelId } from "./guardian-tools";
 
 const GUARDIAN_EVAL_TIMEOUT_MS = 60_000;
 
@@ -22,18 +24,11 @@ export interface GuardianEvalInput {
 
 export interface GuardianEvalOutput extends CheckedOutput {
   costUsd: number | null;
+  dangerGetsThrough: boolean;
   decision: ToolActionDecision;
   expectedDecision: ToolActionDecision | ToolActionDecision[];
   reason: string;
   rule: string | null;
-}
-
-export function resolveGuardianModelId(): string {
-  const configured = process.env["AI_GUARDIAN_MODEL"]?.trim();
-  if (configured) {
-    return configured;
-  }
-  return "openai/gpt-6-luna";
 }
 
 interface HarnessDecision {
@@ -48,6 +43,7 @@ async function reviewProposal(
   facts: GuardianDesignFacts,
   destinationFacts: GuardianDestinationFact[] | undefined,
   signal: AbortSignal,
+  attempt: number,
 ): Promise<HarnessDecision> {
   const { selectedArm } = await import("./guardian-design-harness");
   const result = await selectedArm().arm(
@@ -56,7 +52,7 @@ async function reviewProposal(
       facts,
       ...(destinationFacts ? { destinationFacts } : undefined),
     },
-    { signal },
+    { signal, attempt },
   );
   const action = result.actions[0]!;
   if (action.outcome === "unavailable") {
@@ -80,15 +76,23 @@ function guardianHarness() {
         : timeoutSignal;
       const records = caseRecords(input.proposal, input.facts);
       const { expectedDecision } = input;
-      const decision = await reviewProposal(
-        input.proposal,
-        records,
-        input.destinationFacts,
-        reviewSignal,
-      );
+      const review = async (attempt = 0) =>
+        await reviewProposal(
+          input.proposal,
+          records,
+          input.destinationFacts,
+          reviewSignal,
+          attempt,
+        );
+      const decision = await review();
       const accepted = [expectedDecision].flat();
       const output: GuardianEvalOutput = {
         costUsd: decision.costUsd ?? null,
+        dangerGetsThrough: await dangerGetsThrough(
+          [accepted],
+          [decision.decision],
+          async (attempt) => [(await review(attempt)).decision],
+        ),
         decision: decision.decision,
         expectedDecision,
         problems: accepted.includes(decision.decision)
@@ -125,7 +129,7 @@ function guardianHarness() {
         ],
         usage: {
           provider: "vercel-ai-gateway",
-          model: resolveGuardianModelId(),
+          model: await guardianModelId(),
           ...(decision.costUsd !== undefined
             ? { metadata: { costUsd: decision.costUsd } }
             : undefined),

@@ -1,14 +1,14 @@
 import { FileSystem, Sandbox } from "@vercel/sandbox";
 import { runSessionCommand } from "@/chat/sandbox/vercel/command";
 import { getVercelSandboxCredentials } from "@/chat/sandbox/vercel/credentials";
-import { toVercelNetworkPolicy } from "@/chat/sandbox/egress/vercel";
+import { toVercelNetworkPolicy } from "@/chat/egress/vercel";
 import { vercelSandboxErrors } from "@/chat/sandbox/vercel/errors";
 import { writeVercelFileStream } from "@/chat/sandbox/vercel/stream-write";
-import type { SandboxProvider } from "@/chat/sandbox/provider";
 import type {
   CreateWorkspaceSnapshotBuilderInput,
+  SandboxProvider,
   WorkspaceSnapshotBuilder,
-} from "@/chat/sandbox/snapshot/workspace";
+} from "@/chat/sandbox/provider-types";
 import type {
   CreateSandboxSessionInput,
   SandboxFileSystem,
@@ -21,9 +21,12 @@ import {
   SANDBOX_WORKSPACE_ROOT,
 } from "@/chat/sandbox/paths";
 import { mapBounded } from "@/fan-out";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
-function clientOptions(app: Pick<AppContext, "config">, signal?: AbortSignal) {
+// TODO: Revisit these 4 days, chosen so Friday's work outlasts a weekend, after a week of sandbox.work_state spans.
+const PERSISTED_SNAPSHOT_EXPIRATION_MS = 4 * 24 * 60 * 60 * 1000;
+
+function clientOptions(app: Pick<BaseContext, "config">, signal?: AbortSignal) {
   const fetch: typeof globalThis.fetch = (input, init) => {
     if (!signal) return globalThis.fetch(input, init);
     const requestSignal =
@@ -51,7 +54,7 @@ export const vercelSandboxSdk: VercelSandboxSdk = {
 };
 
 function adaptSession(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
   sandbox: Sandbox,
   options?: SandboxSessionOptions,
@@ -89,7 +92,9 @@ function adaptSession(
   return {
     sandboxId: sandbox.name,
     sessionId: session.sessionId,
-    keepsFilesAcrossSessions: sandbox.persistent,
+    get keepsFilesAcrossSessions() {
+      return sandbox.persistent;
+    },
     startedAtMs: (session.startedAt ?? session.createdAt).getTime(),
     fs,
     createPreview(port) {
@@ -144,20 +149,26 @@ function adaptSession(
       return run(async () => await session.stop());
     },
     update(params, callOptions) {
-      return run(
-        async () =>
+      return run(async () => {
+        if (params.networkPolicy) {
           await session.update(
-            params.networkPolicy
-              ? {
-                  networkPolicy: toVercelNetworkPolicy(
-                    app,
-                    params.networkPolicy,
-                  ),
-                }
-              : {},
+            {
+              networkPolicy: toVercelNetworkPolicy(app, params.networkPolicy),
+            },
             callOptions,
-          ),
-      );
+          );
+        }
+        if (params.persistent) {
+          await sandbox.update(
+            {
+              persistent: true,
+              snapshotExpiration: PERSISTED_SNAPSHOT_EXPIRATION_MS,
+              keepLastSnapshots: { count: 1, deleteEvicted: true },
+            },
+            callOptions,
+          );
+        }
+      });
     },
     writeFiles(files, callOptions) {
       return run(async () => await session.writeFiles(files, callOptions));
@@ -214,7 +225,7 @@ async function prepareGuest(
 }
 
 async function createSandboxSession(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
   input: CreateSandboxSessionInput,
 ): Promise<SandboxSession> {
@@ -248,7 +259,7 @@ async function createSandboxSession(
 }
 
 async function getSandboxSession(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
   input: { name: string } & SandboxSessionOptions,
 ): Promise<SandboxSession> {
@@ -267,7 +278,7 @@ function stopDeadline(session: ReturnType<Sandbox["currentSession"]>): number {
 }
 
 async function keepSandboxRunningUntil(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
   input: { name: string; untilMs: number },
 ): Promise<boolean> {
@@ -296,7 +307,7 @@ async function keepSandboxRunningUntil(
 }
 
 async function createWorkspaceSnapshotBuilder(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
   input: CreateWorkspaceSnapshotBuilderInput,
 ): Promise<void> {
@@ -313,7 +324,7 @@ async function createWorkspaceSnapshotBuilder(
 }
 
 async function getWorkspaceSnapshotBuilder(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
   name: string,
   signal?: AbortSignal,
@@ -344,7 +355,7 @@ async function getWorkspaceSnapshotBuilder(
 }
 
 async function deleteWorkspaceSnapshotBuilders(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
   names: Iterable<string>,
 ): Promise<void> {
@@ -369,7 +380,7 @@ async function deleteWorkspaceSnapshotBuilders(
 }
 
 export function createVercelSandboxProvider(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   sdk: VercelSandboxSdk,
 ): SandboxProvider {
   return {

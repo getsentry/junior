@@ -3,7 +3,7 @@ import type { EngineContext } from "@/core/engine-context";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 
 type PromptTurn =
-  | { kind: "turn"; turnId: string }
+  | { kind: "turn"; turnId: string; waiting: boolean }
   | { kind: "cancelled" }
   | { kind: "waiting" };
 
@@ -34,7 +34,11 @@ export async function promptTurn(
     return { kind: "cancelled" };
   }
   if (input.turnId) {
-    return { kind: "turn", turnId: input.turnId };
+    return {
+      kind: "turn",
+      turnId: input.turnId,
+      waiting: input.turnState === "waiting",
+    };
   }
   return input.droppedAt ? { kind: "cancelled" } : { kind: "waiting" };
 }

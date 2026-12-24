@@ -1,11 +1,9 @@
 import type { StateAdapter } from "chat";
+import type { AppStores } from "@/threads/context";
 import type { ChatConfig } from "@/chat/config";
 import { createSqlStore } from "@/threads/sql/store";
-import type { ThreadStore } from "@/threads/store";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import type { ThreadEventStore } from "@/threads/history";
 import { createSqlThreadMessageSearchStore } from "@/threads/sql/message-search";
-import type { ThreadMessageSearchStore } from "@/threads/message-search";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import type { JuniorSqlExecutor } from "@/db/db";
 import { createJuniorSqlExecutor } from "@/db/executor";
@@ -40,12 +38,6 @@ export function createAppSql(config: ChatConfig["sql"]): JuniorSqlExecutor {
     withMigrationLock: (migrationTable, callback) =>
       open().withMigrationLock(migrationTable, callback),
   };
-}
-
-export interface AppStores {
-  threads: ThreadStore;
-  events: ThreadEventStore;
-  search: ThreadMessageSearchStore;
 }
 
 export function createAppStores(

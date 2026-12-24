@@ -1,4 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
@@ -50,7 +53,7 @@ const cacheWarmupSign = {
 };
 
 export async function sendCacheWarmup(
-  app: Pick<AppContext, "config" | "queue">,
+  app: Pick<BaseContext, "config" | "queue">,
   message: CacheWarmupMessage,
   delayMs: number,
 ): Promise<void> {
@@ -93,17 +96,10 @@ function logCacheWarmupRejected(
 }
 
 function cacheWarmupCallback(
-  app: Pick<
-    AppContext,
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-    | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations"> &
+    GatewayProvidersContext,
 ) {
   return queueCallback<CacheWarmupMessage>(app, {
     maxDeliveries: 1,
@@ -123,17 +119,10 @@ function cacheWarmupCallback(
 }
 
 export function createVercelCacheWarmupCallback(
-  app: Pick<
-    AppContext,
-    | "config"
-    | "plugins"
-    | "queue"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-    | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations"> &
+    GatewayProvidersContext,
 ): (request: Request) => Promise<Response> {
   return cacheWarmupCallback(app).create();
 }

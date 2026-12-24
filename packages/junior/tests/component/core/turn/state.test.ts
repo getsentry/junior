@@ -7,9 +7,9 @@ import type {
   UserMessage,
 } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { instructionProvenanceFor } from "@/threads/provenance";
+import { instructionProvenanceFor } from "@/chat/provenance";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { projectThreadEvents } from "@/chat/pi/thread-events";
+import { projectThreadEvents } from "@/threads/pi-messages";
 import { engineQueue, type EngineContext } from "@/core/engine-context";
 import type { PromptMessage } from "@/core/prompt/assemble";
 import { findDiscardedUsage } from "@/core/turn/discarded-usage";
@@ -31,8 +31,8 @@ import {
   useDatabase,
 } from "../../../fixtures/sql";
 import { useAppContext } from "../../../fixtures/app-context";
-import { engineLogger } from "@/turn-steps/engine-context";
-import { engineTracer } from "@/turn-steps/tracer";
+import { engineLogger } from "@/turn-records/scheduling";
+import { engineTracer } from "@/turn-records/tracer";
 import { MOVE_EVERY_INPUT } from "../../../fixtures/turn-engine";
 
 useDatabase();
@@ -61,6 +61,7 @@ describe("Turn state", () => {
       leaseMs: LEASE_MS,
       recordTurnEnd: async () => {},
       recordTurnsChanged: async () => {},
+      recordInputsTaken: async () => {},
     };
     await fixture.sql.db().insert(juniorIdentities).values({
       createdAt: new Date(),

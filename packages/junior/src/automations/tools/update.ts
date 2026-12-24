@@ -1,4 +1,10 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SkillsContext } from "@/chat/skills-context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { declaredEventKeys } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import {
@@ -10,7 +16,10 @@ import {
   automationInstructionToolSchema,
   automationTitleSchema,
 } from "@/automations/edit-schema";
-import type { AutomationTask } from "@/automations/task";
+import {
+  automationTaskDescription,
+  type AutomationTask,
+} from "@/db/automation-task";
 import type { TaskCandidate } from "@/automations/read";
 import { automationRevision } from "@/automations/revision";
 import {
@@ -23,6 +32,7 @@ import {
   automationDeliveryTarget,
   automationDestinationParam,
   resolveToolDestination,
+  storedAutomationDeliveryTarget,
 } from "@/automations/tool-destination";
 import {
   automationSkillToolSchema,
@@ -36,11 +46,11 @@ import {
 import { resolveDestinationVisibility } from "@/threads/destination-visibility";
 import { sameDestination } from "@/chat/destination";
 import { editEventAutomation } from "@/automations/events/edit";
-import type { EventAutomation } from "@/automations/events/types";
+import type { EventAutomation } from "@/db/event-automation";
 import { changedEventMatch } from "@/automations/events/tool-support";
 import { saveEventAutomation } from "@/automations/events/store";
 import type { EventCatalog } from "@/chat/events/catalog";
-import type { SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import { logInfo } from "@/chat/logging";
 import { editScheduledAutomation } from "@/automations/schedules/edit";
 import { scheduleIntentFromTool } from "@/automations/schedules/schedule-intent";
@@ -67,17 +77,11 @@ type UpdateInput = {
 type Editor = ReturnType<typeof automationEditor>;
 
 async function updateScheduled(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "skillDiscovery"
-    | "slackBotTeamIds"
-    | "sql"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "paths" | "sql"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    SkillsContext &
+    SlackWorkspaceContext,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   current: Extract<TaskCandidate, { kind: "scheduled" }>,
@@ -153,17 +157,11 @@ async function updateScheduled(
 }
 
 async function updateEvent(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "skillDiscovery"
-    | "slackBotTeamIds"
-    | "sql"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "paths" | "sql"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    SkillsContext &
+    SlackWorkspaceContext,
   context: AutomationToolContext,
   caller: AutomationToolCaller,
   current: Extract<TaskCandidate, { kind: "event" }>,
@@ -254,18 +252,13 @@ async function updateEvent(
 
 /** @runBuilt updateAutomation */
 export function createUpdateAutomationTool(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "skillDiscovery"
-    | "slackBotTeamIds"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "paths" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    ObjectCardsContext &
+    SkillsContext &
+    SlackWorkspaceContext &
+    CoreHooksContext,
   context: AutomationToolContext,
   catalog: EventCatalog,
   skills: readonly SkillMetadata[] = [],
@@ -339,16 +332,34 @@ export function createUpdateAutomationTool(
     exposure: "deferred",
     source: AUTOMATIONS_TOOL_SOURCE,
     approvalMode: "review",
-    guardian: async (input) =>
-      input.destination
+    guardian: async (input) => {
+      const current = await requireToolCaller(context)
+        .then((caller) =>
+          requireToolAutomation(app, caller, input.automation_id),
+        )
+        .catch((error: unknown) => {
+          if (error instanceof ToolInputError) return undefined;
+          throw error;
+        });
+      if (!input.destination) {
+        return current
+          ? { target: await storedAutomationDeliveryTarget(app, current.task) }
+          : undefined;
+      }
+      const target = await automationDeliveryTarget(
+        app,
+        context,
+        input.destination,
+      );
+      const keepsTask =
+        !input.instruction && !input.skill && input.context === undefined;
+      return current && keepsTask
         ? {
-            target: await automationDeliveryTarget(
-              app,
-              context,
-              input.destination,
-            ),
+            target,
+            summary: `Changes where this Automation posts. Its instruction stays the same: ${automationTaskDescription(current.task.task)}`,
           }
-        : undefined,
+        : { target };
+    },
     annotations: {
       destructiveHint: true,
       idempotentHint: true,

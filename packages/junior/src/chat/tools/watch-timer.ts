@@ -4,7 +4,7 @@ import { createTimerWatch, getTimerWatch } from "@/chat/events/store";
 import { RESOURCE_SUBSCRIPTION_MAX_TTL_MS } from "@/chat/events/tool-support";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { readLastMessageAtMs } from "@/threads/sql/last-message";
 
 const QUIET_WAKES_BEFORE_BACKOFF = 2;
@@ -113,6 +113,7 @@ export function createWatchTimerTool(context: ToolRuntimeContext) {
         ...(chain ? { quietWakes: quietWakes + 1 } : undefined),
         threadId: context.threadId,
         creator: context.watchCreator,
+        requesterIdentityId: context.requesterIdentityId,
         ...(creatorUserId ? { creatorUserId } : undefined),
         toolCallId: options.toolCallId,
       });

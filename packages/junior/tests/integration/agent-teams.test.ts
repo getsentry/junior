@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { FORK_INSTRUCTIONS } from "@/chat/child-agents/fork-history";
+import { FORK_INSTRUCTIONS } from "@/turn-records/parent-task";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { threadDetailReportSchema } from "@/api/schema";
-import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/turn-steps/mailbox-turn";
+import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/turn-inputs/mailbox-turn";
 import {
   THREAD_TS,
   PERSON_TEXT,
@@ -508,6 +508,21 @@ describe("child agents", { timeout: 120_000 }, () => {
           title: expect.any(String),
         },
       ]);
+      const page = (await (
+        await fixture.dashboardRequest(
+          "testuser@example.com",
+          `/api/threads/${encodeURIComponent(other)}/messages`,
+        )
+      ).json()) as { messages: unknown[] };
+      expect(page.messages).toContainEqual(
+        expect.objectContaining({
+          from: {
+            text: "CROSS-NOTE",
+            author: "Test User",
+            thread: { threadId: sender, title: expect.any(String) },
+          },
+        }),
+      );
     });
   });
 

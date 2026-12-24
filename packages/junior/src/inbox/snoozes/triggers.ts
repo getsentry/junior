@@ -1,17 +1,16 @@
-import type { AppContext } from "@/app/context-types";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
+import type { BaseContext } from "@/base-context";
 import {
   eventMatches,
   type Event,
   type EventData,
 } from "@sentry/junior-plugin-api";
-import { and, eq, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { updateTimerIndex, type TimerIndex } from "@/chat/events/timer-index";
 import { mapBounded } from "@/fan-out";
-import { INBOX_SUBJECT_KINDS, subjectTodo } from "@/inbox/subjects";
-import { dismissOpenInboxItems } from "@/inbox/store";
-import { pushInboxSnoozeWakes } from "@/chat/notifications/inbox-item-push";
-import { setTodoStatusByUser } from "@/chat/todos/store";
+import { inboxSubjectHooks } from "@/inbox/subject-hooks";
+import { dismissOpenInboxItems } from "@/inbox-items/store";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import type { InboxSnoozeWakeReason } from "@/db/schema/inbox-snoozes";
@@ -19,7 +18,7 @@ import {
   listFiringInboxSnoozeTriggers,
   settleInboxSnoozes,
   SNOOZE_TIMER_EVENT_TYPE,
-} from "./store";
+} from "@/inbox-items/snoozes";
 
 const INBOX_SNOOZE_TIMER_INDEX: TimerIndex = {
   batchSize: 500,
@@ -31,14 +30,14 @@ type SnoozeEvent = Pick<Event, "eventType" | "namespace"> & {
   identifiers: readonly string[];
 };
 
-async function resolvedTodos(
-  db: JuniorDatabase,
+async function closeResolvedSubjects(
+  app: Pick<BaseContext, "sql"> & CoreHooksContext,
   resolved: readonly { inboxItemId: string; userId: string }[],
-): Promise<
-  { threadId: string; id: number; inboxItemId: string; userId: string }[]
-> {
-  if (resolved.length === 0) return [];
-  const items = await db
+  nowMs: number,
+): Promise<Set<string>> {
+  if (resolved.length === 0) return new Set();
+  const items = await app.sql
+    .db()
     .select({
       id: juniorInboxItems.id,
       subjectId: juniorInboxItems.subjectId,
@@ -46,28 +45,29 @@ async function resolvedTodos(
     })
     .from(juniorInboxItems)
     .where(
-      and(
-        inArray(
-          juniorInboxItems.id,
-          resolved.map((row) => row.inboxItemId),
-        ),
-        eq(juniorInboxItems.subjectKind, INBOX_SUBJECT_KINDS.todo),
+      inArray(
+        juniorInboxItems.id,
+        resolved.map((row) => row.inboxItemId),
       ),
     );
-  const todoOf = new Map(
-    items.map((item) => [
-      item.id,
-      subjectTodo({ id: item.subjectId, kind: item.subjectKind }),
-    ]),
-  );
-  return resolved.flatMap((row) => {
-    const todo = todoOf.get(row.inboxItemId);
-    return todo ? [{ ...todo, ...row }] : [];
+  const itemById = new Map(items.map((item) => [item.id, item]));
+  const closed = await mapBounded(resolved, async ({ inboxItemId, userId }) => {
+    const item = itemById.get(inboxItemId);
+    const close = item && inboxSubjectHooks(app, item.subjectKind)?.close;
+    if (!close) return [];
+    await close({
+      nowMs,
+      status: "done",
+      subjectId: item.subjectId,
+      userId,
+    });
+    return [inboxItemId];
   });
+  return new Set(closed.flat());
 }
 
 async function fireTriggers(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> & CoreHooksContext,
   event: SnoozeEvent,
   reason: InboxSnoozeWakeReason,
   nowMs: number,
@@ -93,18 +93,11 @@ async function fireTriggers(
   if (resolving.size === 0 && waking.size === 0) {
     return 0;
   }
-  const todos = await resolvedTodos(db, [...resolving.values()]);
-  await mapBounded(todos, (todo) =>
-    setTodoStatusByUser(app, app.sql, {
-      assignedOnly: true,
-      threadId: todo.threadId,
-      id: todo.id,
-      nowMs,
-      status: "done",
-      userId: todo.userId,
-    }),
+  const closedItemIds = await closeResolvedSubjects(
+    app,
+    [...resolving.values()],
+    nowMs,
   );
-  const todoItemIds = new Set(todos.map((todo) => todo.inboxItemId));
   const woken = await db.transaction(async (tx) => {
     const resolved = await settleInboxSnoozes(tx, {
       snoozeIds: [...resolving.keys()],
@@ -113,7 +106,7 @@ async function fireTriggers(
     await dismissOpenInboxItems(tx, {
       ids: resolved
         .map((row) => row.inboxItemId)
-        .filter((id) => !todoItemIds.has(id)),
+        .filter((id) => !closedItemIds.has(id)),
       nowMs,
       reason: "A snooze trigger resolved it.",
     });
@@ -123,12 +116,15 @@ async function fireTriggers(
       state: "woken",
     });
   });
-  await pushInboxSnoozeWakes(app, woken);
+  await mapBounded(
+    app.coreRegistrations,
+    async ({ coreHooks }) => await coreHooks?.inboxItems?.woken?.(woken),
+  );
   return woken.length;
 }
 
 export async function fireInboxSnoozeTriggers(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> & CoreHooksContext,
   event: Event,
   nowMs = Date.now(),
 ): Promise<void> {
@@ -185,7 +181,7 @@ export async function collectInboxSnoozeMatchKeys(
 }
 
 export async function scheduleInboxSnoozeTimer(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   timerId: string,
   firesAtMs: number,
 ): Promise<void> {
@@ -199,7 +195,7 @@ export async function scheduleInboxSnoozeTimer(
 }
 
 export async function runInboxSnoozeTimers(
-  app: Pick<AppContext, "config" | "plugins" | "slackUsers" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> & CoreHooksContext,
   nowMs: number,
 ): Promise<number> {
   const state = app.state;

@@ -1,6 +1,6 @@
 import * as z from "zod";
-import { throwApiError } from "@/api/http";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { throwApiError } from "@/operations/http";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
 import { readThreadEventPage } from "@/threads/event-page";
 import { readThreadAuthors } from "@/threads/participants";
@@ -12,8 +12,9 @@ import {
   withMcpReactions,
   mcpToolMessages,
   mcpToolMessageSchema,
-} from "@/api/mcp/thread";
-import { isThreadParticipant } from "@/api/mcp/tool-context";
+} from "@/threads/operations/mcp-thread";
+import { readMcpQuestions } from "@/threads/operations/mcp-questions";
+import { isThreadParticipant } from "@/threads/access";
 
 const EVENT_SCAN_LIMIT = 200;
 
@@ -72,10 +73,11 @@ export const listThreadMessagesOperation = defineOperation({
       threadId,
       limit: EVENT_SCAN_LIMIT,
     });
-    const scanned = mcpMessages(
-      page.events,
-      (await readThreadAuthors(app.sql.db(), threadId)).authors,
-    );
+    const [{ authors }, questions] = await Promise.all([
+      readThreadAuthors(app.sql.db(), threadId),
+      readMcpQuestions(app.sql.db(), threadId, page.events),
+    ]);
+    const scanned = mcpMessages(page.events, authors, questions);
     const messages = await withMcpReactions(
       app.sql.db(),
       threadId,

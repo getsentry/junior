@@ -1,33 +1,30 @@
-import type { AppContext } from "@/app/context-types";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import {
   attachmentContentParts,
   type UserContentPart,
 } from "@/chat/agent/prompt";
-import type { AgentAttachment } from "@/chat/agent/types";
+import type { AgentAttachment } from "@/chat/attachments/agent-attachment";
 import {
   loadInputAttachments,
   type ModelImageCount,
 } from "@/chat/attachments/model-input";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import { completeText } from "@/chat/core-model";
-import { hydrateThreadMessages } from "@/threads/messages";
-import { rehydrateAttachmentFetchers } from "@/chat/slack/attachment-fetchers";
-import { listSlackThreadReplies } from "@/chat/slack/channel";
-import { downloadPrivateSlackFile } from "@/chat/slack/client";
-import { loadThreadVisionCache } from "@/chat/slack/vision-cache";
 import {
   canReadImages,
   countPotentialImageAttachments,
   createVisionContextService,
   hasPotentialImageAttachment,
-} from "@/chat/slack/vision-context";
+} from "@/turn-steps/vision-context";
 import type { EventTaskFacts } from "@/chat/events/watch-creator";
-import { coerceThreadState } from "@/chat/state/thread";
 import type { EngineContext } from "@/core/engine-context";
 import { loader, type Loader } from "@/core/prompt/layout";
 import type { UnreadInput } from "@/core/turn/inbox";
-import { turnInputPayloadSchema, type SlackFile } from "./input-payload";
-import { inputSource } from "./input-source";
+import {
+  turnInputPayloadSchema,
+  type SlackFile,
+} from "@/turn-records/input-payload";
+import { inputSource } from "@/turn-records/input-source";
 import { loadInvokedSkills } from "./skills";
 import { readsSteeredInputs } from "./steered-inputs";
 import { findStepToolPlan } from "./tool-plan";
@@ -45,7 +42,7 @@ export type StepInputs = {
 
 export function stepInputsLoader(
   deps: Pick<EngineContext, "executor"> & {
-    app: AppContext;
+    app: EngineAppContext;
     attachmentStorage?: AttachmentStorage | undefined;
   },
 ): Loader<StepInputs> {
@@ -55,8 +52,6 @@ export function stepInputsLoader(
     attachmentStorage,
     bot,
     completeText,
-    downloadFile: (url) => downloadPrivateSlackFile(app, url),
-    listSlackThreadReplies: (input) => listSlackThreadReplies(app, input),
   });
   return loader(
     "input-files",
@@ -125,30 +120,17 @@ export function stepInputsLoader(
     },
   ): Promise<UserContentPart[]> {
     const attachments = slackFiles.map((file) =>
-      app.slackAdapter().rehydrateAttachment(file),
+      app.slackFileSource.restore(file),
     );
-    rehydrateAttachmentFetchers(app, { attachments });
     const source = inputSource(input.source);
     const slack = source.kind === "slack" ? source : undefined;
-    const thread = coerceThreadState(undefined);
-    thread.vision = await loadThreadVisionCache(app, context.threadId);
-    await hydrateThreadMessages(app, {
-      conversation: thread,
-      threadId: context.threadId,
-    });
     const userAttachments: AgentAttachment[] = (
       await vision.resolveUserAttachments(attachments, {
         threadId: context.threadId,
         ...(context.actorId ? { actorId: context.actorId } : undefined),
         runId: context.turnId,
-        conversation: thread,
         modelImages: context.modelImages,
-        ...(slack
-          ? {
-              channelId: slack.channelId,
-              ...(slack.messageTs ? { messageTs: slack.messageTs } : undefined),
-            }
-          : undefined),
+        ...(slack ? { channelId: slack.channelId } : undefined),
       })
     ).map(({ attachmentId, filename, ...attachment }) => ({
       ...attachment,

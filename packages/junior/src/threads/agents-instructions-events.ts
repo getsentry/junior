@@ -1,10 +1,10 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import {
   agentsInstructionsUpdatedContentSchema,
   agentsInstructionsUpdatedEvent,
-  JUNIOR_NATIVE_EVENT_NAMESPACE,
 } from "@/threads/structured-events";
-import type { RepositoryInstructions } from "@/chat/repository-instructions";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
+import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 
 type AgentsInstructionsTransitionArgs = {
   threadId: string;
@@ -19,7 +19,7 @@ type AgentsEventContent = {
 };
 
 async function loadAgentsEvent(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   threadId: string,
 ): Promise<
   | {
@@ -54,7 +54,7 @@ function agentsInstructionsIdempotencyKey(args: {
 }
 
 export async function recordAgentsInstructionsUpdated(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: AgentsInstructionsTransitionArgs,
 ): Promise<void> {
   const previous = await loadAgentsEvent(app, args.threadId);

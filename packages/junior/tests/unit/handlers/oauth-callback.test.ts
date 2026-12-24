@@ -60,7 +60,7 @@ import { useDatabase } from "../../fixtures/sql";
 import { signInBrowserCookie } from "../../fixtures/oauth-gateway";
 import { useLogRecords } from "../../fixtures/logging";
 import { GET } from "@/handlers/oauth-callback";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 
 useDatabase();
 

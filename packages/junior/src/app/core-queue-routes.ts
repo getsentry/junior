@@ -1,13 +1,14 @@
 import type { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
+import { createToolsFor } from "@/app/tool-support/create-tools";
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { SendPluginTask } from "@/chat/plugins/task-runner";
-// ast-grep-ignore: no-feature-list-imports -- the composition root
-import { coreRegistrations } from "@/chat/plugins/core-registrations";
+import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { automationTurnEndedConsumer } from "@/automations/turn-ended";
 import { slackPassiveRouteConsumer } from "@/chat/ingress/slack-passive-route";
 import { slackReceiptTurnEndedConsumer } from "@/chat/providers/slack/turn-receipts";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
+import { deliverSlackSignIn } from "@/chat/slack/oauth-private-delivery";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 import { deliveryRetryConsumer, type Delivery } from "@/delivery/deliver";
 import {
   JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE,
@@ -23,11 +24,12 @@ import {
   createGatewayModelClient,
   turnWakeConsumer,
 } from "@/turn-steps/consumer";
-import { assistantThreadTitleConsumer } from "@/turn-steps/assistant-thread-title";
+import { assistantThreadTitleConsumer } from "@/chat/slack/assistant-thread/title-work";
 import { createTurnTools } from "@/turn-steps/tools";
+import { saveSlackUserNames } from "@/chat/slack/user";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
-import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
+import type { SandboxEgressTracePropagationConfig } from "@/chat/egress/tracing";
 
 export function mountCoreQueueRoutes(
   app: Hono,
@@ -43,11 +45,11 @@ export function mountCoreQueueRoutes(
   const { context, engineCtx, delivery, attachmentStorage } = args;
   const chatConfig = context.config;
   const turnEnds = turnEndedConsumer(engineCtx, delivery, context);
-  const turnEndTasks = turnEndTasksConsumer(
-    context,
-    engineCtx,
-    args.sendPluginTask,
-  );
+  const turnEndTasks = turnEndTasksConsumer(context, engineCtx, {
+    saveSlackUserNames: (teamId, userIds) =>
+      saveSlackUserNames(context, teamId, userIds),
+    sendPluginTask: args.sendPluginTask,
+  });
   const automationTurnEnds = automationTurnEndedConsumer(context, engineCtx);
   const slackTurnEnds = slackReceiptTurnEndedConsumer(context, engineCtx);
   const slackPassiveRoutes = slackPassiveRouteConsumer(context, engineCtx);
@@ -72,13 +74,16 @@ export function mountCoreQueueRoutes(
         bot: chatConfig.bot,
         attachmentStorage,
         delivery,
-        registrations: [...context.plugins, ...coreRegistrations(context)],
+        sendPluginTask: args.sendPluginTask,
+        listToolDefinitions: staticToolDefinitions,
         tools: createTurnTools(
           {
             executor: engineCtx.executor,
             app: context,
+            createTools: createToolsFor(context),
             attachmentStorage,
             sandboxTracePropagation: args.sandboxTracePropagation,
+            deliverSlackSignIn,
           },
           chatConfig.bot,
         ),

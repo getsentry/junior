@@ -1,20 +1,19 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { ATTACHMENT_DIR } from "@/chat/sandbox/paths";
 import path from "node:path";
 import * as z from "zod";
-import type { JuniorSqlDatabase } from "@/db/db";
-import {
-  AttachmentDownloadError,
-  storeAttachmentOnFirstUse,
-} from "@/chat/attachments/download";
-import type { ReadAttachmentSource } from "@/chat/attachments/source";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { readAccessibleAttachment } from "@/chat/attachments/access";
 import { attachmentIdParam } from "@/chat/attachments/tool-params";
 import { transcribeFromUrl, type ThreadModelCost } from "@/chat/core-model";
 import { NoAudioError, type TranscriptEntry } from "@/chat/pi/transcription";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
-import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-cap";
+import {
+  findToolAttachment,
+  storeToolAttachment,
+  type ToolAttachments,
+} from "@/chat/tool-runtime/attachments";
+import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-limit";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { logWarn } from "@/chat/logging";
@@ -92,13 +91,10 @@ function leadingLines(
 
 /** @runBuilt transcribeAudio */
 export function createTranscribeAudioTool(
-  app: Pick<AppContext, "config" | "stores">,
-  args: {
-    threadId: string;
-    db: JuniorSqlDatabase;
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
+  args: ToolAttachments & {
     modelCost: ThreadModelCost;
     modelId: string;
-    readAttachmentSource?: ReadAttachmentSource;
     storage: SignedDownloadStorage;
     workspace: Pick<SandboxWorkspace, "writeFiles">;
   },
@@ -119,32 +115,13 @@ export function createTranscribeAudioTool(
     }),
     outputSchema: transcribeAudioOutputSchema,
     execute: async ({ attachment_id }, { signal }) => {
-      const attachment = await readAccessibleAttachment({
-        attachmentId: attachment_id,
-        threadId: args.threadId,
-        db: args.db,
-      });
-      if (!attachment || attachment.storageProvider !== args.storage.provider) {
-        throw new ToolInputError(
-          "Attachment not found. Use an attachment_id from the attachment context, a Slack read result, or a Thread that this one can read.",
-        );
-      }
+      const attachment = await findToolAttachment(args, attachment_id);
       if (!mayHaveAudio(attachment.contentType)) {
         throw new ToolInputError(
           `This attachment is ${attachment.contentType}, not audio or video. Use loadAttachment to read other files.`,
         );
       }
-      const { storageKey } = await storeAttachmentOnFirstUse({
-        attachment,
-        db: args.db,
-        readAttachmentSource: args.readAttachmentSource,
-        storage: args.storage,
-      }).catch((error: unknown) => {
-        if (error instanceof AttachmentDownloadError) {
-          throw new ToolInputError(error.message, { cause: error });
-        }
-        throw error;
-      });
+      const { storageKey } = await storeToolAttachment(args, attachment);
       const sourceUrl = await args.storage.createDownloadUrl({
         expiresAtMs: Date.now() + DOWNLOAD_URL_TTL_MS,
         key: storageKey,

@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { contextDistillationSchema } from "@/api/schema";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { SUITE_EXPERIMENTAL } from "../../../fixtures/suite-experimental";
 import { patchConfig } from "../../../fixtures/config";
 import { useAppContext } from "../../../fixtures/app-context";

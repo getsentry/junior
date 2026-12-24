@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import type { Context } from "@earendil-works/pi-ai/compat";
-import { setThreadArchive } from "@/threads/archive";
+import { setThreadArchive } from "@/threads/actions/archive";
 import { cacheWarmingSavingsReportSchema } from "@/api/schema";
 import { NO_REPLY_GAP_MS, WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import {
@@ -592,9 +592,9 @@ describe("cache warming gap segments", () => {
         hits: 1,
         savedUsd: close(write - read),
         warmupCostUsd: close(read),
-        oracleSavingsUsd: close(3 * (write - 2.1 * read)),
+        oracleSavingsUsd: close(3 * (write - 2 * read)),
         unwarmedIdlePeriods: 1,
-        unwarmedOracleSavingsUsd: close(write - 2.1 * read),
+        unwarmedOracleSavingsUsd: close(write - 2 * read),
       });
     } finally {
       await state.delete("junior:cache_warming:gaps:user:1:none");

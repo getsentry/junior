@@ -2,9 +2,10 @@ import type {
   TurnStartSummary,
   TurnStartSummaryHookContext,
 } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import { setSpanAttributes } from "@/chat/logging";
-import { getAgentContextCompactionTriggerTokens } from "@/chat/services/context-budget";
+import { getAgentContextCompactionTriggerTokens } from "@/chat/pi/context-budget";
 import { loadAgentHistory, type AgentHistoryEntry } from "@/core/history/read";
 import { expectedCalls, priceReplacement, replacementPays } from "./economics";
 import { lastModelId, loadObservations, turnModelCalls } from "./events";
@@ -24,7 +25,7 @@ function previousTurnId(
 }
 
 export async function distillationTurnStartSummary(
-  app: Pick<AppContext, "config" | "sql" | "stores">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<ThreadsContext, "stores">,
   ctx: Pick<TurnStartSummaryHookContext, "modelId" | "threadId" | "turnId">,
 ): Promise<TurnStartSummary | undefined> {
   if (!(await threadOptedIn(app, ctx.threadId))) {

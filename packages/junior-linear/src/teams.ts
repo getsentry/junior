@@ -5,13 +5,15 @@ import type {
 import * as z from "zod";
 import { readLinearResult } from "./mcp-result.js";
 
-const TEAM_TTL_MS = 30 * 60 * 1000;
+const ISSUE_TTL_MS = 30 * 60 * 1000;
+const TEAM_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const LEARNED_MAX = 50;
 export const LINEAR_ISSUE_KEY = /^([A-Z][A-Z0-9]*)-\d+$/;
 export const LINEAR_TEAM_KEY = /^[A-Z][A-Z0-9]*$/;
 
 const issueKey = (uuid: string) => `issue-team:${uuid.toLowerCase()}`;
 const teamKey = (uuid: string) => `team-key:${uuid.toLowerCase()}`;
+const teamNameKey = (name: string) => `team-name:${name.toLowerCase()}`;
 
 export function isLinearUuid(value: string): boolean {
   return z.uuid().safeParse(value).success;
@@ -42,9 +44,11 @@ const issueSchema = z
   }));
 
 const withTeam = z.object({ team: z.unknown() });
+const teamNameSchema = z.string().min(1);
 const teamSchema = z.object({
   id: z.uuid(),
   key: z.string().regex(LINEAR_TEAM_KEY),
+  name: teamNameSchema.optional(),
   type: z.literal("Team").optional(),
   entityName: z.literal("Team").optional(),
 });
@@ -56,12 +60,20 @@ function learned(candidates: unknown[]) {
     const issue = issueSchema.safeParse(candidate).data;
     if (issue?.uuid && issue.key) issues.set(issueKey(issue.uuid), issue.key);
     const nested = withTeam.safeParse(candidate).data;
+    const issueTeamName = teamNameSchema.safeParse(nested?.team).data;
+    if (issueTeamName && issue?.key) {
+      teams.set(teamNameKey(issueTeamName), issue.key);
+    }
     for (const value of [candidate, nested?.team]) {
       const team = teamSchema.safeParse(value).data;
-      if (team) teams.set(teamKey(team.id), team.key);
+      if (!team) continue;
+      teams.set(teamKey(team.id), team.key);
+      if (team.name) teams.set(teamNameKey(team.name), team.key);
     }
   }
-  return [...teams, ...issues];
+  const lasting = (entries: Map<string, string>, ttlMs: number) =>
+    [...entries].map(([cacheKey, value]) => ({ cacheKey, value, ttlMs }));
+  return [...lasting(teams, TEAM_TTL_MS), ...lasting(issues, ISSUE_TTL_MS)];
 }
 
 export async function rememberTeams(
@@ -73,11 +85,8 @@ export async function rememberTeams(
     learned(result.data)
       .slice(0, LEARNED_MAX)
       .map(
-        async ([cacheKey, team]) =>
-          await ctx.cache.update<string>(cacheKey, () => ({
-            value: team,
-            ttlMs: TEAM_TTL_MS,
-          })),
+        async ({ cacheKey, value, ttlMs }) =>
+          await ctx.cache.update<string>(cacheKey, () => ({ value, ttlMs })),
       ),
   );
 }
@@ -94,4 +103,11 @@ export async function teamKeyById(
   uuid: string,
 ): Promise<string | undefined> {
   return await cache.get<string>(teamKey(uuid));
+}
+
+export async function teamKeyByName(
+  cache: PluginCache,
+  name: string,
+): Promise<string | undefined> {
+  return await cache.get<string>(teamNameKey(name));
 }

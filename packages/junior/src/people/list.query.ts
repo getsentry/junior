@@ -14,7 +14,8 @@ import type {
   ActorWindowMetrics,
   PeopleActivityDayReport,
 } from "./schema/person";
-import { threadRootId, verifiedActorWhere } from "./person-report";
+import { threadRootId } from "./person-report";
+import { verifiedActorWhere } from "@/chat/identities/verified-user";
 import {
   DAY_MS,
   HOUR_MS,
@@ -25,7 +26,7 @@ import {
   trailingUtcDayWindow,
   trailingUtcHourWindow,
   trailingUtcSixHourWindow,
-} from "@/api/reporting-window";
+} from "@/reporting/window";
 
 const DIRECTORY_ACTIVITY_DAYS = 90;
 

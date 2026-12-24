@@ -5,21 +5,21 @@ import {
   disconnectServiceAccount,
   getServiceAccountStatus,
   serviceAccountPlugins,
-} from "@/chat/credentials/service-account";
+} from "@/connections/service-accounts";
 import { logInfo } from "@/chat/logging";
 import type { PluginDefinition } from "@/chat/plugins/types";
-import { throwApiError } from "../http";
+import { throwApiError } from "@/operations/http";
 import {
   defineOperation,
   type SignedInOperation,
   readAnnotations,
-} from "../operation";
+} from "@/operations/operation";
 import {
   disconnectServiceAccountResponseSchema,
   serviceAccountListSchema,
   serviceAccountParamsSchema,
 } from "../schema/service-account";
-import { assertAdmin } from "../viewer";
+import { assertAdmin } from "@/operations/viewer";
 
 export function requirePlugin(
   app: Pick<AppContext, "catalog">,

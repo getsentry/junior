@@ -1,24 +1,18 @@
 import type { BotNames } from "@/chat/bot-name";
 import type { Platform, PluginRegistration } from "@sentry/junior-plugin-api";
-import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt-hook";
+import { getPluginSystemPromptContributions } from "@/chat/plugin-hooks/system-prompt-hook";
 import {
   buildCoreSystemPromptSections,
   buildPluginSystemPromptContributions,
+  buildThreadSystemPromptSection,
   readSystemPromptFilesForBuild,
   type SystemPromptFiles,
-  type SystemPromptSection,
 } from "@/chat/prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
-
-export type SystemPromptTable = Record<
-  Platform,
-  Record<PromptMode, SystemPromptSection[]>
->;
-
-export type BuiltSystemPrompts = {
-  systemPrompts: SystemPromptTable;
-  personality: string;
-};
+import type {
+  BuiltSystemPrompts,
+  SystemPromptSection,
+} from "@/chat/system-prompt-types";
 
 export async function buildPluginSections(
   plugins: readonly PluginRegistration[],
@@ -38,12 +32,8 @@ export function buildModeSections(args: {
   files: SystemPromptFiles;
 }): SystemPromptSection[] {
   return [
-    ...buildCoreSystemPromptSections(
-      args.platform,
-      args.mode,
-      args.bot,
-      args.files,
-    ),
+    ...buildCoreSystemPromptSections(args.files),
+    buildThreadSystemPromptSection(args.platform, args.mode, args.bot),
     ...args.pluginSections,
   ];
 }

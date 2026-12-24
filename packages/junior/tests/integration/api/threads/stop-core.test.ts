@@ -1,4 +1,5 @@
-import { getRegistrations } from "@/chat/plugins/hooks/registry";
+import { staticToolDefinitions } from "@/app/tool-support/registry";
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
   afterAll,
@@ -10,26 +11,27 @@ import {
   vi,
 } from "vitest";
 import { stopThreadTurnResponseSchema } from "@/api/schema";
+import { webActorFromUser } from "@/chat/actor";
+import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import {
   appendAndEnqueueWebMessage,
   createAndEnqueueThread,
-  webActorFromUser,
-} from "@/threads/web-input";
+} from "@/threads/actions/web-input";
 import { spawnChildAgent } from "@/chat/child-agents/create";
-import { stopThreadTree } from "@/threads/session-stop";
+import { stopThreadTree } from "@/threads/actions/session-stop";
 import { getThreadStoppedAtMs } from "@/threads/stop-state";
 import type { ToolDefinition } from "@/core/tool";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { turnWakeConsumer } from "@/turn-steps/consumer";
 import { projectThreadMessages } from "@/threads/message-projection";
-import { createEventInboundMessage } from "@/chat/events/notification";
+import { createEventInboundMessage } from "@/chat/events/delivery/notification";
 import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import {
   startLocalVercelQueueServer,
   type LocalVercelQueueServer,
 } from "@/chat/queue/local-server";
-import { appendAndEnqueueInboundMessage } from "@/turn-steps/inbound-append";
+import { appendAndEnqueueInboundMessage } from "@/turn-inputs/inbound-append";
 import {
   createThreadFixture,
   stoppedThreadMessageTexts,
@@ -39,7 +41,7 @@ import { fakeModelClient } from "../../../fixtures/model-stream";
 import { staticTools, withStepClient } from "../../../fixtures/turn-engine";
 import { signedInViewer } from "../../../fixtures/user";
 import { stopRequest } from "../../../fixtures/thread-stop";
-import { coreTurnInbox } from "@/turn-steps/ingress";
+import { coreTurnInbox } from "@/turn-inputs/ingress";
 import { useAppContext } from "../../../fixtures/app-context";
 import { spawnInput } from "../../../fixtures/child-agents";
 import { createRecordingDelivery } from "../../../fixtures/recording-delivery";
@@ -140,8 +142,8 @@ describe("conversation stop API on the core Turn engine", () => {
     const requests: string[] = [];
     const model = fakeModelClient([{ type: "text", text: "Looking at it." }]);
     const wake = await turnWakeConsumer(createEngineContext(configured), {
+      listToolDefinitions: staticToolDefinitions,
       app: configured,
-      registrations: getRegistrations(configured),
       client: () => ({
         complete: (request, signal) => {
           requests.push(JSON.stringify(request.context.messages));
@@ -169,6 +171,7 @@ describe("conversation stop API on the core Turn engine", () => {
     await expect(
       stoppedThreadMessageTexts(configured, created.threadId),
     ).resolves.toEqual([
+      "Check the deploy.",
       "The deploy check started.",
       "The subscribed check failed.",
     ]);
@@ -183,7 +186,7 @@ describe("conversation stop API on the core Turn engine", () => {
           message.meta?.eventType,
         ]),
     ).toEqual([
-      ["turn cancelled", undefined],
+      ["stopped conversation", undefined],
       [expect.any(String), "pull_request.checks.failed"],
       [expect.any(String), "pull_request.checks.failed"],
     ]);
@@ -215,6 +218,7 @@ describe("conversation stop API on the core Turn engine", () => {
     await expect(
       stoppedThreadMessageTexts(configured, created.threadId),
     ).resolves.toEqual([
+      "Check the deploy.",
       "The deploy check started.",
       "The subscribed check failed.",
     ]);
@@ -412,7 +416,7 @@ describe("conversation stop API on the core Turn engine", () => {
     ).resolves.toBe(cutoffMs);
   });
 
-  it("does not return the input that the running core Turn already shows in the transcript", async () => {
+  it("returns only the viewer's queued text from a running core Turn, and keeps the queued messages that it does not return in the transcript", async () => {
     const configured = patchConfig(testApp(), {
       queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
     });
@@ -431,12 +435,23 @@ describe("conversation stop API on the core Turn engine", () => {
     const [, wakeMessage] = send.mock.calls.find(
       ([topic]) => topic === TURN_WAKE_TOPIC,
     )!;
+    const bob = webActorFromUser(
+      await signedInViewer(configured, "bob@example.com"),
+    );
     let queued: Awaited<ReturnType<typeof appendAndEnqueueWebMessage>>;
+    let otherQueued: Awaited<ReturnType<typeof appendAndEnqueueWebMessage>>;
+    let fileQueued: Awaited<ReturnType<typeof appendAndEnqueueWebMessage>>;
+    const attachment = {
+      id: randomUUID(),
+      filename: "canary.png",
+      contentType: "image/png",
+      bytes: 4,
+    };
     let stopped: unknown;
     const model = fakeModelClient([{ type: "text", text: "Too late." }]);
     const wake = await turnWakeConsumer(createEngineContext(configured), {
+      listToolDefinitions: staticToolDefinitions,
       app: configured,
-      registrations: getRegistrations(configured),
       client: () => ({
         complete: async (request, signal) => {
           queued = await appendAndEnqueueWebMessage(
@@ -448,6 +463,38 @@ describe("conversation stop API on the core Turn engine", () => {
               message: "Also check the canary.",
             },
             { threadStore, state },
+          );
+          otherQueued = await appendAndEnqueueWebMessage(
+            configured,
+            {
+              actor: bob,
+              threadId: created.threadId,
+              idempotencyKey: "core-stop-other-queued",
+              message: "Bob's queued note.",
+            },
+            { threadStore, state },
+          );
+          fileQueued = await appendAndEnqueueWebMessage(
+            configured,
+            {
+              actor,
+              threadId: created.threadId,
+              idempotencyKey: "core-stop-file-queued",
+              message: "",
+              uploads: [
+                {
+                  attachment,
+                  recorded: false,
+                  sha256: "0".repeat(64),
+                  storageKey: "uploads/canary.png",
+                },
+              ],
+            },
+            {
+              attachmentStorage: createMemoryAttachmentStorage(),
+              threadStore,
+              state,
+            },
           );
           stopped = await (
             await stopRequest(configured, created.threadId, actor.email)
@@ -471,12 +518,24 @@ describe("conversation stop API on the core Turn engine", () => {
     expect(
       projectThreadMessages(
         await configured.stores.events.loadMessageHistory(created.threadId),
-      ).map((message) => message.text),
-    ).toEqual(["Check the deploy."]);
+      ).map((message) => [
+        message.text,
+        message.author?.email,
+        message.meta?.attachments,
+      ]),
+    ).toEqual([
+      ["Check the deploy.", actor.email, undefined],
+      ["Bob's queued note.", bob.email, undefined],
+      ["", actor.email, [attachment]],
+    ]);
     expect(stopThreadTurnResponseSchema.parse(stopped)).toEqual({
       threadId: created.threadId,
       status: "requested",
-      stoppedInboundMessageIds: [queued!.messageId],
+      stoppedInboundMessageIds: [
+        queued!.messageId,
+        otherQueued!.messageId,
+        fileQueued!.messageId,
+      ],
       stoppedMessages: [
         { inboundMessageId: queued!.messageId, text: "Also check the canary." },
       ],
@@ -540,8 +599,8 @@ describe("conversation stop API on the core Turn engine", () => {
       },
     });
     const wake = await turnWakeConsumer(createEngineContext(configured), {
+      listToolDefinitions: staticToolDefinitions,
       app: configured,
-      registrations: getRegistrations(configured),
       client: () =>
         fakeModelClient([{ type: "toolCall", name: "spawn", arguments: {} }]),
       bot: configured.config.bot,

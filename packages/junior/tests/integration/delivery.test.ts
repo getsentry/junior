@@ -27,7 +27,7 @@ import {
   TEST_DM_CHANNEL_ID,
   TEST_USER_ID,
 } from "../fixtures/slack/factories/ids";
-import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
+import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/chat/slack/assistant-thread/title-topic";
 
 const testApp = useAppContext();
 const records = useLogRecords();
@@ -435,7 +435,7 @@ describe("Delivery", { timeout: 60_000 }, () => {
       expect(failed).toEqual([
         expect.objectContaining({
           payload: expect.objectContaining({
-            failureCode: "agent_run_failed",
+            failureCode: "attempts_exhausted",
             eventId: expect.any(String),
           }),
         }),
@@ -499,7 +499,9 @@ describe("Delivery", { timeout: 60_000 }, () => {
       ).toEqual(["I'll check the deploy in an hour."]);
       expect(events.filter((event) => event.type === "turn_failed")).toEqual([
         expect.objectContaining({
-          payload: expect.objectContaining({ failureCode: "agent_run_failed" }),
+          payload: expect.objectContaining({
+            failureCode: "attempts_exhausted",
+          }),
         }),
       ]);
     });
@@ -519,7 +521,9 @@ describe("Delivery", { timeout: 60_000 }, () => {
       expect(assistantMessages(events)).toEqual([]);
       expect(events.filter((event) => event.type === "turn_failed")).toEqual([
         expect.objectContaining({
-          payload: expect.objectContaining({ failureCode: "agent_run_failed" }),
+          payload: expect.objectContaining({
+            failureCode: "attempts_exhausted",
+          }),
         }),
       ]);
     });

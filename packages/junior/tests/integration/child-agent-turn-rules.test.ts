@@ -1,7 +1,7 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it, vi } from "vitest";
 import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
-import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
+import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/tool-runtime/turn-limit";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   SPARE_STEPS,
@@ -44,7 +44,7 @@ async function pendingAuthorization(fixture: Fixture, threadId: string) {
     {},
   );
   return threadPendingMessagesReportSchema.parse(await response.json())
-    .authorization;
+    .authorizations?.[0];
 }
 
 const TIME = calls({ name: "systemTime", arguments: {} });
@@ -100,9 +100,9 @@ describe("child agent Turn rules", { timeout: 120_000 }, () => {
       fixture.model.replyIn(
         "TASK-SIGN-IN",
         calls({
-          name: "searchMcpTools",
+          name: "searchTools",
           arguments: {
-            provider: EVAL_MCP_AUTH_PROVIDER,
+            source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
             intent: "look up the budget",
           },
         }),

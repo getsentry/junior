@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { runRetentionPurge } from "@/threads/retention";
+import { runRetentionPurge } from "@/threads/actions/retention";
 import { logException } from "@/chat/logging";
 import { reportTableSizes } from "@/db/table-size";
 import { verifySchedulerRequest } from "@/handlers/scheduler-auth";
@@ -8,13 +8,7 @@ export async function GET(
   request: Request,
   app: Pick<
     AppContext,
-    | "attachmentStorage"
-    | "config"
-    | "plugins"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
+    "coreRegistrations" | "attachmentStorage" | "config" | "plugins" | "sql"
   >,
 ): Promise<Response> {
   if (!verifySchedulerRequest(app, request)) {

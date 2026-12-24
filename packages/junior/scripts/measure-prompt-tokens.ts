@@ -3,13 +3,13 @@ import { http, HttpResponse, passthrough } from "msw";
 import { setupServer } from "msw/node";
 import { runChat } from "@/cli/chat";
 import { runUpgrade } from "@/cli/upgrade";
-import { estimateModelTextTokens } from "@/chat/services/token-estimate";
+import { estimateModelTextTokens } from "@/chat/pi/token-estimate";
 import { CAPABILITY_SECTION_TAG } from "@/chat/turn-context-tag";
 
 const GATEWAY_ORIGIN = "https://ai-gateway.vercel.sh";
 const PROMPT = "Reply with ok.";
 const CORE_HEADINGS = new Map([
-  ["# Identity", "Identity"],
+  ["# This Thread", "This Thread"],
   ["# Personality", "Personality"],
   ["# World", "World"],
 ]);

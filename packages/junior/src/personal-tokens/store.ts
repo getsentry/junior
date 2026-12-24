@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { juniorApiTokens } from "@/db/schema";
@@ -42,7 +42,7 @@ function metadata(
 }
 
 export async function createPersonalToken(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     email: string;
     name: string;
@@ -65,7 +65,7 @@ export async function createPersonalToken(
 }
 
 export async function listPersonalTokens(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   email: string,
   now = new Date(),
 ): Promise<PersonalTokenMetadata[]> {
@@ -85,7 +85,7 @@ export async function listPersonalTokens(
 }
 
 export async function revokePersonalToken(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     email: string;
     id: string;
@@ -108,7 +108,7 @@ export async function revokePersonalToken(
 }
 
 export async function authenticatePersonalToken(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   token: string,
   now = new Date(),
 ): Promise<string | undefined> {

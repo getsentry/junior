@@ -22,6 +22,7 @@ import {
   requestMcpTokens,
   submitMcpConsent,
   withMcpClient,
+  withModernMcpClient,
 } from "../../../fixtures/mcp-http";
 import { seedMcpThread } from "../../../fixtures/mcp-tools";
 import {
@@ -233,6 +234,44 @@ describe("remote MCP HTTP", () => {
     });
   });
 
+  it("serves a 2026-07-28 client the same tools as a 2025 client", async () => {
+    const { app } = await createMcpTestApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+    });
+    await seedMcpThread(testApp(), {
+      threadId: "slack:C123:1700000000.000100",
+      email: MCP_TEST_VIEWER,
+      title: "Viewer launch plan",
+    });
+    const token = await connectMcpClient(
+      app,
+      MCP_TEST_VIEWER,
+      "conversations:read",
+    );
+    const { modernTools, searched, protocolVersion } =
+      await withModernMcpClient(app, token, async (client) => ({
+        modernTools: (await client.listTools()).tools.map((tool) => tool.name),
+        searched: await client.callTool({
+          name: "searchThreads",
+          arguments: {},
+        }),
+        protocolVersion: client.getNegotiatedProtocolVersion(),
+      }));
+    const legacyTools = await withMcpClient(app, token, async (legacy) =>
+      (await legacy.listTools()).tools.map((tool) => tool.name),
+    );
+
+    expect(protocolVersion).toBe("2026-07-28");
+    expect(modernTools.sort()).toEqual(legacyTools.sort());
+    expect(searched.structuredContent).toEqual({
+      threads: [
+        expect.objectContaining({
+          threadId: "slack:C123:1700000000.000100",
+        }),
+      ],
+    });
+  });
+
   it("signs in Junior's iOS app with no client document and its URL scheme redirect", async () => {
     const { app } = await createMcpTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
@@ -265,6 +304,9 @@ describe("remote MCP HTTP", () => {
       redirect_uri: redirectUri ?? "",
       resource: MCP_TEST_URL,
     });
+    const appLinks = await app.request(
+      `${MCP_TEST_ORIGIN}/.well-known/apple-app-site-association`,
+    );
 
     expect(page.html).toContain("You’re connecting to Junior for iOS");
     expect(page.html).not.toContain("junior.sentry.dev");
@@ -277,6 +319,16 @@ describe("remote MCP HTTP", () => {
     );
     expect(callback.searchParams.get("state")).toBe("app-state");
     expect(issued.status).toBe(200);
+    expect(appLinks.headers.get("content-type")).toMatch(/^application\/json/);
+    expect(await appLinks.json()).toMatchObject({
+      applinks: {
+        details: [
+          expect.objectContaining({
+            appIDs: ["97JCY7859U.io.sentry.junior"],
+          }),
+        ],
+      },
+    });
   });
 
   it("gives only Junior's iOS app a token for the REST API, which MCP rejects", async () => {

@@ -123,12 +123,12 @@ export async function readRuntimeInfoReport(
 export async function readPluginOperationalReportFeed(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
+    "coreRegistrations" | "config" | "plugins" | "sql" | "state"
   >,
 ): Promise<PluginOperationalReportFeed> {
   const nowMs = Date.now();
   const { getPluginOperationalReports } =
-    await import("@/chat/plugins/hooks/reports");
+    await import("@/chat/plugin-hooks/reports");
   return pluginOperationalReportFeedSchema.parse({
     source: "plugins",
     generatedAt: new Date(nowMs).toISOString(),

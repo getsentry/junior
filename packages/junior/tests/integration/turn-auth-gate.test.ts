@@ -1,17 +1,17 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { stopThreadTree } from "@/threads/session-stop";
+import { stopThreadTree } from "@/threads/actions/session-stop";
 import { buildSlackInboundMessage } from "@/chat/ingress/slack-inbound-message";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
+import type { InboundMessage } from "@/turn-inputs/inbound-message";
 import { ThreadImpl as SlackThreadImpl } from "chat";
 import { createSlackAdapterFixture } from "../fixtures/thread-work";
 import { getWebAuthorization } from "@/threads/web-authorization";
-import { authorizationCompletedText } from "@/chat/pi/thread-events";
+import { authorizationCompletedText } from "@/threads/pi-messages";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { clearWait } from "@/core/turn/wait";
 import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema";
-import { appendCoreInboundMessage } from "@/turn-steps/ingress";
+import { appendSlackMessage } from "@/chat/ingress/slack-append";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
@@ -86,9 +86,7 @@ async function sendFromSlackBot() {
       authorIdentityId: await harness.addActor(),
     },
   };
-  await appendCoreInboundMessage(harness.withAppQueue(testApp()), inbound, {
-    threadStore: testApp().stores.threads,
-  });
+  await appendSlackMessage(harness.withAppQueue(testApp()), inbound, {});
   await harness.runUntilIdle();
   const turnId = await harness.inputTurn({
     inputId: "",
@@ -289,6 +287,8 @@ describe("the sign-in gate of a core Turn", () => {
       getWebAuthorization(testApp(), {
         actorId: actor.userId,
         threadId: harness.threadId,
+        kind: "plugin",
+        provider: PROVIDER,
       }),
     ).resolves.toMatchObject({
       authorizationUrl: expect.stringContaining("/_junior/connect/"),

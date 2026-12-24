@@ -1,8 +1,9 @@
-import { artifactCommentsSchema } from "@/artifacts/comments";
+import { artifactCommentsSchema } from "@/threads/artifact-comments";
 import * as z from "zod";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
-import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
-import { actorIdentitySchema, threadDetailReportSchema } from "./thread";
+import { inboxItemChangeRecordSchema } from "@/threads/inbox-item-change";
+import { threadDetailReportSchema } from "./thread";
+import { actorIdentitySchema } from "@/chat/identities/schema/actor-identity";
 
 export const threadPendingMessageDeliverySchema = z.enum([
   "defer",
@@ -61,7 +62,7 @@ export const threadPendingAuthorizationSchema = z
 
 export const threadPendingMessagesReportSchema = z
   .object({
-    authorization: threadPendingAuthorizationSchema.optional(),
+    authorizations: z.array(threadPendingAuthorizationSchema).min(1).optional(),
     threadId: z.string().min(1),
     generatedAt: z.string().datetime(),
     messages: z.array(threadPendingMessageSchema),

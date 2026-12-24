@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { cancelThreadWatchForViewer } from "../watches";
 import { threadIdInput } from "./inputs";
 

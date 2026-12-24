@@ -1,20 +1,45 @@
+import { generateKeyPairSync } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { http, HttpResponse } from "msw";
 import { describe, expect, test } from "vitest";
+import { savePushToken } from "@/chat/notifications/store";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
+import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { juniorAutomationRuns } from "@/db/schema/automation-runs";
 import { juniorAutomations } from "@/db/schema/automations";
 import { createConfiguredJuniorSqlFixture } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
+import { patchConfig } from "../fixtures/config";
+import { mswServer } from "../msw/server";
 
 const testApp = useAppContext();
 
 describe("Automation last run", () => {
-  test("a run outcome and the last run pointer commit together", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(testApp());
+  test("a run outcome and the last run pointer commit together, and then reload the creator's widgets", async () => {
+    const app = patchConfig(testApp(), {
+      apns: {
+        keyId: "KEY1234567",
+        privateKey: generateKeyPairSync("ec", { namedCurve: "prime256v1" })
+          .privateKey.export({ format: "pem", type: "pkcs8" })
+          .toString(),
+        teamId: "TEAM123456",
+      },
+    });
+    const widgetToken = "cd".repeat(32);
+    const widgetTopics: (string | null)[] = [];
+    mswServer.use(
+      http.post(
+        `https://api.sandbox.push.apple.com/3/device/${widgetToken}`,
+        ({ request }) => {
+          widgetTopics.push(request.headers.get("apns-topic"));
+          return new HttpResponse(null, { status: 200 });
+        },
+      ),
+    );
+    const fixture = createConfiguredJuniorSqlFixture(app);
     try {
       await migrateSchema(fixture.sql);
       const destination = {
@@ -40,6 +65,17 @@ describe("Automation last run", () => {
         "viewer@example.com",
       );
       const nowMs = Date.now();
+      await savePushToken(
+        fixture.sql.db(),
+        user!.id,
+        {
+          bundleId: "io.sentry.junior",
+          environment: "development",
+          kind: "apns_widget",
+          token: widgetToken,
+        },
+        nowMs,
+      );
       await saveScheduledAutomation(testApp(), fixture.sql.db(), {
         id: "sched_last_run",
         conversationAccess: { audience: "channel", visibility: "public" },
@@ -83,7 +119,7 @@ describe("Automation last run", () => {
         };
       };
       const record = async () =>
-        await recordAutomationExecution(testApp(), "sched_last_run", {
+        await recordAutomationExecution(app, "sched_last_run", {
           executionId: "run-1",
           nowMs,
           status: "failed",
@@ -97,12 +133,14 @@ describe("Automation last run", () => {
       );
       await record();
       expect(await state()).toEqual({ lastRunId: null, runs: [] });
+      expect(widgetTopics).toEqual([]);
 
       await fixture.sql.query(
         `drop trigger fail_last_run on junior_automations`,
       );
       await record();
       expect(await state()).toEqual({ lastRunId: "run-1", runs: ["run-1"] });
+      expect(widgetTopics).toEqual(["io.sentry.junior.push-type.widgets"]);
     } finally {
       await fixture.close();
     }

@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import { type AgentTools } from "@/threads/kind-behavior";
 import type {
   ParentMessageSource,
@@ -9,11 +9,8 @@ import type {
   ScheduledAutomationSource,
 } from "@sentry/junior-plugin-api";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import {
-  planToolExposure,
-  type PlannedToolExposure,
-} from "@/chat/tool-exposure";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
+import { planToolExposure, type ToolPlan } from "@/chat/tool-exposure";
 import type { Actor } from "@/chat/actor";
 import { toolInvocationDestination, type AgentRun } from "@/chat/agent/types";
 import { completeObject } from "@/chat/core-model";
@@ -23,7 +20,7 @@ import type { Guardian } from "@/chat/guardian/guardian";
 import { guardianPluginFacts } from "@/chat/guardian/policy";
 
 export function appGuardian(
-  app: AppContext,
+  app: EngineAppContext,
 ): (batch: GuardianBatch) => Guardian {
   const options = {
     completeObject,
@@ -106,14 +103,6 @@ export function resolveToolRuntimeRoute(args: {
         source: args.run.source,
       };
   }
-}
-
-export interface ToolPlan extends PlannedToolExposure {
-  toolGuidance: Array<{
-    name: string;
-    promptGuidelines: AnyToolDefinition["promptGuidelines"];
-    promptSnippet: AnyToolDefinition["promptSnippet"];
-  }>;
 }
 
 export function planTools(tools: Record<string, AnyToolDefinition>): ToolPlan {

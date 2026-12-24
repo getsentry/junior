@@ -22,27 +22,27 @@ import {
   settleCodeChannelTurn,
   slackStatusTarget,
 } from "@/chat/providers/slack/turn-status";
-import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 import { readThreadCodeChannel } from "@/chat/slack/code-channel/thread";
-import { codeModeAttemptId } from "@/chat/codemode/result";
-import { toolInvocation } from "@/chat/tool-support/catalog-tool-call";
+import { codeModeAttemptId } from "@/chat/tool-runtime/codemode-result";
+import { toolInvocation } from "@/chat/tool-runtime/catalog-tool-call";
 import type { EngineContext } from "@/core/engine-context";
-import type { StepTools, ToolResult } from "@/core/tool";
+import type { ToolResult } from "@/core/tool";
 import { loadTurnAgentHistoryEntries } from "@/core/history/read";
 import { findTurnInputs, type TurnInputRecord } from "@/core/turn/inbox";
 import { findTurn, type ClaimedTurn, type TurnRecord } from "@/core/turn/state";
-import { compat__hasFailureNotice } from "@/delivery/compat__turn-ended";
+import { hasFailureNotice } from "@/delivery/turn-notices";
 import {
   retryWhileRepliesPending,
   settledTurnReplies,
   TurnRepliesPendingError,
 } from "@/delivery/turn-replies";
 import { getsFailureNotice } from "@/turn-steps/failure-notice";
-import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
-import { inputSource } from "@/turn-steps/input-source";
+import { turnInputPayloadSchema } from "@/turn-records/input-payload";
+import { inputSource } from "@/turn-records/input-source";
 import { endedWithModelRun } from "@/turn-steps/returned-run";
 import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
-import { findStepRequesterSource } from "@/turn-steps/requester";
+import { findStepRequesterSource } from "@/turn-records/requester";
 
 type ReceiptApp = Pick<AppContext, "config" | "slackAdapter" | "state">;
 
@@ -87,7 +87,7 @@ async function settleTurnReceipts(
     turn.failureEventId &&
     (await getsFailureNotice(engineCtx, turn))
   ) {
-    if (!(await compat__hasFailureNotice(engineCtx, turn))) {
+    if (!(await hasFailureNotice(engineCtx, turn))) {
       throw new TurnRepliesPendingError(turnId);
     }
     await settledTurnReplies(engineCtx, turnId);
@@ -136,10 +136,8 @@ async function settleSlackReceipts(
   }
 }
 
-type WatchedTools = Pick<StepTools, "hooks" | "waitBeforeRequest">;
-
 type StepReceipts = {
-  watch<T extends WatchedTools>(tools: T): T;
+  afterCall(call: ToolCall, result: ToolResult): ToolResult;
   afterScriptCall(call: ToolCall, result: ToolResult): Promise<void>;
   release(): Promise<void>;
 };
@@ -171,33 +169,16 @@ export async function showStepReceipts(
   let waited: ProcessingReactionOutcome | undefined;
   const scriptReactions = new Map<string, JsonObject[]>();
   return {
-    watch: (tools) => ({
-      ...tools,
-      waitBeforeRequest: async (signal) => {
-        const wait = await tools.waitBeforeRequest(signal);
-        if (wait) waited = "completed";
-        return wait;
-      },
-      hooks: {
-        ...tools.hooks,
-        afterCall: async (input) => {
-          const end = tools.hooks?.afterCall
-            ? await tools.hooks.afterCall(input)
-            : { result: input.result };
-          if (end.result.waits) waited = "stopped";
-          const reactions = scriptReactions.get(input.call.id);
-          if (!reactions) return end;
-          const details = jsonObjectSchema.safeParse(end.result.details).data;
-          return {
-            ...end,
-            result: {
-              ...end.result,
-              details: { ...details, [SCRIPT_REACTIONS_FIELD]: reactions },
-            },
-          };
-        },
-      },
-    }),
+    afterCall(call, result) {
+      if (result.waits) waited = "stopped";
+      const reactions = scriptReactions.get(call.id);
+      if (!reactions) return result;
+      const details = jsonObjectSchema.safeParse(result.details).data;
+      return {
+        ...result,
+        details: { ...details, [SCRIPT_REACTIONS_FIELD]: reactions },
+      };
+    },
     async afterScriptCall(call, result) {
       if (
         !shouldKeepProcessingReactionForToolInvocation(

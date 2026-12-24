@@ -4,7 +4,7 @@ import {
   isThreadScopedChannel,
   isDmChannel,
   normalizeSlackChannelId,
-} from "@/chat/slack/client";
+} from "@/chat/slack-format/ids";
 
 describe("slack client channel context helpers", () => {
   it("normalizes canonical Slack thread-style identifiers", () => {

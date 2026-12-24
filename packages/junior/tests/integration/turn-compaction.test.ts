@@ -2,25 +2,22 @@ import { randomUUID } from "node:crypto";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import type { AssistantMessage, Context, Tool } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  contextProvenance,
-  instructionProvenanceFor,
-} from "@/threads/provenance";
+import { contextProvenance, instructionProvenanceFor } from "@/chat/provenance";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { processBackgroundCompaction } from "@/chat/services/background-compaction";
+import { processBackgroundCompaction } from "@/chat/compaction/background-compaction";
 import {
   backgroundCompactionId,
   type BackgroundCompactionMessage,
-} from "@/chat/services/background-compaction-queue";
+} from "@/chat/compaction/background-compaction-queue";
 import {
   getAgentBackgroundCompactionMarkTokens,
   getAgentContextCompactionTriggerTokens,
   getAgentContextInputLimitTokens,
-} from "@/chat/services/context-budget";
+} from "@/chat/pi/context-budget";
 import {
   estimateMessagesTokens,
   estimateRequestOverheadTokens,
-} from "@/chat/services/token-estimate";
+} from "@/chat/pi/token-estimate";
 import { appendHistoryBase } from "@/core/history/base";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { loadAgentHistory } from "@/core/history/read";
@@ -34,9 +31,9 @@ import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { juniorThreadEvents, juniorIdentities, juniorTurns } from "@/db/schema";
 import { requestAfterTurnEnded } from "@/turn-steps/background-compaction";
 import { turnCompaction } from "@/turn-steps/compaction";
-import { turnGroupKey } from "@/turn-steps/group-key";
+import { turnGroupKey } from "@/turn-inputs/group-key";
 import { createAssistantMessage } from "../fixtures/model-stream";
-import { turnFailureLabels } from "@/turn-steps/turn-failure";
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import { useAppContext } from "../fixtures/app-context";
 import { ACTOR } from "../fixtures/turn-harness";
 import {
@@ -144,7 +141,6 @@ function compactingStep(
     beforeModelCall: turnCompaction({
       app: testApp(),
       client,
-      registrations: [],
       bot: { contextWindowTokens },
     }),
   };
@@ -413,7 +409,6 @@ describe("core Turn compaction", () => {
       beforeModelCall: turnCompaction({
         app: testApp(),
         client,
-        registrations: [],
         bot: {
           contextWindowTokens: windowAt(0.92, [
             ...earlier,
@@ -533,7 +528,6 @@ describe("core Turn background summary request", () => {
       beforeModelCall: turnCompaction({
         app: testApp(),
         client,
-        registrations: [],
         bot: { contextWindowTokens },
         ...(saves ? { backgroundCompactionQueue: deps().queue } : undefined),
       }),
@@ -655,7 +649,7 @@ describe("core Turn background summary request", () => {
       tools: toolsPerStep({
         definitions: [],
         onSilentEnd: () => Promise.resolve([]),
-        waitBeforeRequest: () => Promise.resolve(undefined),
+        beforeRequest: () => Promise.resolve(),
         afterReply: () => Promise.resolve([]),
         close: () => {},
         onTextStop: () => Promise.resolve("continue"),
@@ -675,7 +669,7 @@ describe("core Turn background summary request", () => {
       tools: toolsPerStep({
         definitions: [sendTool([])],
         onSilentEnd: () => Promise.resolve([]),
-        waitBeforeRequest: () => Promise.resolve(undefined),
+        beforeRequest: () => Promise.resolve(),
         afterReply: () => Promise.resolve([]),
         close: () => {},
       }),
@@ -725,7 +719,7 @@ describe("core Turn background summary request", () => {
       tools: {
         definitions: [readTool],
         onSilentEnd: () => Promise.resolve([]),
-        waitBeforeRequest: () => Promise.resolve(undefined),
+        beforeRequest: () => Promise.resolve(),
         afterReply: () => Promise.resolve([]),
         close: () => {},
       },

@@ -1,17 +1,16 @@
 import type { AppContext } from "@/app/context-types";
-import { acquireActiveLock } from "@/chat/state/locks";
 
 import {
   deleteMcpAuthSession,
+  forgetMcpClientRegistration,
   getMcpAuthSession,
-  getMcpStoredOAuthCredentials,
-  putMcpStoredOAuthCredentials,
   type McpAuthSessionState,
 } from "@/chat/mcp/auth-store";
 import { finalizeMcpAuthorization } from "@/chat/mcp/oauth";
 import { getMcpProviderErrorAttributes } from "@/chat/mcp/errors";
 import { logAudit, logException } from "@/chat/logging";
 
+import { finishMcpSignIn } from "@/connections/mcp-sign-in";
 import { recordAuthenticationLinked } from "@/threads/projection";
 import {
   authorizationId,
@@ -21,7 +20,7 @@ import { formatProviderLabel } from "@/chat/oauth-flow";
 
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { rejectCallbackFromOtherBrowser } from "@/handlers/oauth-gateway";
-import { htmlCallbackResponse } from "@/handlers/oauth-html";
+import { htmlCallbackResponse } from "@/callback-page";
 
 import { relayLocalOAuthCallback } from "@/chat/local/oauth-relay";
 import { deleteWebAuthorization } from "@/threads/web-authorization";
@@ -29,7 +28,7 @@ import {
   readSignInAttempt,
   resumeSignInTurn,
 } from "@/turn-steps/auth-callback";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 function callbackPages(botName: string) {
   return {
@@ -127,36 +126,18 @@ async function readMcpAuthorizationAttempt(
 }
 
 async function runCurrentMcpCredentialMutation<T>(
-  app: Pick<AppContext, "state">,
   authSession: McpAuthSessionState,
   provider: string,
   mutation: () => Promise<T>,
   engineCtx: HostEngineContext,
 ): Promise<T> {
-  const threadId = authSession.coreTurn?.threadId;
-  if (!threadId) {
+  if (
+    (await readMcpAuthorizationAttempt(authSession, provider, engineCtx)) ===
+    "expired"
+  ) {
     throw new McpOAuthAttemptExpiredError();
   }
-
-  const stateAdapter = app.state;
-  await stateAdapter.connect();
-  const lock = await acquireActiveLock(stateAdapter, threadId);
-  if (!lock) {
-    throw new Error(
-      `Could not acquire MCP OAuth callback lock for ${threadId}`,
-    );
-  }
-  try {
-    if (
-      (await readMcpAuthorizationAttempt(authSession, provider, engineCtx)) ===
-      "expired"
-    ) {
-      throw new McpOAuthAttemptExpiredError();
-    }
-    return await mutation();
-  } finally {
-    await stateAdapter.releaseLock(lock);
-  }
+  return await mutation();
 }
 
 export async function GET(
@@ -187,6 +168,13 @@ export async function GET(
       owner: { credentialUserId: userId, provider },
       state,
     });
+  const signIn = await getMcpAuthSession(app, state);
+  if (signIn?.provider === provider && !signIn.threadId) {
+    return (
+      (await rejectOtherBrowser(signIn.userId)) ??
+      (await finishMcpSignIn(app, signIn, code))
+    );
+  }
   if (error) {
     try {
       const pendingSession = await getMcpAuthSession(app, state);
@@ -197,31 +185,14 @@ export async function GET(
         }
         try {
           await runCurrentMcpCredentialMutation(
-            app,
             pendingSession,
             provider,
-            async () => {
-              const credentials = await getMcpStoredOAuthCredentials(
+            async () =>
+              await forgetMcpClientRegistration(
                 app,
                 pendingSession.userId,
                 provider,
-              );
-              if (
-                !credentials?.clientInformation &&
-                !credentials?.discoveryState
-              ) {
-                return;
-              }
-              const nextCredentials = credentials.tokens
-                ? { tokens: credentials.tokens }
-                : {};
-              await putMcpStoredOAuthCredentials(
-                app,
-                pendingSession.userId,
-                provider,
-                nextCredentials,
-              );
-            },
+              ),
             options.engineCtx,
           );
         } catch (cleanupError) {
@@ -258,6 +229,7 @@ export async function GET(
     if (rejected) {
       return rejected;
     }
+    const coreTurn = pendingSession?.coreTurn;
     const attempt =
       pendingSession?.provider === provider
         ? await readMcpAuthorizationAttempt(
@@ -266,7 +238,7 @@ export async function GET(
             options.engineCtx,
           )
         : "expired";
-    if (!pendingSession || attempt === "expired") {
+    if (!pendingSession || !coreTurn || attempt === "expired") {
       if (pendingSession) {
         await deleteMcpAuthSession(app, pendingSession.authSessionId);
       }
@@ -280,7 +252,6 @@ export async function GET(
       code,
       async (mutation) =>
         await runCurrentMcpCredentialMutation(
-          app,
           pendingSession,
           provider,
           mutation,
@@ -292,7 +263,7 @@ export async function GET(
       "app.actor.type": "user",
       "app.actor.id": authSession.userId,
       "app.credential.provider": provider,
-      "gen_ai.conversation.id": authSession.threadId,
+      "gen_ai.conversation.id": coreTurn.threadId,
     });
     let providerLabel: string | undefined;
     try {
@@ -302,15 +273,15 @@ export async function GET(
     }
     try {
       await recordAuthenticationLinked(app, {
-        threadId: authSession.threadId,
+        threadId: coreTurn.threadId,
         provider,
         actorId: authSession.userId,
         authorizationId: authorizationId({
           kind: "mcp",
           provider,
-          sessionId: authSession.sessionId,
+          sessionId: coreTurn.turnId,
         }),
-        turnId: authSession.sessionId,
+        turnId: coreTurn.turnId,
         ...(providerLabel ? { providerLabel } : undefined),
       });
     } catch (error) {
@@ -326,26 +297,23 @@ export async function GET(
       });
     }
 
-    const { coreTurn } = authSession;
-    if (coreTurn) {
-      await resumeSignInTurn(app, options.engineCtx, coreTurn, {
-        kind: "mcp",
-        provider,
-        userId: authSession.userId,
-        authSessionId: authSession.authSessionId,
-      });
-      await deleteWebAuthorization(app, {
-        actorId: authSession.userId,
-        threadId: coreTurn.threadId,
-      });
-    }
+    await resumeSignInTurn(app, options.engineCtx, coreTurn, {
+      kind: "mcp",
+      provider,
+      userId: authSession.userId,
+      authSessionId: authSession.authSessionId,
+    });
+    await deleteWebAuthorization(app, {
+      actorId: authSession.userId,
+      threadId: coreTurn.threadId,
+      turnId: coreTurn.turnId,
+      kind: "mcp",
+      provider,
+    });
 
     const returnUrl =
       authSession.source?.kind === "web"
-        ? getDashboardThreadLink(
-            app,
-            coreTurn?.threadId ?? authSession.threadId,
-          )
+        ? getDashboardThreadLink(app, coreTurn.threadId)
         : undefined;
     if (attempt === "ended") {
       return htmlResponse(options.botName, "connected", { returnUrl });

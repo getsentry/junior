@@ -1,67 +1,55 @@
-import type { PluginRegistration } from "@sentry/junior-plugin-api";
-import { stopChildAgentsOf } from "@/chat/child-agents/stop";
-import { routeHeldSlackMessages } from "@/chat/ingress/slack-passive-route";
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
+import type { BaseContext } from "@/base-context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import { stopChildAgentsOf } from "@/threads/actions/stop-child-agents";
 import { findRefusedReplySeqs } from "@/delivery/reply-failed";
 import { getGatewayApiKey } from "@/chat/pi/client";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import { tracedModelStreamFor } from "@/chat/pi/model-streams";
-import type { AppContext } from "@/app/context-types";
 import type { BotConfig } from "@/chat/config";
 import type { Delivery } from "@/delivery/deliver";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
-import { completeText } from "@/chat/core-model";
 import { createContextImageFitter } from "@/chat/images/model-fit";
 import { omitShownHtmlPages } from "@/chat/html-pages/model-context";
 import { logWarn, setSpanAttributes } from "@/chat/logging";
-import { showStepReceipts } from "@/chat/providers/slack/turn-receipts";
-import {
-  showStepStatus,
-  type StepStatus,
-} from "@/chat/providers/slack/turn-status";
-import { listSlackThreadReplies } from "@/chat/slack/channel";
-import { downloadPrivateSlackFile } from "@/chat/slack/client";
-import { createVisionContextService } from "@/chat/slack/vision-context";
+import type { ListToolDefinitions } from "@/chat/tool-runtime/types";
 import type { QueueConsumer, QueueMessageMetadata } from "@/queue/contract";
 import { modelClient, type ModelClient } from "@/core/model/client";
 import { advanceThread, type AdvanceTurnOptions } from "@/core/turn/advance";
 import { createWakeConsumer, type RunWake } from "@/core/turn/wake";
 import type { ClaimedTurn } from "@/core/turn/state";
 import {
-  compat__cacheWarmingWake,
+  cacheWarmingWake,
   type ModelClientFactory,
   type WrapModelSend,
-} from "./compat__cache-warming";
+} from "./cache-warming";
 import { turnCompaction } from "./compaction";
-import { touchDetailAfterStep } from "./detail-touch";
 import { deliverAfterStep } from "./step-delivery";
-import {
-  compat__writeInputMessages,
-  compat__writeTurnStarted,
-} from "./compat__inputs-read";
+import { turnStartFacts } from "./turn-started";
 import { refreshEventDestinations } from "./event-location";
 import { createTurnPlacementRules } from "./placement-rules";
-import { joinSlackThreads, recordSlackActivity } from "./slack-activity";
-import { queueAssistantThreadTitle } from "./assistant-thread-title";
 import {
-  compat__seedSlackThreadMessages,
-  compat__trimSlackThreadMessages,
-} from "./compat__slack-thread-backfill";
-import { hydrateTurnVisionContext } from "./vision-context";
-import { findTurnRequesterSource } from "./requester";
-import { inSourceSlackWorkspace } from "./slack-installation";
+  runTurnHooks,
+  startTurnProgress,
+  withTurnSource,
+  type TurnProgress,
+} from "@/chat/core-hooks/turn-hooks";
+import { findTurnRequesterSource } from "@/turn-records/requester";
+import { runTurnStartedTasks } from "./turn-started-tasks";
+import type { SendPluginTask } from "@/chat/plugins/task-queue";
 import { gatewayModelTelemetry } from "./model-telemetry";
 import {
-  inThreadLogContext,
   recordWakeOutcome,
   stepTelemetry,
   withToolPayloadAttributes,
 } from "./step-telemetry";
+import { inThreadLogContext } from "@/turn-records/turn-log-context";
 import {
   buildTurnPromptLayouts,
   turnModelSettings,
   turnPromptLayout,
 } from "./prompt";
-import type { HostEngineContext } from "./engine-context";
+import type { TurnEngineContext } from "./engine-context";
 import type { ScriptCallObserver } from "./script-pipeline";
 import { createWakeSandboxes, type WakeSandboxes } from "./wake-sandboxes";
 
@@ -69,7 +57,7 @@ const MAX_ATTEMPTS = 5;
 const MAX_MODEL_ATTEMPTS = 4;
 
 export function createGatewayModelClient(
-  app: Pick<AppContext, "config" | "state" | "gatewayProviderCopies">,
+  app: Pick<BaseContext, "config" | "state"> & GatewayProvidersContext,
   wrapSend: WrapModelSend,
 ): ModelClient {
   const send = wrapSend(tracedModelStreamFor(app));
@@ -91,23 +79,25 @@ export function createGatewayModelClient(
 }
 
 export async function turnWakeConsumer(
-  engineCtx: HostEngineContext,
+  engineCtx: TurnEngineContext,
   {
     app,
     client,
     bot,
     tools,
+    listToolDefinitions,
     attachmentStorage,
     delivery,
-    registrations,
+    sendPluginTask,
   }: {
-    app: AppContext;
+    app: EngineAppContext;
     client: ModelClientFactory;
     bot: BotConfig;
     tools: TurnToolsBuilder;
+    listToolDefinitions: ListToolDefinitions;
     attachmentStorage?: AttachmentStorage | undefined;
     delivery: Delivery;
-    registrations: readonly PluginRegistration[];
+    sendPluginTask?: SendPluginTask | undefined;
   },
 ): Promise<QueueConsumer> {
   const prompt = turnPromptLayout(
@@ -122,12 +112,6 @@ export async function turnWakeConsumer(
     bot,
   });
   const defaultClient = client((send) => send);
-  const vision = createVisionContextService(app, {
-    bot,
-    completeText,
-    downloadFile: (url) => downloadPrivateSlackFile(app, url),
-    listSlackThreadReplies: (input) => listSlackThreadReplies(app, input),
-  });
   const skip = (metadata: QueueMessageMetadata) => {
     if (app.config.threadWorkEnabled) {
       return false;
@@ -145,11 +129,12 @@ export async function turnWakeConsumer(
       { executor: engineCtx.executor, app },
       bot,
     );
-    const statuses = new WeakMap<ClaimedTurn, StepStatus>();
+    const shown = new WeakMap<ClaimedTurn, TurnProgress>();
     let claimedTurnId: string | undefined;
-    const cacheWarming = compat__cacheWarmingWake(
+    const cacheWarming = cacheWarmingWake(
       { executor: engineCtx.executor, app },
       client,
+      listToolDefinitions,
     );
     const sandboxes = createWakeSandboxes();
     const advance = advanceThread(
@@ -160,16 +145,10 @@ export async function turnWakeConsumer(
         prompt,
         modelSettings,
         tools: async (turn, inputs, wake) => {
-          await joinSlackThreads(app.state, inputs);
-          await hydrateTurnVisionContext(
-            { executor: engineCtx.executor, app, bot, vision },
-            turn,
-            inputs,
-          );
-          await queueAssistantThreadTitle(engineCtx, turn, inputs);
+          const step = { engineCtx, inputs, turn };
+          await runTurnHooks(app, (hooks) => hooks.stepStarted?.(step));
           const warming = await cacheWarming.turn(turn);
-          let status: Awaited<ReturnType<typeof showStepStatus>>;
-          let receipts: Awaited<ReturnType<typeof showStepReceipts>>;
+          let progress: TurnProgress | undefined;
           const built = await tools(
             turn,
             inputs,
@@ -177,20 +156,14 @@ export async function turnWakeConsumer(
             warming.client,
             sandboxes,
             async (call, result) => {
-              await status?.afterScriptCall(call, result);
-              await receipts.afterScriptCall(call, result);
+              await progress?.afterScriptCall(call, result);
             },
           );
-          status = await showStepStatus(app, engineCtx, {
-            turnId: turn.turnId,
-            threadId: turn.threadId,
-            inputs,
-            loadingMessages: bot.loadingMessages,
-          });
-          if (status) statuses.set(turn, status);
-          receipts = await showStepReceipts(app, engineCtx, turn, inputs);
+          const started = await startTurnProgress(app, step);
+          progress = started;
+          shown.set(turn, started);
           const { onTextStop } = built;
-          return receipts.watch({
+          return {
             ...built,
             hooks: withToolPayloadAttributes({
               ...built.hooks,
@@ -198,12 +171,10 @@ export async function turnWakeConsumer(
                 const ended = built.hooks?.afterCall
                   ? await built.hooks.afterCall(input)
                   : { result: input.result };
-                const end = status
-                  ? {
-                      ...ended,
-                      result: await status.afterCall(input.call, ended.result),
-                    }
-                  : ended;
+                const end = {
+                  ...ended,
+                  result: await started.afterCall(input.call, ended.result),
+                };
                 warming.afterCall(input, end);
                 return end;
               },
@@ -222,12 +193,11 @@ export async function turnWakeConsumer(
                 }
               : undefined),
             close: async () => {
-              await status?.release();
-              await receipts.release();
+              await started.release();
               await warming.close();
               await built.close();
             },
-          });
+          };
         },
         historyOmissions: (turn) =>
           findRefusedReplySeqs(engineCtx, turn.threadId),
@@ -238,47 +208,44 @@ export async function turnWakeConsumer(
           app,
           client: defaultClient,
           bot,
-          registrations,
           backgroundCompactionQueue: engineCtx.backgroundCompactionQueue,
-          onCompactionStart: (turn) =>
-            statuses.get(turn)?.show("Compacting context"),
+          onCompactionStart: (turn) => shown.get(turn)?.compacting(),
         }),
-        beforeInputsRead: async (turn, inputs) => {
-          await recordSlackActivity(
-            { executor: engineCtx.executor, app },
-            turn,
+        beforeInputsTaken: async (turn, inputs) => {
+          await runTurnHooks(app, (hooks) =>
+            hooks.beforeInputsTaken?.({ engineCtx, inputs, turn }),
           );
           await refreshEventDestinations(app, engineCtx, turn, inputs);
-          await compat__seedSlackThreadMessages(
-            { executor: engineCtx.executor, app },
+          return await turnStartFacts(engineCtx, turn, inputs);
+        },
+        afterInputsTaken: async (turn, inputs) => {
+          await runTurnHooks(app, (hooks) =>
+            hooks.afterInputsTaken?.({ engineCtx, inputs, turn }),
+          );
+          await runTurnStartedTasks(
+            app,
+            engineCtx,
             turn,
             inputs,
+            sendPluginTask,
           );
-          await compat__writeInputMessages(engineCtx, turn, inputs);
-          await compat__trimSlackThreadMessages(
-            { executor: engineCtx.executor, app },
-            bot,
-            turn,
-            inputs,
-          );
-          await compat__writeTurnStarted(engineCtx, turn, inputs);
         },
         ...telemetry,
         withStepContext: deliverAfterStep(
           app,
           engineCtx,
           { delivery, botName: bot.name },
-          touchDetailAfterStep(engineCtx, (turn, run) => {
+          (turn, run) => {
             claimedTurnId = turn.turnId;
             setSpanAttributes({ "app.turn.id": turn.turnId });
             return telemetry.withStepContext(turn, async () =>
-              inSourceSlackWorkspace(
+              withTurnSource(
                 app,
                 await findTurnRequesterSource(engineCtx, turn),
                 run,
               ),
             );
-          }),
+          },
         ),
       },
     );
@@ -296,13 +263,19 @@ export async function turnWakeConsumer(
       throw error;
     } finally {
       await cacheWarming.stop();
-      sandboxes.close();
+      try {
+        await sandboxes.recordWorkState();
+      } finally {
+        sandboxes.close();
+      }
       if (outcome !== "idle") {
         await stopChildAgentsOf(app, message.threadId, app.state);
       }
     }
     if (outcome === "waiting") {
-      await routeHeldSlackMessages(app, engineCtx, message.threadId);
+      await runTurnHooks(app, (hooks) =>
+        hooks.waiting?.({ engineCtx, threadId: message.threadId }),
+      );
     }
   };
   return createWakeConsumer(engineCtx, inThreadLogContext(run), {

@@ -1,10 +1,8 @@
-import type { AppContext } from "@/app/context-types";
+import { turnFailureLabels } from "@/threads/turn-failure-labels";
+import type { ThreadsContext } from "@/threads/context";
 import type { ThreadTurnFailureCode } from "./history";
-import {
-  threadNoteEvent,
-  JUNIOR_NATIVE_EVENT_NAMESPACE,
-  MAX_THREAD_NOTE_CHARS,
-} from "./structured-events";
+import { threadNoteEvent, MAX_THREAD_NOTE_CHARS } from "./structured-events";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
 
 function failedTurnNote(
   failureCode: ThreadTurnFailureCode,
@@ -21,7 +19,7 @@ function failedTurnNote(
 const MAX_THREAD_NOTES_PER_TURN = 20;
 
 export async function addThreadNote(
-  app: { stores: Pick<AppContext["stores"], "events"> },
+  app: { stores: Pick<ThreadsContext["stores"], "events"> },
   input: {
     threadId: string;
     createdAtMs: number;
@@ -54,7 +52,7 @@ export async function addThreadNote(
 }
 
 export async function loadTurnThreadNotes(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   input: {
     threadId: string;
     turnId: string;
@@ -76,7 +74,9 @@ export async function loadTurnThreadNotes(
         if (data.turnId !== input.turnId) return [];
         foundTurn = true;
       } else if (foundTurn && data.type === "turn_failed") {
-        newestFirst.push(failedTurnNote(data.failureCode, data.eventId));
+        newestFirst.push(
+          failedTurnNote(turnFailureLabels(data).failureCode, data.eventId),
+        );
         if (newestFirst.length === MAX_THREAD_NOTES_PER_TURN) break scan;
       } else if (
         foundTurn &&

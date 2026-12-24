@@ -1,3 +1,4 @@
+import { verifiedActorWhere } from "@/chat/identities/verified-user";
 import type { JuniorDatabase } from "@/db/db";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -23,7 +24,7 @@ import {
   fillUtcDays,
   fillUtcHours,
   sumUtcHoursIntoSixHours,
-} from "@/api/reporting-window";
+} from "@/reporting/window";
 
 export const RECENT_LIMIT = 25;
 export const ACTIVITY_DAYS = 365;
@@ -149,11 +150,6 @@ export function personTotalColumns(db: JuniorDatabase, roots: PersonRoots) {
   };
 }
 
-export function normalizeEmail(email: string | undefined): string | undefined {
-  const normalized = email?.trim().toLowerCase();
-  return normalized || undefined;
-}
-
 export function emptyTotals(): ActorTotalsReport {
   return {
     active: 0,
@@ -219,18 +215,6 @@ export function statsItems(map: Map<string, ThreadStatsItem>) {
       right.threads - left.threads ||
       right.durationMs - left.durationMs ||
       left.label.localeCompare(right.label),
-  );
-}
-
-export function verifiedActorWhere(email?: string) {
-  const normalizedEmail = normalizeEmail(email);
-  return and(
-    eq(juniorIdentities.kind, "user"),
-    eq(juniorIdentities.emailVerified, true),
-    sql`${juniorUsers.primaryEmailNormalized} IS NOT NULL`,
-    normalizedEmail
-      ? eq(juniorUsers.primaryEmailNormalized, normalizedEmail)
-      : undefined,
   );
 }
 

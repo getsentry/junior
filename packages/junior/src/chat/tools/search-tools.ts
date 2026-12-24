@@ -1,26 +1,42 @@
-import type { AppContext } from "@/app/context-types";
-import type { AnyToolDefinition } from "@/chat/tool-support/definition";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type {
+  ManagedMcpToolDescriptor,
+  McpAuthorizationContext,
+} from "@/chat/mcp/tool-manager";
+import { mcpAuthRequired } from "@/chat/credentials/auth-pause";
+import {
+  type CapabilityEntry,
+  type McpProviderSummary,
+  mcpSourceId,
+  mcpToolEntries,
+} from "@/chat/tool-runtime/capability-pool";
 import * as z from "zod";
 import { setSpanAttributes } from "@/chat/logging";
-import { effectiveToolExposure } from "@/chat/tool-exposure";
 import {
   catalogToolEntry,
+  listCapabilities,
   PARAMS_PREVIEW_HINT,
-  searchCatalogTools,
   summarizeModelVisibleDescription,
-} from "@/chat/tool-support/catalog-search";
+} from "@/chat/tool-runtime/catalog-search";
 import {
-  rerankSearchCandidates,
-  type SearchToolsRerank,
-} from "@/chat/tool-support/catalog-search-rerank";
+  capabilityLabel,
+  type CapabilityMatches,
+  findCapabilities,
+} from "@/chat/tool-runtime/catalog-search-decision";
+import type { ThreadModelCost } from "@/chat/core-model";
+import { mcpSchemaDisclosureKey } from "@/chat/tool-runtime/mcp-tool-summary";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
+import type { ToolState } from "@/chat/tool-runtime/types";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
 const DEFAULT_MAX_RESULTS = 5;
 const MAX_RESULTS = 20;
 
 const NO_MATCH_NOTE =
-  "No tool fits this query. Try other words, or search with only source to list its tools.";
+  "Nothing fits this query. Try other words, or search with only source to list what it has.";
+const KEYWORD_LEAD_NOTE =
+  "This result matches the words of the query, but may not do what it asks. Check its description before you use it, or try other words.";
 
 const searchToolsSourceSchema = z
   .object({
@@ -29,28 +45,47 @@ const searchToolsSourceSchema = z
   })
   .strict();
 
-const searchToolsToolSchema = z
-  .object({
-    tool_name: z.string(),
-    description: z.string(),
-    source: z.string().optional(),
-    input_schema: z.unknown().optional(),
-    params: z.string().optional(),
-    call_notes: z.array(z.string()).optional(),
-  })
-  .strict();
+const searchToolsResultSchema = z.discriminatedUnion("execution_tool", [
+  z
+    .object({
+      id: z.string(),
+      execution_tool: z.literal("executeTool"),
+      tool_name: z.string(),
+      description: z.string(),
+      source: z.string().optional(),
+      input_schema: z.unknown().optional(),
+      params: z.string().optional(),
+      call_notes: z.array(z.string()).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      id: z.string(),
+      execution_tool: z.literal("loadSkill"),
+      skill_name: z.string(),
+      description: z.string(),
+    })
+    .strict(),
+  z
+    .object({
+      id: z.string(),
+      execution_tool: z.literal("searchTools"),
+      source: z.string(),
+      description: z.string(),
+    })
+    .strict(),
+]);
 
 const searchToolsOutputSchema = juniorToolOutputSchema
   .extend({
     query: z.string().nullable(),
     source: z.string().nullable(),
     sources: z.array(searchToolsSourceSchema),
-    total_catalog_tools: z.number().int().nonnegative(),
-    total_eligible_tools: z.number().int().nonnegative(),
+    total_entries: z.number().int().nonnegative(),
+    total_eligible: z.number().int().nonnegative(),
     total_matches: z.number().int().nonnegative(),
-    returned_tools: z.number().int().nonnegative(),
-    execution_tool: z.literal("executeTool"),
-    tools: z.array(searchToolsToolSchema),
+    returned: z.number().int().nonnegative(),
+    results: z.array(searchToolsResultSchema),
     note: z.string().optional(),
   })
   .strict();
@@ -60,23 +95,9 @@ interface SourceSummary {
   description: string;
 }
 
-function listCatalogTools(
-  tools: Record<string, AnyToolDefinition>,
-  source: string | null,
-): string[] {
-  return Object.entries(tools)
-    .filter(([, definition]) =>
-      source ? definition.source?.id === source : true,
-    )
-    .map(([name]) => name)
-    .sort((left, right) => left.localeCompare(right));
-}
-
-function sourceSummaries(
-  tools: Record<string, AnyToolDefinition>,
-): SourceSummary[] {
+function sourceSummaries(entries: CapabilityEntry[]): SourceSummary[] {
   const sources = new Map<string, SourceSummary>();
-  for (const definition of Object.values(tools)) {
+  for (const { definition } of entries) {
     if (!definition.source) {
       continue;
     }
@@ -92,54 +113,105 @@ function sourceSummaries(
   );
 }
 
-function selectedSourceSummaries(
-  tools: Record<string, AnyToolDefinition>,
-  matches: string[],
-  requestedSource: string | null,
-  knownSources: SourceSummary[],
-): SourceSummary[] {
-  if (requestedSource) {
-    return knownSources.filter((source) => source.id === requestedSource);
+function isMcpSource(source: string | null | undefined): boolean {
+  return source?.startsWith(mcpSourceId("")) ?? false;
+}
+
+function searchResult(
+  { id, kind, name, definition }: CapabilityEntry,
+  include: { source: boolean; schema: boolean },
+): z.infer<typeof searchToolsResultSchema> {
+  switch (kind) {
+    case "skill":
+      return {
+        id,
+        execution_tool: "loadSkill",
+        skill_name: name,
+        description: definition.description,
+      };
+    case "mcp":
+      return {
+        id,
+        execution_tool: "searchTools",
+        source: id,
+        description: summarizeModelVisibleDescription(definition.description),
+      };
+    case "tool":
+      return {
+        id,
+        execution_tool: "executeTool",
+        ...catalogToolEntry(name, definition, include),
+        ...(include.schema && isMcpSource(definition.source?.id)
+          ? { description: definition.description }
+          : undefined),
+      };
   }
-  const matchedSourceIds = new Set(
-    matches
-      .map((name) => tools[name]?.source?.id)
-      .filter((source): source is string => Boolean(source)),
-  );
-  return knownSources.filter((source) => matchedSourceIds.has(source.id));
 }
 
 function renderSearchToolsDescription(knownSources: SourceSummary[]): string {
-  const intro = `Search the executable tool catalog. Deferred tools are grouped by source. List a source, or search with a query. The first result of a query has its full input_schema. ${PARAMS_PREVIEW_HINT} Then call the tool with executeTool and its exact tool_name.`;
+  const intro = `Search deferred tools, skills, and MCP providers, grouped by source. List a source, or search with a query. Pass a result to its execution_tool. A source that starts with mcp: is an MCP provider: search it to connect and find its tools. The first tool that a query finds has its full input_schema. ${PARAMS_PREVIEW_HINT}`;
   if (knownSources.length === 0) {
     return intro;
   }
   return [
     intro,
     "Available sources:",
-    ...knownSources.map((source) => `- ${source.id}: ${source.description}`),
+    ...knownSources
+      .filter(({ id }) => !isMcpSource(id))
+      .map((source) => `- ${source.id}: ${source.description}`),
+    ...(knownSources.some(({ id }) => isMcpSource(id))
+      ? ["- mcp: MCP providers. List it to see each one."]
+      : []),
   ].join("\n");
+}
+
+interface McpSearch {
+  manager: {
+    activateProvider(
+      provider: string,
+      authorizationContext?: McpAuthorizationContext,
+    ): Promise<boolean>;
+    getActiveToolCatalog(options: {
+      provider: string;
+    }): ManagedMcpToolDescriptor[];
+    getAvailableProviderCatalog(): McpProviderSummary[];
+    isAuthorizationPending(provider: string): boolean;
+  };
+  state: Pick<ToolState, "setOperationResult">;
+}
+
+async function providerEntries(
+  { manager }: McpSearch,
+  source: string | null,
+  intent: string | undefined,
+): Promise<CapabilityEntry[] | undefined> {
+  const providers = manager.getAvailableProviderCatalog();
+  const provider = providers.find(
+    (candidate) => mcpSourceId(candidate.provider) === source,
+  )?.provider;
+  if (!provider) return undefined;
+  await manager.activateProvider(provider, intent ? { intent } : undefined);
+  if (manager.isAuthorizationPending(provider)) {
+    throw mcpAuthRequired(provider);
+  }
+  return mcpToolEntries(manager.getActiveToolCatalog({ provider }), providers);
 }
 
 /** @runBuilt searchTools */
 export function createSearchToolsTool(
-  app: Pick<AppContext, "config" | "stores">,
-  allCatalogTools: Record<string, AnyToolDefinition>,
-  rerank: SearchToolsRerank,
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
+  pool: CapabilityEntry[],
+  cost: ThreadModelCost,
+  mcp?: McpSearch,
 ) {
-  const catalogTools = Object.fromEntries(
-    Object.entries(allCatalogTools).filter(
-      ([, definition]) => effectiveToolExposure(definition) !== "direct",
-    ),
-  );
-  const knownSources = sourceSummaries(catalogTools);
+  const knownSources = sourceSummaries(pool);
   return zodTool({
     description: renderSearchToolsDescription(knownSources),
-    exposure: "modelOnly",
+    exposure: "direct",
     annotations: {
       destructiveHint: false,
       idempotentHint: true,
-      openWorldHint: false,
+      openWorldHint: true,
       readOnlyHint: true,
     },
     inputSchema: z
@@ -148,14 +220,22 @@ export function createSearchToolsTool(
           .string()
           .nullable()
           .describe(
-            "Optional search terms describing the tool, owner, action, or arguments needed. Empty string lists catalog tools.",
+            "Optional search terms describing the action, owner, or arguments needed. Empty string lists all.",
           )
           .optional(),
         source: z
           .string()
           .nullable()
           .describe(
-            "Optional source id to search within, such as a plugin source returned in sources.",
+            "Optional source id to search within. The source of a plugin has its tools, skills, and MCP provider. mcp:<provider> connects to that provider and has its tools.",
+          )
+          .optional(),
+        intent: z
+          .string()
+          .min(1)
+          .nullable()
+          .describe(
+            'Required with an mcp: source. A short purpose to show the user if this call needs them to connect their account, for example "search Notion for the Q3 offsite doc".',
           )
           .optional(),
         max_results: z
@@ -164,101 +244,92 @@ export function createSearchToolsTool(
           .min(1)
           .max(MAX_RESULTS)
           .nullable()
-          .describe("Maximum matching catalog tool descriptors to return.")
+          .describe("Maximum results to return.")
           .optional(),
       })
-      .strict(),
+      .strict()
+      .refine(({ source, intent }) => !isMcpSource(source) || Boolean(intent), {
+        message: "Pass intent with an mcp: source.",
+        path: ["intent"],
+      }),
     outputSchema: searchToolsOutputSchema,
-    privateTraceResult: (result) => ({
-      tools: result.tools.map(
-        ({ tool_name, description, input_schema, params }) => ({
-          tool_name,
-          description,
-          input_schema,
-          params,
-        }),
-      ),
-    }),
-    execute: async ({ query, source, max_results }, { signal }) => {
+    privateTraceResult: ({ results }) => ({ results }),
+    execute: async ({ query, source, intent, max_results }, { signal }) => {
       const maxResults = max_results ?? DEFAULT_MAX_RESULTS;
       const requestedSource = source ?? null;
+      const entries =
+        (mcp &&
+          (await providerEntries(mcp, requestedSource, intent ?? undefined))) ??
+        pool;
+      const eligible = listCapabilities(entries, requestedSource);
       const sourceExists =
         requestedSource === null ||
-        knownSources.some((candidate) => candidate.id === requestedSource);
+        eligible.length > 0 ||
+        knownSources.some(({ id }) => id === requestedSource);
       const hasQuery = Boolean(query?.trim());
-      const search = !sourceExists
-        ? { matches: [], unclearCandidates: [] }
+      const search: CapabilityMatches = !sourceExists
+        ? { matches: [] }
         : hasQuery
-          ? searchCatalogTools(catalogTools, query!, requestedSource)
-          : {
-              matches: listCatalogTools(catalogTools, requestedSource),
-              unclearCandidates: [],
-            };
-      let allMatches = search.matches;
-      if (search.unclearCandidates.length > 0) {
-        allMatches =
-          (await rerankSearchCandidates(app, {
-            ...rerank,
-            query: query!,
-            candidates: search.unclearCandidates.map((name) => ({
-              name,
-              source: catalogTools[name]!.source?.id,
-              description: summarizeModelVisibleDescription(
-                catalogTools[name]!.description,
-              ),
-            })),
-            signal,
-          })) ?? allMatches;
-      } else if (hasQuery) {
-        setSpanAttributes({ "app.tool_search.rerank.ran": false });
-      }
+          ? await findCapabilities(app, {
+              cost,
+              pool: entries,
+              query: query!,
+              signal,
+              source: requestedSource,
+            })
+          : { matches: eligible };
+      const allMatches = search.matches;
+      const matches = allMatches.slice(0, maxResults);
       setSpanAttributes({
-        "app.tool_search.query.exact_tool_name": search.exactToolName,
+        "app.tool_search.rerank.ran": hasQuery
+          ? search.decision !== undefined
+          : undefined,
+        "app.tool_search.query.exact_tool_name":
+          search.exactMatch && capabilityLabel(search.exactMatch),
         "app.tool_search.source": sourceExists
           ? (requestedSource ?? undefined)
           : undefined,
         "app.tool_search.total_matches": allMatches.length,
+        "app.tool_search.result.tool_names": hasQuery
+          ? matches.map(capabilityLabel)
+          : undefined,
       });
-      const matches = allMatches.slice(0, maxResults);
-      const sources = !sourceExists
-        ? knownSources
-        : (query ?? "").trim()
-          ? selectedSourceSummaries(
-              catalogTools,
-              matches,
-              requestedSource,
-              knownSources,
-            )
-          : requestedSource
-            ? knownSources.filter(
-                (candidate) => candidate.id === requestedSource,
-              )
+      const sources =
+        sourceExists && hasQuery && requestedSource === null
+          ? sourceSummaries(matches)
+          : sourceExists && requestedSource !== null
+            ? sourceSummaries(eligible)
             : knownSources;
-      const totalEligibleTools = sourceExists
-        ? listCatalogTools(catalogTools, requestedSource).length
-        : 0;
-      const includePerToolSource = requestedSource === null;
-      const renderedTools = matches.map((name, index) =>
-        catalogToolEntry(name, catalogTools[name]!, {
-          source: includePerToolSource,
-          schema: hasQuery && index === 0,
+      const schemaTool = hasQuery
+        ? matches.find(({ kind }) => kind === "tool")
+        : undefined;
+      if (mcp && schemaTool && isMcpSource(schemaTool.definition.source?.id)) {
+        await mcp.state.setOperationResult(
+          mcpSchemaDisclosureKey(schemaTool.name),
+          true,
+        );
+      }
+      const results = matches.map((entry) =>
+        searchResult(entry, {
+          source: requestedSource === null,
+          schema: entry === schemaTool,
         }),
       );
-      const result: z.infer<typeof searchToolsOutputSchema> = {
+      return {
         query: query ?? null,
         source: requestedSource,
         sources,
-        total_catalog_tools: Object.keys(catalogTools).length,
-        total_eligible_tools: totalEligibleTools,
+        total_entries: entries.length,
+        total_eligible: eligible.length,
         total_matches: allMatches.length,
-        returned_tools: renderedTools.length,
-        execution_tool: "executeTool" as const,
-        tools: renderedTools,
+        returned: results.length,
+        results,
+        ...(allMatches.length === 0 && hasQuery
+          ? { note: NO_MATCH_NOTE }
+          : search.decision === "keyword_lead"
+            ? { note: KEYWORD_LEAD_NOTE }
+            : undefined),
       };
-      if (allMatches.length === 0 && (query ?? "").trim()) {
-        result.note = NO_MATCH_NOTE;
-      }
-      return result;
     },
   });
 }

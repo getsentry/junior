@@ -6,12 +6,13 @@ import {
 import {
   ARTIFACT_PUBLISH_QUEUE_TOPIC,
   CACHE_WARMUP_QUEUE_TOPIC,
+  PLUGIN_TASK_QUEUE_TOPIC,
 } from "@/chat/queue/topics";
 import { SLACK_PASSIVE_ROUTE_TOPIC } from "@/chat/ingress/slack-passive-route-topic";
 import { queueCallbackRoutes } from "@/build/queue-routes";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
-import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
+import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/chat/slack/assistant-thread/title-topic";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import {
   JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE,
@@ -22,6 +23,7 @@ import {
   JUNIOR_SLACK_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_TURN_END_TASKS_CALLBACK_ROUTE,
   JUNIOR_DELIVERY_RETRY_CALLBACK_ROUTE,
+  JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE,
   JUNIOR_TURN_ENDED_CALLBACK_ROUTE,
   JUNIOR_TURN_WAKE_CALLBACK_ROUTE,
 } from "@/deployment";
@@ -95,6 +97,11 @@ export async function startCoreTurnQueue(
         consumerGroup: "local",
         topic: ARTIFACT_PUBLISH_QUEUE_TOPIC,
         url: new URL(JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE, APP_URL).href,
+      },
+      {
+        consumerGroup: "local",
+        topic: PLUGIN_TASK_QUEUE_TOPIC,
+        url: new URL(JUNIOR_PLUGIN_TASK_CALLBACK_ROUTE, APP_URL).href,
       },
       ...(args.cacheWarmups
         ? [

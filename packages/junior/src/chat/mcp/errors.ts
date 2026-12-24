@@ -1,4 +1,4 @@
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 
 export type McpProviderErrorPhase =
   | "connect"
@@ -103,6 +103,15 @@ export class McpServiceAccountRequiredError extends McpToolError {
     );
     this.name = "McpServiceAccountRequiredError";
     this.provider = provider;
+  }
+}
+
+export class McpServiceAccountToolError extends McpToolError {
+  constructor(displayName: string, toolName: string) {
+    super(
+      `${displayName} tool ${toolName} is not available: the shared ${displayName} account cannot use it`,
+    );
+    this.name = "McpServiceAccountToolError";
   }
 }
 

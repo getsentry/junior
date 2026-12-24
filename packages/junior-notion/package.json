@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-notion",
-  "version": "0.357.0",
+  "version": "0.363.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -24,7 +24,7 @@
   "scripts": {
     "build": "tsdown",
     "prepack": "pnpm run build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
     "@sentry/junior-plugin-api": "workspace:*",

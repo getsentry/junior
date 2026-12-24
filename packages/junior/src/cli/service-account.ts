@@ -6,7 +6,7 @@ import {
   getServiceAccountStatus,
   serviceAccountPlugins,
   startServiceAccountSignIn,
-} from "@/chat/credentials/service-account";
+} from "@/connections/service-accounts";
 import type { AppContext } from "@/app/context-types";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import type { JuniorPluginSet } from "@/plugins";

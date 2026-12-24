@@ -3,7 +3,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { ATTACHMENT_TOO_LARGE_MESSAGE } from "@/chat/attachments/download";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
-import { MAX_EAGER_SLACK_FILE_BYTES } from "@/chat/slack/vision-context";
+import { MAX_EAGER_SLACK_FILE_BYTES } from "@/turn-steps/vision-context";
 import {
   messageTexts,
   type AgentPrompt,
@@ -84,19 +84,20 @@ async function mentionWithFile(
   });
 }
 
-const loadAttachment: AgentStep = {
+const attachmentCall = (name: string): AgentStep => ({
   text: "",
   toolCalls: [
     {
-      name: "loadAttachment",
+      name,
       arguments: (prompt: AgentPrompt) => ({
-        attachment_id: /attachment_id: (\S+)/.exec(
+        attachment_id: /attachment_id"?: ?"?(\w+)/.exec(
           messageTexts(prompt).join("\n"),
         )?.[1],
       }),
     },
   ],
-};
+});
+const loadAttachment = attachmentCall("loadAttachment");
 
 interface ToolResult {
   content: string;
@@ -164,6 +165,34 @@ describe("sandbox files", { timeout: 60_000 }, () => {
       expect((await fixture.sandbox.readFile(path))?.equals(DOT_PNG)).toBe(
         true,
       );
+    });
+  });
+
+  describe("tools-guardian:view-image-attachment", () => {
+    it("shows a stored image to the model without a Sandbox", async () => {
+      const fixture = await createEngineFixture();
+      for (const _copy of ["model input", "stored file"]) {
+        queueSlackPrivateFileDownload({
+          body: new Blob([new Uint8Array(DOT_PNG)]).stream(),
+        });
+      }
+      fixture.model.reply(attachmentCall("viewImage"), "A dot.");
+
+      await mentionWithFile(
+        fixture,
+        slackFile({
+          id: "F0DOT",
+          name: "dot.png",
+          mimetype: "image/png",
+          size: DOT_PNG.byteLength,
+        }),
+      );
+      await fixture.drain();
+
+      expect(
+        JSON.stringify(fixture.model.agentPrompts()[1]?.messages.at(-1)),
+      ).toContain(DOT_PNG.toString("base64"));
+      expect(fixture.sandbox.created()).toBe(0);
     });
   });
 

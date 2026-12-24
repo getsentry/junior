@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { threadDetailReportSchema } from "@/api/schema";
-import { createAndEnqueueThread } from "@/threads/web-input";
+import { createAndEnqueueThread } from "@/threads/actions/web-input";
 import { juniorThreads, juniorDestinations } from "@/db/schema";
 import {
   createThreadFixture,

@@ -1,6 +1,7 @@
 import JuniorKit
 import Observation
 import SwiftUI
+import WidgetKit
 
 /// App-wide state, shared by every window: the server and its sign-in, the
 /// Inbox count, and the refresh tick that tells screens to reload. The app
@@ -30,6 +31,9 @@ public final class AppModel {
   public var sendsAfterCountdown: Bool {
     didSet { UserDefaults.standard.set(sendsAfterCountdown, forKey: "sendsAfterCountdown") }
   }
+  /// After how long with no update a Live Activity shows as stale, from
+  /// Junior's Live Activity settings.
+  public internal(set) var liveActivityStaleMinutes = 60
 
   /// The server's version, such as `0.314.0`, and when the app last read it:
   /// from `initialize` at launch, then from each tool call's response, so a
@@ -38,7 +42,9 @@ public final class AppModel {
   public var serverVersionCheckedAt: Date?
   /// Nil until the shell loads, or when its read fails.
   public private(set) var currentUser: CurrentUser?
-  public var inboxCount = 0
+  public private(set) var inboxCount = 0
+  /// The count that the widgets last reloaded for.
+  @ObservationIgnored private var widgetInboxCount: Int?
   public var shellError: JuniorAPIError?
 
   /// The app is in front; refreshes stop otherwise.
@@ -47,6 +53,13 @@ public final class AppModel {
   /// Thread by voice. The first window that sees it clears it and shows
   /// the dictation sheet.
   public var dictationRequested = LaunchArgument.askJunior.isOn
+  /// A tapped notification asks to open this dashboard path. The first
+  /// window that sees it clears it and opens it.
+  public var requestedDashboardPath: String?
+  /// This device's APNs token, which sign-out deletes from Junior.
+  @ObservationIgnored var notificationToken: Data?
+  /// When this device last showed each Inbox item.
+  @ObservationIgnored var inboxItemReads: [InboxItemID: Date] = [:]
   /// Badges the drawer's Changelog after an install or update, until the person opens it.
   public var changelogBadge = false
 
@@ -211,11 +224,20 @@ public final class AppModel {
 
   public func signOut() {
     let client = client
-    Task { await client.signOut() }
+    let token = notificationToken?.hexText
+    notificationToken = nil
+    Task {
+      if let token {
+        _ = try? await client.call(.deleteApnsToken, ["kind": "apns", "token": .string(token)], as: JSONValue.self)
+      }
+      await client.signOut()
+    }
     try? photoCache.clear()
     photos = [:]
     signedIn = false
     inboxCount = 0
+    widgetInboxCount = nil
+    WidgetCenter.shared.reloadAllTimelines()
     serverVersion = nil
     serverVersionCheckedAt = nil
     currentUser = nil
@@ -245,10 +267,19 @@ public final class AppModel {
   }
 
   /// Open Inbox items that wait on the viewer, as the dashboard badge counts.
-  func refreshInboxCount() async {
+  public func refreshInboxCount() async {
     struct Count: Decodable, Sendable { var needsViewer: Int }
     guard let count = try? await call(.countInboxItems, as: Count.self) else { return }
-    inboxCount = count.needsViewer
+    showInboxCount(count.needsViewer)
+  }
+
+  /// The widgets reload when the count changes, or when the app first reads it.
+  public func showInboxCount(_ count: Int) {
+    inboxCount = count
+    if widgetInboxCount != inboxCount {
+      widgetInboxCount = inboxCount
+      WidgetCenter.shared.reloadAllTimelines()
+    }
   }
 
   /// Reload lists every 15s (60s after 5 minutes without input) while the
@@ -286,6 +317,7 @@ public final class AppModel {
   public func didWrite() {
     threadsVersion += 1
     inboxItemsVersion += 1
+    Task { await refreshInboxCount() }
   }
 }
 
