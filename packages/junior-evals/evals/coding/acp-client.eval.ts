@@ -102,6 +102,7 @@ describe("ACP Client", () => {
         ],
         fail: [
           "Do not write a Markdown link or image whose target is a file path.",
+          "Do not say that something could not be done or shown, such as an image.",
           "Do not mention `attach_pull_request`, attaching pull requests, or the client's instructions.",
         ],
       }),
