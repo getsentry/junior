@@ -741,7 +741,9 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
         text: "",
         toolCalls: [{ name: "systemTime", arguments: {} }],
       });
-      const secondAnswer = heldReply("SECOND-DONE");
+      const secondAnswer = heldReply(
+        "SECOND-DONE: ![](/tmp/plot.png), [`sum.sh`](/vercel/sandbox/sum.sh), [out](file:///tmp/out), and [log](attachment:1), not `[a](/tmp/a)`, [cart.ts](/Users/ana/cart.ts), [win.ts](C:/ana/win.ts), or [docs](https://example.com/docs)",
+      );
       fixture.model.reply("FIRST-DONE", second, secondAnswer);
       const updates: acp.SessionUpdate[] = [];
       let ended = false;
@@ -777,9 +779,17 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       expect(updates).toEqual([
         expect.objectContaining({
           sessionUpdate: "agent_message_chunk",
-          content: { type: "text", text: "SECOND-DONE" },
+          content: {
+            type: "text",
+            text: "SECOND-DONE: plot.png, `sum.sh`, out, and log, not `[a](/tmp/a)`, [cart.ts](/Users/ana/cart.ts), [win.ts](C:/ana/win.ts), or [docs](https://example.com/docs)",
+          },
         }),
       ]);
+      const prompt = fixture.model.agentPrompts().at(-1);
+      if (!prompt) throw new Error("The second Turn sent no prompt");
+      expect(
+        messageTexts(prompt).filter((text) => text.includes("- acp.client:")),
+      ).toHaveLength(1);
     });
 
     it("ends a prompt whose Turn fails with one protocol error", async () => {

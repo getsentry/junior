@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import * as acp from "@agentclientprotocol/sdk";
 import * as z from "zod";
+import { ACP_THREAD_PREFIX } from "../../threads/acp-thread-id";
 import type { AcpErrorContext, ReportAcpError } from "./errors";
 import type { AcpThreads } from "./threads";
 import {
@@ -62,7 +63,6 @@ import {
   refreshAcpConnection,
   type AcpConnection,
 } from "./connection-state";
-import { ACP_THREAD_PREFIX } from "./session-list";
 import { signInElicitationAnswer } from "./sign-in-elicitations";
 import type { AcpState } from "./state";
 import { logWarn } from "@/chat/logging";
