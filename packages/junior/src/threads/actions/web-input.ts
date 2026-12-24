@@ -2,6 +2,8 @@ import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { MessageAttachment } from "@/chat/attachments/input";
+import { mapBounded } from "@/fan-out";
+import { storeAttachment } from "@/chat/attachments/store";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
   recordAttachmentUploads,
@@ -59,6 +61,7 @@ export interface AppendWebMessageInput {
   threadId: string;
   delivery?: InboundMessageDelivery | undefined;
   message: string;
+  files?: { data: Buffer; filename: string; mimeType: string }[] | undefined;
   uploads?: VerifiedAttachmentUpload[] | undefined;
   idempotencyKey: string;
   reviewItemChange?: AgentInput["reviewItemChange"];
@@ -300,7 +303,12 @@ export async function appendAndEnqueueWebMessage(
   options: EnqueueOptions & { exclusive?: boolean },
 ): Promise<WebMessageResult> {
   const text = input.message.trim();
-  if (!text && !input.uploads?.length && !input.artifactComments) {
+  if (
+    !text &&
+    !input.uploads?.length &&
+    !input.files?.length &&
+    !input.artifactComments
+  ) {
     throw new Error("Web Message must not be empty");
   }
   if (!input.actor.email) {
@@ -334,6 +342,27 @@ export async function appendAndEnqueueWebMessage(
       storage: options.attachmentStorage,
       uploads: input.uploads,
     });
+  }
+  if (input.files?.length) {
+    const storage = options.attachmentStorage;
+    if (!storage) throw new Error("Attachment storage is unavailable.");
+    attachments.push(
+      ...(await mapBounded(input.files, async (file) => {
+        const { id } = await storeAttachment({
+          threadId: input.threadId,
+          db: app.sql,
+          file,
+          nowMs,
+          storage,
+        });
+        return {
+          id,
+          filename: file.filename,
+          contentType: file.mimeType,
+          bytes: file.data.byteLength,
+        };
+      })),
+    );
   }
   const enqueue = options.exclusive
     ? appendAndEnqueueExclusiveInboundMessage

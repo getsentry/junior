@@ -160,6 +160,15 @@ const textContentBlockSchema = z
   })
   .strict();
 
+const imageContentBlockSchema = z.strictObject({
+  _meta: metaSchema.optional(),
+  annotations: annotationsSchema.nullable().optional(),
+  data: z.string().min(1),
+  mimeType: z.string(),
+  type: z.literal("image"),
+  uri: z.string().nullable().optional(),
+});
+
 const resourceLinkContentBlockSchema = z
   .object({
     _meta: metaSchema.optional(),
@@ -180,6 +189,7 @@ export const promptParamsSchema = z
     prompt: z.array(
       z.discriminatedUnion("type", [
         textContentBlockSchema,
+        imageContentBlockSchema,
         resourceLinkContentBlockSchema,
       ]),
     ),

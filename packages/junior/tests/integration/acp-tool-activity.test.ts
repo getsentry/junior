@@ -2,6 +2,7 @@ import * as acp from "@agentclientprotocol/sdk";
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { requestAttachmentDeletion } from "@/chat/attachments/store";
 import { ACP_TEST_URL, withAcpClient } from "../fixtures/acp-http";
 import { heldReply } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
@@ -9,6 +10,8 @@ import { createEngineFixture } from "../fixtures/engine";
 
 const testApp = useAppContext();
 const ORIGIN = new URL(ACP_TEST_URL).origin;
+const DOT_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const newSession = { cwd: "/", mcpServers: [] };
 
 async function acpFixture() {
@@ -170,5 +173,70 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
 
     await expect(run).resolves.toEqual({ stopReason: "cancelled" });
     expect(statuses).toEqual(["pending", "in_progress", "failed"]);
+  });
+
+  it("gives the model the images of a prompt and sends them back on load", async () => {
+    const { client, fixture } = await acpFixture();
+    const reply = heldReply("IMAGE-DONE");
+    fixture.model.reply(reply);
+    const updates: acp.SessionUpdate[] = [];
+    const run = withAcpClient(testApp(), {
+      ...client,
+      onUpdate: (update) => {
+        if (update.sessionUpdate !== "session_info_update")
+          updates.push(update);
+      },
+      run: async (context) => {
+        const sessionId = await openSession(context);
+        await context.request(acp.methods.agent.session.prompt, {
+          sessionId,
+          prompt: [
+            { type: "text", text: "Read this." },
+            { type: "image", data: DOT_PNG, mimeType: "image/jpeg" },
+          ],
+        });
+        const load = async (count: number) => {
+          updates.length = 0;
+          await context.request(acp.methods.agent.session.load, {
+            ...newSession,
+            sessionId,
+          });
+          await vi.waitFor(() => expect(updates).toHaveLength(count));
+          return [...updates];
+        };
+        const stored = await load(3);
+        await requestAttachmentDeletion(testApp().sql, [sessionId], Date.now());
+        return { expired: await load(2), sessionId, stored };
+      },
+    });
+    await reply.requested;
+    reply.release();
+    await fixture.drain();
+    const { expired, sessionId, stored } = await run;
+
+    expect(JSON.stringify(fixture.model.agentPrompts())).toContain(
+      `"media_type":"image/png","data":"${DOT_PNG}"`,
+    );
+    expect(stored).toMatchObject([
+      {
+        sessionUpdate: "user_message_chunk",
+        content: { type: "text", text: "Read this." },
+      },
+      {
+        sessionUpdate: "user_message_chunk",
+        content: { type: "image", data: DOT_PNG, mimeType: "image/png" },
+      },
+      { content: { text: "IMAGE-DONE" } },
+    ]);
+    expect(expired).toMatchObject([
+      {
+        content: {
+          text: expect.stringContaining(
+            `Read this.\n\n[image-1.png](${ORIGIN}/api/threads/${encodeURIComponent(sessionId)}/attachments/`,
+          ),
+        },
+      },
+      { content: { text: "IMAGE-DONE" } },
+    ]);
   });
 });

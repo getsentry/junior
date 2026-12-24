@@ -44,6 +44,7 @@ describe("ACP prompts", () => {
       await threads.reserve({ threadId, user });
       const prompt = (idempotencyKey: string, text: string) =>
         threads.prompt({
+          images: [],
           threadId,
           idempotencyKey,
           text,

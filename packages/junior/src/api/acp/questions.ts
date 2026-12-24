@@ -1,4 +1,5 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
+import type { MessageAttachment } from "@/chat/attachments/input";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorQuestions } from "@/db/schema";
 import { removeUnopenableLinks } from "@/delivery/acp-links";
@@ -7,6 +8,7 @@ import type { UserInputField } from "@/questions/user-input-request";
 
 export type TimedMessage = {
   createdAtMs: number;
+  files?: MessageAttachment[] | undefined;
   id: string;
   role: "assistant" | "user";
   text: string;

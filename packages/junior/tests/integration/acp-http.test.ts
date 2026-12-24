@@ -331,6 +331,16 @@ describe("remote ACP HTTP", () => {
               mimeType: "image/png",
             },
           ],
+          [
+            {
+              type: "image" as const,
+              data: Buffer.concat([
+                Buffer.from("GIF89a"),
+                Buffer.alloc(3 * 1024 * 1024),
+              ]).toString("base64"),
+              mimeType: "image/gif",
+            },
+          ],
           [{ type: "text" as const, text: " " }],
           [{ type: "text" as const, text: "x".repeat(32_001) }],
           [
@@ -402,8 +412,9 @@ describe("remote ACP HTTP", () => {
     expect(result.loaded).toEqual({ configOptions });
     expect(result.selected).toEqual({ configOptions });
     expect(retriedSessions[1]).toEqual(retriedSessions[0]);
-    expect(result.promptErrors).toHaveLength(4);
+    expect(result.promptErrors).toHaveLength(5);
     expect(result.promptErrors).toEqual([
+      expect.objectContaining({ code: -32602 }),
       expect.objectContaining({ code: -32602 }),
       expect.objectContaining({ code: -32602 }),
       expect.objectContaining({ code: -32602 }),

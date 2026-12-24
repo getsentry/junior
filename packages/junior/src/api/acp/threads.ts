@@ -26,8 +26,13 @@ import { promptTurn } from "./prompt-turn";
 import { listAcpSessions, type AcpSessionPage } from "./session-list";
 import { setThreadTitle } from "@/threads/sql/title";
 import { readThreadTitle } from "@/chat/notifications/thread-title";
-import { fileMessages } from "./files";
-import { placeByTime, readQuestionMessages } from "./questions";
+import { fileMessages, messageContent } from "./files";
+import type { PromptImage } from "./prompt-content";
+import {
+  placeByTime,
+  readQuestionMessages,
+  type TimedMessage,
+} from "./questions";
 import { toolUpdates, unfinishedToolUpdates } from "./tool-activity";
 import { loadTurnStart, turnTerminalKey } from "@/threads/turn-lifecycle";
 
@@ -60,11 +65,14 @@ type TurnPage = {
   terminal?: TurnTerminal;
 };
 
-export function messageUpdate(message: ThreadMessage): acp.SessionUpdate {
+export function messageUpdate(
+  message: ThreadMessage,
+  content: acp.ContentBlock = { type: "text", text: message.text },
+): acp.SessionUpdate {
   return {
     sessionUpdate:
       message.role === "user" ? "user_message_chunk" : "agent_message_chunk",
-    content: { type: "text", text: message.text },
+    content,
     messageId: message.id,
   };
 }
@@ -79,6 +87,7 @@ export type AcpThreads = {
   prompt(args: {
     threadId: string;
     idempotencyKey: string;
+    images: PromptImage[];
     text: string;
     user: User;
   }): Promise<PromptResult>;
@@ -86,7 +95,11 @@ export type AcpThreads = {
     cursor?: string | undefined;
     user: User;
   }): Promise<AcpSessionPage>;
-  readMessages(threadId: string): Promise<ThreadMessage[]>;
+  readMessages(threadId: string): Promise<TimedMessage[]>;
+  readMessageUpdates(
+    threadId: string,
+    message: TimedMessage,
+  ): Promise<acp.SessionUpdate[]>;
   readTitle(threadId: string): Promise<string | undefined>;
   rename(args: {
     threadId: string;
@@ -182,7 +195,7 @@ export function createAcpThreads(
       return (await sessionAccess(threadId, user)) !== "none";
     },
 
-    async prompt({ threadId, idempotencyKey, text, user }) {
+    async prompt({ threadId, idempotencyKey, images, text, user }) {
       if ((await sessionAccess(threadId, user)) === "none") {
         return { status: "not_found" };
       }
@@ -197,10 +210,12 @@ export function createAcpThreads(
           threadId,
           idempotencyKey,
           message: text,
+          files: images,
           rootVisibility: "private",
         },
         {
           threadStore: options.threadStore,
+          attachmentStorage: app.attachmentStorage,
           exclusive: true,
           state: options.state,
         },
@@ -261,10 +276,19 @@ export function createAcpThreads(
           role: "assistant" | "user";
         } => message.role !== "system",
       );
-      return placeByTime(messages, [
+      const withFiles = messages.map((message) => ({
+        ...message,
+        files: message.meta?.attachments,
+      }));
+      return placeByTime(withFiles, [
         ...questions,
         ...files.flatMap((event) => fileMessages(app, threadId, event)),
       ]);
+    },
+
+    async readMessageUpdates(threadId, message) {
+      const content = await messageContent(app, threadId, message);
+      return content.map((block) => messageUpdate(message, block));
     },
 
     async readTurn({ afterCursor, threadId, messageId, user }) {
@@ -317,7 +341,9 @@ export function createAcpThreads(
         }
         if (data.type === "attachments_delivered") {
           return turnStart && event.seq > turnStart.seq
-            ? fileMessages(app, threadId, event).map(messageUpdate)
+            ? fileMessages(app, threadId, event).map((message) =>
+                messageUpdate(message),
+              )
             : [];
         }
         return toolUpdates(event, turnId);
@@ -350,7 +376,10 @@ export function createAcpThreads(
           }),
           readQuestionMessages(options.sql.db(), threadId, turnId),
         ]);
-        updates.push(...unfinished, ...questions.map(messageUpdate));
+        updates.push(
+          ...unfinished,
+          ...questions.map((message) => messageUpdate(message)),
+        );
       }
       const turnPage: TurnPage = { cursor, updates };
       if (terminal) turnPage.terminal = terminal;

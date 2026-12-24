@@ -41,7 +41,7 @@ const MCP_MESSAGES = {
 };
 const ACP_TEXT = {
   file: "packages/junior/src/api/acp/threads.ts",
-  marker: 'content: { type: "text", text: message.text }',
+  marker: 'content: acp.ContentBlock = { type: "text", text: message.text }',
 };
 
 function native(ref, handles) {

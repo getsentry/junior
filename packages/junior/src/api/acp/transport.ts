@@ -4,7 +4,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import { connectionKey, readAcpConnection } from "./connection-state";
 import * as z from "zod";
 import type { AcpErrorContext, ReportAcpError } from "./errors";
-import { messageUpdate, type AcpThreads } from "./threads";
+import type { AcpThreads } from "./threads";
 import { acpInboundMessageSchema } from "./schema";
 import { signInUpdates } from "./sign-in-elicitations";
 import { sendSessionTitle, sendSessionTitleWhenWritten } from "./session-title";
@@ -284,16 +284,20 @@ async function streamSessionReplay(args: {
   const sentIndex = messages.findIndex(({ id }) => id === args.afterMessageId);
   for (const message of messages.slice(sentIndex + 1)) {
     if (args.signal.aborted) return false;
-    // oxlint-disable-next-line no-await-in-loop -- Stream messages in order.
-    const emitted = await args.emit({
-      jsonrpc: "2.0",
-      method: acp.methods.client.session.update,
-      params: {
-        sessionId: args.sessionId,
-        update: messageUpdate(message),
-      },
-    });
-    if (!emitted) return false;
+    // oxlint-disable-next-line no-await-in-loop -- Hold the images of one message at a time.
+    const updates = await args.conversations.readMessageUpdates(
+      args.sessionId,
+      message,
+    );
+    for (const update of updates) {
+      // oxlint-disable-next-line no-await-in-loop -- Stream messages in order.
+      const emitted = await args.emit({
+        jsonrpc: "2.0",
+        method: acp.methods.client.session.update,
+        params: { sessionId: args.sessionId, update },
+      });
+      if (!emitted) return false;
+    }
     // oxlint-disable-next-line no-await-in-loop -- Save progress before the next message.
     await args.saveProgress(message.id);
   }
