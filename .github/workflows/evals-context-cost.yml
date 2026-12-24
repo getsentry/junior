@@ -28,7 +28,7 @@ jobs:
           - exact values
           - pending work
           - stays raw
-        model: [openai/gpt-6-luna, anthropic/claude-opus-5.5]
+        model: [openai/gpt-6-luna]
     services:
       postgres:
         image: pgvector/pgvector:pg17
