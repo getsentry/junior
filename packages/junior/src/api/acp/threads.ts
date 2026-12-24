@@ -1,7 +1,7 @@
 import { isTurnReplyMessage } from "@/threads/turn-replies";
 import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import type { AppContext } from "@/app/context-types";
-import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
+import type { JuniorSqlExecutor } from "@/db/db";
 import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
 import { readThreadAccessFromSql } from "@/threads/access";
@@ -97,27 +97,8 @@ interface ThreadOptions {
   state: StateAdapter;
 }
 
-async function hasThreadAccess(
-  db: JuniorDatabase,
-  threadId: string,
-  user: User,
-): Promise<boolean> {
-  const access = (await readThreadAccessFromSql(db, [threadId], user)).get(
-    threadId,
-  );
-  return Boolean(access?.isParticipant);
-}
-
 function unpromptedSessionKey(threadId: string): string {
   return `junior:acp:v1:session:${threadId}:owner`;
-}
-
-async function ownsUnpromptedSession(
-  state: StateAdapter,
-  threadId: string,
-  user: User,
-): Promise<boolean> {
-  return (await state.get(unpromptedSessionKey(threadId))) === user.id;
 }
 
 async function latestEventCursor(
@@ -146,27 +127,29 @@ export function createAcpThreads(
   >,
   options: ThreadOptions,
 ): AcpThreads {
-  async function canUseSession(threadId: string, user: User) {
-    const access = (
+  async function sessionAccess(
+    threadId: string,
+    user: User,
+  ): Promise<"none" | "participant" | "unprompted"> {
+    const thread = (
       await readThreadAccessFromSql(options.sql.db(), [threadId], user)
     ).get(threadId);
-    return access
-      ? access.isParticipant
-      : await ownsUnpromptedSession(options.state, threadId, user);
+    if (thread) return thread.isParticipant ? "participant" : "none";
+    const ownerId = await options.state.get(unpromptedSessionKey(threadId));
+    return ownerId === user.id ? "unprompted" : "none";
   }
 
   return {
     async cancel({ threadId, user }) {
-      if (!(await hasThreadAccess(options.sql.db(), threadId, user))) {
-        return (await ownsUnpromptedSession(options.state, threadId, user))
-          ? "cancelled"
-          : "not_found";
+      const access = await sessionAccess(threadId, user);
+      if (access === "none") return "not_found";
+      if (access === "participant") {
+        await stopThread(app, {
+          threadId,
+          threadStore: options.threadStore,
+          state: options.state,
+        });
       }
-      await stopThread(app, {
-        threadId,
-        threadStore: options.threadStore,
-        state: options.state,
-      });
       return "cancelled";
     },
 
@@ -179,11 +162,11 @@ export function createAcpThreads(
     },
 
     async hasAccess({ threadId, user }) {
-      return await canUseSession(threadId, user);
+      return (await sessionAccess(threadId, user)) !== "none";
     },
 
     async prompt({ threadId, idempotencyKey, text, user }) {
-      if (!(await canUseSession(threadId, user))) {
+      if ((await sessionAccess(threadId, user)) === "none") {
         return { status: "not_found" };
       }
       const currentCursor = await latestEventCursor(
@@ -227,7 +210,7 @@ export function createAcpThreads(
     },
 
     async rename({ threadId, title, user }) {
-      if (!(await hasThreadAccess(options.sql.db(), threadId, user))) {
+      if ((await sessionAccess(threadId, user)) !== "participant") {
         return undefined;
       }
       return await setThreadTitle(app.sql, threadId, title);

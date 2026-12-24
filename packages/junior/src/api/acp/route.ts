@@ -69,6 +69,11 @@ import { logWarn } from "@/chat/logging";
 
 const ACP_CONNECTION_ID_HEADER = "Acp-Connection-Id";
 const ACP_SESSION_ID_HEADER = "Acp-Session-Id";
+const OPEN_SESSION_PARAMS = new Map<string, z.ZodType<{ sessionId: string }>>([
+  [acp.methods.agent.session.load, loadSessionParamsSchema],
+  [acp.methods.agent.session.resume, resumeSessionParamsSchema],
+  [acp.methods.agent.session.setConfigOption, setConfigOptionParamsSchema],
+]);
 const ACP_EVENT_STREAM_MIME_TYPE = "text/event-stream";
 const ACP_JSON_MIME_TYPE = "application/json";
 const MAX_PROMPT_TEXT_LENGTH = 32_000;
@@ -391,7 +396,7 @@ async function createRequestReceipt(args: {
       title: params.title,
       user: args.user,
     });
-    if (!title) throw acp.RequestError.sessionNotFound(params.sessionId);
+    if (!title) throw acp.RequestError.resourceNotFound(params.sessionId);
     return {
       sessionId: params.sessionId,
       outputs: [
@@ -405,19 +410,9 @@ async function createRequestReceipt(args: {
     };
   }
 
-  const load = args.call.method === acp.methods.agent.session.load;
-  const setupSchema = load
-    ? loadSessionParamsSchema
-    : args.call.method === acp.methods.agent.session.resume
-      ? resumeSessionParamsSchema
-      : args.call.method === acp.methods.agent.session.setConfigOption
-        ? setConfigOptionParamsSchema
-        : undefined;
-  if (setupSchema) {
-    const params = parseParams<{ sessionId: string }>(
-      setupSchema,
-      args.call.params,
-    );
+  const openSessionParams = OPEN_SESSION_PARAMS.get(args.call.method);
+  if (openSessionParams) {
+    const params = parseParams(openSessionParams, args.call.params);
     if (
       !(await args.conversations.hasAccess({
         threadId: params.sessionId,
@@ -429,7 +424,9 @@ async function createRequestReceipt(args: {
     return {
       sessionId: params.sessionId,
       outputs: [
-        ...(load ? [{ kind: "replay" as const }] : []),
+        ...(args.call.method === acp.methods.agent.session.load
+          ? [{ kind: "replay" as const }]
+          : []),
         {
           kind: "message",
           message: resultMessage(

@@ -7,7 +7,7 @@ import type { AcpErrorContext, ReportAcpError } from "./errors";
 import type { AcpThreads } from "./threads";
 import { acpInboundMessageSchema } from "./schema";
 import { signInUpdates } from "./sign-in-elicitations";
-import { streamSessionTitle } from "./session-title";
+import { sendSessionTitle, sendSessionTitleWhenWritten } from "./session-title";
 import { sleep } from "./sleep";
 import * as Sentry from "@/chat/sentry";
 import { fenceLock, withLock } from "@/chat/state/locks";
@@ -280,13 +280,7 @@ async function streamSessionReplay(args: {
   signal: AbortSignal;
 }): Promise<boolean> {
   const messages = await args.conversations.readMessages(args.sessionId);
-  await streamSessionTitle({
-    emit: args.emit,
-    readTitle: args.conversations.readTitle,
-    sessionId: args.sessionId,
-    signal: args.signal,
-    wait: false,
-  });
+  await sendSessionTitle(args);
   const sentIndex = messages.findIndex(({ id }) => id === args.afterMessageId);
   for (const message of messages.slice(sentIndex + 1)) {
     if (args.signal.aborted) return false;
@@ -731,14 +725,13 @@ function createSseBody(args: {
 
   return new ReadableStream<Uint8Array>({
     start(controller) {
-      let failureCaptured = false;
       closeBody = () => {
         try {
           controller.close();
         } catch {}
       };
       const fail = (error: unknown): void => {
-        if (cleaned) return;
+        if (abort.signal.aborted) return;
         if (error instanceof AcpStreamReplacedError) {
           void cleanup();
           return;
@@ -747,10 +740,7 @@ function createSseBody(args: {
           error instanceof Error
             ? error
             : new Error("ACP SSE stream failed", { cause: error });
-        if (!failureCaptured) {
-          failureCaptured = true;
-          args.onError?.(failure, "acp.sse.exception", correlation);
-        }
+        args.onError?.(failure, "acp.sse.exception", correlation);
         abort.abort(failure);
         try {
           controller.error(failure);
@@ -927,15 +917,12 @@ function createSseBody(args: {
                       user: args.user,
                     });
               if (delivered && awaitsTitle) {
-                void streamSessionTitle({
+                void sendSessionTitleWhenWritten({
+                  conversations: args.conversations,
                   emit,
-                  readTitle: args.conversations.readTitle,
                   sessionId,
                   signal: abort.signal,
-                  wait: true,
-                }).catch((error: unknown) => {
-                  if (!abort.signal.aborted) fail(error);
-                });
+                }).catch(fail);
               }
             }
             if (!delivered || abort.signal.aborted) return;
@@ -946,9 +933,7 @@ function createSseBody(args: {
       };
 
       void pump()
-        .catch((error: unknown) => {
-          if (!abort.signal.aborted) fail(error);
-        })
+        .catch(fail)
         // oxlint-disable-next-line typescript/no-misused-promises -- finally waits for the returned promise.
         .finally(cleanup);
     },
