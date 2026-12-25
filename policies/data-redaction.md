@@ -5,17 +5,17 @@
 Thread privacy follows the visibility stored on each Thread
 row (`./thread-access.md`). Redaction
 protects raw payloads and telemetry. It does not change the product data a
-conversation may keep. Code: `packages/junior/src/threads/`.
+Thread may keep. Code: `packages/junior/src/threads/`.
 
 ## Policy
 
 ### Visibility
 
 - Public Threads may use approved public excerpts in diagnostics.
-- Threads in private channels, DMs, local conversations, and unknown
+- Threads in private channels, DMs, local CLI runs, and unknown
   destinations are private. Missing visibility never widens access.
-- Child conversations, events, files, and plugin records inherit the
-  visibility and actor edges of their owning conversation.
+- Child Threads, events, files, and plugin records inherit the
+  visibility and actor edges of their owning Thread.
 - When one Thread may read another follows
   `./thread-access.md`.
 
@@ -27,7 +27,7 @@ conversation may keep. Code: `packages/junior/src/threads/`.
   are migration inputs only.
 - Retention expiry deletes data. Redaction keeps the record without sensitive
   content.
-- Plugin tables carry enough conversation, actor, and visibility context to
+- Plugin tables carry enough Thread, actor, and visibility context to
   enforce their own reads and cleanup.
 
 ### Logs and traces

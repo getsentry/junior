@@ -7,8 +7,6 @@ Use the local Junior CLI to exercise behavior the test suite does not prove well
 The goal is to run the same app-facing path a developer or operator would use
 from `apps/example`, inspect the result, and report concrete evidence.
 
-Read the package or module `AGENTS.md` that owns the changed behavior.
-
 ## Running the Local CLI
 
 Use the repo wrapper so commands run from `apps/example` with root and app env
@@ -70,7 +68,7 @@ JUNIOR_DASHBOARD_MOCK_CONVERSATIONS=true pnpm dev
 
 Then open the dashboard in a browser and exercise the relevant conversation,
 transcript, search, or conversation stats surface. The mock overlay returns
-read-only `@sentry/junior/reporting` conversation API-shaped data, including
+read-only data in the shapes of `@sentry/junior/api/schema`, including
 dashboard QA edge cases such as activity-only tool rows and inverted tool
 timestamps. It also includes an advisor tool call/result paired with advisor
 subagent activity so transcript rendering can be checked against nested tool
@@ -292,22 +290,15 @@ pnpm --filter @sentry/junior exec vitest run tests/integration/oauth-callback.te
 pnpm --filter @sentry/junior-evals evals:integration evals/integration/auth
 ```
 
-For SQL conversation storage changes, verify the resumed turn rebuilds context
-from SQL, not `thread-state` mirrors: conversation context must hydrate from
-`junior_conversation_messages` (`hydrateThreadMessages`) and pi history
-from `junior_thread_events` through the Pi adapter
-(`loadThreadProjection`). In those tests, transcripts seeded only into
-`thread-state` must also be persisted to SQL (`persistThreadMessages`)
-before the callback runs, and the resumed agent-run input
-`conversationContext` must contain the SQL-seeded messages.
+For Thread storage changes, verify that the resumed Turn rebuilds its context
+from `junior_thread_events`. `hydrateThreadMessages` loads the Messages.
 
 ## Failure Handling
 
 If local chat fails because credentials are missing or expired, refresh the
 environment when appropriate with `pnpm dev:env`, then rerun the same command.
-If local chat fails with a `junior_conversation_messages` or
-`junior_thread_events` query error, the local Postgres schema predates the
-SQL conversation storage cutover; run `pnpm cli -- upgrade`, then rerun.
+If local chat fails with a `junior_thread_events` query error, the local
+Postgres schema is old; run `pnpm cli -- upgrade`, then rerun.
 If commands in a Docker sandbox fail certificate checks for a host that the
 Vercel Sandbox proxies, the extra CA is not set. See "Inside a Vercel Sandbox".
 If startup fails with `Junior plugin "<name>" events is invalid` or a similar

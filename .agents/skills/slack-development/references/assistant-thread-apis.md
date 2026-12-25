@@ -90,10 +90,10 @@ This file intentionally separates:
 
 ## Implementation Map In This Repo
 
-1. Live assistant-thread context selection:
+1. Assistant-thread context refresh:
 
-- `packages/junior/src/chat/runtime/thread-context.ts`
-- `getAssistantThreadContext()`
+- `packages/junior/src/chat/slack/assistant-thread/lifecycle.ts`
+- `refreshAssistantThreadContext()`
 
 2. Status sending and token binding:
 

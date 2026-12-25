@@ -1,6 +1,6 @@
 # @sentry/junior-dashboard
 
-Authenticated browser dashboard for Junior conversations, automations, and
+Authenticated browser dashboard for Junior Threads, Automations, and
 runtime diagnostics. It mounts into the same Nitro deployment as Junior.
 
 ```bash

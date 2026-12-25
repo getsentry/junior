@@ -67,13 +67,12 @@ Prefer high-fidelity behavior coverage when it is stable.
   Inject it at the edge where it happens in production. Run the rest of the
   path for real, then assert the recovery.
 - Use a named fault from the shared harness.
-- Killed worker (function timeout, OOM, deploy): fake `setInterval`, call
-  `killWorker()` from `createThreadWorkHarness`, then
-  `runHeartbeatAfterLeasesExpire()`. Do not take the lease through store
-  calls.
-- Host request near its deadline: call `processNearRequestDeadline()` from
-  `createThreadWorkHarness`. It runs one wake in a host request with
-  the time left that you give.
+- Killed worker (function timeout, OOM, deploy): call `loseWorker()` in the
+  step, or `loseWorkerAfterEvent()` before it, from `createEngineFixture`.
+  Then call `advanceTime()` past the lease, `heartbeat()`, and `drain()`. Do
+  not take the lease through store calls.
+- Step near its deadline: pass a short lease to `wake()` from
+  `startTurnEngine`, as `turn-step-deadline.test.ts` does.
 - An error thrown by the agent runner is a failure that the worker catches.
   It is not a killed worker.
 - Write the stored state of a failure by hand only when no harness fault can

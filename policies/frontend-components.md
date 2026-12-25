@@ -11,8 +11,7 @@ consistent.
 ### Components
 
 - Put repeated surfaces (charts, drawers, tables, secondary nav, time-range
-  controls, `Field`, `Input`, `StatusChip`, `Section`, `Toolbar`,
-  `EmptyState`) in shared components. Dashboard home:
+  controls, `Field`, `Input`, `StatusChip`) in shared components. Dashboard home:
   `packages/junior-dashboard/src/client/components/`.
 - Extract on the second real use, or when a third use is certain. Not on taste.
 - Keep pages thin: compose shared components and wire data.
@@ -76,8 +75,8 @@ consistent.
 
 - `layout/VisualViewportShell` owns the fixed shell, visualViewport CSS
   variables, and body scroll lock.
-- `conversations/ChatLayout` owns the scroll-above-dock frame.
-- `conversations/ComposerDock` owns the bottom pad and dock chrome.
+- `threads/ChatLayout` owns the scroll-above-dock frame.
+- `threads/ComposerDock` owns the bottom pad and dock chrome.
 - Pages pass children only. They must not compute viewport height, offsets,
   bottom pad, or `env(safe-area-inset-bottom)` for the composer.
 - Home and create are one landing surface, not a dock. `/conversations/new`

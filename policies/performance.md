@@ -40,12 +40,9 @@ each rule, so new code cannot drift from it.
   statements where each one waits on the one before. Integration tests measure
   it with `expectSqlBudget` from `packages/junior/tests/fixtures/sql-budget.ts`.
   The helper reads the `orchestrion:pg:*` tracing channels. These are the
-  channels that Sentry's Postgres spans use. Tests inject them into `pg` with
-  `packages/junior/tests/fixtures/pg-tracing-hook.ts`, so runtime code has no
-  extra wrapper.
+  channels that Sentry's Postgres spans use.
 - Do not add rollup or summary tables, or triggers that maintain them, to make
-  a read faster. Fix the schema, add an index, or cache the result. Do not
-  tune the Postgres planner or shape a query around its plan (`AGENTS.md`).
+  a read faster. Fix the schema, add an index, or cache the result.
 - Keep the JSON body of hot API routes inside a size budget. A budget holds
   the size of the largest item of a list. A nested list with no cap on its
   count gets its own budget. Integration tests measure it with

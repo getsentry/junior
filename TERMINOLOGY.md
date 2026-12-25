@@ -32,8 +32,8 @@ Canonical words for Junior code and docs. One concept, one word.
 - **Space**: a named, shared home for a body of related work: metadata on
   its root. A **Member** of a Space is a Participant of its root.
 - **Task**: a child Thread of kind `task`, which only its parent messages.
-  People can view it. Existing code names with `task` (`task-execution`, the
-  Ticket `task` type, the `startAgent` `task` field) keep their meaning.
+  People can view it. Existing code names with `task` (the Ticket `task`
+  type, the `startAgent` `task` field) keep their meaning.
 - **Team**: an agent and its child agents. It sets who manages an agent,
   not access.
 - **Agent update**: the one Event (`agent.update`) that every agent sends
@@ -188,8 +188,7 @@ Canonical words for Junior code and docs. One concept, one word.
   is gated. Its final response is not delivered.
 - **Run**: one bounded attempt to advance a Turn. A later Run may resume the
   same Turn after a pause, yield, or recoverable failure.
-- **Execution slice**: one serverless invocation segment of a Run. **Turn
-  checkpoint**: the Redis resume cursor for one Turn.
+- **Execution slice**: one serverless invocation segment of a Run.
 - **Reasoning level**: `none`, `low`, `medium`, `high`, or `xhigh`.
 - **Loader**: a named source of data for a core prompt, such as a database
   row or a service. Loaders do all of the I/O of a prompt. Core runs each

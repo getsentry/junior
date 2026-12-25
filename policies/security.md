@@ -52,7 +52,7 @@ plugins, skills, and telemetry. Egress and credential code:
 
 ### Context-bound tools
 
-- The harness owns the active actor, destination, conversation, and sandbox
+- The harness owns the active actor, destination, Thread, and sandbox
   target. Model schemas do not accept target overrides.
 - Follow `context-bound-systems.md` and `../design/tools.md`. Missing context
   fails with a structured error. Never fall back to a private destination,
@@ -68,7 +68,7 @@ plugins, skills, and telemetry. Egress and credential code:
 - Installation and service-principal credentials stay scoped to the resource
   and operation family that justified them.
 - OAuth links are private, short-lived, single-use, and bound to the actor and
-  conversation.
+  Thread.
 
 ### Plugins and skills
 
