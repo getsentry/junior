@@ -63,4 +63,3 @@ and facts about their world. Plugins add guidance.
   "briefly", and "as short as the job allows". The rules for child agents,
   Automation runs, and Quick questions use them. This breaks "length,
   count, and time are numbers".
-- `<available-skills>` lists each model-invocable skill in every Turn.

@@ -87,5 +87,3 @@ returns a result that shows the model its next step.
 - A skill that a person invokes with `$name` returns no tool schemas: its
   `<invoked-skill>` block renders before the Turn's tools exist. This breaks
   "loading the skill returns their schemas".
-- Skills and MCP providers are not in the search pool. `<available-skills>`
-  and the `searchMcpTools` description list each of them in every Turn.
