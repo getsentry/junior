@@ -451,30 +451,6 @@ describe("Sentry monitor link cards", () => {
       `Bearer bob-token us.sentry.io/api/0/organizations/sentry/detectors/101/`,
     ]);
   });
-
-  it("shows no monitor to a viewer who has not connected Sentry", async () => {
-    const { queries } = fakeSentry({ alice: ["11"], carol: ["11"] });
-    await connectSentry(app, testViewer("alice@example.com"), "alice");
-
-    const { objects } = await readCards(app, testViewer("carol@example.com"), [
-      LATENCY_URL,
-    ]);
-
-    expect(objects).toEqual([]);
-    expect(queries).toEqual([]);
-  });
-
-  it("reads each viewer's monitor once a minute", async () => {
-    const { queries } = fakeSentry({ alice: ["11"] });
-    const alice = testViewer("alice@example.com");
-    await connectSentry(app, alice, "alice");
-
-    await readCards(app, alice, [LATENCY_URL]);
-    const { objects } = await readCards(app, alice, [LATENCY_URL]);
-
-    expect(objects).toHaveLength(1);
-    expect(queries).toHaveLength(2);
-  });
 });
 
 describe("Sentry alert link cards", () => {

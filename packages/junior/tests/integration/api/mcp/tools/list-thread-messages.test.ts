@@ -173,7 +173,7 @@ describe("listThreadMessages MCP tool", () => {
     api.route("/", createJuniorApi({ app: testApp(), waitUntil: () => {} }));
     const page = (await (
       await api.request(
-        `http://localhost/api/threads/${encodeURIComponent(THREAD_ID)}/messages`,
+        `http://localhost/api/threads/${encodeURIComponent(THREAD_ID)}/messages?limit=5`,
       )
     ).json()) as { messages: { authorAvatarUrl?: string }[] };
     expect(page.messages[0]?.authorAvatarUrl).toMatch(

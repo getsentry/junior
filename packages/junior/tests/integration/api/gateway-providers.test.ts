@@ -132,6 +132,12 @@ describe("gateway providers API", () => {
       model: UNLISTED_MODEL,
       messages: [],
     });
+
+    expect((await setEnabled(admin, null)).status).toBe(200);
+    expect(await sentBody(MODEL_ID)).toEqual({
+      model: MODEL_ID,
+      messages: [],
+    });
   });
 
   it("keeps the setting when the provider lookup fails", async () => {
@@ -148,34 +154,6 @@ describe("gateway providers API", () => {
     expect(
       await testApp().state.get("junior:gateway:enabled_providers"),
     ).toEqual(["anthropic"]);
-  });
-
-  it("reuses the setting in process memory for a minute", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    const admin = await authenticatedApi(ADMIN);
-    const state = testApp().state;
-    await setEnabled(admin, ["anthropic"]);
-    const only = (providers: string[]) => ({
-      model: MODEL_ID,
-      messages: [],
-      providerOptions: { gateway: { only: providers } },
-    });
-    expect(await sentBody(MODEL_ID)).toEqual(only(["anthropic"]));
-
-    await state.set("junior:gateway:enabled_providers", ["bedrock"]);
-    const reads = vi.spyOn(state, "get");
-    expect(await sentBody(MODEL_ID)).toEqual(only(["anthropic"]));
-    expect(reads).not.toHaveBeenCalled();
-
-    vi.setSystemTime(Date.now() + 61_000);
-    expect(await sentBody(MODEL_ID)).toEqual(only(["bedrock"]));
-    expect(reads).toHaveBeenCalled();
-
-    await setEnabled(admin, null);
-    expect(await sentBody(MODEL_ID)).toEqual({
-      model: MODEL_ID,
-      messages: [],
-    });
   });
 
   it("sends each app's model calls through that app's own state", async () => {

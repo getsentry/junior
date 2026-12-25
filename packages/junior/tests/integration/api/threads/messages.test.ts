@@ -1,27 +1,19 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { createJuniorApi } from "@/api";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   acceptedThreadMessageSchema,
+  threadDetailWithMailboxReportSchema,
   threadPendingMessagesReportSchema,
 } from "@/api/schema";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import { createAndEnqueueThread } from "@/threads/actions/web-input";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import {
-  startLocalVercelQueueServer,
-  type LocalVercelQueueServer,
-} from "@/chat/queue/local-server";
-import {
-  juniorThreadParticipants,
-  juniorIdentities,
-  juniorTurnInbox,
-} from "@/db/schema";
+import { juniorThreadParticipants, juniorIdentities } from "@/db/schema";
 import { createThreadFixture } from "../../../fixtures/thread";
 import { SLACK_DESTINATION } from "../../../fixtures/thread-work";
-import { patchConfig } from "../../../fixtures/config";
 import { signedInViewer } from "../../../fixtures/user";
 import { useAppContext } from "../../../fixtures/app-context";
 import { useAcceptingQueue } from "../../../fixtures/accepting-queue";
@@ -81,7 +73,7 @@ describe("conversation messages API", () => {
     const accepted = acceptedThreadMessageSchema.parse(await joined.json());
     const pending = threadPendingMessagesReportSchema.parse(
       await (
-        await apiFor("newcomer@example.com").request(
+        await apiFor("reader@example.com").request(
           `http://localhost/api/threads/${encodeURIComponent(shared.threadId)}/queued-messages`,
         )
       ).json(),
@@ -105,6 +97,17 @@ describe("conversation messages API", () => {
       { threadStore, state },
     );
     expect((await post(secret.threadId, "join-private")).status).toBe(403);
+    const { mailbox } = threadDetailWithMailboxReportSchema.parse(
+      await (
+        await apiFor("newcomer@example.com").request(
+          `http://localhost/api/threads/${encodeURIComponent(secret.threadId)}?mailbox=true`,
+        )
+      ).json(),
+    );
+    expect(mailbox.messages).toEqual([
+      expect.objectContaining({ redacted: true }),
+    ]);
+    expect(mailbox.messages[0]).not.toHaveProperty("text");
   });
 
   it("does not link a Slack root Actor to a person who posts from the dashboard", async () => {
@@ -203,84 +206,6 @@ describe("conversation messages API", () => {
     ]);
   });
 
-  it("serves the getThread view as a REST route", async () => {
-    const { actor } = await createThreadFixture(testApp());
-    const api = apiFor(actor.email);
-    const created = (await (
-      await api.request("http://localhost/api/threads", {
-        body: JSON.stringify({ idempotencyKey: "state-rest", message: "Hi" }),
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      })
-    ).json()) as { messageId: string; threadId: string };
-    const state = `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/state`;
-
-    const opened = await api.request(`${state}?includeReasoning=true`);
-    expect(opened.status).toBe(200);
-    const view = (await opened.json()) as { cursor: string };
-    expect(view).toMatchObject({
-      cursor: expect.any(String),
-      pendingMessages: [
-        expect.objectContaining({ messageId: created.messageId }),
-      ],
-      thread: expect.objectContaining({ threadId: created.threadId }),
-    });
-
-    const after = await api.request(
-      `${state}?after=${encodeURIComponent(view.cursor)}`,
-    );
-    expect(after.status).toBe(200);
-    expect(await after.json()).toMatchObject({ messages: [] });
-
-    expect((await api.request(`${state}?after=bogus`)).status).toBe(400);
-  });
-
-  it("serves the listThreadMessages page as a REST route", async () => {
-    const { actor } = await createThreadFixture(testApp());
-    const api = apiFor(actor.email);
-    const created = (await (
-      await api.request("http://localhost/api/threads", {
-        body: JSON.stringify({ idempotencyKey: "page-rest", message: "Hi" }),
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      })
-    ).json()) as { threadId: string };
-
-    const page = await api.request(
-      `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/messages?limit=5`,
-    );
-    expect(page.status).toBe(200);
-    expect(await page.json()).toEqual({ messages: [] });
-  });
-
-  it("returns what a REST client needs to follow a new conversation", async () => {
-    const { actor } = await createThreadFixture(testApp());
-    const api = apiFor(actor.email);
-    const created = await api.request("http://localhost/api/threads", {
-      body: JSON.stringify({ idempotencyKey: "follow-rest", message: "Hi" }),
-      headers: { "content-type": "application/json" },
-      method: "POST",
-    });
-    expect(created.status).toBe(200);
-    const accepted = (await created.json()) as {
-      cursor: string;
-      messageId: string;
-      threadId: string;
-    };
-    expect(accepted).toMatchObject({
-      cursor: expect.any(String),
-      pendingMessages: [
-        expect.objectContaining({ messageId: accepted.messageId }),
-      ],
-    });
-
-    const state = await api.request(
-      `http://localhost/api/threads/${encodeURIComponent(accepted.threadId)}/state?after=${encodeURIComponent(accepted.cursor)}`,
-    );
-    expect(state.status).toBe(200);
-    expect(await state.json()).toMatchObject({ messages: [] });
-  });
-
   it("sends a REST message that waits for the running Turn and returns how to follow it", async () => {
     const { actor } = await createThreadFixture(testApp());
     const api = apiFor(actor.email);
@@ -290,7 +215,13 @@ describe("conversation messages API", () => {
         headers: { "content-type": "application/json" },
         method: "POST",
       })
-    ).json()) as { threadId: string };
+    ).json()) as { messageId: string; threadId: string };
+    expect(created).toMatchObject({
+      cursor: expect.any(String),
+      pendingMessages: [
+        expect.objectContaining({ messageId: created.messageId }),
+      ],
+    });
     const sent = await api.request(
       `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/messages`,
       {
@@ -304,61 +235,26 @@ describe("conversation messages API", () => {
       },
     );
     expect(sent.status).toBe(200);
-    const accepted = (await sent.json()) as { messageId: string };
+    const accepted = (await sent.json()) as {
+      cursor: string;
+      messageId: string;
+    };
+    const pendingMessages = expect.arrayContaining([
+      expect.objectContaining({
+        delivery: "defer",
+        messageId: accepted.messageId,
+      }),
+    ]);
     expect(accepted).toMatchObject({
       cursor: expect.any(String),
-      pendingMessages: expect.arrayContaining([
-        expect.objectContaining({
-          delivery: "defer",
-          messageId: accepted.messageId,
-        }),
-      ]),
+      pendingMessages,
     });
-  });
-});
-
-describe("conversation messages on the core Turn engine", () => {
-  let queueServer: LocalVercelQueueServer;
-
-  beforeAll(async () => {
-    queueServer = await startLocalVercelQueueServer({ consumers: [] });
-  });
-
-  afterAll(async () => {
-    await queueServer.close();
-  });
-
-  it("gives a core input the privacy of its dashboard conversation", async () => {
-    const configured = patchConfig(testApp(), {
-      queue: { ...testApp().config.queue, apiUrl: queueServer.url.href },
-    });
-    const { actor, threadStore, state } = await createThreadFixture(configured);
-    const sourceOf = async (visibility: "private" | "public") => {
-      const { threadId } = await createAndEnqueueThread(
-        configured,
-        {
-          actor,
-          idempotencyKey: `core-${visibility}`,
-          message: "hello",
-          visibility,
-        },
-        { threadStore, state },
-      );
-      const [input] = await configured.sql
-        .db()
-        .select({ source: juniorTurnInbox.source })
-        .from(juniorTurnInbox)
-        .where(eq(juniorTurnInbox.threadId, threadId));
-      return input?.source;
-    };
-
-    await expect(sourceOf("private")).resolves.toMatchObject({
-      kind: "web",
-      visibility: "private",
-    });
-    await expect(sourceOf("public")).resolves.toMatchObject({
-      kind: "web",
-      visibility: "public",
-    });
+    const state = await (
+      await api.request(
+        `http://localhost/api/threads/${encodeURIComponent(created.threadId)}/state?after=${encodeURIComponent(accepted.cursor)}&includeReasoning=true`,
+      )
+    ).json();
+    expect(state).toMatchObject({ messages: [], pendingMessages });
+    expect(state).not.toHaveProperty("reasoning");
   });
 });

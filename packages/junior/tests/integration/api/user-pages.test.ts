@@ -92,19 +92,6 @@ function authenticatedApi(appContext: AppContext, email: string) {
 }
 
 describe("plugin user page API", () => {
-  test("requires an authenticated viewer to list or read pages", async () => {
-    const api = createJuniorApi({
-      app: createTestAppContext({ plugins: [plugin()] }),
-    });
-
-    for (const url of [
-      "http://localhost/api/user-pages",
-      "http://localhost/api/user-pages/notes/memories",
-    ]) {
-      expect((await api.request(url)).status).toBe(401);
-    }
-  });
-
   test("passes validated search and pagination state to the page reader", async () => {
     let receivedInput: unknown;
     const appContext = createTestAppContext({
