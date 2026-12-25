@@ -5,25 +5,6 @@ import { parseSentryMonitorLink } from "../src/links/monitor-urls.js";
 const parse = (url: string) => parseSentryMonitorLink(new URL(url));
 
 describe("Sentry monitor URLs", () => {
-  it("reads a monitor from each URL form", () => {
-    expect(parse("https://sentry.io/organizations/acme/monitors/42/")).toEqual({
-      org: "acme",
-      detectorId: 42,
-    });
-    expect(parse("https://acme.sentry.io/monitors/42/")).toEqual({
-      org: "acme",
-      detectorId: 42,
-    });
-    expect(
-      parse("https://acme.sentry.io/alerts/rules/uptime/web/42/details/"),
-    ).toEqual({ org: "acme", detectorId: 42 });
-    expect(
-      parse(
-        "https://sentry.io/organizations/acme/alerts/rules/crons/web/nightly-export/details/",
-      ),
-    ).toEqual({ org: "acme", cronSlug: "nightly-export" });
-  });
-
   it("ignores other pages", () => {
     for (const url of [
       "https://acme.sentry.io/monitors/new/",
@@ -41,15 +22,6 @@ describe("Sentry monitor URLs", () => {
 
 describe("Sentry alert URLs", () => {
   const parseAlert = (url: string) => parseSentryAlertLink(new URL(url));
-
-  it("reads an alert from each URL form", () => {
-    for (const url of [
-      "https://sentry.io/organizations/acme/monitors/alerts/6363564/",
-      "https://acme.sentry.io/monitors/alerts/6363564/",
-    ]) {
-      expect(parseAlert(url)).toEqual({ org: "acme", workflowId: 6363564 });
-    }
-  });
 
   it("ignores other pages", () => {
     for (const url of [

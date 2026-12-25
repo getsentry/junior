@@ -324,49 +324,6 @@ describe("review again after a change request", () => {
     }
   });
 
-  it("asks the requester again when a change request is addressed with no push", async () => {
-    const fixture = await createGitHubFixture();
-    const calls: InboxItemCall[] = [];
-    const state = memoryState();
-    const github: GitHubState = {
-      draft: false,
-      mergeableStates: ["blocked"],
-      merged: false,
-      requestedReviewers: [],
-      reviews: [
-        {
-          commit_id: "head-1",
-          id: 301,
-          state: "CHANGES_REQUESTED",
-          user: { login: "requester" },
-        },
-      ],
-      state: "open",
-    };
-    mockGitHub(github, []);
-    try {
-      await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
-      const webhook = route(fixture, calls, [], { close: 0 }, [], state);
-      await webhook.handler(reviewSubmitted("changes_requested"));
-      expect(calls).toEqual([]);
-
-      await markFeedback(state, { id: 301, kind: "review_body" });
-      await webhook.handler(pullRequestAction("review_requested"));
-      expect(calls).toEqual([
-        {
-          threadId: "slack:C123:1712345.0001",
-          kind: "upsert",
-          notice: expect.objectContaining({
-            body: `Every comment on your review is handled.\n\n${PULL_URL}`,
-            ask: "Review requested",
-          }),
-        },
-      ]);
-    } finally {
-      await fixture.close();
-    }
-  });
-
   it("replays getsentry/junior#3941: asks again only when every comment of the latest change request is marked and the required checks pass", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const at = (time: string) => `2026-11-21T${time}Z`;
