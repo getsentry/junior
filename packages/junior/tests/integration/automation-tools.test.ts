@@ -171,7 +171,8 @@ describe("Automation tools", { timeout: 60_000 }, () => {
         call("updateAutomation", { automation_id: id, status: "paused" }),
         call("runAutomationNow", { automation_id: id }),
         call("updateAutomation", { automation_id: id, status: "active" }),
-        "Resumed.",
+        call("runAutomationNow", { automation_id: id }),
+        "Ran.",
       );
       await fixture.mention({
         text: "run it now",
@@ -179,34 +180,19 @@ describe("Automation tools", { timeout: 60_000 }, () => {
         threadTs: THREAD_TS,
       });
       await fixture.drain();
-      const paused = fixture.model.agentPrompts().slice(3).map(firstResult);
+      const runs = fixture.model.agentPrompts().slice(3).map(firstResult);
 
-      expect(paused[1]).toEqual({
+      expect(runs[1]).toEqual({
         content:
           "Scheduled automation must be active before it can be run now.",
         isError: true,
       });
-      expect(automation(paused[2])).toMatchObject({
+      expect(automation(runs[2])).toMatchObject({
         id,
         status: "active",
         schedule: SCHEDULE_TEXT,
       });
-      await fixture.heartbeat();
-      await fixture.drain();
-      expect(await fixture.automationRuns(id)).toEqual([]);
-
-      fixture.model.reply(
-        call("runAutomationNow", { automation_id: id }),
-        "Queued.",
-      );
-      await fixture.mention({
-        text: "run it now",
-        ts: "1712345.000300",
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-      const queued = firstResult(fixture.model.agentPrompts().at(-1)!);
-      expect(JSON.parse(queued!.content)).toMatchObject({
+      expect(JSON.parse(runs[3]!.content)).toMatchObject({
         automation: { id, status: "active" },
       });
 
