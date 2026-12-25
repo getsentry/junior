@@ -150,12 +150,11 @@ async function readCachedUser(
   userId: string,
 ): Promise<CachedUser | undefined> {
   const version = await readVersion(app, versionKey(userId));
-  const settled = isSettled(version);
+  if (!isSettled(version)) return (await loadUser(db, userId)) ?? undefined;
   const cached = await cache(app).getOrLoad(
     `user:${userId}:${version.token}`,
     async () => {
       const value = await loadUser(db, userId);
-      if (!settled) return { value };
       return { value, ttlMs: value ? USER_TTL_MS : MISSING_TTL_MS };
     },
   );
