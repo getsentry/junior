@@ -23,7 +23,50 @@ test.describe("new UI", () => {
 
   const AUTOMATION_LINK = 'a[href^="/automations/"]:not([href*="/versions"])';
 
-  test("opens scheduled and event automations in the native Automations view", async ({
+  function automationRows(page: Page) {
+    return page
+      .getByRole("main")
+      .getByRole("link", { name: /^Open automation: / });
+  }
+
+  const LIST_QUERY = "type=scheduled&creator=dev%40example.com";
+
+  async function mockAutomationList(page: Page) {
+    const weekly = automationReport.automations[0]!;
+    const list = {
+      automations: [
+        ...automationReport.automations,
+        ...Array.from({ length: 30 }, (_, index) => ({
+          ...weekly,
+          destination: {
+            ...weekly.destination,
+            channelId: `C-extra-${index}`,
+            label: `#team-${String(index).padStart(2, "0")}`,
+          },
+          id: `scheduled-extra-${index}`,
+          title: `Weekly summary ${String(index).padStart(2, "0")}`,
+        })),
+      ],
+      fails: false,
+      held: Promise.resolve(),
+    };
+    await page.route(/\/api\/automations(?:\?.*)?$/, async (route) => {
+      await list.held;
+      await route.fulfill(
+        list.fails
+          ? { status: 500, json: { error: "List unavailable" } }
+          : {
+              json: mockAutomationCollection(
+                list,
+                new URL(route.request().url()).searchParams,
+              ),
+            },
+      );
+    });
+    return list;
+  }
+
+  test("opens an Automation from its Thread card and follows old list links", async ({
     page,
     dashboard,
   }) => {
@@ -106,7 +149,12 @@ test.describe("new UI", () => {
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/automations?type=event#history`,
     );
+  });
 
+  test("opens a scheduled Automation and its latest run from the list", async ({
+    page,
+    dashboard,
+  }) => {
     await page.clock.setFixedTime(LIST_NOW);
     await page.goto(`${dashboard.baseURL}/inbox`);
     await page
@@ -263,51 +311,21 @@ test.describe("new UI", () => {
       view: "mobile",
       lightTheme: true,
     });
-    await page.setViewportSize({ width: 1280, height: 900 });
-    const deleteButton = page
-      .getByRole("group", { name: "Automation actions" })
-      .getByRole("button", { name: "Delete automation", exact: true });
-    await deleteButton.click();
-    const confirmation = page.getByRole("alertdialog", {
-      name: "Delete automation?",
-      exact: true,
-    });
-    await expect(confirmation).toContainText("Weekly project summary");
-    await expect(
-      confirmation.getByRole("button", { name: "Cancel", exact: true }),
-    ).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(confirmation).toBeHidden();
-    await expect(deleteButton).toBeFocused();
-    await deleteButton.press("Enter");
-    const deletePath = "/api/automations/scheduled-1";
-    await page.route(`**${deletePath}`, (route) =>
-      route.request().method() === "DELETE"
-        ? route.fulfill({ status: 500, json: { error: "Delete failed" } })
-        : route.fallback(),
-    );
-    const deletion = page.waitForRequest(
-      (request) =>
-        request.url().endsWith(deletePath) && request.method() === "DELETE",
-    );
-    await confirmation
-      .getByRole("button", { name: "Delete automation", exact: true })
-      .click();
-    await deletion;
-    await expect(
-      page.getByText("The automation could not be deleted. Try again."),
-    ).toBeVisible();
-    await expect(
-      confirmation.getByRole("button", {
-        name: "Delete automation",
+  });
+
+  test("filters the list and opens another person's Automation and profile", async ({
+    page,
+    dashboard,
+  }) => {
+    const weeklySummary = page
+      .getByRole("main")
+      .getByText("Weekly project summary", {
         exact: true,
-      }),
-    ).toBeEnabled();
-    await confirmation
-      .getByRole("button", { name: "Cancel", exact: true })
-      .click();
-    await expect(deleteButton).toBeFocused();
-    await page.getByRole("link", { name: "Back to automations" }).click();
+      });
+    const issueSummary = page
+      .getByRole("main")
+      .getByText("Closed issue summary", { exact: true });
+    await page.goto(`${dashboard.baseURL}/automations?scope=all`);
     await page.getByRole("button", { name: /^Filters/ }).press("Enter");
     const closeFilters = page.getByRole("button", { name: "Close filters" });
     await expect(closeFilters).toBeFocused();
@@ -374,10 +392,56 @@ test.describe("new UI", () => {
     ).toBeVisible();
   });
 
-  test("restores shared Automation list and page URLs, recovers failed loads, and deletes the Automation", async ({
+  test("restores list filters from shared, old, and invalid URLs", async ({
     page,
     dashboard,
   }) => {
+    await mockAutomationList(page);
+    const listUrl = `${dashboard.baseURL}/automations?${LIST_QUERY}`;
+    await page.goto(
+      `${dashboard.baseURL}/automations?scope=all&sort=title&page=2`,
+    );
+    await expect(page.getByRole("main")).toContainText(
+      "Incident change alerts",
+    );
+    await page.goto(`${listUrl}&state=invalid`);
+    await page.getByRole("button", { name: /^Filters/ }).click();
+    await expect(filterOption(page, "state", "All")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await page.goto(listUrl);
+    await expect(automationRows(page)).toHaveCount(31);
+    await page.getByRole("button", { name: /^Filters/ }).click();
+    const findDestination = page.getByLabel("Search destination options");
+    await findDestination.fill("TEAM-07");
+    await expect(
+      page
+        .getByRole("group", { name: "Filter by destination", exact: true })
+        .getByRole("button")
+        .nth(1),
+    ).toHaveText("#team-07");
+    await findDestination.fill("");
+    await filterOption(page, "destination", "#project-updates").click();
+    await filterOption(page, "state", "Active").click();
+    await expect(page).toHaveURL(/state=active/);
+    await page.getByRole("button", { name: "Close filters" }).click();
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "Remove creator filter", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /^Filters/ }).click();
+    await expect(filterOption(page, "creator", "Morgan")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  test("recovers when an Automation, its runs, or the list fails to load", async ({
+    page,
+    dashboard,
+  }) => {
+    const list = await mockAutomationList(page);
     const heading = page.getByRole("heading", {
       name: "Weekly project summary",
       exact: true,
@@ -391,71 +455,6 @@ test.describe("new UI", () => {
       .getByText("Weekly project summary", {
         exact: true,
       });
-    const openWeekly = page.getByRole("link", {
-      name: "Open automation: Weekly project summary",
-    });
-    const backToList = page.getByRole("link", { name: "Back to automations" });
-    const rows = page
-      .getByRole("main")
-      .getByRole("link", { name: /^Open automation: / });
-    const deleteButton = page
-      .getByRole("group", { name: "Automation actions" })
-      .getByRole("button", { name: "Delete automation", exact: true });
-    const confirmation = page.getByRole("alertdialog", {
-      name: "Delete automation?",
-      exact: true,
-    });
-
-    const collection = {
-      ...automationReport,
-      automations: [
-        ...automationReport.automations,
-        ...Array.from({ length: 30 }, (_, index) => ({
-          ...automationReport.automations[0]!,
-          destination: {
-            ...automationReport.automations[0]!.destination,
-            channelId: `C-extra-${index}`,
-            label: `#team-${String(index).padStart(2, "0")}`,
-          },
-          id: `scheduled-extra-${index}`,
-          title: `Weekly summary ${String(index).padStart(2, "0")}`,
-        })),
-      ],
-    };
-    let failList = false;
-    let delayList = false;
-    const pendingList = gate();
-    await page.route(/\/api\/automations(?:\?.*)?$/, async (route) => {
-      if (delayList) await pendingList.promise;
-      await route.fulfill(
-        failList
-          ? { status: 500, json: { error: "List unavailable" } }
-          : {
-              json: mockAutomationCollection(
-                collection,
-                new URL(route.request().url()).searchParams,
-              ),
-            },
-      );
-    });
-    const listUrl = `${dashboard.baseURL}/automations?type=scheduled&creator=dev%40example.com`;
-    await page.goto(`${listUrl}&state=invalid`);
-    await page.getByRole("button", { name: /^Filters/ }).click();
-    await expect(filterOption(page, "state", "All")).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await page.getByRole("button", { name: "Close filters" }).click();
-    await page.goto(listUrl);
-    await expect(rows).toHaveCount(31);
-    await page.reload();
-    await expect(rows).toHaveCount(31);
-    await page.goto(
-      `${dashboard.baseURL}/automations?scope=all&sort=title&page=2`,
-    );
-    await expect(page.getByRole("main")).toContainText(
-      "Incident change alerts",
-    );
     const pendingDetail = gate();
     let detailRequests = 0;
     await page.route("**/api/automations/scheduled-1", async (route) => {
@@ -480,7 +479,7 @@ test.describe("new UI", () => {
       });
     });
     await page.goto(
-      listUrl.replace("/automations?", "/automations/scheduled-1?"),
+      `${dashboard.baseURL}/automations/scheduled-1?${LIST_QUERY}`,
     );
     await expect(
       page.getByText("Loading automation", { exact: true }),
@@ -498,63 +497,51 @@ test.describe("new UI", () => {
       .getByRole("button", { name: "Try again", exact: true })
       .click();
     await expect(recentRuns.getByRole("listitem")).toHaveCount(3);
-    await backToList.click();
-    await expect(page).toHaveURL(listUrl);
-    await expect(rows).toHaveCount(31);
-    await page.getByRole("button", { name: /^Filters/ }).click();
-    const findDestination = page.getByLabel("Search destination options");
-    await findDestination.fill("TEAM-07");
-    await expect(
-      page
-        .getByRole("group", { name: "Filter by destination", exact: true })
-        .getByRole("button")
-        .nth(1),
-    ).toHaveText("#team-07");
-    await findDestination.fill("");
-    await filterOption(page, "destination", "#project-updates").click();
-    await filterOption(page, "state", "Active").click();
-    await expect(page).toHaveURL(/state=active/);
-    await page.getByRole("button", { name: "Close filters" }).click();
-    await page.reload();
-    await expect(
-      page.getByRole("button", { name: "Remove creator filter", exact: true }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: /^Filters/ }).click();
-    await expect(filterOption(page, "creator", "Morgan")).toHaveAttribute(
-      "aria-pressed",
-      "true",
+    await page.getByRole("link", { name: "Back to automations" }).click();
+    await expect(page).toHaveURL(
+      `${dashboard.baseURL}/automations?${LIST_QUERY}`,
     );
-    await page.getByRole("button", { name: "Close filters" }).click();
+    await expect(automationRows(page)).toHaveCount(31);
     const setState = async (state: string) => {
       await page.getByRole("button", { name: /^Filters/ }).click();
       await filterOption(page, "state", state).click();
       await page.getByRole("button", { name: "Close filters" }).click();
     };
-    delayList = true;
+    const pendingList = gate();
+    list.held = pendingList.promise;
     await setState("Blocked");
     await expect(page.getByText("Updating results…")).toBeVisible();
     await expect(weeklySummary).toBeVisible();
-    delayList = false;
     pendingList.resolve();
     await expect(
       page.getByText("No automations matched these filters."),
     ).toBeVisible();
-    failList = true;
+    list.fails = true;
     await setState("Paused");
     await expect(
       page.getByText("Automations could not be loaded."),
     ).toBeVisible();
-    failList = false;
+    list.fails = false;
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(
       page.getByText("Automations could not be loaded."),
     ).toBeHidden();
     await setState("Active");
     await expect(weeklySummary).toBeVisible();
+  });
+
+  test("filters the Automations list on a phone and keeps the filters across a reload", async ({
+    page,
+    dashboard,
+  }) => {
+    await mockAutomationList(page);
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(
+      `${dashboard.baseURL}/automations?${LIST_QUERY}&state=active`,
+    );
     const mobileFilters = page.getByRole("button", { name: /^Filters/ });
     await expect(mobileFilters).toHaveAttribute("aria-expanded", "false");
-    await expect(mobileFilters).toHaveAccessibleName("Filters 4");
+    await expect(mobileFilters).toHaveAccessibleName("Filters 3");
     await expect(
       page.getByRole("group", { name: "Filter by creator" }),
     ).toHaveCount(0);
@@ -574,7 +561,7 @@ test.describe("new UI", () => {
       .getByRole("button", { name: "Close", exact: true })
       .click();
     await page.reload();
-    await expect(mobileFilters).toHaveAccessibleName("Filters 4");
+    await expect(mobileFilters).toHaveAccessibleName("Filters 3");
     await mobileFilters.click();
     await expect(filterOption(page, "state", "Blocked")).toHaveAttribute(
       "aria-pressed",
@@ -591,21 +578,68 @@ test.describe("new UI", () => {
     await expect(
       page.getByRole("button", { name: "Remove creator filter", exact: true }),
     ).toBeVisible();
+  });
 
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(
-      `${dashboard.baseURL}/automations/scheduled-1?type=scheduled`,
-    );
-    await expect(heading).toBeVisible();
+  test("cancels a delete, keeps the Automation when the delete fails, then deletes it", async ({
+    page,
+    dashboard,
+  }) => {
+    const list = await mockAutomationList(page);
+    let failDelete = true;
     const finishDelete = gate();
-    await page.route("**/api/automations/scheduled-1", async (route) => {
+    const deletePath = "/api/automations/scheduled-1";
+    await page.route(`**${deletePath}`, async (route) => {
       if (route.request().method() !== "DELETE") return route.fallback();
+      if (failDelete) {
+        return route.fulfill({ status: 500, json: { error: "Delete failed" } });
+      }
       await finishDelete.promise;
-      collection.automations = collection.automations.filter(
+      list.automations = list.automations.filter(
         (item) => item.id !== "scheduled-1",
       );
       return route.fulfill({ status: 204 });
     });
+    await page.goto(
+      `${dashboard.baseURL}/automations/scheduled-1?type=scheduled`,
+    );
+    const deleteButton = page
+      .getByRole("group", { name: "Automation actions" })
+      .getByRole("button", { name: "Delete automation", exact: true });
+    await deleteButton.click();
+    const confirmation = page.getByRole("alertdialog", {
+      name: "Delete automation?",
+      exact: true,
+    });
+    await expect(confirmation).toContainText("Weekly project summary");
+    await expect(
+      confirmation.getByRole("button", { name: "Cancel", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(confirmation).toBeHidden();
+    await expect(deleteButton).toBeFocused();
+    await deleteButton.press("Enter");
+    const deletion = page.waitForRequest(
+      (request) =>
+        request.url().endsWith(deletePath) && request.method() === "DELETE",
+    );
+    await confirmation
+      .getByRole("button", { name: "Delete automation", exact: true })
+      .click();
+    await deletion;
+    await expect(
+      page.getByText("The automation could not be deleted. Try again."),
+    ).toBeVisible();
+    await expect(
+      confirmation.getByRole("button", {
+        name: "Delete automation",
+        exact: true,
+      }),
+    ).toBeEnabled();
+    await confirmation
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+    await expect(deleteButton).toBeFocused();
+    failDelete = false;
     await deleteButton.click();
     await confirmation
       .getByRole("button", { name: "Delete automation", exact: true })
@@ -625,7 +659,12 @@ test.describe("new UI", () => {
     await expect(
       page.getByRole("heading", { name: "Automations", exact: true }),
     ).toBeVisible();
-    await expect(openWeekly).toHaveCount(0);
+    await expect(automationRows(page)).toHaveCount(30);
+    await expect(
+      page.getByRole("link", {
+        name: "Open automation: Weekly project summary",
+      }),
+    ).toHaveCount(0);
   });
 
   test("lists runs across automations", async ({ page, dashboard }) => {
@@ -678,16 +717,10 @@ test.describe("new UI", () => {
     );
   });
 
-  test("opens one automation's runs, filters by result, and redirects old history links", async ({
+  test("opens one automation's runs and steps through their details", async ({
     page,
     dashboard,
   }) => {
-    await page.goto(
-      `${dashboard.baseURL}/automations/scheduled-1/executions?scope=mine`,
-    );
-    await expect(page).toHaveURL(
-      `${dashboard.baseURL}/automations/scheduled-1/runs?scope=mine`,
-    );
     await page.goto(`${dashboard.baseURL}/automations/scheduled-1/runs`);
 
     await expect(
@@ -779,15 +812,31 @@ test.describe("new UI", () => {
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowUp");
     await expect(page).toHaveURL(/run=scheduled-1-run-1$/);
-    const firstRun = page.getByRole("button", {
-      name: /Weekly project summary/,
-    });
 
     await page.getByRole("button", { name: "Close transcript" }).click();
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/automations/scheduled-1/runs?range=90`,
     );
     await expect(details).toBeHidden();
+  });
+
+  test("filters one automation's runs by result from an old history link", async ({
+    page,
+    dashboard,
+  }) => {
+    const firstRun = page.getByRole("button", {
+      name: /Weekly project summary/,
+    });
+    const failedRun = page.getByRole("button", {
+      name: /Ship notes for the release train/,
+    });
+    const details = page.getByRole("dialog");
+    await page.goto(
+      `${dashboard.baseURL}/automations/scheduled-1/executions?scope=mine`,
+    );
+    await expect(page).toHaveURL(
+      `${dashboard.baseURL}/automations/scheduled-1/runs?scope=mine`,
+    );
 
     const result = page.getByRole("tablist", { name: "Run result" });
     await result.getByRole("tab", { name: /^Failed/ }).click();
