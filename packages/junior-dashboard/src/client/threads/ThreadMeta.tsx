@@ -39,13 +39,11 @@ import {
   TokenMetric,
 } from "./TelemetryMetrics";
 import type { Thread } from "../types";
-import { objectSource } from "./objectSource";
 import {
   projectSidebarAnnotationBadges,
   type SidebarAnnotation,
   type SidebarAnnotationBadgeGroup,
 } from "./sidebarAnnotationBadges";
-import { linkStatusLabel, type ThreadLink } from "./ThreadLinkedWork";
 import { OutboundLink } from "../components/OutboundLink";
 import { useMobileLayout } from "../layoutMedia";
 import { formatRelativeTime, formatTime } from "../time";
@@ -472,36 +470,6 @@ export function SidebarAnnotationIcon(props: {
         <span className="sr-only">{presentation.label}</span>
       )}
     </span>
-  );
-}
-
-export function ThreadAnnotations(props: { links: readonly ThreadLink[] }) {
-  return (
-    <div className="flex gap-x-4 gap-y-2 overflow-x-auto">
-      {props.links.map((link) => (
-        <OutboundLink
-          className="inline-flex min-w-0 max-w-full shrink-0 items-center gap-2 rounded-md px-1 py-0.5 font-sans text-xs leading-snug text-dashboard-text no-underline transition-colors hover:text-dashboard-accent-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-dashboard-focus"
-          href={link.url}
-          key={link.key}
-          title={[
-            link.label,
-            objectSource(link.plugin),
-            linkStatusLabel(link.status),
-            link.description,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        >
-          <ObjectIcon
-            facts={link.facts}
-            objectType={link.objectType}
-            size={16}
-            status={link.status}
-          />
-          <span className="min-w-0 break-words">{link.label}</span>
-        </OutboundLink>
-      ))}
-    </div>
   );
 }
 

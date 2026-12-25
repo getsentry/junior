@@ -20,8 +20,6 @@ import {
 import { ThreadTranscriptView } from "../src/client/threads/ThreadTranscript";
 import { Transcript } from "../src/client/threads/TranscriptView";
 import { ThreadHeader } from "../src/client/shell/threads/ThreadHeader";
-import { ThreadAnnotations } from "../src/client/threads/ThreadMeta";
-import { threadLinks } from "../src/client/threads/ThreadLinkedWork";
 import { DisplayText } from "../src/client/display-text/DisplayText";
 import { TranscriptToolView } from "../src/client/threads/TranscriptToolView";
 import { TranscriptSearchProvider } from "../src/client/threads/transcriptSearch";
@@ -746,57 +744,6 @@ describe("dashboard canonical-event components", () => {
     expect(renderThreadPageWithClient(client)).toContain(
       "Assistant is thinking…",
     );
-  });
-
-  it("labels linked object types for assistive technology without guessing from URLs", () => {
-    const detail = thread([], {
-      annotations: [
-        {
-          kind: "object",
-          objectType: "task",
-          key: "issue",
-          label: "Issue",
-          title: "Issue",
-          plugin: "github",
-          status: "closed",
-          url: "https://example.com/issue",
-          createdAt: "2026-01-01T00:00:00.000Z",
-          updatedAt: "2026-01-01T00:00:01.000Z",
-        },
-        {
-          kind: "resource_link",
-          key: "pr",
-          label: "PR",
-          plugin: "github",
-          url: "https://example.com/change",
-          createdAt: "2026-01-01T00:00:00.000Z",
-          updatedAt: "2026-01-01T00:00:01.000Z",
-        },
-        {
-          kind: "resource_link",
-          key: "other",
-          label: "Other",
-          plugin: "example",
-          url: "https://github.com/example/repo/pull/1",
-          createdAt: "2026-01-01T00:00:00.000Z",
-          updatedAt: "2026-01-01T00:00:01.000Z",
-        },
-      ],
-      sidebarAnnotations: [
-        {
-          key: "pr",
-          label: "repo",
-          objectType: "code_change",
-          status: "closed",
-        },
-      ],
-    });
-    const html = renderToStaticMarkup(
-      <ThreadAnnotations links={threadLinks(detail)} />,
-    );
-    expect(html).toContain('aria-label="Ticket: closed"');
-    expect(html).toContain('aria-label="Code change"');
-    expect(html).toContain('aria-label="Item"');
   });
 
   it("distinguishes initial detail failures from stale refresh failures", () => {

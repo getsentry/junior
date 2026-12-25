@@ -87,7 +87,6 @@ const TRIGGER_CLASS =
   "cursor-pointer rounded-sm border-0 bg-transparent p-0 text-left [font:inherit] text-inherit focus-visible:outline-2 focus-visible:outline-dashboard-focus";
 
 export function PersonReference(props: {
-  actions?: ReactNode;
   avatar?: boolean | undefined;
   card?: boolean | undefined;
   className?: string | undefined;
@@ -120,7 +119,7 @@ export function PersonReference(props: {
   } else {
     reference = (
       <HoverPreview
-        content={<PersonCard actions={props.actions} person={props.person} />}
+        content={<PersonCard person={props.person} />}
         tapToOpen
         trigger={
           link ?? (

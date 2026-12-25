@@ -1,3 +1,4 @@
+import { normalizeToLf } from "@/chat/tool-support/line-endings";
 import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-limit";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
@@ -58,16 +59,12 @@ interface LegacyTextRangeResult {
   truncated: boolean;
 }
 
-function positiveInteger(value: unknown): number | undefined {
+export function positiveInteger(value: unknown): number | undefined {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return undefined;
   }
   const integer = Math.floor(value);
   return integer > 0 ? integer : undefined;
-}
-
-function normalizeToLf(value: string): string {
-  return value.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 }
 
 export function sliceFileContent(params: {

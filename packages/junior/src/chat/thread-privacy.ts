@@ -1,13 +1,4 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import {
-  renderSystemMessageUpdate,
-  type AssistantMessage,
-  type ImageContent,
-  type Message,
-  type TextContent,
-  type ThinkingContent,
-  type ToolCall,
-} from "@earendil-works/pi-ai";
 import { logWarn } from "@/chat/logging";
 import type { ThreadPrivacy } from "@/records/thread-values";
 
@@ -133,84 +124,10 @@ function summarizeContent(content: unknown): {
   return { chars, partTypes: [...partTypes] };
 }
 
-function normalizeFinishReason(reason: string): string {
-  return reason === "toolUse" ? "tool_call" : reason;
-}
-
 function canonicalContentPartType(type: string): string {
   if (type === "thinking") return "reasoning";
   if (type === "toolCall") return "tool_call";
   return type;
-}
-
-function toCanonicalPart(
-  part: TextContent | ThinkingContent | ImageContent | ToolCall,
-): Record<string, unknown> | undefined {
-  if (part.type === "text") {
-    return { type: "text", content: part.text };
-  }
-  if (part.type === "thinking") {
-    if (part.redacted) {
-      return undefined;
-    }
-    return { type: "reasoning", content: part.thinking };
-  }
-  if (part.type === "toolCall") {
-    return {
-      type: "tool_call",
-      id: part.id,
-      name: part.name,
-      arguments: part.arguments,
-    };
-  }
-  return undefined;
-}
-
-function toCanonicalParts(
-  parts: Array<TextContent | ThinkingContent | ImageContent | ToolCall>,
-): Record<string, unknown>[] {
-  return parts.map(toCanonicalPart).filter((part) => part !== undefined);
-}
-
-export function toCanonicalOutputMessage(
-  message: AssistantMessage,
-): Record<string, unknown> {
-  return {
-    role: "assistant",
-    parts: toCanonicalParts(message.content),
-    finish_reason: normalizeFinishReason(message.stopReason),
-  };
-}
-
-export function toCanonicalInputMessage(
-  message: Message,
-): Record<string, unknown> {
-  if (message.role === "system") {
-    return {
-      role: "system",
-      parts: [{ type: "text", content: renderSystemMessageUpdate(message) }],
-    };
-  }
-  if (message.role === "user") {
-    const parts =
-      typeof message.content === "string"
-        ? [{ type: "text", content: message.content }]
-        : toCanonicalParts(message.content);
-    return { role: "user", parts };
-  }
-  if (message.role === "toolResult") {
-    return {
-      role: "tool",
-      parts: [
-        {
-          type: "tool_call_response",
-          id: message.toolCallId,
-          response: toCanonicalParts(message.content),
-        },
-      ],
-    };
-  }
-  return toCanonicalOutputMessage(message);
 }
 
 export function toGenAiMessagesTraceAttributes(

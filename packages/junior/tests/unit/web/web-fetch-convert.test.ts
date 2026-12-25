@@ -4,7 +4,6 @@ import {
   MAX_FETCH_BYTES,
 } from "@/chat/tool-support/web/constants";
 import {
-  extractContent,
   extractContentDetails,
   extractWebFetchResponse,
 } from "@/chat/tool-support/web/fetch-content";
@@ -19,7 +18,7 @@ describe("web fetch content conversion", () => {
       "</body></html>",
     ].join("");
 
-    const result = extractContent(html, "text/html");
+    const { content: result } = extractContentDetails(html, "text/html");
     expect(result).toContain("# Title");
     expect(result).toContain("[world](https://example.com)");
     expect(result).toContain("- One");
@@ -27,7 +26,7 @@ describe("web fetch content conversion", () => {
   });
 
   it("pretty-prints json content", () => {
-    const result = extractContent(
+    const { content: result } = extractContentDetails(
       '{"name":"junior","ok":true}',
       "application/json",
     );

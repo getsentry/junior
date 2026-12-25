@@ -1,27 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type {
-  ThreadReportEvent,
-  ThreadReportEventData,
-} from "@sentry/junior/api/schema";
 
 import {
   actorLabel,
   buildThreads,
-  threadActorLabel,
   threadDisplayTitle,
   threadFromDetail,
-  threadIdentityMeta,
   formatActivityChartAverage,
   formatCompactNumber,
   formatThreadDuration,
-  formatCostTotal,
+  formatCostSummary,
   formatPayloadSize,
   formatUsageTotal,
   peoplePath,
   slackLocationLabel,
-  summarizeMessages,
   summarizeModelUsage,
   transcriptMessageActor,
+  transcriptMessageActorLabel,
 } from "../src/client/format";
 import type { ThreadTranscript } from "../src/client/types";
 
@@ -30,16 +24,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function event(seq: number, data: ThreadReportEventData): ThreadReportEvent {
-  return {
-    seq,
-    createdAt: `2026-01-01T00:00:${String(seq).padStart(2, "0")}.000Z`,
-    data,
-  };
-}
-
 function transcript(
-  events: ThreadReportEvent[] = [],
   overrides: Partial<ThreadTranscript> = {},
 ): ThreadTranscript {
   const startedAt = "2026-01-01T00:00:00.000Z";
@@ -49,7 +34,7 @@ function transcript(
     cumulativeDurationMs: 0,
     displayTitle: "Thread",
     eventHistory: { status: "available" },
-    events,
+    events: [],
     generatedAt: startedAt,
     isParticipant: false,
     lastProgressAt: startedAt,
@@ -89,8 +74,8 @@ describe("dashboard conversation formatting", () => {
         totalTokens: 999,
       }),
     ).toBe("80 tokens");
-    expect(formatCostTotal({ cost: { total: 1.999 } })).toBe("$2.00");
-    expect(formatCostTotal({ cost: { total: 0.0042 } })).toBe("$0.0042");
+    expect(formatCostSummary({ total: 1.999 })).toBe("$2.00");
+    expect(formatCostSummary({ total: 0.0042 })).toBe("$0.0042");
   });
 
   it("reconciles model usage totals with their breakdown", () => {
@@ -169,26 +154,20 @@ describe("dashboard conversation formatting", () => {
       email: "owner@example.com",
       fullName: "Owner Person",
     };
-    const conversation = transcript(
-      [
-        event(0, {
-          type: "message",
-          messageId: "web",
-          role: "user",
-          text: "ship it",
-          actorIdentityId: "identity-web",
-          actorIdentity: { fullName: "Saved Name" },
-        }),
-      ],
-      {
-        actorIdentity: { fullName: "Alice" },
-        authors: { "identity-slack": owner, "identity-web": owner },
-      },
-    );
+    const conversation = transcript({
+      actorIdentity: { fullName: "Alice" },
+      authors: { "identity-slack": owner, "identity-web": owner },
+    });
 
-    expect(summarizeMessages(conversation).items).toEqual([
-      { author: "Owner Person", bytes: 7 },
-    ]);
+    expect(
+      transcriptMessageActorLabel(conversation, {
+        actorIdentity: { fullName: "Saved Name" },
+        actorIdentityId: "identity-web",
+        parts: [],
+        role: "user",
+        sourceSeq: 0,
+      }),
+    ).toBe("Owner Person");
     expect(
       transcriptMessageActor(conversation, {
         actorIdentityId: "identity-slack",
@@ -209,26 +188,21 @@ describe("dashboard conversation formatting", () => {
   });
 
   it("labels parent agent input without the conversation actor", () => {
-    const conversation = transcript(
-      [
-        event(0, {
-          type: "message",
-          messageId: "parent-message-1",
-          role: "user",
-          fromParentAgent: true,
-          text: "audit",
-        }),
-      ],
-      { actorIdentity: { fullName: "Alice" } },
-    );
-    expect(summarizeMessages(conversation)).toEqual({
-      items: [{ author: "Parent agent", bytes: 5 }],
-      total: 1,
+    const conversation = transcript({
+      actorIdentity: { fullName: "Alice" },
     });
+    expect(
+      transcriptMessageActorLabel(conversation, {
+        fromParentAgent: true,
+        parts: [],
+        role: "user",
+        sourceSeq: 0,
+      }),
+    ).toBe("Parent agent");
   });
 
   it("uses canonical detail metadata without carrying absent fields", () => {
-    const detail = transcript([], {
+    const detail = transcript({
       channel: "C1",
       channelName: "proj-alpha",
       threadId: "slack:C1:123",
@@ -237,9 +211,7 @@ describe("dashboard conversation formatting", () => {
     });
     const conversation = threadFromDetail(detail);
     expect(threadDisplayTitle(conversation)).toBe("Detail Title");
-    expect(threadIdentityMeta(conversation, conversation?.id)).toBe(
-      "alice@example.com · slack:C1:123",
-    );
+    expect(actorLabel(conversation?.actorIdentity)).toBe("alice@example.com");
   });
 
   it("uses the most recent API-supplied display title", () => {
@@ -275,20 +247,7 @@ describe("dashboard conversation formatting", () => {
       "Alice Reviewer",
     );
     expect(
-      threadActorLabel({
-        kind: "thread",
-        id: "1",
-        cumulativeDurationMs: 0,
-        displayTitle: "x",
-        isParticipant: true,
-        lastProgressAt: "x",
-        lastSeenAt: "x",
-        startedAt: "x",
-        status: "done",
-        turnActive: false,
-        surface: "slack",
-        actorIdentity: { email: "alice@example.com" },
-      }),
+      actorLabel({ email: "alice@example.com", fullName: "Alice Reviewer" }),
     ).toBe("alice@example.com");
     expect(
       slackLocationLabel({

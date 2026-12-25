@@ -1,14 +1,3 @@
-import type { AgentAttachment } from "@/chat/attachments/agent-attachment";
-import type {
-  AgentTurnSurface,
-  MessageAgent,
-  SpawnAgent,
-} from "@/chat/tool-runtime/agent-tools";
-import type { AgentInstructionInput } from "@/chat/agent/instruction-input";
-import type { MessageAttachment } from "@/chat/attachments/input";
-import type { TurnWatch } from "@/chat/events/watch-creator";
-import type { SwitchSandbox } from "@/chat/sandbox/workspaces/pending-switch";
-import type { AgentTools } from "@/threads/kind-behavior";
 import type {
   Destination,
   ReplyAttribution,
@@ -16,28 +5,9 @@ import type {
   SystemActor,
   TaskOutcome,
 } from "@sentry/junior-plugin-api";
-import type { Location } from "@/records/location";
-import type { LocationConfigurationService } from "@/chat/configuration/types";
 import type { CredentialContext } from "@/chat/credentials/context";
-import type { PiMessage } from "@/core/model/pi-messages";
 import type { Actor } from "@/chat/actor";
-import type { SandboxRef } from "@/chat/sandbox/ref";
-import type { SandboxEgressTracePropagationConfig } from "@/chat/egress/tracing";
-import type { SandboxEgressSignalTransport } from "@/chat/egress/signals";
-import type { OAuthAuthorization } from "@/chat/oauth-authorization";
-import type { SlackChannelContext } from "@/chat/slack-format/channel-context";
-import type { ThreadMessageProvenance } from "@/chat/provenance";
-import type { ToolExecutionReport } from "@/chat/tool-support/tool-execution-report";
 import type { SlackActionToken } from "@/chat/slack-format/action-token";
-import type { TurnReasoningLevel } from "@/chat/reasoning-level";
-import type {
-  ImageGenerateToolDeps,
-  WebFetchToolDeps,
-  WebSearchToolDeps,
-} from "@/chat/tool-runtime/types";
-import type { AssistantMessage } from "@earendil-works/pi-ai";
-import type { AttachmentStorage } from "@/chat/attachments/storage";
-import type { BackgroundCompactionQueue } from "@/chat/compaction/background-compaction-queue";
 
 export type AgentInstructionActor = {
   authorId?: string;
@@ -47,34 +17,6 @@ export type AgentInstructionActor = {
    * longer require the Slack timestamp.
    */
   slackTs?: string;
-};
-
-type AgentSteeringMessage = {
-  actor?: AgentInstructionActor | undefined;
-  kind?: AgentInstructionInput["kind"];
-  provenance: ThreadMessageProvenance;
-  omittedImageAttachmentCount?: number;
-  text: string;
-  timestampMs?: number;
-  attachments?: AgentAttachment[];
-  storedAttachments?: readonly MessageAttachment[];
-};
-
-type AgentInstruction = {
-  text: string;
-  inputs?: readonly AgentInstructionInput[];
-  provenance?: ThreadMessageProvenance;
-  attachments?: readonly AgentAttachment[];
-  storedAttachments?: readonly MessageAttachment[];
-  inboundAttachmentCount?: number;
-  omittedImageAttachmentCount?: number;
-  context?: string | undefined;
-  actor?: AgentInstructionActor;
-  watch?: TurnWatch;
-  switchPendingWorkspaces?: (
-    switchSandbox: SwitchSandbox,
-    signal?: AbortSignal,
-  ) => Promise<Pick<AgentInstruction, "inputs" | "text">>;
 };
 
 export type AgentDispatch = {
@@ -88,106 +30,26 @@ export type AgentDispatch = {
   declaresResult?: boolean;
 };
 
-type AgentRunState = {
-  sandboxRef?: SandboxRef | undefined;
-};
-
-/*
- * TODO(dcramer): Remove Thread Message persistence from Delivery
- * implementations after the core Turn lifecycle stores each completed assistant
- * Message.
- */
-export type Delivery = (message: AssistantMessage) => void | Promise<void>;
-
-type AgentDurability = {
-  onInputCommitted?: (() => void | Promise<void>) | undefined;
-  shouldYield?: (() => boolean) | undefined;
-  checkIn?: (() => Promise<boolean>) | undefined;
-  checkStop?: (() => Promise<void>) | undefined;
-  drainSteeringMessages?:
-    | ((
-        accept: (messages: AgentSteeringMessage[]) => Promise<void>,
-      ) => Promise<AgentSteeringMessage[]>)
-    | undefined;
-  onSandboxRefChanged?: (sandboxRef: SandboxRef) => void | Promise<void>;
-};
-
-type AgentEvent =
-  | { type: "status"; text: string }
-  | {
-      type: "tool_started";
-      toolCallId: string;
-      toolName: string;
-      params: Record<string, unknown>;
-    }
-  | { type: "tool_finished"; report: ToolExecutionReport };
-
-type AgentEnvironment = {
-  attachmentStorage?: AttachmentStorage | undefined;
-  backgroundCompactionQueue?: BackgroundCompactionQueue | undefined;
-  configuration?: Record<string, unknown> | undefined;
-  bindSpawnAgent?: (run: AgentRun) => SpawnAgent | undefined;
-  bindMessageAgent?: (
-    run: AgentRun,
-    agents: AgentTools,
-  ) => MessageAgent | undefined;
-  locationConfiguration?: LocationConfigurationService | undefined;
-  skillDirs?: string[];
-  sandboxTracePropagation?: SandboxEgressTracePropagationConfig | undefined;
-  sandboxEgressSignals?: SandboxEgressSignalTransport | undefined;
-  toolOverrides?: {
-    imageGenerate?: ImageGenerateToolDeps;
-    webFetch?: WebFetchToolDeps;
-    webSearch?: WebSearchToolDeps;
-  };
-};
-
-export interface AgentHistory {
-  messages: readonly PiMessage[];
-  seqs: readonly number[];
-}
-
 export type AgentRun = {
   threadId: string;
-  parentThreadId?: string;
   turnId: string;
-  runId?: string;
-
-  instruction: AgentInstruction;
-  history?: AgentHistory | undefined;
 
   actor?: Actor;
-  actorIsApp?: boolean | undefined;
   credentialContext?: CredentialContext | undefined;
   source: Source;
-  location?: Location;
   /*
    * TODO(dcramer): Remove AgentRun.destination after tool side effects use
    * feature-owned targets and place context comes from Location.
    */
   destination: Destination;
-  surface?: AgentTurnSurface;
   dispatch?: AgentDispatch | undefined;
 
   /*
-   * TODO(dcramer): Move ephemeral Slack credentials and conversation labels
-   * into provider-owned tool/prompt context so the shared run edge stays
-   * neutral.
+   * TODO(dcramer): Move ephemeral Slack credentials into provider-owned
+   * tool/prompt context so the shared run edge stays neutral.
    */
-  slackChannel?: SlackChannelContext | undefined;
   slackActionToken?: SlackActionToken | undefined;
   toolChannelId?: string | undefined;
-
-  authorization?: OAuthAuthorization | undefined;
-  deadlineAtMs?: number | undefined;
-  signal?: AbortSignal | undefined;
-  reasoning?: TurnReasoningLevel;
-  environment?: AgentEnvironment;
-
-  state?: AgentRunState;
-  onEvent?: (event: AgentEvent) => void | Promise<void>;
-  delivery?: Delivery;
-  durability?: AgentDurability;
 };
 
 export function actorFromRun(

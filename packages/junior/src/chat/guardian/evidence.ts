@@ -1,4 +1,3 @@
-import { renderEmptyTag } from "@sentry/junior-plugin-api";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
   extractAssistantText,
@@ -7,12 +6,10 @@ import {
   isToolResultMessage,
   normalizeToolNameFromResult,
 } from "@/chat/pi/transcript";
-import {
-  estimateTextTokens,
-  textCharsForTokens,
-} from "@/chat/pi/token-estimate";
+import { estimateTextTokens } from "@/chat/pi/token-estimate";
 import type { ToolActionEvidence } from "@/chat/guardian/proposal";
 import { isInvokedSkillText } from "@/chat/skill-load";
+import { truncateToTokens } from "@/chat/pi/truncate-to-tokens";
 
 const MAX_MESSAGE_TRANSCRIPT_TOKENS = 10_000;
 const MAX_TOOL_TRANSCRIPT_TOKENS = 10_000;
@@ -24,25 +21,6 @@ type EvidenceEntry = ToolActionEvidence["entries"][number];
 
 function isToolEntry(entry: EvidenceEntry): boolean {
   return entry.role.startsWith("tool ");
-}
-
-function truncateText(text: string, maxTokens: number): string {
-  const tokenCount = estimateTextTokens(text);
-  if (tokenCount <= maxTokens) {
-    return text;
-  }
-  const maxChars = textCharsForTokens(maxTokens);
-  const omittedTokens = Math.max(1, tokenCount - maxTokens);
-  const marker = renderEmptyTag("truncated", {
-    omitted_approx_tokens: omittedTokens,
-  });
-  if (maxChars <= marker.length) {
-    return marker;
-  }
-  const availableChars = maxChars - marker.length;
-  const prefixChars = Math.floor(availableChars / 2);
-  const suffixChars = availableChars - prefixChars;
-  return `${text.slice(0, prefixChars)}${marker}${text.slice(-suffixChars)}`;
 }
 
 function serializedText(value: unknown): string {
@@ -170,7 +148,7 @@ export function buildToolActionEvidence(
   messages: readonly PiMessage[],
 ): ToolActionEvidence {
   const candidates = collectEvidenceEntries(messages).map((entry) => {
-    const text = truncateText(
+    const text = truncateToTokens(
       entry.text,
       isToolEntry(entry) ? MAX_TOOL_ENTRY_TOKENS : MAX_MESSAGE_ENTRY_TOKENS,
     );

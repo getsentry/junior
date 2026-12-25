@@ -14,12 +14,14 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "../components/ui/popover";
-import { selectTriggerClass } from "../components/ui/select";
 import { eventLabel } from "../eventLabel";
 import { cn } from "../styles";
 import { fadeTextClass } from "../textFade";
 import type { SnoozeEvents } from "./snoozeChoices";
 import { sentenceCase } from "./snoozeSentences";
+
+const selectTriggerClass =
+  "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-dashboard-border-emphasis bg-dashboard-surface-panel pr-2 pl-2.5 font-sans text-xs font-medium whitespace-nowrap text-dashboard-text-muted transition-colors outline-none select-none md:h-8 hover:border-dashboard-border-interactive hover:text-dashboard-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dashboard-focus disabled:cursor-not-allowed disabled:opacity-60 data-popup-open:text-dashboard-text [&_svg]:pointer-events-none [&_svg]:shrink-0";
 
 function eventPhrase(eventType: string, events: SnoozeEvents): string {
   return (

@@ -16,7 +16,6 @@ export function PageFrame(props: {
   back?: { label: string; to: string };
   children: ReactNode;
   documentTitle?: string;
-  icon?: ReactNode;
   phoneTitle?: string;
   returnPath?: string;
   actions?: ReactNode;
@@ -37,7 +36,6 @@ export function PageFrame(props: {
         <HeaderBar
           actions={props.actions}
           back={props.back}
-          icon={props.icon}
           title={props.title}
         />
       ) : (

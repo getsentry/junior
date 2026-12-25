@@ -3,11 +3,11 @@ import {
   getThreadTitleSourceMessage,
   normalizeThreadText,
 } from "@/threads/thread-memory";
-import { coerceThreadState } from "@/threads/thread-state";
+import { emptyThreadState } from "@/threads/thread-state";
 
 describe("conversation memory title source", () => {
   it("selects the earliest human message known for the thread", () => {
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     thread.messages = [
       {
         id: "assistant-1",
@@ -38,7 +38,7 @@ describe("conversation memory title source", () => {
   });
 
   it("ignores bot-authored user messages when choosing the title source", () => {
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     thread.messages = [
       {
         id: "bot-user-1",

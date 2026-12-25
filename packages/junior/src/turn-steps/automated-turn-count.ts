@@ -104,19 +104,6 @@ export function isAutomatedTurnSource(source: Source | undefined): boolean {
   );
 }
 
-export async function getAutomatedTurnLimitState(
-  app: Pick<BaseContext, "state">,
-  args: {
-    threadId: string;
-    state?: StateAdapter;
-  },
-): Promise<{ automatedTurns: number }> {
-  const state = args.state ?? app.state;
-  await state.connect();
-  const stored = parseState(await state.get(threadKey(args.threadId)));
-  return { automatedTurns: stored?.turnEndedAtMs.length ?? 0 };
-}
-
 export async function countAutomatedTurn(
   app: Pick<BaseContext, "state">,
   args: {
@@ -149,7 +136,7 @@ export async function countAutomatedTurn(
   });
 }
 
-export async function resetAutomatedTurnLimit(
+async function resetAutomatedTurnLimit(
   app: Pick<BaseContext, "state">,
   args: {
     threadId: string;

@@ -19,6 +19,7 @@ import {
   USER_WRITE_REQUIREMENTS,
   githubMessageSchema,
   githubRepositoryFromUrl,
+  isGitHubApiUrl,
   type GitHubGrant,
   type GitHubGrantName,
   type GitHubRepository,
@@ -51,13 +52,9 @@ function githubSmartHttpAccess(
 
 export function isGitHubGraphqlUrl(upstreamUrl: URL): boolean {
   return (
-    upstreamUrl.hostname.toLowerCase() === "api.github.com" &&
+    isGitHubApiUrl(upstreamUrl) &&
     upstreamUrl.pathname.toLowerCase().endsWith("/graphql")
   );
-}
-
-function isGitHubApiUrl(upstreamUrl: URL): boolean {
-  return upstreamUrl.hostname.toLowerCase() === "api.github.com";
 }
 
 function isGitHubAssetUploadRequest(method: string, upstreamUrl: URL): boolean {

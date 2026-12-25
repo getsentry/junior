@@ -30,7 +30,7 @@ import {
 import { syncGitHubPullRequestRequesters } from "../pull-request-requesters/code-index.js";
 import { recordGitHubPullRequestRequester } from "../pull-request-requesters/store.js";
 import { setGitHubDraftChoice } from "../pull-request-requesters/draft-choices.js";
-import { appendGitHubFooter } from "../conversation-footer.js";
+import { appendGitHubFooter, footerThreadId } from "../conversation-footer.js";
 import { pullRequestCall } from "../tool-support/guardian-call.js";
 import {
   githubApi,
@@ -117,15 +117,6 @@ const outputSchema = pluginToolOutputSchema.merge(
     target: z.literal("updatePullRequest"),
   }),
 );
-
-function nonEmptyString(value: string | undefined, name: string): string {
-  if (!value?.trim()) {
-    throw new PluginToolInputError(
-      `${name} is missing in this Turn, so the GitHub footer cannot be added. No change to the call can fix this.`,
-    );
-  }
-  return value.trim();
-}
 
 async function setPullRequestDraft(input: {
   draft: boolean;
@@ -225,7 +216,7 @@ export function createGitHubUpdatePullRequestTool(descriptionChecks = false) {
                   requester,
                   currentBody,
                 ),
-                nonEmptyString(ctx.threadId, "threadId"),
+                footerThreadId(ctx.threadId),
                 ctx.threadLink?.url,
               ),
             }

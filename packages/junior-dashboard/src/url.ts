@@ -2,11 +2,6 @@ export interface DashboardBaseURLConfig {
   baseURL?: string | undefined;
 }
 
-export interface DashboardThreadURLConfig extends DashboardBaseURLConfig {
-  basePath?: string;
-  threadId: string;
-}
-
 function withHttps(host: string): string {
   return host.startsWith("https://") || host.startsWith("http://")
     ? host

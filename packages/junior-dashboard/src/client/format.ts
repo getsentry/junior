@@ -8,15 +8,9 @@ import type {
   ThreadSummaryReport,
   ThreadUsage,
 } from "@sentry/junior/api/schema";
-import type {
-  Thread,
-  ThreadTranscript,
-  TranscriptViewMessage,
-  TranscriptViewPart,
-} from "./types";
+import type { Thread, ThreadTranscript, TranscriptViewMessage } from "./types";
 import { getDashboardAgentName } from "./agentName";
 import { personFromActor, type Person } from "./person";
-import { threadTranscriptMessages } from "./threads/eventTranscript";
 import { formatRuntime } from "./time";
 
 function parseTime(value: string | undefined): number | null {
@@ -76,10 +70,6 @@ function getUsageComponentTotal(usage: ThreadUsage): number | undefined {
   }, undefined);
 }
 
-function transcriptSource(conversation: ThreadTranscript) {
-  return threadTranscriptMessages(conversation);
-}
-
 export type TranscriptRoleKind =
   | "assistant"
   | "other"
@@ -95,45 +85,6 @@ export function transcriptRoleKind(role: string): TranscriptRoleKind {
   if (normalized.includes("tool")) return "tool";
   return "other";
 }
-
-function hasTextPart(
-  message: Pick<TranscriptViewMessage, "parts" | "role">,
-): boolean {
-  return message.parts.some((part) => {
-    if (part.type !== "text") return false;
-    if (part.redacted) return true;
-    return typeof part.text === "string" && part.text.trim().length > 0;
-  });
-}
-
-function isThreadMessage(
-  message: Pick<TranscriptViewMessage, "parts" | "role">,
-): boolean {
-  const kind = transcriptRoleKind(message.role);
-  if (kind !== "user" && kind !== "assistant") return false;
-  if (kind === "assistant") return hasTextPart(message);
-  return message.parts.length > 0;
-}
-
-export type ToolCallSummaryItem = {
-  count: number;
-  name: string;
-};
-
-export type ToolCallSummary = {
-  items: ToolCallSummaryItem[];
-  total: number;
-};
-
-export type MessageSummaryItem = {
-  author: string;
-  bytes: number;
-};
-
-export type MessageSummary = {
-  items: MessageSummaryItem[];
-  total: number;
-};
 
 export function transcriptMessageActor(
   conversation: ThreadTranscript,
@@ -174,31 +125,6 @@ export function transcriptMessageActorLabel(
   if (kind === "system") return "System";
   if (kind === "tool") return "Tool";
   return message.role || "Unknown";
-}
-
-function transcriptPartBytes(part: TranscriptViewPart): number {
-  return part.type === "text" && part.text
-    ? new TextEncoder().encode(part.text).byteLength
-    : 0;
-}
-
-export function summarizeMessages(
-  conversation: ThreadTranscript,
-): MessageSummary {
-  const items: MessageSummaryItem[] = [];
-
-  for (const message of transcriptSource(conversation)) {
-    if (!isThreadMessage(message)) continue;
-    items.push({
-      author: transcriptMessageActorLabel(conversation, message),
-      bytes: message.parts.reduce(
-        (sum, part) => sum + transcriptPartBytes(part),
-        0,
-      ),
-    });
-  }
-
-  return { items, total: items.length };
 }
 
 export function formatCompactNumber(value: number | undefined): string {
@@ -365,10 +291,6 @@ export function formatCostBreakdown(
   }).format(summary.total);
 }
 
-export function formatCostTotal(usage: ThreadUsage | undefined): string {
-  return formatCostSummary(summarizeCost(usage));
-}
-
 export function totalThreadCost(
   summary: CostUsageSummary | undefined,
   auxiliaryCosts: ThreadAuxiliaryCosts | undefined,
@@ -420,22 +342,6 @@ export function actorLabel(
   const fullName = actor?.fullName?.trim() || undefined;
   const slackUserName = actor?.slackUserName?.trim() || undefined;
   return email ?? fullName ?? slackUserName ?? actor?.slackUserId;
-}
-
-export function threadActorLabel(
-  conversation: Thread | undefined,
-): string | undefined {
-  return actorLabel(conversation?.actorIdentity);
-}
-
-export function threadIdentityMeta(
-  conversation: Thread | undefined,
-  threadId: string | undefined,
-): string {
-  const id = threadId ?? conversation?.id;
-  const actor = threadActorLabel(conversation);
-  if (!id) return actor ?? "";
-  return actor ? `${actor} · ${id}` : id;
 }
 
 export function slackLocationLabel(

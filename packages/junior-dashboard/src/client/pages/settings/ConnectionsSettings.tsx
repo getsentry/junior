@@ -14,7 +14,7 @@ import { Button } from "../../components/ui/button";
 import { StableLabel } from "../../components/ui/stable-label";
 import { InlineError } from "../../components/InlineError";
 import { Card } from "../../components/layout/Card";
-import { SettingsSection } from "./SettingsPageLayout";
+import { SettingsSection } from "./SettingsSection";
 import { OutboundLink } from "../../components/OutboundLink";
 
 type Connection = z.infer<typeof connectionSchema>;

@@ -619,20 +619,3 @@ export function showsAgentsInstructions(
     visible.text === instructions.text
   );
 }
-
-export function renderAgentsInstructionsForPrompt(
-  history: PiMessage[],
-  instructions: RepositoryInstructions,
-): string | undefined {
-  const visible = findVisibleAgentsInstructions(history);
-  if (showsAgentsInstructions(visible, instructions)) {
-    return undefined;
-  }
-  return renderAgentsInstructions({
-    directory: instructions.directory,
-    text:
-      visible?.active === true
-        ? `${AGENTS_REPLACEMENT_NOTICE}\n\n${instructions.text}`
-        : instructions.text,
-  });
-}

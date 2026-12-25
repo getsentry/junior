@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { withRequestedMailbox } from "../harness";
 import { longPress } from "../long-press";
-import { viewAsParticipant } from "./conversationMenu";
+import { viewAsParticipant } from "../conversationMenu";
 import { expect, test } from "../test";
 import { mobile, screenshot } from "../screenshot";
 

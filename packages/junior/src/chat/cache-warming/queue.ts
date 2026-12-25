@@ -81,7 +81,6 @@ export async function sendCacheWarmup(
 function logCacheWarmupRejected(
   reason: string,
   metadata: QueueMessageMetadata,
-  error?: unknown,
 ): void {
   logWarn("cache_warming.queue_message.rejected", {
     "app.queue.consumer_group": metadata.consumerGroup,
@@ -89,9 +88,6 @@ function logCacheWarmupRejected(
     "app.queue.message_id": metadata.messageId,
     "app.queue.reject_reason": reason,
     "app.queue.topic_name": metadata.topicName,
-    ...(error instanceof Error
-      ? { "exception.message": error.message }
-      : undefined),
   });
 }
 

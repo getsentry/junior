@@ -18,7 +18,7 @@ import {
   scheduleThreadTitle,
   settleThreadTitleWork,
 } from "@/turn-steps/thread-title";
-import { coerceThreadState } from "@/threads/thread-state";
+import { emptyThreadState } from "@/threads/thread-state";
 import type { EngineContext } from "@/core/engine-context";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { logException, withLogContext } from "@/chat/logging";
@@ -97,7 +97,7 @@ async function runEndedTurnTasks(
   turn: TurnRecord,
   deps: TurnEndDeps,
 ): Promise<void> {
-  const thread = coerceThreadState(undefined);
+  const thread = emptyThreadState();
   await hydrateThreadMessages(app, {
     conversation: thread,
     threadId: turn.threadId,
@@ -121,7 +121,7 @@ async function runEndedTurnTasks(
 async function saveMentionedNames(
   app: EngineAppContext,
   threadId: string,
-  thread: ReturnType<typeof coerceThreadState>,
+  thread: ReturnType<typeof emptyThreadState>,
   { saveSlackUserNames }: TurnEndDeps,
 ): Promise<void> {
   const userIds = thread.messages.flatMap((message) =>

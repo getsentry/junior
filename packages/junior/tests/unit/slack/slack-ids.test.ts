@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  isSlackTeamId,
   parseSlackChannelId,
   parseSlackChannelReferenceId,
   parseSlackTeamId,
@@ -44,10 +43,5 @@ describe("slack ids", () => {
     expect(parseSlackUserId("W123")).toBe("W123");
     expect(parseSlackTeamId("C123")).toBeUndefined();
     expect(parseSlackUserId("unknown")).toBeUndefined();
-  });
-
-  it("keeps exact guard behavior for persisted ids", () => {
-    expect(isSlackTeamId("T123")).toBe(true);
-    expect(isSlackTeamId(" T123 ")).toBe(false);
   });
 });

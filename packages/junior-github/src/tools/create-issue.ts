@@ -1,7 +1,6 @@
 import { githubAnnotatedObject } from "../annotations.js";
 import {
   definePluginTool,
-  EgressAuthRequired,
   PluginToolInputError,
   subscribableResourceSchema,
   type SubscribableResource,
@@ -29,6 +28,11 @@ import {
   parseRepo,
   repoPath,
 } from "../tool-support/github-api.js";
+import {
+  isEgressAuthRequired,
+  nonEmptyString,
+  runtimeId,
+} from "../tool-support/tool-input.js";
 const GITHUB_ISSUE_CREATE_IDEMPOTENCY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const GITHUB_ISSUE_CREATE_LOCK_TTL_MS = 60_000;
 
@@ -192,24 +196,6 @@ function parseCreateIssueInput(input: unknown): CreateGitHubIssueInput {
   }
 }
 
-function nonEmptyString(value: string | undefined, name: string): string {
-  if (!value?.trim()) {
-    throw new PluginToolInputError(
-      `${name} must not be empty. Set it and call the tool again.`,
-    );
-  }
-  return value.trim();
-}
-
-function runtimeId(value: string | undefined, name: string): string {
-  if (!value?.trim()) {
-    throw new PluginToolInputError(
-      `${name} is missing in this Turn. No change to the call can fix this.`,
-    );
-  }
-  return value.trim();
-}
-
 function createIssueState(value: unknown): CreateIssueState | undefined {
   if (value === undefined) {
     return undefined;
@@ -221,13 +207,6 @@ function createIssueState(value: unknown): CreateIssueState | undefined {
       cause: error,
     });
   }
-}
-
-function isEgressAuthRequired(error: unknown): boolean {
-  return (
-    error instanceof EgressAuthRequired ||
-    (error instanceof Error && error.name === "EgressAuthRequired")
-  );
 }
 
 function isDefinitiveGitHubIssueCreateRejection(

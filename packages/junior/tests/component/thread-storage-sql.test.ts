@@ -11,7 +11,7 @@ import {
   hydrateThreadMessages,
   persistThreadMessageWindow,
 } from "@/threads/messages";
-import { coerceThreadState } from "@/threads/thread-state";
+import { emptyThreadState } from "@/threads/thread-state";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import {
@@ -857,7 +857,7 @@ INSERT INTO junior_thread_events (
         createdAtMs: index + 1,
       })),
     );
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     await hydrateThreadMessages(testApp(), {
       conversation: thread,
       threadId: THREAD_ID,
@@ -888,7 +888,7 @@ INSERT INTO junior_thread_events (
       threadId: THREAD_ID,
       historyFromSeq: thread.historyFromSeq!,
     });
-    const reloaded = coerceThreadState({});
+    const reloaded = emptyThreadState();
     await hydrateThreadMessages(testApp(), {
       conversation: reloaded,
       threadId: THREAD_ID,

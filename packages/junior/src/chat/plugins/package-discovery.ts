@@ -1,6 +1,8 @@
 import path from "node:path";
-import { discoverNodeModulesDirs, isDirectory, isFile } from "@/chat/discovery";
+import { discoverNodeModulesDirs } from "@/chat/discovery";
 import {
+  isDirectory,
+  isFile,
   isValidPackageName,
   resolvePackageLocation,
 } from "@/package-resolution";

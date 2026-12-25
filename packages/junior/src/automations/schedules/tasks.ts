@@ -130,9 +130,9 @@ export async function readScheduledAutomation(
   return rows[0] ? parseScheduledAutomationRow(rows[0]) : undefined;
 }
 
-async function readListedScheduledAutomations(
+export async function listScheduledAutomationsForTeam(
   db: JuniorDatabase,
-  teamId?: string,
+  teamId: string,
 ): Promise<ScheduledAutomation[]> {
   const rows = await db
     .select()
@@ -141,26 +141,13 @@ async function readListedScheduledAutomations(
       and(
         eq(juniorAutomations.kind, "scheduled"),
         ne(juniorAutomations.status, "deleted"),
-        teamId === undefined ? undefined : eq(juniorAutomations.teamId, teamId),
+        eq(juniorAutomations.teamId, teamId),
       ),
     )
     .orderBy(asc(juniorAutomations.createdAtMs), asc(juniorAutomations.id));
   return rows
     .map(parseScheduledAutomationRow)
     .filter(isListedScheduledAutomation);
-}
-
-export async function listScheduledAutomations(
-  db: JuniorDatabase,
-): Promise<ScheduledAutomation[]> {
-  return await readListedScheduledAutomations(db);
-}
-
-export async function listScheduledAutomationsForTeam(
-  db: JuniorDatabase,
-  teamId: string,
-): Promise<ScheduledAutomation[]> {
-  return await readListedScheduledAutomations(db, teamId);
 }
 
 async function writeScheduledAutomation(

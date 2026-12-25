@@ -221,6 +221,14 @@ export function formatDuration(
   return durationFormat.format(duration);
 }
 
+export function formatThreadsRuntime(
+  durationMs: number,
+  threads: number,
+): string {
+  if (durationMs <= 0 && threads > 0) return "unknown";
+  return formatDuration(durationMs);
+}
+
 export function formatRuntime(durationMs: number | undefined): string {
   return durationMs !== undefined && durationMs >= 1
     ? formatDuration(durationMs)

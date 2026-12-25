@@ -6,10 +6,7 @@ import { renderTag } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
-import type {
-  ImageGenerateToolDeps,
-  ToolHooks,
-} from "@/chat/tool-runtime/types";
+import type { ToolHooks } from "@/chat/tool-runtime/types";
 import {
   completeText,
   generateImages,
@@ -184,7 +181,7 @@ export function createImageGenerateTool(
     modelCost: ThreadModelCost;
     sandbox: SandboxWorkspace;
   },
-  deps: ImageGenerateToolDeps = {},
+  deps: { fetch?: typeof fetch } = {},
 ) {
   return zodTool({
     exposure: "deferred",

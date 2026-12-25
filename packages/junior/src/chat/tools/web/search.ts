@@ -5,7 +5,6 @@ import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { searchWeb, type ThreadModelCost } from "@/chat/core-model";
 import { withTimeout } from "@/chat/tool-support/web/network";
-import type { WebSearchToolDeps } from "@/chat/tool-runtime/types";
 
 const SEARCH_TIMEOUT_MS = 60_000;
 const MAX_RESULTS = 5;
@@ -72,15 +71,10 @@ export function createWebSearchTool(
   app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   modelId: string,
   cost: ThreadModelCost,
-  override?: WebSearchToolDeps,
 ) {
   return zodTool({
     ...webSearchToolDefinition,
     execute: async ({ query, max_results }) => {
-      if (override?.execute) {
-        return override.execute({ query, max_results });
-      }
-
       const maxResults = max_results ?? 3;
       const controller = new AbortController();
       const { outputs } = await withTimeout(

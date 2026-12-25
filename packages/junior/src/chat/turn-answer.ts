@@ -24,7 +24,7 @@ export function isAnswerToolName(name: string): boolean {
 
 export type Reply = { text: string; toolCallId: string };
 
-export type TurnAnswer =
+type TurnAnswer =
   | { reply: Reply }
   | { noReply: NoReply }
   | { blocked: BlockedReport };

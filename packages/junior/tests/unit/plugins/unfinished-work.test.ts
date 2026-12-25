@@ -1,10 +1,6 @@
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
-import {
-  isThreadWorkDone,
-  listThreadWork,
-  listUnfinishedWork,
-} from "@/threads/unfinished-work";
+import { isThreadWorkDone, listThreadWork } from "@/threads/unfinished-work";
 import { createTestAppContext } from "../../fixtures/app-context";
 import { useDatabase } from "../../fixtures/sql";
 
@@ -71,14 +67,6 @@ describe("plugin unfinished work", () => {
       },
       unfinishedIds: ["conversation-a", "conversation-b"],
     });
-    await expect(
-      listUnfinishedWork(app, [
-        "conversation-a",
-        "conversation-b",
-        "conversation-c",
-        "conversation-finished",
-      ]),
-    ).resolves.toEqual(["conversation-a", "conversation-b"]);
   });
 
   it("keeps successful plugin signals when one plugin fails", async () => {

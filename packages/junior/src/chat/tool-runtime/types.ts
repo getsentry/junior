@@ -35,7 +35,6 @@ import type {
 } from "@/chat/tool-runtime/agent-tools";
 import type { Skill, SkillMetadata } from "@/chat/skill-types";
 import type { ToolRegistry } from "@/chat/tool-support/definition";
-import type { JuniorToolOutput } from "@/chat/tool-support/structured-result";
 import type { WebActor, LocalActor, Actor, SlackActor } from "@/chat/actor";
 import type { SlackActionToken } from "@/chat/slack-format/action-token";
 import type { GeneratedFileRef } from "@/chat/sandbox/file-uploads";
@@ -45,35 +44,11 @@ import type { ThreadPrivacy } from "@/records/thread-values";
 import type { LocationConfigurationService } from "@/chat/configuration/types";
 import type { WatchCreator } from "@/chat/events/watch-creator";
 
-export interface ImageGenerateToolDeps {
-  fetch?: typeof fetch;
-}
-
-export interface WebFetchToolDeps {
-  execute?: (input: {
-    url: string;
-  }) => Promise<JuniorToolOutput> | JuniorToolOutput;
-}
-
-export interface WebSearchToolDeps {
-  execute?: (input: {
-    query: string;
-    max_results?: number | undefined;
-  }) => Promise<JuniorToolOutput> | JuniorToolOutput;
-}
-
 export interface ToolHooks {
   writeGeneratedFiles?: (
     files: FileUpload[],
   ) => GeneratedFileRef[] | Promise<GeneratedFileRef[]>;
   onSkillLoaded?: (skill: Skill) => void | Promise<void>;
-  toolOverrides?:
-    | {
-        imageGenerate?: ImageGenerateToolDeps;
-        webFetch?: WebFetchToolDeps;
-        webSearch?: WebSearchToolDeps;
-      }
-    | undefined;
 }
 
 interface BaseToolRuntimeContext<TApp> {

@@ -57,7 +57,6 @@
   "packages/junior/src/chat/dispatches/store.ts": 2,
   "packages/junior/src/threads/agent-types.ts": 1,
   "packages/junior/src/chat/child-agents/root-thread.ts": 1,
-  "packages/junior/src/chat/agent/prompt.ts": 8,
   "packages/junior/src/chat/agent/sandbox.ts": 2,
   "packages/junior/src/chat/files/store.ts": 1,
   "packages/junior/src/chat/attachments/storage.ts": 1,

@@ -4,6 +4,7 @@ import {
   interceptTestGitHubGitHttp,
   resetTestGitHubGitFixture,
 } from "./github-git";
+import { json, text } from "./responses";
 
 const GITHUB_API_HOST = "api.github.com";
 
@@ -46,29 +47,6 @@ function base64Url(input: string): string {
     .replace(/=/g, "")
     .replace(/\+/g, "-")
     .replace(/\//g, "_");
-}
-
-function headersWithContentType(
-  init: ResponseInit | undefined,
-  contentType: string,
-): Headers {
-  const headers = new Headers(init?.headers);
-  if (!headers.has("content-type")) headers.set("content-type", contentType);
-  return headers;
-}
-
-function json(value: unknown, init?: ResponseInit): Response {
-  return Response.json(value, {
-    ...init,
-    headers: headersWithContentType(init, "application/json; charset=utf-8"),
-  });
-}
-
-function text(value: string, init?: ResponseInit): Response {
-  return new Response(value, {
-    ...init,
-    headers: headersWithContentType(init, "text/plain; charset=utf-8"),
-  });
 }
 
 function repoFromPath(pathname: string): string | undefined {

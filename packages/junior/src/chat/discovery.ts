@@ -1,42 +1,13 @@
-import fs, { statSync } from "node:fs";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolvePackageDir } from "@/package-resolution";
+import {
+  isDirectory,
+  isFile,
+  resolvePackageDir,
+  uniqueResolvedPathsInOrder,
+} from "@/package-resolution";
 import type { AppPaths, JuniorAppPaths } from "@/base-context";
-
-export function isDirectory(targetPath: string): boolean {
-  try {
-    return statSync(targetPath).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-export function isFile(targetPath: string): boolean {
-  try {
-    return statSync(targetPath).isFile();
-  } catch {
-    return false;
-  }
-}
-
-function normalizePath(targetPath: string): string {
-  return path.resolve(targetPath);
-}
-
-function uniqueResolvedPathsInOrder(values: string[]): string[] {
-  const seen = new Set<string>();
-  const resolved: string[] = [];
-  for (const value of values) {
-    const normalized = normalizePath(value);
-    if (seen.has(normalized)) {
-      continue;
-    }
-    seen.add(normalized);
-    resolved.push(normalized);
-  }
-  return resolved;
-}
 
 function isNodeModulesPath(candidatePath: string): boolean {
   return path.basename(candidatePath) === "node_modules";
@@ -80,7 +51,7 @@ function listInstalledPackageNodeModulesDirs(): string[] {
 }
 
 function listCwdAncestorNodeModulesDirs(cwd: string): string[] {
-  const resolvedCwd = normalizePath(cwd);
+  const resolvedCwd = path.resolve(cwd);
   const dirs: string[] = [];
   let current = resolvedCwd;
 

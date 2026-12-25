@@ -232,7 +232,7 @@ function hasRequiredOAuthScope(
   return required.every((scope) => stored.has(scope));
 }
 
-function isGitHubApiUrl(upstreamUrl: URL): boolean {
+export function isGitHubApiUrl(upstreamUrl: URL): boolean {
   return upstreamUrl.hostname.toLowerCase() === "api.github.com";
 }
 

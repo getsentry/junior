@@ -23,8 +23,6 @@ export const juniorToolOutputSchema = z
   })
   .passthrough();
 
-export type JuniorToolOutput = z.output<typeof juniorToolOutputSchema>;
-
 export interface JuniorToolOutputEnvelope<TDetails = unknown> {
   content: [TextContent, ...(TextContent | ImageContent)[]];
   details: TDetails;

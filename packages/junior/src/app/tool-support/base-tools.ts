@@ -87,13 +87,8 @@ export const baseTools = toolTable({
   writeFile: staticTool(writeFileToolDefinition, () => createWriteFileTool()),
   webSearch: staticTool(
     webSearchToolDefinition,
-    ({ context: { app }, hooks, modelCost }) =>
-      createWebSearchTool(
-        app,
-        app.config.bot.webSearchModelId,
-        modelCost,
-        hooks.toolOverrides?.webSearch,
-      ),
+    ({ context: { app }, modelCost }) =>
+      createWebSearchTool(app, app.config.bot.webSearchModelId, modelCost),
   ),
   webFetch: staticTool(
     webFetchToolDefinition,

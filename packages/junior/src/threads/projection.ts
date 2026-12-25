@@ -11,7 +11,6 @@ import type {
   AuthorizationKind,
   ThreadEvent,
   ThreadEventData,
-  ThreadEventStore,
 } from "@/threads/history";
 import { authenticationLinkedEvent } from "@/threads/structured-events";
 import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
@@ -258,7 +257,6 @@ export async function commitMessages(
       turnId: string;
     };
     executor?: JuniorSqlDatabase;
-    storedProjection?: StoredProjection;
   },
 ): Promise<{
   committedSeq: number;
@@ -275,44 +273,14 @@ export async function commitMessages(
   );
 }
 
-async function loadCurrentProjection(
-  eventStore: ThreadEventStore,
-  threadId: string,
-  base: StoredProjection | undefined,
-): Promise<StoredProjection> {
-  if (base) {
-    const later = await eventStore.loadEventsAfter(threadId, base.throughSeq);
-    if (
-      later.every(
-        (event) =>
-          event.historyVersion === base.historyVersion &&
-          event.data.type !== "history_base",
-      )
-    ) {
-      const tail = projectThreadEvents(later);
-      return {
-        messages: [...base.messages, ...tail.messages],
-        provenance: [...base.provenance, ...tail.provenance],
-        seqs: [...base.seqs, ...tail.seqs],
-        replacementSeq: tail.replacementSeq ?? base.replacementSeq,
-        historyVersion: base.historyVersion,
-        throughSeq: later.at(-1)?.seq ?? base.throughSeq,
-      };
-    }
-  }
-  return storedProjection(await eventStore.loadCurrentHistory(threadId));
-}
-
 async function commitMessagesLocked(
   args: Parameters<typeof commitMessages>[1],
   executor: JuniorSqlDatabase,
   state: StateAdapter,
 ): ReturnType<typeof commitMessages> {
   const eventStore = createSqlThreadEventStore(executor, state);
-  const current = await loadCurrentProjection(
-    eventStore,
-    args.threadId,
-    args.storedProjection,
+  const current = storedProjection(
+    await eventStore.loadCurrentHistory(args.threadId),
   );
   const nextLocalMessages = args.messages.map(normalizeDurableMessage);
   const matchingPrefix = countDurablePrefix(

@@ -7,7 +7,6 @@ import {
   CostMetric,
   DurationMetric,
   TokenMetric,
-  ToolCallsMetric,
 } from "../src/client/threads/TelemetryMetrics";
 import { renderInDocument } from "./render-in-document";
 
@@ -287,15 +286,6 @@ describe("TokenMetric", () => {
     expect(tokenHtml).toContain("1.6k tokens");
     expect(text(tokenHtml)).toContain("grok-4-5 in progress 1.6k");
     expect(tokenHtml).toMatch(shimmerClass);
-
-    const toolHtml = await hoverMetric(
-      <ToolCallsMetric
-        live
-        summary={{ items: [{ count: 2, name: "bash" }], total: 2 }}
-      />,
-    );
-    expect(toolHtml).toContain("2 tool calls");
-    expect(toolHtml).toMatch(shimmerClass);
 
     const durationHtml = await hoverMetric(<DurationMetric label="31s" />);
     expect(durationHtml).toContain("31s");

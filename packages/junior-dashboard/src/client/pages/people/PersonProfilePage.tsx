@@ -35,14 +35,9 @@ import { StatCard } from "../../components/metrics/StatCard";
 import { formatCompactNumber } from "../../format";
 import { ProfileCodeActivity } from "./ProfileCodeActivity";
 import { ProfilePluginReports } from "./ProfilePluginReports";
-import { formatDuration } from "../../time";
+import { formatThreadsRuntime } from "../../time";
 import { NAV_PAGES, PROFILE_RANGE_PARAM } from "../../navPages";
 import { useSearchParamEnum } from "../../searchParams";
-
-function runtimeLabel(durationMs: number, conversations: number): string {
-  if (durationMs <= 0 && conversations > 0) return "unknown";
-  return formatDuration(durationMs);
-}
 
 const RANGES: TimeRangeDays[] = [1, 7, 30, 90];
 const RANGE_PARAMS = RANGES.map(timeRangeLabel);
@@ -242,7 +237,7 @@ function LeaderboardSection(props: {
                 {item.label}
               </div>
               <div className="mt-1 truncate font-mono text-xs leading-tight text-dashboard-text-muted">
-                {runtimeLabel(item.durationMs, item.threads)}
+                {formatThreadsRuntime(item.durationMs, item.threads)}
                 {item.tokens
                   ? ` / ${formatCompactNumber(item.tokens)} tokens`
                   : ""}

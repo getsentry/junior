@@ -18,7 +18,6 @@ import {
   markScheduledRunFailed,
 } from "@/automations/schedules/runs";
 import {
-  listScheduledAutomations as listStoredTasks,
   listScheduledAutomationsForTeam as listStoredTasksForTeam,
   readScheduledAutomation as readStoredTask,
   saveScheduledAutomation,
@@ -235,10 +234,6 @@ async function readScheduledAutomation(id: string) {
 
 async function listScheduledAutomationsForTeam(teamId: string) {
   return await listStoredTasksForTeam(schedulerDb(), teamId);
-}
-
-async function listScheduledAutomations() {
-  return await listStoredTasks(schedulerDb());
 }
 
 async function initializeSchedulerSqlStore(app: AppContext): Promise<void> {
@@ -632,7 +627,7 @@ describe("Scheduled automation tools", () => {
 
   it("rejects invalid scheduled automation routing context at the store boundary", async () => {
     await createTask(testApp());
-    const task = (await listScheduledAutomations()).at(0);
+    const task = (await listScheduledAutomationsForTeam(TEST_TEAM_ID)).at(0);
     if (!task) {
       throw new Error("Expected scheduled automation to be created");
     }

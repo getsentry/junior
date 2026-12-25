@@ -7,8 +7,6 @@ import {
   threadDetailReportSchema,
   threadFeedQuerySchema,
   threadFeedSchema,
-  threadOutlineSchema,
-  inboxItemCountSchema,
   objectLinksReportSchema,
   spaceListSchema,
   type CodePersonReport,
@@ -99,27 +97,12 @@ export async function mockCodeRepository(
   return codeRepositoryReportSchema.parse(report);
 }
 
-export async function mockInboxItemCount(
-  route: Route,
-): Promise<z.output<typeof inboxItemCountSchema>> {
-  const query = Object.fromEntries(new URL(route.request().url()).searchParams);
-  return inboxItemCountSchema.parse(
-    (await mockReports()).inboxItemCount(query),
-  );
-}
-
 export async function mockServerSearchRows() {
   return (await mockReports()).searchRows();
 }
 
 export async function mockNotificationSettings() {
   return (await mockReports()).notificationSettings();
-}
-
-export async function mockThreadOutline(threadId: string) {
-  const outline = (await mockReports()).threadOutline(threadId);
-  if (!outline) throw new Error(`No mock Conversation ${threadId}`);
-  return threadOutlineSchema.parse(outline);
 }
 
 export async function mockSpaceList(

@@ -138,16 +138,3 @@ export function tool<TInputSchema extends TSchema>(
 export function disabledToolMessage(toolName: string, reason: string): string {
   return `${toolName} is disabled in this Turn. ${reason} Do not call it again in this Turn.`;
 }
-
-export function disableTools(
-  tools: ToolRegistry,
-  reason: string | undefined,
-): ToolRegistry {
-  if (!reason) return tools;
-  return Object.fromEntries(
-    Object.entries(tools).map(([name, tool]) => [
-      name,
-      { ...tool, disabledReason: reason },
-    ]),
-  );
-}

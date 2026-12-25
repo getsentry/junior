@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { buildThreadContext } from "@/turn-steps/thread-context-text";
-import { coerceThreadState } from "@/threads/thread-state";
+import { emptyThreadState } from "@/threads/thread-state";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();
 
 describe("buildConversationContext", () => {
   it("returns undefined for an empty conversation", () => {
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     expect(
       buildThreadContext(thread, {
         assistantName: testApp().config.bot.name,
@@ -16,7 +16,7 @@ describe("buildConversationContext", () => {
   });
 
   it("returns undefined when the only message is excluded via excludeMessageIds", () => {
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     thread.messages = [
       {
         id: "msg-1",
@@ -35,7 +35,7 @@ describe("buildConversationContext", () => {
   });
 
   it("omits the excluded message but keeps prior messages in the transcript", () => {
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     thread.messages = [
       {
         id: "msg-1",
@@ -61,7 +61,7 @@ describe("buildConversationContext", () => {
   });
 
   it("without history, points to older Messages that trimming dropped", () => {
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     thread.historyFromSeq = 40;
     thread.messages = [
       {
@@ -82,7 +82,7 @@ describe("buildConversationContext", () => {
   });
 
   it("with history, shows only untagged messages saved after the cursor", () => {
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     const author = { isBot: false, userId: "U1", userName: "alice" };
     thread.messages = [
       {
@@ -153,7 +153,7 @@ describe("buildConversationContext", () => {
   });
 
   it("keeps the newest messages under the size cap and points to the rest", () => {
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     thread.messages = Array.from({ length: 40 }, (_, index) => ({
       id: `msg-${index}`,
       role: "user" as const,
@@ -175,7 +175,7 @@ describe("buildConversationContext", () => {
   });
 
   it("leaves out Inbox item takes and dismisses, which are not decisions", () => {
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     thread.messages = (["taken", "dismissed", "submitted"] as const).map(
       (kind, index) => ({
         id: `msg-${kind}`,
@@ -197,7 +197,7 @@ describe("buildConversationContext", () => {
   });
 
   it("does not render raw Slack ids as author display names", () => {
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     thread.messages = [
       {
         id: "msg-1",
@@ -224,7 +224,7 @@ describe("buildConversationContext", () => {
   });
 
   it("keeps multiline messages compact in model context", () => {
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     thread.messages = [
       {
         id: "msg-1",
@@ -242,7 +242,7 @@ describe("buildConversationContext", () => {
   });
 
   it("caps a Message by its compact text", () => {
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     const text = "ab\n\n\n".repeat(1_800);
     thread.messages = [
       { id: "msg-1", role: "assistant", text, createdAtMs: 1000 },
@@ -256,7 +256,7 @@ describe("buildConversationContext", () => {
   });
 
   it("escapes ambient message bodies so tag text cannot close the envelope", () => {
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     thread.messages = [
       {
         id: "msg-1",
@@ -283,7 +283,7 @@ describe("buildConversationContext", () => {
   });
 
   it("escapes the skip-marker suffix so tag text cannot close the envelope", () => {
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     thread.messages = [
       {
         id: "msg-1",
@@ -325,7 +325,7 @@ describe("buildConversationContext", () => {
       (_, index) => `${index}: ${paragraph.repeat(8)}`,
     ).join("\n\n");
     expect(text.length).toBeGreaterThan(4_000);
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     thread.messages = [
       {
         id: "msg-1",
@@ -345,7 +345,7 @@ describe("buildConversationContext", () => {
   });
 
   it("cuts a message over the per-message cap and says how to read it", () => {
-    const thread = coerceThreadState({});
+    const thread = emptyThreadState();
     thread.messages = [
       {
         id: "msg-1",

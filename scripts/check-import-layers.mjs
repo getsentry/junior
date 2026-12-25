@@ -28,7 +28,6 @@ const LAYERS = {
     "core",
     "db",
     "deployment.ts",
-    "env",
     "fan-out.ts",
     "net",
     "questions",

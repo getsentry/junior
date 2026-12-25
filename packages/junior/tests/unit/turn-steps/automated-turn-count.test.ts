@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   countAutomatedTurn,
-  getAutomatedTurnLimitState,
   isAutomatedTurnSource,
   recordFinishedTurnForAutomatedLimit,
-  resetAutomatedTurnLimit,
 } from "@/turn-steps/automated-turn-count";
 import { useAppContext } from "../../fixtures/app-context";
 
@@ -102,12 +100,6 @@ describe("automated turn limit", () => {
         source: { kind: "event_automation" },
       }),
     ).resolves.toEqual({ automatedTurns: 1, reached: false });
-
-    await expect(
-      getAutomatedTurnLimitState(testApp(), { threadId }),
-    ).resolves.toMatchObject({ automatedTurns: 1 });
-
-    await resetAutomatedTurnLimit(testApp(), { threadId });
   });
 
   it("keeps separate conversations independent", async () => {
@@ -123,10 +115,11 @@ describe("automated turn limit", () => {
     }
 
     await expect(
-      getAutomatedTurnLimitState(testApp(), { threadId: first }),
-    ).resolves.toMatchObject({ automatedTurns: 3 });
-    await expect(
-      getAutomatedTurnLimitState(testApp(), { threadId: second }),
-    ).resolves.toEqual({ automatedTurns: 0 });
+      countAutomatedTurn(testApp(), {
+        threadId: second,
+        limit: { maxTurns: 3, windowMs: HOUR_MS },
+        nowMs: 1_003,
+      }),
+    ).resolves.toEqual({ automatedTurns: 1, reached: false });
   });
 });

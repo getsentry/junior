@@ -1,4 +1,4 @@
-import { threadMenuRow } from "./conversationMenu";
+import { threadMenuRow } from "../conversationMenu";
 import type { Page } from "@playwright/test";
 import { readClipboard } from "../clipboard";
 import { waitForOutlineRead } from "../harness";

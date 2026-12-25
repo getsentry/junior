@@ -17,32 +17,6 @@ import type {
   SkillReport,
 } from "./reporting-schema";
 
-export {
-  healthReportSchema,
-  pluginOperationalReportFeedSchema,
-  pluginOperationalReportSchema,
-  pluginPackageContentItemReportSchema,
-  pluginPackageContentReportSchema,
-  pluginSchema,
-  pluginsSchema,
-  runtimeInfoReportSchema,
-  skillReportSchema,
-  skillReportsSchema,
-} from "./reporting-schema";
-export { readHealthReport } from "./handlers/health";
-export type {
-  HealthReport,
-  PluginOperationalReport,
-  PluginOperationalReportFeed,
-  PluginPackageContentItemReport,
-  PluginPackageContentReport,
-  Plugin,
-  Plugins,
-  RuntimeInfoReport,
-  SkillReport,
-  SkillReports,
-} from "./reporting-schema";
-
 function readDescriptionText(home: string): string | undefined {
   try {
     const raw = readFileSync(path.join(home, "DESCRIPTION.md"), "utf8").trim();

@@ -41,8 +41,6 @@ function expectFenced(text: string, tag: string): void {
 
 function threadWith(text: string): ThreadState {
   return {
-    schemaVersion: 1,
-    processing: {},
     messages: [
       {
         id: "m1",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { McpToolError } from "@/chat/mcp/errors";
+import { OAuthProviderError } from "@/chat/oauth-response";
 import { ModelRequestError, type ModelFailure } from "@/core/model/failure";
 import { TurnFailedError } from "@/core/turn/failure";
 import { reportStepFailure } from "@/turn-steps/step-telemetry";
@@ -157,6 +158,36 @@ describe("the host's names for core's failure reports", () => {
       "error.type": "Error",
     });
     expect(events.map((event) => event.event_id)).toEqual([reference]);
+  });
+
+  it("reports only safe OAuth provider diagnostics", () => {
+    const safeAttributes = {
+      "app.credential.provider": "sentry",
+      "app.oauth.error.phase": "token_refresh",
+      "http.response.status_code": 503,
+      "server.address": "sentry.io",
+    };
+
+    reportStepFailure(
+      {
+        kind: "tool_failed",
+        error: new OAuthProviderError({
+          phase: "token_refresh",
+          provider: "sentry",
+          resourceHost: "sentry.io",
+          status: 503,
+        }),
+        toolName: "bash",
+        callId: "call-1",
+      },
+      BOT,
+    );
+
+    expect(recordNamed("agent.tool_call.failed")?.attributes).toMatchObject({
+      ...safeAttributes,
+      "exception.message": "OAuth provider token refresh failed",
+    });
+    expect(events[0]?.extra).toEqual(expect.objectContaining(safeAttributes));
   });
 
   it("does not report an expected tool failure", () => {

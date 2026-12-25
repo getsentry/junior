@@ -30,7 +30,7 @@ function stripTrailingSlashes(value: string): string {
   return end === value.length ? value : value.slice(0, end);
 }
 
-function normalizeDashboardPath(
+export function normalizeDashboardPath(
   path: string | undefined,
   fallback: string,
 ): string {

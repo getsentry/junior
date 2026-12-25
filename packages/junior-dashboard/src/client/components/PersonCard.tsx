@@ -4,7 +4,6 @@ import {
   type PersonCardReport,
 } from "@sentry/junior/api/schema";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { threadPath } from "../threads/threadRoutes";
@@ -140,7 +139,7 @@ function PersonActivity(props: { activity: PersonCardReport["activity"] }) {
   );
 }
 
-export function PersonCard(props: { actions?: ReactNode; person: Person }) {
+export function PersonCard(props: { person: Person }) {
   const email = props.person.email?.toLowerCase();
   const { data, isError, isPending } = useQuery({
     queryKey: ["person-card", email],
@@ -172,9 +171,6 @@ export function PersonCard(props: { actions?: ReactNode; person: Person }) {
             <MergedChanges changes={data.mergedChanges} />
             <PersonActivity activity={data.activity} />
           </>
-        ) : null}
-        {props.actions ? (
-          <div className="flex flex-wrap gap-2">{props.actions}</div>
         ) : null}
       </ObjectCard>
     </div>

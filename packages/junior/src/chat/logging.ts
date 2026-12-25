@@ -1193,12 +1193,6 @@ function setAttributesOnSpan(
   span.setAttributes(normalizeSpanAttributes(attributes));
 }
 
-export function captureException(error: unknown): void {
-  const normalizedError =
-    error instanceof Error ? error : new Error(String(error));
-  log.exception("exception.captured", normalizedError);
-}
-
 export function logInfo<const N extends string>(
   eventName: LogEventName<N>,
   attributes: Record<string, unknown> = {},

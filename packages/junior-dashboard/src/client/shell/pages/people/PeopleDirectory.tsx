@@ -21,7 +21,7 @@ import {
   formatCostSummary,
   peoplePath,
 } from "../../../format";
-import { formatDuration } from "../../../time";
+import { formatThreadsRuntime } from "../../../time";
 
 export type PeopleSort =
   | "conversations"
@@ -30,7 +30,7 @@ export type PeopleSort =
   | "spend"
   | "spendDelta";
 
-function actorName(person: Pick<ActorSummaryReport, "actor">): string {
+export function actorName(person: ActorSummaryReport): string {
   return (
     person.actor.fullName ?? person.actor.slackUserName ?? person.actor.email
   );
@@ -40,11 +40,6 @@ function personMeta(person: ActorSummaryReport): string | undefined {
   return actorName(person) === person.actor.email
     ? undefined
     : person.actor.email;
-}
-
-function runtimeLabel(durationMs: number, conversations: number): string {
-  if (durationMs <= 0 && conversations > 0) return "unknown";
-  return formatDuration(durationMs);
 }
 
 function personWindow(
@@ -184,7 +179,7 @@ export function PeopleDirectory(props: {
                 label="Runtime"
                 value={
                   <span className="whitespace-nowrap">
-                    {runtimeLabel(window.durationMs, window.threads)}
+                    {formatThreadsRuntime(window.durationMs, window.threads)}
                   </span>
                 }
               />

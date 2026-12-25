@@ -24,6 +24,7 @@ import {
   type JuniorPluginSet,
 } from "@/plugins";
 import { withCliAppContext } from "./context";
+import { writeStream } from "./write-stream";
 
 export type PluginCommandIo = PluginCliIo;
 
@@ -50,21 +51,6 @@ export interface CliPluginCommandDispatcher {
     argv: string[],
     io?: PluginCommandIo,
   ): Promise<number | undefined>;
-}
-
-function writeStream(
-  stream: NodeJS.WritableStream,
-  text: string,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    stream.write(text, (error?: Error | null) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-      resolve();
-    });
-  });
 }
 
 export async function loadCliPluginSet(

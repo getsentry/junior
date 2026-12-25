@@ -2,6 +2,8 @@ import type { Page } from "@playwright/test";
 import type { AutomationSummary } from "@sentry/junior/api/schema";
 import { mockAutomationCollection } from "../src/mock-reporting/automation-collection";
 
+export const LIST_NOW = new Date("2026-08-06T20:00:00.000Z");
+
 export const automationReport: { automations: AutomationSummary[] } = {
   automations: [
     {
@@ -143,6 +145,15 @@ export const automationReport: { automations: AutomationSummary[] } = {
     },
   ],
 };
+
+export function attentionCount(
+  report: { automations: AutomationSummary[] } = automationReport,
+): number {
+  return mockAutomationCollection(
+    report,
+    new URLSearchParams({ owner: "me", scope: "attention" }),
+  ).total;
+}
 
 export async function mockAutomationApis(page: Page) {
   await page.route(/\/api\/automations(?:\?.*)?$/, async (route) => {

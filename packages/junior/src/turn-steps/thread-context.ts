@@ -3,7 +3,7 @@ import type { ThreadsContext } from "@/threads/context";
 import { hydrateThreadMessages } from "@/threads/messages";
 import { buildTurnThreadContext } from "@/turn-steps/thread-context-text";
 import { agentModelAcceptsImages } from "@/turn-steps/vision-context";
-import { coerceThreadState } from "@/threads/thread-state";
+import { emptyThreadState } from "@/threads/thread-state";
 import {
   fragment,
   loader,
@@ -29,7 +29,7 @@ async function loadThreadContext(
   { turn, history, inputs }: PromptBuildContext,
 ): Promise<string | undefined> {
   if (!(await readsFirstTurnInputs(deps, turn, inputs))) return undefined;
-  const thread = coerceThreadState(undefined);
+  const thread = emptyThreadState();
   await hydrateThreadMessages(deps.app, {
     conversation: thread,
     threadId: turn.threadId,

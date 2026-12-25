@@ -606,7 +606,6 @@ export interface ThreadEventStore {
   loadLatestInstruction(threadId: string): Promise<ThreadEvent | undefined>;
   loadCurrentHistoryVersion(threadId: string): Promise<number>;
   loadCurrentHistory(threadId: string): Promise<ThreadEvent[]>;
-  loadEventsAfter(threadId: string, afterSeq: number): Promise<ThreadEvent[]>;
   loadHistoryContaining(
     threadId: string,
     seq: number,
