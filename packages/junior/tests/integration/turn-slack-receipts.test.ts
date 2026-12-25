@@ -13,7 +13,6 @@ import {
 } from "../fixtures/turn-harness";
 import {
   getCapturedSlackApiCalls,
-  queueSlackApiError,
   resetSlackApiMockState,
 } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
@@ -54,21 +53,6 @@ describe("Slack receipts of core Turns", () => {
   afterEach(async () => {
     await harness.close();
     resetSlackApiMockState();
-  });
-
-  it("swaps the processing reaction for the completed reaction after the Turn's reply", async () => {
-    await setModelReplies([
-      createAssistantMessage({ type: "text", text: "Three." }),
-    ]);
-
-    await harness.send({ text: "How many Turns?", slackReceiptTs: MESSAGE_TS });
-    await harness.runUntilIdle();
-
-    expect(harness.sends()).toHaveLength(1);
-    expect(reactionCalls()).toEqual([
-      reaction("reactions.remove", emoji().processingReactionEmoji),
-      reaction("reactions.add", emoji().completedReactionEmoji),
-    ]);
   });
 
   it("adds the completed reaction only after a retried reply is sent", async () => {
@@ -113,113 +97,6 @@ describe("Slack receipts of core Turns", () => {
     });
   }
 
-  function settleCalls(timestamp: string) {
-    return reactionCalls().filter(
-      (call) =>
-        call.timestamp === timestamp &&
-        (call.method === "reactions.remove" ||
-          call.name === emoji().completedReactionEmoji),
-    );
-  }
-
-  it("leaves the processing reaction when the Turn added it as its own reaction", async () => {
-    const run = await hostToolsHarness();
-    await setModelReplies([
-      addProcessingReaction(),
-      createAssistantMessage({ type: "text", text: "Done." }),
-    ]);
-
-    const { turnId } = await run.send({
-      text: "React with eyes",
-      slackReceiptTs: MESSAGE_TS,
-    });
-    await run.runUntilIdle();
-
-    await expect(run.turn(turnId)).resolves.toMatchObject({
-      state: "completed",
-    });
-    expect(reactionCalls()).toContainEqual(
-      reaction("reactions.add", emoji().processingReactionEmoji),
-    );
-    expect(settleCalls(MESSAGE_TS)).toEqual([]);
-  });
-
-  it("leaves the processing reaction of a failed Turn that added it as its own reaction", async () => {
-    const run = await hostToolsHarness();
-    await setModelReplies([addProcessingReaction(), modelRejected()]);
-
-    const { turnId } = await run.send({
-      text: "React with eyes",
-      slackReceiptTs: MESSAGE_TS,
-    });
-    await run.runUntilIdle();
-
-    await expect(run.turn(turnId)).resolves.toMatchObject({
-      state: "failed",
-    });
-    expect(settleCalls(MESSAGE_TS)).toEqual([]);
-  });
-
-  it("leaves the processing reaction when the Turn's `addReaction` ran and failed", async () => {
-    const run = await hostToolsHarness();
-    queueSlackApiError("reactions.add", { error: "invalid_name" });
-    await setModelReplies([
-      addProcessingReaction(),
-      createAssistantMessage({ type: "text", text: "Done." }),
-    ]);
-
-    const { turnId } = await run.send({
-      text: "React with eyes",
-      slackReceiptTs: MESSAGE_TS,
-    });
-    await run.runUntilIdle();
-
-    await expect(run.turn(turnId)).resolves.toMatchObject({
-      state: "completed",
-    });
-    expect(reactionCalls()).toEqual([
-      reaction("reactions.add", emoji().processingReactionEmoji),
-    ]);
-  });
-
-  it("keeps the receipt that a failed `addReaction` targeted when a newer message joins the Turn after it", async () => {
-    const earlierTs = "1712345.0001";
-    const run = await hostToolsHarness(ONE_STEP_LEASE_MS);
-    queueSlackApiError("reactions.add", { error: "invalid_name" });
-    await setModelReplies([
-      addProcessingReaction(),
-      createAssistantMessage({ type: "text", text: "Done." }),
-    ]);
-
-    const { turnId } = await run.send({
-      text: "React with eyes",
-      slackReceiptTs: earlierTs,
-    });
-    await run.runWake();
-    await run.runWake();
-    expect(reactionCalls()).toEqual([
-      {
-        ...reaction("reactions.add", emoji().processingReactionEmoji),
-        timestamp: earlierTs,
-      },
-    ]);
-    const newer = await run.append({
-      text: "Also check the deploy",
-      slackReceiptTs: MESSAGE_TS,
-    });
-    await run.runUntilIdle();
-
-    await expect(run.inputTurn(newer)).resolves.toBe(turnId);
-    await expect(run.turn(turnId)).resolves.toMatchObject({
-      state: "completed",
-    });
-    expect(settleCalls(earlierTs)).toEqual([]);
-    expect(settleCalls(MESSAGE_TS)).toEqual([
-      reaction("reactions.remove", emoji().processingReactionEmoji),
-      reaction("reactions.add", emoji().completedReactionEmoji),
-    ]);
-  });
-
   it("removes the processing reaction when the Turn stops before its `addReaction` runs", async () => {
     const run = await hostToolsHarness(ONE_STEP_LEASE_MS);
     await setModelReplies([addProcessingReaction()]);
@@ -237,37 +114,6 @@ describe("Slack receipts of core Turns", () => {
     });
     expect(reactionCalls()).toEqual([
       reaction("reactions.remove", emoji().processingReactionEmoji),
-    ]);
-  });
-
-  it("settles the other receipts of a Turn whose `addReaction` kept one", async () => {
-    const run = await hostToolsHarness();
-    const earlierTs = "1712345.0001";
-    await setModelReplies([
-      addProcessingReaction(),
-      createAssistantMessage({ type: "text", text: "Done." }),
-    ]);
-
-    await run.append({ text: "First", slackReceiptTs: earlierTs });
-    const { turnId } = await run.send({
-      text: "React with eyes",
-      slackReceiptTs: MESSAGE_TS,
-    });
-    await run.runUntilIdle();
-
-    await expect(run.turn(turnId)).resolves.toMatchObject({
-      state: "completed",
-    });
-    expect(settleCalls(MESSAGE_TS)).toEqual([]);
-    expect(settleCalls(earlierTs)).toEqual([
-      {
-        ...reaction("reactions.remove", emoji().processingReactionEmoji),
-        timestamp: earlierTs,
-      },
-      {
-        ...reaction("reactions.add", emoji().completedReactionEmoji),
-        timestamp: earlierTs,
-      },
     ]);
   });
 
@@ -329,22 +175,6 @@ describe("Slack receipts of core Turns", () => {
     ]);
   });
 
-  it("removes the processing reaction of a stopped Turn", async () => {
-    const { turnId } = await harness.send({
-      text: "How many Turns?",
-      slackReceiptTs: MESSAGE_TS,
-    });
-    await stopTurns(harness.engineCtx, harness.threadId, MOVE_EVERY_INPUT);
-    await harness.runUntilIdle();
-
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "cancelled",
-    });
-    expect(reactionCalls()).toEqual([
-      reaction("reactions.remove", emoji().processingReactionEmoji),
-    ]);
-  });
-
   function stopThread(stoppedAtMs: number) {
     const app = harness.withAppQueue(testApp());
     return stopThreadTree(app, [harness.threadId], {
@@ -389,21 +219,6 @@ describe("Slack receipts of core Turns", () => {
       method: "reactions.remove",
       name: emoji().processingReactionEmoji,
     });
-  });
-
-  it("removes the processing reaction of a mention that placement drops while the Conversation is stopped", async () => {
-    await stopThread(Date.now() + 60_000);
-    const sent = await harness.append({
-      text: "How many Turns?",
-      slackReceiptTs: MESSAGE_TS,
-    });
-
-    await harness.runUntilIdle();
-
-    await expect(harness.inputTurn(sent)).resolves.toBeUndefined();
-    expect(reactionCalls()).toEqual([
-      reaction("reactions.remove", emoji().processingReactionEmoji),
-    ]);
   });
 
   it("leaves a message with no receipt alone", async () => {

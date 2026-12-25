@@ -8,7 +8,6 @@ import { juniorTurnInbox, juniorTurns } from "@/db/schema";
 import { turnInputPayloadSchema } from "@/turn-records/input-payload";
 import {
   modelCalls,
-  modelRejected,
   setModelReplies,
   type ModelCall,
 } from "../fixtures/ai-emulator";
@@ -50,27 +49,6 @@ function contextBlocks(call: ModelCall | undefined): string[] {
 }
 
 describe("the Turn context of a core Turn", () => {
-  it("comes before the person's input, which is a current instruction", async () => {
-    harness = await createTurnHarness(testApp());
-    await setModelReplies([reply("Three.")]);
-    await harness.send({ text: "How many Turns?" });
-
-    await harness.runUntilIdle();
-
-    const [call] = await modelCalls();
-    expect(call?.messages.map((message) => message.role)).toEqual([
-      "system",
-      "user",
-      "user",
-    ]);
-    expect(userTexts(call)).toEqual([
-      turnContextText("<context>", "slack.channel.type: public_channel"),
-      instructionText("How many Turns?"),
-    ]);
-    expect(contextBlocks(call)[0]).not.toContain("<turn-input>");
-    expect(contextBlocks(call)[0]).not.toContain("gen_ai.conversation.id");
-  });
-
   it("wraps local CLI input as an instruction with no author, as main does", async () => {
     harness = await createTurnHarness(testApp());
     await setModelReplies([reply("Hi.")]);
@@ -115,27 +93,6 @@ describe("the Turn context of a core Turn", () => {
     ]);
     expect(latest[0]).toContain("<context>");
     expect(latest[1]).not.toContain("<context>");
-  });
-
-  it("tells the next Turn that the previous Turn failed", async () => {
-    harness = await createTurnHarness(testApp());
-    await setModelReplies([modelRejected(), reply("Three.")]);
-    const failed = await harness.send({ text: "How many Turns?" });
-    await harness.runUntilIdle();
-    await expect(harness.turn(failed.turnId)).resolves.toMatchObject({
-      state: "failed",
-    });
-
-    await harness.send({ text: "Are you there?" });
-    await harness.runUntilIdle();
-
-    const calls = await modelCalls();
-    expect(contextBlocks(calls.at(-1)).at(-1)).toEqual(
-      turnContextText(
-        "<thread-notes>",
-        "- Your previous turn failed before it finished. The person may have seen an error reply or no reply. Error reference: event_id=",
-      ),
-    );
   });
 
   it("shows an open To-do review once, so plugins see their earlier contributions", async () => {

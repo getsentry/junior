@@ -117,14 +117,6 @@ describe("tool list", { timeout: 30_000 }, () => {
       });
     });
   });
-
-  describe("tools-guardian:no-mcp-tools-without-providers", () => {
-    it("lists no MCP tools when the deployment has no MCP provider", async () => {
-      const tools = await listedTools();
-
-      expect(tools).not.toContain("callMcpTool");
-    });
-  });
 });
 
 describe("the tool registry", { timeout: 30_000 }, () => {

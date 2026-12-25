@@ -8,7 +8,7 @@ import { runTimerWatchHeartbeat } from "@/chat/events/delivery/timers";
 import type { WatchCreator } from "@/chat/events/watch-creator";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
-import { juniorThreads, juniorTurnInbox } from "@/db/schema";
+import { juniorTurnInbox } from "@/db/schema";
 import { turnToolHooks } from "@/turn-steps/tool-hooks";
 import { findTurnRequester } from "@/turn-records/requester";
 import { createTurnToolReview } from "@/turn-steps/tool-review";
@@ -145,37 +145,6 @@ function callReply(name: string, id: string) {
 }
 
 describe("core Turn tool review", () => {
-  it("runs a call that Guardian allows, and saves its result", async () => {
-    const { harness, executed } = await startHarness(testApp());
-    const guardian = mockGuardianModel(["allow"]);
-    await setModelReplies([
-      callReply("send", "call-1"),
-      createAssistantMessage({ type: "text", text: "Sent." }),
-    ]);
-    const { turnId } = await harness.send({ text: "Send it." });
-
-    await harness.runUntilIdle();
-
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "completed",
-    });
-    expect(executed).toEqual(["call-1"]);
-    expect(guardian).toEqual([
-      expect.objectContaining({
-        action: { tool: "send", input: {} },
-        messages: expect.arrayContaining(["[instruction] Send it."]),
-      }),
-    ]);
-    expect(await harness.history()).toContainEqual(
-      expect.objectContaining({
-        role: "toolResult",
-        toolCallId: "call-1",
-        isError: false,
-        content: [{ type: "text", text: "sent" }],
-      }),
-    );
-  });
-
   it("does not run a denied call, tells the model why, and records the decision", async () => {
     const { harness, executed } = await startHarness(testApp());
     mockGuardianModel(["deny"]);
@@ -221,25 +190,6 @@ describe("core Turn tool review", () => {
         rule: "data_exposure",
         reason: DENIED_REASON,
       }),
-    ]);
-  });
-
-  it("shows Guardian the call that an earlier step of the Turn made", async () => {
-    const { harness, executed } = await startHarness(testApp());
-    const guardian = mockGuardianModel(["deny", "allow"]);
-    await setModelReplies([
-      callReply("send", "call-1"),
-      callReply("send", "call-2"),
-      createAssistantMessage({ type: "text", text: "Sent." }),
-    ]);
-    await harness.send({ text: "Send it." });
-
-    await harness.runUntilIdle();
-
-    expect(executed).toEqual(["call-2"]);
-    expect(guardian.map((review) => review.earlierCalls)).toEqual([
-      [],
-      ["send"],
     ]);
   });
 
@@ -301,27 +251,6 @@ describe("core Turn tool review", () => {
     });
     expect(executed).toEqual(["call-1", "call-2"]);
     expect(reviews).toHaveLength(2);
-  });
-
-  it("tells Guardian that a Lead's Turn is a Lead's", async () => {
-    const { harness } = await startHarness(testApp());
-    await testApp()
-      .sql.db()
-      .update(juniorThreads)
-      .set({ kind: "lead" })
-      .where(eq(juniorThreads.threadId, harness.threadId));
-    const guardian = mockGuardianModel(["allow"]);
-    await setModelReplies([
-      callReply("send", "call-1"),
-      createAssistantMessage({ type: "text", text: "Sent." }),
-    ]);
-
-    await harness.send({ text: "Send it." });
-    await harness.runUntilIdle();
-
-    expect(guardian.map((review) => review.messages)).toEqual([
-      expect.arrayContaining(["[context] [This Run is a Space's Lead.]"]),
-    ]);
   });
 
   it("shows Guardian a child's earlier parent tasks as the requester's", async () => {

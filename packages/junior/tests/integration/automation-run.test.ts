@@ -419,7 +419,7 @@ describe("Automation runs", { timeout: 60_000 }, () => {
 
     it("loads the manual-only skill that its run names, which an instruction run cannot load", async () => {
       const fixture = await createEngineFixture({ skills: [skill] });
-      fixture.model.reply(loadSkill, replyDigest, replyDigest);
+      fixture.model.reply(loadSkill, replyDigest, loadSkill, replyDigest);
 
       const instructionId = await fixture.scheduledRunDue("Post the digest.");
       await fixture.drain();
@@ -443,7 +443,10 @@ describe("Automation runs", { timeout: 60_000 }, () => {
       expect(texts.at(-1)).toMatch(
         /^<invoked-skill name="manual-digest">\n[\s\S]*\nDIGEST-BODY steps\.\n<\/invoked-skill>$/,
       );
-      expect(prompts).toHaveLength(3);
+      expect(toolResults(prompts[3])).toEqual([
+        expect.stringContaining("DIGEST-BODY steps."),
+      ]);
+      expect(prompts).toHaveLength(4);
       for (const id of [instructionId, skillId]) {
         expect(await fixture.automationRuns(id)).toEqual([
           expect.objectContaining({ status: "completed" }),

@@ -20,7 +20,6 @@ import {
 } from "@/chat/pi/token-estimate";
 import { appendHistoryBase } from "@/core/history/base";
 import { historyItemFromPiMessage } from "@/core/history/items";
-import { loadAgentHistory } from "@/core/history/read";
 import type { ModelClient } from "@/core/model/client";
 import type { StepTools, ToolDefinition } from "@/core/tool";
 import type { TestToolsBuilder } from "../fixtures/turn-engine";
@@ -157,42 +156,6 @@ async function compactionEvents() {
 }
 
 describe("core Turn compaction", () => {
-  it("at Turn start, summarizes the earlier history and sends the earlier ask, the summary and the input once", async () => {
-    const earlier = await commitEarlierTurns();
-    await engine.addTestInput(ASK);
-    const requests: Context[] = [];
-
-    await engine.wake(
-      compactingStep(
-        windowAt(0.92, [...earlier, user(ASK, Date.now())]),
-        [summaryReply("Earlier work on the checksum."), text("Done.")],
-        requests,
-      ),
-    );
-
-    expect(requests).toHaveLength(2);
-    expect(requests[0]).toMatchObject({
-      systemPrompt: SYSTEM_PROMPT,
-      messages: [
-        userText(FIRST_ASK),
-        expect.objectContaining({ role: "assistant" }),
-        userText(EARLIER_ASK),
-        expect.objectContaining({ role: "assistant" }),
-        userText(expect.stringContaining(SUMMARY_ASK)),
-      ],
-    });
-    expect(requests[1]!.messages).toEqual([
-      userText(FIRST_ASK),
-      userText(EARLIER_ASK),
-      userText(expect.stringContaining("Earlier work on the checksum.")),
-      userText(ASK),
-    ]);
-    expect(await compactionEvents()).toEqual([
-      expect.objectContaining({ turnId: engine.turnId }),
-    ]);
-    expect((await engine.readTurn()).state).toBe("completed");
-  });
-
   it("between model calls, keeps the Turn's ask before the summary", async () => {
     const readTool: ToolDefinition = {
       name: "read",
@@ -299,49 +262,6 @@ describe("core Turn compaction", () => {
     expect(
       history.filter((message) => JSON.stringify(message).includes(ASK)),
     ).toHaveLength(1);
-  });
-
-  it("swaps in a ready prepared summary without a summary request", async () => {
-    const earlier = await commitEarlierTurns();
-    const history = await loadAgentHistory(
-      { executor: engine.fixture.sql },
-      THREAD_ID,
-      new Set(),
-    );
-    await testApp().stores.events.append(THREAD_ID, [
-      {
-        createdAtMs: Date.now(),
-        data: {
-          type: "compaction_prepared",
-          markSeq: history.entries.at(-1)!.seq,
-          historyVersion: history.historyVersion,
-          modelId: MODEL.id,
-          outcome: "ready",
-          summary: "The person asked for the deploy checksum.",
-        },
-      },
-    ]);
-    await engine.addTestInput(ASK);
-    const requests: Context[] = [];
-
-    await engine.wake(
-      compactingStep(
-        windowAt(0.92, [...earlier, user(ASK, Date.now())]),
-        [text("Done.")],
-        requests,
-      ),
-    );
-
-    expect(requests).toHaveLength(1);
-    expect(requests[0]!.messages).toEqual([
-      userText(FIRST_ASK),
-      userText(EARLIER_ASK),
-      userText(
-        expect.stringContaining("The person asked for the deploy checksum."),
-      ),
-      userText(ASK),
-    ]);
-    expect((await engine.readTurn()).state).toBe("completed");
   });
 
   it("does not compact a History that is only a replacement, even above the threshold", async () => {

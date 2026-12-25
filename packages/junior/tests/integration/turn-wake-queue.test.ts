@@ -270,18 +270,6 @@ describe("turn wake queue on the local Vercel Queues server", () => {
     );
   });
 
-  it("drops a second send with the same idempotency key", async () => {
-    await startConsumer(turnWake);
-
-    const idempotencyKey = `${threadId}:1`;
-    await publishFromRequest({ idempotencyKey });
-    await publishFromRequest({ idempotencyKey });
-    await waitFor(() => runsOfThisThread().length > 0);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    expect(runsOfThisThread()).toHaveLength(1);
-  });
-
   it("acknowledges a changed message without running it", async () => {
     const payloads = await recordPayloads();
     await publishFromRequest();

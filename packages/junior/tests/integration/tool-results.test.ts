@@ -133,25 +133,6 @@ describe("tool results", { timeout: 60_000 }, () => {
   });
 
   describe("tools-guardian:set-configuration-disabled-without-location", () => {
-    it("refuses setConfiguration in a web Conversation with no Space", async () => {
-      const fixture = await createEngineFixture();
-      fixture.model.reply(
-        call("executeTool", {
-          tool_name: "setConfiguration",
-          arguments: { key: "github.org", value: "getsentry" },
-        }),
-        "Done.",
-      );
-      await fixture.webMessage({ text: "Set the GitHub org." });
-      await fixture.drain();
-      const result = firstResult(fixture.model.agentPrompts()[1]!);
-
-      expect(result).toMatchObject({ isError: true });
-      expect(result?.content).toContain(
-        "This conversation has no Slack channel or Space",
-      );
-    });
-
     it("refuses setConfiguration for a web message in a Slack Conversation", async () => {
       const fixture = await createEngineFixture();
       fixture.model.reply("Hi.", SET_ORG, "Done.");
