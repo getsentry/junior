@@ -329,18 +329,19 @@ sort=-timestamp
 `app.tool_search.rerank.outcome` says how a `searchTools` query was answered:
 
 - `picked`: the decision model chose a tool.
-- `none`: the model said that no tool fits, and no tool was returned.
-- `keyword_lead`: the model said that no tool fits, but one tool led the
-  keyword ranking clearly, so that tool was returned.
+- `none`: the model said that no tool fits. The closest tools were returned with
+  a note that says so.
 - `fallback`: the model call failed, so the keyword ranking was returned.
+  `tool_search.rerank.failed` has the reason. A prompt over the model's token
+  limit gives `error.type:invalid_request`.
 
 It is not set for an exact tool name or ID
 (`app.tool_search.query.exact_tool_name`) or a list without a query.
 `app.tool_search.rerank.candidate.count` is the number of tools, skills, and
-MCP providers that the model chose from.
-`app.tool_search.rerank.candidate.trimmed_count` is how many of them had their
-text cut to fit the token limit of the model. The `*tool_name*` attributes hold the
-name of a tool, or the ID of a skill (`skill:<name>`) or MCP provider
+MCP providers that the model chose from. It is 254 when the option limit cut the
+list. `app.tool_search.rerank.candidate.trimmed_count` is how many of them had
+their text cut to fit the token limit of the model. The `*tool_name*` attributes
+hold the name of a tool, or the ID of a skill (`skill:<name>`) or MCP provider
 (`mcp:<provider>`).
 
 Share of each outcome, and its latency, by catalog size.
@@ -349,6 +350,26 @@ Share of each outcome, and its latency, by catalog size.
 dataset=spans query='gen_ai.tool.name:searchTools has:app.tool_search.rerank.outcome'
 fields=app.tool_search.rerank.outcome,app.tool_search.source,tags[app.tool_search.rerank.candidate.count,number],count(),p50(tags[app.tool_search.rerank_ms,number]),p95(tags[app.tool_search.rerank_ms,number])
 sort=-count()
+```
+
+Searches where the model said that no tool fits although one tool led the
+keyword ranking clearly. The model may have missed that tool.
+
+```text
+dataset=spans query='gen_ai.tool.name:searchTools app.tool_search.rerank.outcome:none app.tool_search.keyword.clear:true'
+fields=timestamp,app.turn.id,app.tool_search.source,app.tool_search.keyword.first_tool_name,tags[app.tool_search.rerank.none_probability,number]
+sort=-timestamp
+```
+
+What the agent did after a search, in one Turn. A `none` before a call to one of
+its tools is likely a wrong `none`. A tool that ran through `executeTool` has
+its own name in `gen_ai.tool.name`, and its place in
+`app.tool_search.result.tool_names` is its rank.
+
+```text
+dataset=spans query='span.op:gen_ai.execute_tool app.turn.id:"<turn_id>"'
+fields=timestamp,gen_ai.tool.name,app.tool_search.rerank.outcome,app.tool_search.result.tool_names
+sort=timestamp
 ```
 
 Searches where the model was unsure or did not agree with the keyword ranking.
