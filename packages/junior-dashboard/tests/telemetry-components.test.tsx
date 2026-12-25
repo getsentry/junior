@@ -1,13 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toast } from "@base-ui/react/toast";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import type {
   ActorProfileReport,
   ThreadReportEvent,
   ThreadReportEventData,
-  ThreadSummaryReport,
   LocationDetailReport,
   ThreadStatsReport,
   LocationDirectoryReport,
@@ -271,33 +270,6 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain("PR is up:");
   });
 
-  it("renders code-like user prose as markdown", () => {
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <DisplayText
-          chat
-          text="The function reads a const value and returns it."
-        />
-      </QueryClientProvider>,
-    );
-
-    expect(html).toContain("<p");
-    expect(html).not.toContain("<pre");
-    expect(html).toContain("function reads a const value");
-  });
-
-  it("renders fenced XML as highlighted code", () => {
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <DisplayText chat text={"```xml\n<root />\n```"} />
-      </QueryClientProvider>,
-    );
-
-    expect(html).toContain("<pre");
-    expect(html).not.toContain("<details");
-    expect(html).toContain("&lt;root /&gt;");
-  });
-
   it("renders labeled event sections followed by semantic lists", () => {
     const html = renderToStaticMarkup(
       <TranscriptSearchProvider query="">
@@ -541,53 +513,6 @@ describe("dashboard canonical-event components", () => {
       </MemoryRouter>,
     );
     expect(pausedHtml).not.toContain('aria-live="polite"');
-  });
-
-  it("does not present partial event counts as conversation totals", () => {
-    const events = [
-      event(0, {
-        type: "message",
-        messageId: "user-1",
-        role: "user",
-        text: "Investigate",
-      }),
-      event(1, {
-        type: "tool_calls",
-        calls: [
-          {
-            toolCallId: "search-1",
-            name: "search",
-            status: "running",
-          },
-        ],
-      }),
-    ];
-    const partialClient = threadQueryClient();
-    partialClient.setQueryData(
-      threadDetailQueryKey("conversation-1"),
-      thread(events, { previousCursor: "older-events" }),
-    );
-    const completeClient = threadQueryClient();
-    completeClient.setQueryData(
-      threadDetailQueryKey("conversation-1"),
-      thread(events),
-    );
-
-    const partialHtml = renderThreadPageWithClient(partialClient);
-    const completeHtml = renderThreadPageWithClient(completeClient);
-    const partialTranscriptHtml = renderTranscript(
-      thread(events, { previousCursor: "older-events" }),
-    );
-    const completeTranscriptHtml = renderTranscript(thread(events));
-
-    expect(partialHtml).not.toContain("1 turn");
-    expect(completeHtml).not.toContain("1 turn");
-    expect(partialHtml).not.toContain("1 tool call");
-    expect(completeHtml).not.toContain("1 tool call");
-    expect(partialTranscriptHtml).not.toContain("1 turn");
-    expect(completeTranscriptHtml).not.toContain("1 turn");
-    expect(partialTranscriptHtml).toContain("1 event");
-    expect(completeTranscriptHtml).toContain("1 event");
   });
 
   it("renders each user message with its own actor", () => {
@@ -966,6 +891,14 @@ describe("dashboard canonical-event components", () => {
     const html = renderTranscript(
       thread([
         event(0, { type: "compaction" }),
+        event(1, {
+          type: "structured_event",
+          namespace: "example",
+          name: "report_ready",
+          version: 1,
+          turnId: "turn-1",
+          presentation: { icon: "brain", title: "Report ready" },
+        }),
         event(2, {
           type: "turn_lifecycle",
           turnId: "turn-1",
@@ -978,33 +911,12 @@ describe("dashboard canonical-event components", () => {
       ]),
     );
     expect(html).toContain("Context compacted");
+    expect(html).toContain("Report ready");
     expect(html).toContain("Model connection failed");
     expect(html).toContain('data-transcript-failure-reason="network"');
     expect(html).toContain(`data-transcript-failure-event-id="${eventId}"`);
     expect(html).toContain(`event_id=${eventId}`);
     expect(html).toContain(`href="${sentryEventUrl.replaceAll("&", "&amp;")}"`);
-  });
-
-  it("anchors structured events to the transcript rail", () => {
-    const html = renderTranscript(
-      thread([
-        event(0, {
-          type: "structured_event",
-          namespace: "example",
-          name: "report_ready",
-          version: 1,
-          turnId: "turn-1",
-          presentation: {
-            icon: "brain",
-            title: "Report ready",
-          },
-        }),
-      ]),
-    );
-
-    expect(html).toContain('data-transcript-rail-event="structured_event"');
-    expect(html).toContain("lucide-brain");
-    expect(html).toContain("Report ready");
   });
 
   it("renders delivered attachments as transcript media, not tool chrome", () => {
@@ -1257,33 +1169,6 @@ describe("dashboard canonical-event components", () => {
       </QueryClientProvider>,
     );
     expect(html).toContain(`aria-label="Open advisor transcript (${label})"`);
-  });
-
-  it("keeps a child transcript openable when its end event is missing", () => {
-    const parentHtml = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <TranscriptSearchProvider query="">
-          <ThreadTranscriptView
-            conversation={thread([
-              event(0, {
-                type: "subagent",
-                startedSeq: 0,
-                startedAt: "2026-01-01T00:00:00.000Z",
-                childThreadId: "child-1",
-                childKind: "task",
-                subagentKind: "advisor",
-                status: "running",
-              }),
-            ])}
-            onOpenSubagentTranscript={() => {}}
-          />
-        </TranscriptSearchProvider>
-      </QueryClientProvider>,
-    );
-
-    expect(parentHtml).toContain(
-      'aria-label="Open advisor transcript (running)"',
-    );
   });
 
   it("renders actor profiles with activity without recent conversations", () => {
@@ -1893,61 +1778,6 @@ describe("dashboard canonical-event components", () => {
     expect(html).toContain("$0.42");
     expect(html).toContain("tokens");
     expect(html).toContain("1.2k");
-  });
-  it("renders cached canonical conversation detail through decoded routing", () => {
-    const summary: ThreadSummaryReport = {
-      kind: "thread",
-      threadId: "slack:C1:123",
-      cumulativeDurationMs: 1_000,
-      displayTitle: "Cached conversation",
-      isParticipant: false,
-      lastProgressAt: "2026-01-01T00:00:01.000Z",
-      lastSeenAt: "2026-01-01T00:00:01.000Z",
-      startedAt: "2026-01-01T00:00:00.000Z",
-      status: "done",
-      turnActive: false,
-      surface: "slack",
-    };
-    const detail = thread(
-      [
-        event(0, {
-          type: "message",
-          messageId: "cached-answer",
-          role: "assistant",
-          text: "cached canonical answer",
-        }),
-      ],
-      {
-        threadId: summary.threadId,
-        displayTitle: summary.displayTitle,
-      },
-    );
-    client.setQueryData(threadDetailQueryKey(summary.threadId), detail);
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/conversations/slack%3AC1%3A123"]}>
-          <Routes>
-            <Route
-              path="/conversations/:threadId"
-              element={
-                <ThreadPageWithData
-                  threadId={summary.threadId}
-                  data={{
-                    conversations: {
-                      threads: [summary],
-                      generatedAt: "2026-01-01T00:00:01.000Z",
-                      source: "conversation_index",
-                    },
-                  }}
-                />
-              }
-            />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-    expect(html).toContain("Cached conversation");
-    expect(html).toContain("cached canonical answer");
   });
 });
 

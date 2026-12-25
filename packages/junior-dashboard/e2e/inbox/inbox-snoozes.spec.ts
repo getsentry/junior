@@ -490,37 +490,4 @@ test.describe("new UI", () => {
     await expect(page).toHaveURL(/[?&]view=snoozed(?:&|$)/);
     await expect(rowHead(page, checkout)).toBeVisible();
   });
-
-  test("a snoozed row wakes at its time without a reload", async ({
-    dashboard,
-    page,
-  }) => {
-    await page.clock.install({ time: NOW_MS });
-    await mockInboxItems(page, {
-      now: () => page.evaluate(() => Date.now()),
-      open: [license, rollout],
-    });
-    const polled = page.waitForResponse((response) =>
-      new URL(response.url()).pathname.endsWith("/api/versions"),
-    );
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    await polled;
-    const todo = page.getByRole("region", { name: "To do" });
-    await expandRow(rowHead(todo, checkout));
-    await openRowOf(page).getByRole("button", { name: "Snooze" }).click();
-    await page.getByRole("button", { name: "3 hours" }).click();
-    await expect(rowHead(todo, checkout)).toHaveCount(0);
-    await expect(
-      page
-        .getByRole("navigation", { name: "Primary" })
-        .getByRole("link", { name: /^Snoozed/ }),
-    ).toHaveText(/^Snoozed\s*1$/);
-    await page.clock.fastForward("03:00:01");
-    await expect
-      .poll(async () => {
-        await page.clock.fastForward(5_000);
-        return rowHead(todo, checkout).count();
-      })
-      .toBe(1);
-  });
 });

@@ -11,7 +11,6 @@ import {
   threadDisplayTitle,
   threadFromDetail,
   threadIdentityMeta,
-  threadMessageCount,
   formatActivityChartAverage,
   formatCompactNumber,
   formatThreadDuration,
@@ -22,8 +21,6 @@ import {
   slackLocationLabel,
   summarizeMessages,
   summarizeModelUsage,
-  summarizeToolCalls,
-  summarizeTurns,
   transcriptMessageActor,
 } from "../src/client/format";
 import type { ThreadTranscript } from "../src/client/types";
@@ -209,80 +206,6 @@ describe("dashboard conversation formatting", () => {
         sourceSeq: 2,
       }),
     ).toEqual({ fullName: "New Person" });
-  });
-
-  it("summarizes visible canonical messages and structural tools", () => {
-    const conversation = transcript(
-      [
-        event(0, {
-          type: "message",
-          messageId: "user",
-          role: "user",
-          text: "run search",
-          actorIdentity: {
-            email: "taylor@example.com",
-            fullName: "Taylor Chen",
-            slackUserName: "taylor",
-          },
-        }),
-        event(1, {
-          type: "tool_calls",
-          calls: [
-            {
-              toolCallId: "search-1",
-              name: "search",
-              status: "running",
-            },
-          ],
-        }),
-        event(2, {
-          type: "subagent",
-          startedSeq: 2,
-          startedAt: "2026-01-01T00:00:02.000Z",
-          childThreadId: "child-1",
-          childKind: "task",
-          subagentKind: "advisor",
-          parentToolCallId: "search-1",
-          status: "running",
-        }),
-        event(3, {
-          type: "message",
-          messageId: "assistant",
-          role: "assistant",
-          text: "done",
-        }),
-      ],
-      { actorIdentity: { fullName: "Alice" } },
-    );
-
-    expect(threadMessageCount(conversation)).toBe(2);
-    expect(summarizeToolCalls(conversation)).toEqual({
-      items: [{ count: 1, name: "search" }],
-      total: 1,
-    });
-    expect(summarizeMessages(conversation)).toEqual({
-      items: [
-        { author: "Taylor Chen", bytes: 10 },
-        { author: "Assistant", bytes: 4 },
-      ],
-      total: 2,
-    });
-    expect(summarizeTurns(conversation)).toEqual({
-      items: [{ author: "Taylor Chen", bytes: 10 }],
-      total: 1,
-    });
-  });
-
-  it("does not count assistant-only history as actor turns", () => {
-    const conversation = transcript([
-      event(0, {
-        type: "message",
-        messageId: "assistant",
-        role: "assistant",
-        text: "proactive update",
-      }),
-    ]);
-    expect(summarizeTurns(conversation)).toBeUndefined();
   });
 
   it("labels parent agent input without the conversation actor", () => {

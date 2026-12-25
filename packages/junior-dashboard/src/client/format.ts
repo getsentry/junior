@@ -115,10 +115,6 @@ function isThreadMessage(
   return message.parts.length > 0;
 }
 
-export function threadMessageCount(conversation: ThreadTranscript): number {
-  return transcriptSource(conversation).filter(isThreadMessage).length;
-}
-
 export type ToolCallSummaryItem = {
   count: number;
   name: string;
@@ -128,39 +124,6 @@ export type ToolCallSummary = {
   items: ToolCallSummaryItem[];
   total: number;
 };
-
-export function summarizeToolCalls(
-  conversation: ThreadTranscript,
-  limit = 5,
-): ToolCallSummary {
-  const byName = new Map<string, ToolCallSummaryItem>();
-  const seen = new Set<string>();
-  let total = 0;
-
-  for (const event of conversation.events) {
-    if (event.data.type !== "tool_calls") continue;
-    for (const call of event.data.calls) {
-      if (seen.has(call.toolCallId)) continue;
-      seen.add(call.toolCallId);
-      const item = byName.get(call.name) ?? {
-        count: 0,
-        name: call.name,
-      };
-      item.count += 1;
-      byName.set(call.name, item);
-      total += 1;
-    }
-  }
-
-  const items = [...byName.values()]
-    .sort(
-      (left, right) =>
-        right.count - left.count || left.name.localeCompare(right.name),
-    )
-    .slice(0, limit);
-
-  return { items, total };
-}
 
 export type MessageSummaryItem = {
   author: string;
@@ -236,30 +199,6 @@ export function summarizeMessages(
   }
 
   return { items, total: items.length };
-}
-
-export function summarizeTurns(
-  conversation: ThreadTranscript,
-): MessageSummary | undefined {
-  const messages = transcriptSource(conversation);
-  const userMessages = messages.filter(
-    (message) =>
-      transcriptRoleKind(message.role) === "user" && isThreadMessage(message),
-  );
-  if (userMessages.length > 0) {
-    return {
-      items: userMessages.map((message) => ({
-        author: transcriptMessageActorLabel(conversation, message),
-        bytes: message.parts.reduce(
-          (sum, part) => sum + transcriptPartBytes(part),
-          0,
-        ),
-      })),
-      total: userMessages.length,
-    };
-  }
-
-  return undefined;
 }
 
 export function formatCompactNumber(value: number | undefined): string {

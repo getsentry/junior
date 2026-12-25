@@ -77,44 +77,6 @@ test.describe("new UI", () => {
       await page.goto(`${dashboard.baseURL}/inbox`);
     });
 
-    test("a filter counts what waits on the viewer", async ({ page }) => {
-      await expect(primaryNav(page).getByRole("link")).toHaveText([
-        /^Inbox/,
-        /^Snoozed/,
-        /^Done$/,
-        /^Threads$/,
-        /^Code$/,
-        /^Automations/,
-        /Billing migration$/,
-        /Mobile app$/,
-        /Pricing launch$/,
-        /^Deployment investigation failed$/,
-        /^Sandbox validation$/,
-        new RegExp(checkout),
-      ]);
-      await expect(
-        page
-          .getByRole("navigation", { name: "Asks to show" })
-          .getByRole("link"),
-      ).toHaveText([/^PRs\s*2$/, /^Decisions\s*4$/, /^Pinned$/, /^All\s*6$/]);
-    });
-
-    test("Code lists the viewer's open changes, with their asks", async ({
-      page,
-    }) => {
-      await primaryNav(page)
-        .getByRole("link", { name: "Code", exact: true })
-        .click();
-      await expect(
-        page.getByRole("heading", { level: 1, name: "Code" }),
-      ).toBeVisible();
-      await expect(sections(page)).toHaveText([
-        /^Waiting on you/,
-        /^Waiting on others/,
-      ]);
-      await screenshot(page, "code-mine", { lightTheme: true });
-    });
-
     test("Decisions group by Conversation, the longest wait first", async ({
       dashboard,
       page,

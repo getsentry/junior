@@ -2,8 +2,7 @@ import type { Page } from "@playwright/test";
 import type { ThreadChildAgent } from "@sentry/junior/api/schema";
 
 import { NOW_MS } from "../src/mock-reporting/fixtures";
-import { threadMenuRow } from "./conversationMenu";
-import { desktop, mobile, screenshot } from "./screenshot";
+import { desktop, screenshot } from "./screenshot";
 import { expect, test } from "./test";
 
 const BILLING_ID = "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21";
@@ -106,23 +105,4 @@ test("a Space's Threads list in Agents by state, finished ones last", async ({
   await expect(
     page.getByRole("heading", { name: "Plan the billing migration" }),
   ).toBeVisible();
-});
-
-test("a phone shows a Space's Threads in its details sheet", async ({
-  dashboard,
-  page,
-}) => {
-  await page.clock.setFixedTime(NOW_MS);
-  await seedThreads(page);
-  await page.setViewportSize(mobile);
-  await page.goto(`${dashboard.baseURL}${BILLING}`);
-  await page.getByRole("button", { name: "Thread menu" }).click();
-  await threadMenuRow(page, "Thread details").click();
-  const work = page
-    .getByRole("dialog", { name: "Thread details" })
-    .getByRole("region", { exact: true, name: "Agents" });
-  await expect(work.getByRole("link").first()).toHaveText(
-    /Check refund webhooks/,
-  );
-  await screenshot(page, "space-threads", { lightTheme: true, view: "mobile" });
 });

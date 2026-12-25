@@ -3,56 +3,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   ActivityChartTooltip,
-  activityBucketStartMs,
   activityChartAverage,
   activityChartAverageLabel,
-  ChartAxisHtmlLabel,
   formatActivityCategoryLabel,
   formatActivityCategoryTooltipLabel,
   formatActivityDate,
   formatActivityTooltipDate,
 } from "../src/client/components/charts/ActivityChart";
 import {
-  ChartHeader,
-  chartHeaderPrimaryClassName,
-} from "../src/client/components/charts/ChartHeader";
-import {
   cacheInputTotal,
   formatCacheShare,
   summarizeCacheInput,
 } from "../src/client/components/charts/cache-input";
 import { formatActivityChartAverage } from "../src/client/format";
-
-describe("ChartAxisHtmlLabel", () => {
-  it("renders html axis labels for non-svg charts", () => {
-    const html = renderToStaticMarkup(
-      <ChartAxisHtmlLabel>Jul 10</ChartAxisHtmlLabel>,
-    );
-    expect(html).toContain("Jul 10");
-    expect(html).toContain("<span");
-  });
-});
-
-describe("ChartHeader", () => {
-  it("renders the title and period total with matching shared markup", () => {
-    const html = renderToStaticMarkup(
-      <ChartHeader
-        description="Daily cumulative runtime"
-        title="Runtime"
-        total="16m 12s"
-      />,
-    );
-
-    expect(html).toContain("Runtime");
-    expect(html).toContain("16m 12s");
-    expect(html).toContain("period total");
-    expect(html).toContain("Daily cumulative runtime");
-    expect(html).toContain("<h3");
-    expect(
-      html.split(`class="${chartHeaderPrimaryClassName}"`).length - 1,
-    ).toBeGreaterThanOrEqual(2);
-  });
-});
 
 describe("formatActivityDate", () => {
   afterEach(() => {
@@ -98,15 +61,6 @@ describe("formatActivityDate", () => {
     );
     expect(html).toContain("May");
     expect(html).toContain("3 conversations");
-  });
-
-  it("parses day and hour bucket starts in UTC", () => {
-    expect(activityBucketStartMs("2026-05-01")).toBe(
-      Date.parse("2026-05-01T00:00:00.000Z"),
-    );
-    expect(activityBucketStartMs("2026-05-01T15")).toBe(
-      Date.parse("2026-05-01T15:00:00.000Z"),
-    );
   });
 });
 

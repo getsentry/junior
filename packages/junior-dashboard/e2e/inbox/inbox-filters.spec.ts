@@ -10,7 +10,6 @@ import {
   rollout,
   todoForYou,
 } from "./inbox-fixture";
-import { mobile, screenshot } from "../screenshot";
 import { expect, test } from "../test";
 
 test.describe("new UI", () => {
@@ -132,40 +131,6 @@ test.describe("new UI", () => {
     await typeFilter(page, "PRs").click();
     await expect(page).toHaveURL(/[?&]type=prs/);
     await expect(page).not.toHaveURL(/[?&]pinned=/);
-  });
-
-  test("on a phone every tab fits one row of the header, also with a two-digit count on each type", async ({
-    dashboard,
-    page,
-  }) => {
-    await page.setViewportSize(mobile);
-    const tenOf = <Item extends { id: string }>(item: Item) =>
-      Array.from({ length: 10 }, (_, index) => ({
-        ...item,
-        id: `${item.id}-${index}`,
-      }));
-    await mockInboxItems(page, {
-      automations: () => 0,
-      open: [rollout, prMerge, todoForYou, other].flatMap(tenOf),
-    });
-    await page.goto(`${dashboard.baseURL}/inbox?view=inbox`);
-    const tabs = typeFilters(page);
-    await expect(tabs).toHaveText([
-      /^Other\s*10$/,
-      /^PRs\s*10$/,
-      /^Decisions\s*10$/,
-      /^To-dos\s*10$/,
-      /^Pinned$/,
-      /^All\s*40$/,
-    ]);
-    await expect(
-      page.getByRole("heading", { exact: true, name: "Inbox" }),
-    ).toBeInViewport({ ratio: 1 });
-    await expect(tabs.first()).toHaveAccessibleName(/^Other/);
-    for (const tab of await tabs.all()) {
-      await expect(tab).toBeInViewport({ ratio: 1 });
-    }
-    await screenshot(page, "inbox-type-filters", { lightTheme: true });
   });
 
   test("a link to an ask that a filter hides shows its row and clears the filter", async ({

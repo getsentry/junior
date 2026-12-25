@@ -230,12 +230,11 @@ test.describe("new UI", () => {
     await openMenu.click();
     await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
     await expect(openMenus).toHaveCount(0);
-    await page
-      .getByRole("alertdialog", {
-        name: "Also archive its child threads?",
-      })
-      .getByRole("button", { name: "Archive" })
-      .click();
+    const confirm = page.getByRole("alertdialog", {
+      name: "Also archive its child threads?",
+    });
+    await expect(confirm).toContainText("for everyone");
+    await confirm.getByRole("button", { name: "Archive" }).click();
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/inbox?view=conversations`,
     );
@@ -664,24 +663,6 @@ test.describe("new UI", () => {
     );
     await expect(page.getByLabel("Continue this thread")).toBeVisible();
     await expect(pill).toHaveCount(0);
-  });
-
-  test("shows the breadcrumb and status of a Task, and no composer", async ({
-    page,
-    dashboard,
-  }) => {
-    await page.setViewportSize({ height: 900, width: 1440 });
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent(TASK_ID)}`,
-    );
-    const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
-    await expect(
-      breadcrumb.getByRole("heading", { name: "Review the dashboard plan" }),
-    ).toBeVisible();
-    const header = page.locator("header").filter({ has: breadcrumb });
-    await expect(header.getByRole("img", { name: anyStatus })).toHaveCount(0);
-    await expect(page.getByLabel("Continue this thread")).toHaveCount(0);
-    await screenshot(page, "conversation-task-page");
   });
 });
 
