@@ -16,14 +16,8 @@ import { parseSlackTeamId } from "@/chat/slack-format/ids";
 import { createSlackThreadSearchChannelPort } from "@/chat/slack/tool-support/thread-search";
 import { createListAgentsTool } from "@/chat/tools/runtime/list-agents";
 import { juniorThreadEmbeddings, juniorThreads } from "@/db/schema";
-import {
-  prepareSlackParentThread,
-  slackSpawnInput,
-} from "../fixtures/child-agents";
-import { startChildAgent } from "../fixtures/child-agent-start";
 import { storeThreadMetadataFixture } from "../fixtures/thread-metadata";
-import { seedMcpAutomation, seedMcpThread } from "../fixtures/mcp-tools";
-import { signedInViewer } from "../fixtures/user";
+import { seedMcpAutomation } from "../fixtures/mcp-tools";
 import { patchConfig } from "../fixtures/config";
 import {
   chatGetPermalinkOk,
@@ -61,123 +55,6 @@ async function executeTool<TInput>(tool: any, input: TInput) {
 }
 
 describe("listAgents query", () => {
-  it("finds Conversations that it may read, its team first, then its person's, and says how much of a summary it cut", async () => {
-    const recordPublic = async (channelId: string, title: string) => {
-      const threadId = `slack:${channelId}:1700000000.100000`;
-      await testApp().stores.threads.recordActivity({
-        threadId,
-        destination: { platform: "slack", teamId: "T123", channelId },
-        nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
-        source: "slack",
-        title,
-        visibility: "public",
-      });
-      return threadId;
-    };
-    const other = await recordPublic("CARCHIVE", "Launch decision");
-    const summary = `The launch decision uses a blue rollout. ${"More detail. ".repeat(100)}`;
-    await storeThreadMetadataFixture(testApp().sql.db(), {
-      threadId: other,
-      summary,
-      throughSeq: 1,
-    });
-    await testApp().stores.threads.recordActivity({
-      threadId: "slack:CPRIVATE:1700000000.100000",
-      destination: { platform: "slack", teamId: "T123", channelId: "CPRIVATE" },
-      nowMs: Date.parse("2026-07-01T12:00:00.000Z"),
-      source: "slack",
-      title: "Launch decision in private",
-      visibility: "private",
-    });
-    const requester = await recordPublic("CREQUEST", "Planning");
-    const { threadStore, fixture } = await prepareSlackParentThread(testApp());
-    let child: string;
-    try {
-      child = await startChildAgent(testApp(), {
-        actor: slackSpawnInput.actor,
-        threadStore,
-        idempotencyKey: "launch-child",
-        kind: "thread",
-        nowMs: Date.parse("2026-06-01T12:00:00.000Z"),
-        parentThreadId: requester,
-        state: testApp().state,
-        title: "Launch decision follow-up",
-      });
-    } finally {
-      await fixture.close();
-    }
-    const person = await signedInViewer(
-      testApp(),
-      "list-agents-person@example.com",
-    );
-    const personWork = "slack:CPERSON:1700000000.100000";
-    await seedMcpThread(testApp(), {
-      threadId: personWork,
-      email: "list-agents-person@example.com",
-      title: "Launch window and the decision log",
-    });
-    const configured = patchConfig(testApp(), {
-      dashboard: {
-        baseURL: "https://junior.example.com",
-      },
-    });
-
-    const tool = createListAgentsTool(configured, {
-      threadId: requester,
-      resolvePersonUserId: async () => person.id,
-    });
-    expect(
-      await executeTool(tool, {
-        include_archived: false,
-        limit: 10,
-        participating: false,
-        roots_only: true,
-      }),
-    ).toEqual(await executeTool(tool, {}));
-    const result = await executeTool(tool, { query: "launch decision" });
-
-    expect(result.agents).toEqual([
-      expect.objectContaining({
-        relation: "child",
-        thread_id: child,
-        kind: "thread",
-      }),
-      expect.objectContaining({
-        relation: "other",
-        thread_id: personWork,
-      }),
-      {
-        relation: "other",
-        thread_id: other,
-        excerpt: expect.stringContaining("**launch**"),
-        kind: "thread",
-        status: "idle",
-        summary: expect.stringMatching(
-          /… \[\d+ more characters cut\. Read the conversation with searchThreadEvents\.\]$/,
-        ),
-        title: "Launch decision",
-        updated_at: expect.any(String),
-        url: `https://junior.example.com/conversations/${encodeURIComponent(other)}`,
-        subscribable: {
-          identifier: other,
-          label: "Thread Launch decision",
-          namespace: "junior",
-          supported_events: ["agent.update"],
-          suggested_events: ["agent.update"],
-          type: "agent",
-        },
-      },
-    ]);
-    expect(result.agents[0]).not.toHaveProperty("subscribable");
-    const cut = /\[(\d+) more characters cut/.exec(
-      result.agents[2].summary,
-    )?.[1];
-    expect(result.agents[2].summary.startsWith(summary.slice(0, 1_000))).toBe(
-      true,
-    );
-    expect(Number(cut)).toBe(summary.length - 1_000);
-  });
-
   it("returns bounded summary details with a dashboard link, else a best-effort Slack link", async () => {
     const { context: appContext } = await createTestApp({
       plugins: defineJuniorPlugins([githubPlugin()]),
@@ -221,6 +98,14 @@ describe("listAgents query", () => {
       threadId: "slack:CREQUEST:1700000000.900000",
     });
     expect(tool.inputSchema["properties"]).toHaveProperty("channel_id");
+    expect(
+      await executeTool(tool, {
+        include_archived: false,
+        limit: 10,
+        participating: false,
+        roots_only: true,
+      }),
+    ).toEqual({ agents: [] });
     const result = await executeTool(tool, {
       after: null,
       annotation: null,

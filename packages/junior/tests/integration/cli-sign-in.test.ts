@@ -252,6 +252,9 @@ describe("junior chat -p sign-in", { timeout: 60_000 }, () => {
     expect(issueTokens).toEqual(["Bearer eval-oauth-access-token"]);
     await expect(
       createUserTokenStore(devServer).get("local-cli", "eval-oauth"),
-    ).resolves.toMatchObject({ accessToken: "eval-oauth-access-token" });
+    ).resolves.toMatchObject({
+      accessToken: "eval-oauth-access-token",
+      refreshToken: "eval-oauth-refresh-token",
+    });
   });
 });

@@ -122,10 +122,6 @@ function splitLayoutPrompt(layout: PromptLayout) {
   );
 }
 
-export function threadSystemBlockOf(layout: PromptLayout): string | undefined {
-  return splitLayoutPrompt(layout)?.thread;
-}
-
 export function expectLayoutPrompt(
   call: ModelCall | undefined,
   layout: PromptLayout,

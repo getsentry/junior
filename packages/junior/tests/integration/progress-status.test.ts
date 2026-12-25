@@ -95,22 +95,6 @@ const threadStatuses = (threadTs: string) =>
 describe("Progress status", { timeout: 60_000 }, () => {
   describe("tools-guardian:report-progress-status", () => {
     it.each(["direct", "executeTool", "codemode"] as const)(
-      "shows the progress that reportProgress reports (%s)",
-      async (via) => {
-        const fixture = await createEngineFixture({ plugins: [slowPlugin] });
-        const statuses = () => threadStatuses(fixture.slackTs(THREAD_TS));
-        fixture.model.reply(progress(via), DONE);
-
-        await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
-        await fixture.drain();
-
-        expect(statuses()).toContain(PROGRESS);
-        expect(statuses().at(-1)).toBe("");
-        expect(fixture.slackPosts(THREAD_TS)).toEqual([DONE]);
-      },
-    );
-
-    it.each(["direct", "executeTool", "codemode"] as const)(
       "keeps the progress while later tool calls run (%s)",
       async (via) => {
         const fixture = await createEngineFixture({ plugins: [slowPlugin] });
@@ -123,6 +107,7 @@ describe("Progress status", { timeout: 60_000 }, () => {
         const after = statuses().slice(statuses().indexOf(PROGRESS));
         expect(new Set(after)).toEqual(new Set([PROGRESS, ""]));
         expect(after.at(-1)).toBe("");
+        expect(fixture.slackPosts(THREAD_TS)).toEqual([DONE]);
       },
     );
   });

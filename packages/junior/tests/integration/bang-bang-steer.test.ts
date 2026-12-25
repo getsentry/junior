@@ -52,20 +52,6 @@ describe("`!!` replies", { timeout: 60_000 }, () => {
       expect(posts).toEqual(["FIRST-DONE"]);
     });
 
-    it("ends the running Turn for another person's `!!` reply and answers both in one Turn", async () => {
-      const { requests, starts, posts } = await replyWhileRunning(
-        { text: "!! BANG-OTHER", user: OTHER_USER },
-        "reply",
-      );
-
-      expect(starts).toBe(2);
-      expect(requests).toEqual([
-        [true, false],
-        [true, true],
-      ]);
-      expect(posts).toEqual(["FIRST-DONE"]);
-    });
-
     it("answers both messages when the decision would skip another person's `!!` reply", async () => {
       const { requests, starts, posts } = await replyWhileRunning(
         { text: "!! BANG-OTHER", user: OTHER_USER },

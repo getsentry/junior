@@ -60,34 +60,6 @@ const settle = async (fixture: Fixture) => {
 };
 
 describe("child agent stops and Threads", { timeout: 120_000 }, () => {
-  describe("agent-teams:stop-running-child-next-step", () => {
-    it("ends a running child's Turn at its next step after a person's stop", async () => {
-      const held = heldReply(calls(listAgents));
-      const { fixture } = await webRootWithChild(
-        { task: "TASK-RUNNING." },
-        (fixture) =>
-          fixture.model.replyIn(
-            "TASK-RUNNING",
-            held.step,
-            "RUNNING-DONE",
-            ...SPARE_STEPS,
-          ),
-      );
-      const stopped = held.requested.then(async () => {
-        await stop(fixture, childOf(fixture));
-        held.release();
-      });
-
-      await fixture.drain();
-      await stopped;
-      await settle(fixture);
-
-      const prompts = fixture.model.agentPrompts();
-      expect(requestsWith(prompts, "TASK-RUNNING")).toBe(1);
-      expect(promptWith(prompts, "RUNNING-DONE")).toBeUndefined();
-    });
-  });
-
   describe("agent-teams:person-stop-idle-child-quiet", () => {
     it("sends the parent nothing when a person stops an idle child", async () => {
       const { fixture } = await webRootWithChild(

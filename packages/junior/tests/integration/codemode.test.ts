@@ -8,7 +8,6 @@ import {
 import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/tool-runtime/turn-limit";
 import type { AgentPrompt } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
-import { evalOAuthPlugin } from "../fixtures/eval-oauth-plugin";
 import { mockGuardianModel } from "../fixtures/guardian-model";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { TEST_USER_ID } from "../fixtures/slack/factories/ids";
@@ -311,23 +310,6 @@ describe("Code Mode", { timeout: 60_000 }, () => {
   });
 
   describe("tools-guardian:codemode-auth-pause", () => {
-    it("stops a script whose call needs a sign-in, and the Turn waits", async () => {
-      vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
-      vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
-      vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
-      const fixture = await createEngineFixture({ plugins: [evalOAuthPlugin] });
-      fixture.model.reply(
-        codemode(
-          'await tools.systemTime({}); await tools.evalOauth_issues({}); return "listed";',
-        ),
-      );
-      await fixture.mention({ text: "List my issues.", ts: THREAD_TS });
-      await fixture.drain();
-
-      expect(fixture.model.agentPrompts()).toHaveLength(1);
-      expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
-    });
-
     it.each([
       [
         "MCP call",

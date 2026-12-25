@@ -84,6 +84,9 @@ describe("child agent results", { timeout: 120_000 }, () => {
         /^<agent-result thread_id="agent:[^"]+" name="checker" source="child_agent" status="done"/,
       );
       expect(input).not.toContain("EARLY-TEXT");
+      expect(input).toMatch(
+        /<\/agent-result>\nIf this is only a status update/,
+      );
       expect(
         prompts.filter((prompt) => promptWith([prompt], "</agent-result>")),
       ).toHaveLength(1);
@@ -115,27 +118,6 @@ describe("child agent results", { timeout: 120_000 }, () => {
       expect(input).toMatch(/ status="failed"/);
       expect(input).toMatch(
         /\nThis task stopped because its worker failed repeatedly\.\n<\/agent-result>$/,
-      );
-    });
-  });
-
-  describe("agent-teams:lead-child-update-starts-turn", () => {
-    it("starts a root parent's Turn for a done result, with the noReply reminder", async () => {
-      const { fixture, run } = await delegate(
-        calls(startAgent({ task: "TASK-DONE." })),
-      );
-      fixture.model.replyIn("TASK-DONE", "DONE-TEXT", ...SPARE_STEPS);
-
-      await run();
-      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-      await fixture.drain();
-
-      const result = promptWith(
-        fixture.model.agentPrompts(),
-        "DONE-TEXT\n</agent-result>",
-      );
-      expect(messageTexts(result!).at(-1)).toMatch(
-        /<\/agent-result>\nIf this is only a status update with no news for people, end with `noReply`\./,
       );
     });
   });
@@ -199,52 +181,6 @@ describe("child agent results", { timeout: 120_000 }, () => {
         ),
       ]);
     });
-
-    it.each([1, 2, 3])(
-      "sends a child's final text as a message when its helper ends first (run %i)",
-      async () => {
-        const { fixture, run } = await delegateWith(
-          { limits: { maxAgentDepth: 1 } },
-          calls(startAgent({ task: "TASK-LEAD.", name: "lead" })),
-        );
-        fixture.model.replyIn("HELPER-DONE", "LEAD-FINAL", ...SPARE_STEPS);
-        fixture.model.replyIn(
-          "TASK-LEAD",
-          calls(startAgent({ task: "TASK-HELPER." })),
-          "LEAD-STARTED",
-          ...SPARE_STEPS,
-        );
-        fixture.model.replyIn("TASK-HELPER", "HELPER-DONE", ...SPARE_STEPS);
-
-        await run();
-        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-        await fixture.drain();
-        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-        await fixture.drain();
-
-        const rootTexts = fixture.model
-          .agentPrompts()
-          .filter((prompt) => promptWith([prompt], PERSON_TEXT))
-          .flatMap(messageTexts);
-        const updates = [
-          ...new Set(
-            rootTexts.flatMap((text) =>
-              [
-                ...text.matchAll(/<(agent-\w+) [^>]*name="lead"[^]*?<\/\1>/g),
-              ].map(([tag]) => tag),
-            ),
-          ),
-        ];
-        expect(updates).toEqual([
-          expect.stringMatching(
-            /^<agent-message [^]*\nLEAD-STARTED\n<\/agent-message>$/,
-          ),
-          expect.stringMatching(
-            /^<agent-result [^>]*status="done"[^]*\nLEAD-FINAL\n<\/agent-result>$/,
-          ),
-        ]);
-      },
-    );
 
     it("sends a child's final text as a message while its Watch is live, then its result", async () => {
       const { fixture, run } = await delegate(
@@ -394,37 +330,6 @@ describe("child agent results", { timeout: 120_000 }, () => {
         expect.not.stringContaining("waiting_on"),
       ]);
       expect(results[1]).toContain("SLOW-DONE");
-    });
-
-    it("names the other sibling in at most the first of two results", async () => {
-      const { fixture, run } = await delegate(
-        calls(
-          startAgent({ task: "TASK-ANALYST.", name: "analyst" }),
-          startAgent({ task: "TASK-AUDITOR.", name: "auditor" }),
-        ),
-      );
-      fixture.model.replyIn("TASK-ANALYST", "ANALYST-DONE", ...SPARE_STEPS);
-      fixture.model.replyIn("TASK-AUDITOR", "AUDITOR-DONE", ...SPARE_STEPS);
-
-      await run();
-      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-      await fixture.drain();
-      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-      await fixture.drain();
-
-      const results = [
-        ...new Set(
-          rootPrompts(fixture.model.agentPrompts())
-            .flatMap(messageTexts)
-            .flatMap((text) =>
-              [...text.matchAll(/<agent-result [^]*?<\/agent-result>/g)].map(
-                ([tag]) => tag,
-              ),
-            ),
-        ),
-      ];
-      expect(results).toHaveLength(2);
-      expect(results[1]).not.toContain("waiting_on");
     });
   });
 

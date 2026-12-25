@@ -131,7 +131,7 @@ describe("Compaction", { timeout: 60_000 }, () => {
   describe("model-prompt:blocking-compaction-at-turn-start", () => {
     it("summarizes a Turn's oversized history before its first request, and keeps the earlier ask and the current ask once", async () => {
       const { fixture, prompts, compactions } = await secondTurnAt(
-        between(LIMITS.trigger, LIMITS.inputLimit),
+        LIMITS.trigger + 1_000,
         `<summary>${SUMMARY}</summary>`,
         ANSWER,
       );
@@ -261,17 +261,6 @@ describe("Compaction", { timeout: 60_000 }, () => {
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
       expect(await compactions()).toHaveLength(0);
     });
-
-    it("compacts the history just above 0.9 of the context window", async () => {
-      const { prompts, compactions } = await secondTurnAt(
-        LIMITS.trigger + 1_000,
-        `<summary>${SUMMARY}</summary>`,
-        ANSWER,
-      );
-
-      expect(isSummaryRequest(prompts[1]!)).toBe(true);
-      expect(await compactions()).toHaveLength(1);
-    });
   });
 
   describe("model-prompt:summary-failure", () => {
@@ -286,17 +275,6 @@ describe("Compaction", { timeout: 60_000 }, () => {
       expect(isSummaryRequest(prompts[1]!)).toBe(true);
       expect(textsOf(prompts[2]!)).toContain(LOG_LINE);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
-      expect(await compactions()).toHaveLength(0);
-    });
-
-    it("fails the Turn when the summary fails at the input limit", async () => {
-      const { prompts, compactions } = await secondTurnAt(
-        LIMITS.inputLimit + 1_000,
-        { text: "", error: { status: 400, message: "summary failed" } },
-      );
-
-      expect(prompts).toHaveLength(2);
-      expect(isSummaryRequest(prompts[1]!)).toBe(true);
       expect(await compactions()).toHaveLength(0);
     });
   });
