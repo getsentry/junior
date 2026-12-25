@@ -108,20 +108,3 @@ export function workspaceSnapshotSetupCommand(
     env: workspaceSetupEnv(),
   };
 }
-
-export async function prepareWorkspaceSnapshot(
-  params: PrepareWorkspaceParams,
-): Promise<void> {
-  const { sandbox, workspace, signal } = params;
-  await prepareWorkspaceRepositories(params);
-  if (!workspace.setupScript.trim()) return;
-  const result = await sandbox.runCommand({
-    ...workspaceSetupCommand(workspace),
-    signal,
-  });
-  if (result.exitCode !== 0) {
-    throw new Error(
-      `Workspace setup failed: ${workspaceSetupFailureDetail(result)}`,
-    );
-  }
-}

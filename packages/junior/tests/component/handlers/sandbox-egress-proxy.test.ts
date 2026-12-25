@@ -288,13 +288,6 @@ describe("sandbox egress proxy composition", () => {
     ).toThrow("Cannot determine sandbox egress secret (set JUNIOR_SECRET)");
   });
 
-  it("resolves command env for registered sandbox providers", async () => {
-    await expect(resolveSandboxCommandEnvironment(testApp())).resolves.toEqual({
-      SENTRY_READ_ONLY: "1",
-      SENTRY_AUTH_TOKEN: "host_managed_credential",
-    });
-  });
-
   it("resolves command env for every registered sandbox provider", async () => {
     const app = installPlugins(githubPlugin(), sentryPlugin());
 

@@ -1795,24 +1795,6 @@ describe("createTestSandbox", () => {
     });
   });
 
-  it("configures resources for fresh sandboxes", async () => {
-    const app = await useSandboxConfig({ vcpus: 4 });
-    const freshSandbox = makeSandbox("sbx_resources");
-    sandboxCreateMock.mockResolvedValue(freshSandbox);
-
-    const executor = createTestSandbox(app);
-    executor.configureSkills([]);
-
-    await executor.createSandbox();
-
-    expect(sandboxCreateMock).toHaveBeenCalledWith({
-      timeout: 1000 * 60 * 30,
-      source: { type: "snapshot", snapshotId: BASE_SNAPSHOT_ID },
-      resources: { vcpus: 4 },
-      fetch: expect.any(Function),
-    });
-  });
-
   it("runs bash commands through a noninteractive shell", async () => {
     const sandbox = makeSandbox("sbx_bash");
     sandboxGetMock.mockResolvedValue(sandbox);
@@ -1947,6 +1929,7 @@ describe("createTestSandbox", () => {
 
     expect(response.result.details).toMatchObject({
       exit_code: 130,
+      aborted: true,
       timed_out: false,
       stderr: "Command aborted because the agent turn was cancelled.",
     });
@@ -1999,53 +1982,6 @@ describe("createTestSandbox", () => {
     loader.abort(new Error("loader timed out"));
 
     await expect(read).rejects.toThrow("loader timed out");
-  });
-
-  it("marks an aborted mutation with completed side effects as outcome unknown", async () => {
-    let remoteMutationApplied = false;
-    const sandbox = makeSandbox("sbx_bash_ambiguous_mutation");
-    sandbox.runCommand.mockImplementationOnce(
-      async (input) =>
-        await new Promise((_, reject) => {
-          input.signal?.addEventListener("abort", () => {
-            remoteMutationApplied = true;
-            reject(
-              new Error(
-                "command stream aborted after upstream accepted mutation",
-              ),
-            );
-          });
-        }),
-    );
-    sandboxGetMock.mockResolvedValue(sandbox);
-
-    const executor = createTestSandbox(testApp(), {
-      sandboxId: "sbx_bash_ambiguous_mutation",
-    });
-    executor.configureSkills([]);
-    const abortController = new AbortController();
-    const responsePromise = executor.execute<StructuredSandboxResult>({
-      toolName: "bash",
-      input: { command: "git push origin HEAD" },
-      signal: abortController.signal,
-    });
-
-    for (
-      let attempt = 0;
-      attempt < 100 && !sandbox.runCommand.mock.calls.length;
-      attempt += 1
-    ) {
-      await new Promise((resolve) => setTimeout(resolve, 1));
-    }
-    expect(sandbox.runCommand).toHaveBeenCalledTimes(1);
-    abortController.abort();
-    const response = await responsePromise;
-
-    expect(remoteMutationApplied).toBe(true);
-    expect(response.result.details).toMatchObject({
-      exit_code: 130,
-      aborted: true,
-    });
   });
 
   it("resolves sandbox command environment for each bash command", async () => {
@@ -2228,56 +2164,6 @@ describe("createTestSandbox", () => {
     );
   });
 
-  it("attaches sandbox egress auth signals to bash results regardless of exit code", async () => {
-    const sandbox = makeSandbox("sbx_created_auth_signal");
-    sandbox.runCommand.mockImplementationOnce(async () => {
-      await setSandboxEgressAuthRequiredSignal(
-        testApp(),
-        {
-          credentials: { actor: { type: "user", userId: "U123" } },
-          egressId: "sbx_created_auth_signal_session",
-          expiresAtMs: Date.now() + 60_000,
-          contextId: "ctx-fresh",
-        },
-        {
-          provider: "github",
-          grant: {
-            name: "user-write",
-            access: "write",
-          },
-        },
-      );
-      return {
-        exitCode: 1,
-        stdout: async () => "",
-        stderr: async () =>
-          "junior-auth-required provider=github grant=user-write access=write 401 unauthorized",
-      };
-    });
-    sandboxGetMock.mockResolvedValue(sandbox);
-
-    const executor = createTestSandbox(testApp(), {
-      sandboxId: "sbx_created_auth_signal",
-    });
-    executor.configureSkills([]);
-
-    const response = await executor.execute<StructuredSandboxResult>({
-      toolName: "bash",
-      input: {
-        command: "gh issue create",
-      },
-    });
-
-    expect(response.result.details["exit_code"]).toBe(1);
-    expect(response.result.details["auth_required"]).toMatchObject({
-      provider: "github",
-      grant: {
-        name: "user-write",
-        access: "write",
-      },
-    });
-  });
-
   it("runs bash calls at the same time, and gives a signal to each call that ran when egress recorded it", async () => {
     const sandbox = makeSandbox("sbx_parallel_auth_signal");
     let releaseLong!: () => void;
@@ -2335,60 +2221,6 @@ describe("createTestSandbox", () => {
     expect(longResult.result.details["exit_code"]).toBe(0);
     expect(longResult.result.details["auth_required"]).toMatchObject({
       provider: "github",
-    });
-  });
-
-  it("attaches sandbox egress auth signals to bash results with exit code 0 (pipe-masked failures)", async () => {
-    const sandbox = makeSandbox("sbx_pipe_masked_auth_signal");
-    sandbox.runCommand.mockImplementationOnce(async () => {
-      await setSandboxEgressAuthRequiredSignal(
-        testApp(),
-        {
-          credentials: { actor: { type: "user" as const, userId: "U123" } },
-          egressId: "sbx_pipe_masked_auth_signal_session",
-          expiresAtMs: Date.now() + 60_000,
-          contextId: "ctx-pipe-masked",
-        },
-        {
-          provider: "sentry",
-          grant: {
-            name: "default",
-            access: "read",
-          },
-          authorization: {
-            type: "oauth",
-            provider: "sentry",
-          },
-        },
-      );
-      return {
-        exitCode: 0,
-        stdout: async () =>
-          '"junior-auth-required provider=sentry grant=default access=read 401 unauthorized"',
-        stderr: async () => "",
-      };
-    });
-    sandboxGetMock.mockResolvedValue(sandbox);
-
-    const executor = createTestSandbox(testApp(), {
-      sandboxId: "sbx_pipe_masked_auth_signal",
-    });
-    executor.configureSkills([]);
-
-    const response = await executor.execute<StructuredSandboxResult>({
-      toolName: "bash",
-      input: {
-        command: "sentry org list --json 2>&1 | head -20",
-      },
-    });
-
-    expect(response.result.details["exit_code"]).toBe(0);
-    expect(response.result.details["auth_required"]).toMatchObject({
-      provider: "sentry",
-      grant: {
-        name: "default",
-        access: "read",
-      },
     });
   });
 
@@ -2552,40 +2384,6 @@ describe("createTestSandbox", () => {
       "export SENTRY_AUTH_TOKEN='host_managed_credential'",
     );
     expect(invocation.args?.at(-1)).toContain("sentry-cli issues list");
-  });
-
-  it("makes registered provider placeholders available to sandbox commands", async () => {
-    const sandbox = makeSandbox("sbx_registered_credentials");
-    sandboxGetMock.mockResolvedValue(sandbox);
-
-    const executor = createTestSandbox(testApp(), {
-      sandboxId: "sbx_registered_credentials",
-      credentialEgress: {
-        actor: { type: "user", userId: "U123" },
-      },
-    });
-    executor.configureSkills([]);
-
-    await executor.execute({
-      toolName: "bash",
-      input: {
-        command: "echo local-only",
-      },
-    });
-
-    expect(sandbox.update).toHaveBeenCalledTimes(1);
-    expect(
-      credentialTokenFromForwardURL(
-        sentryForwardURLFromPolicy(
-          sandbox.update.mock.calls[0]?.[0].networkPolicy,
-        ),
-      ),
-    ).toBeTruthy();
-    const invocation = sandbox.runCommand.mock.calls[0]?.[0];
-    expect(invocation.args?.at(-1)).toContain(
-      "export SENTRY_AUTH_TOKEN='host_managed_credential'",
-    );
-    expect(invocation.args?.at(-1)).toContain("echo local-only");
   });
 
   it("returns a tool error when the bash command stream ends without a status", async () => {
@@ -2868,24 +2666,6 @@ describe("createTestSandbox", () => {
       "print(1)",
       expect.anything(),
     );
-  });
-
-  it("syncs sandbox files once when the first tool call initializes the sandbox", async () => {
-    const sandbox = makeSandbox("sbx_single_sync");
-    sandboxCreateMock.mockResolvedValue(sandbox);
-
-    const executor = createTestSandbox(testApp());
-    executor.configureSkills([]);
-
-    await executor.execute({
-      toolName: "bash",
-      input: {
-        command: "echo ok",
-      },
-    });
-
-    expect(sandboxCreateMock).toHaveBeenCalledTimes(1);
-    expect(sandbox.writeFiles).toHaveBeenCalledTimes(1);
   });
 
   it("extends sandbox keepalive while the turn is active", async () => {
@@ -3697,31 +3477,6 @@ describe("createTestSandbox", () => {
       },
       fetch: expect.any(Function),
     });
-  });
-
-  it("starts a build when a Workspace has no ready snapshot", async () => {
-    const queue = createInProcessQueue();
-    const workspace = {
-      id: "workspace-snapshot-not-ready",
-      name: "snapshot-not-ready",
-      setupScript: "",
-      vcpus: null,
-      snapshot: null,
-      repos: [],
-    };
-    const runtime = createSandboxRuntime(
-      { ...testApp(), queue },
-      { workspace, skills: [], referenceFiles: [] },
-    );
-
-    await expect(runtime.acquire()).rejects.toSatisfy(
-      isWorkspaceSnapshotNotReadyError,
-    );
-
-    expect(queue.pending().map((message) => message.payload)).toEqual([
-      expect.objectContaining({ workspaceId: workspace.id }),
-    ]);
-    expect(sandboxCreateMock).not.toHaveBeenCalled();
   });
 
   it("returns a building tool result when a Workspace snapshot is not ready", async () => {

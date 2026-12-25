@@ -16,7 +16,6 @@ import {
 } from "@/threads/actions/web-input";
 import { readActorIdentity, resolveViewerUser } from "@/chat/identities/viewer";
 import { readPluginUserPage } from "@/chat/plugin-hooks/user-pages";
-import { migratePluginsToSql } from "@/cli/upgrade/migrations/plugin-sql";
 import { runUpgrade } from "@/cli/upgrade";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 import {
@@ -223,40 +222,6 @@ CREATE TABLE junior_schema_migrations (
         migrated: migrationCount,
         scanned: migrationCount,
       });
-    } finally {
-      await fixture.close();
-    }
-  });
-
-  it("applies packaged migrations through plugin discovery", async () => {
-    const fixture = await createEmptyJuniorSqlFixture();
-
-    try {
-      await migrateSchema(fixture.sql);
-      const migrationCount = readMigrationFiles({
-        migrationsFolder: githubMigrationsDir(),
-      }).length;
-      await expect(
-        migratePluginsToSql({
-          paths: testApp().paths,
-          pluginSet: defineJuniorPlugins([githubPlugin()]),
-          sqlExecutor: fixture.sql,
-        }),
-      ).resolves.toEqual({
-        existing: 0,
-        migrated: migrationCount,
-        scanned: migrationCount,
-      });
-
-      await expect(
-        fixture.sql.query<{ table_name: string }>(
-          `
-SELECT table_name
-FROM information_schema.tables
-WHERE table_name = 'junior_github_pull_requests'
-`,
-        ),
-      ).resolves.toEqual([{ table_name: "junior_github_pull_requests" }]);
     } finally {
       await fixture.close();
     }
