@@ -20,6 +20,7 @@ export default defineConfig({
           name: "context-cost",
           env: {
             EVAL_AI_GATEWAY_BODY_TIMEOUT_MS: "180000",
+            JUNIOR_CACHE_WARMING_ENABLED: "false",
             SKILL_DIRS: path.resolve(__dirname, "fixtures/context-cost-skills"),
           },
           provide: { ...projectTest.provide, idleTimeoutMs: IDLE_TIMEOUT_MS },
