@@ -420,7 +420,6 @@ export async function insertCredential(
   args: {
     accessToken: string;
     author?: SlackAuthor;
-    expired?: boolean;
     provider: string;
     refreshToken: string;
     scope: string;
@@ -430,7 +429,7 @@ export async function insertCredential(
   const store = createUserTokenStore(app);
   await store.set(userId, args.provider, {
     accessToken: args.accessToken,
-    expiresAt: args.expired ? Date.now() - 1 : Date.now() + 60 * 60 * 1000,
+    expiresAt: Date.now() + 60 * 60 * 1000,
     refreshToken: args.refreshToken,
     scope: args.scope,
   });
