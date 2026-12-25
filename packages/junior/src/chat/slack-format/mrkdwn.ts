@@ -1,3 +1,5 @@
+import { fenceAfterLine, type CodeFence } from "@/chat/slack-format/code-fence";
+
 export function escapeSlackMrkdwnText(text: string): string {
   return text
     .replaceAll("&", "&amp;")
@@ -233,15 +235,12 @@ function wrapBareReferencesOnLine(line: string, urls: boolean): string {
 export function wrapBareReferences(text: string, urls = true): string {
   const lines = text.split("\n");
   const out: string[] = [];
-  let inCodeBlock = false;
+  let fence: CodeFence | undefined;
 
   for (const line of lines) {
-    if (line.trimStart().startsWith("```")) {
-      inCodeBlock = !inCodeBlock;
-      out.push(line);
-      continue;
-    }
-    out.push(inCodeBlock ? line : wrapBareReferencesOnLine(line, urls));
+    const wasOpen = fence;
+    fence = fenceAfterLine(fence, line);
+    out.push(wasOpen || fence ? line : wrapBareReferencesOnLine(line, urls));
   }
 
   return out.join("\n");

@@ -76,10 +76,6 @@ export function parseSlackUserId(value: unknown): SlackUserId | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-export function isSlackTeamId(value: string): value is SlackTeamId {
-  return value === value.trim() && slackTeamIdSchema.safeParse(value).success;
-}
-
 export function normalizeSlackChannelId(
   channelId: string | undefined,
 ): SlackChannelId | undefined {

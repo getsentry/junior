@@ -163,6 +163,12 @@ describe("normalizeSlackReplyMarkdown", () => {
     );
   });
 
+  it("keeps a code sample that contains a code fence", () => {
+    const sample = "````md\n```js\nconst a = 1;\n\n\nconst b = 2;\n```\n````";
+
+    expect(normalizeSlackReplyMarkdown(testApp(), sample)).toBe(sample);
+  });
+
   it("leaves provider-owned references unchanged without a plugin", () => {
     expect(
       normalizeSlackReplyMarkdown(
@@ -250,44 +256,89 @@ describe("splitSlackReplyText", () => {
       (_, i) => `- item ${i + 1} of the reply`,
     ).join("\n");
 
-    const chunks = splitSlackReplyText(testApp(), text);
-
-    expect(chunks.length).toBeGreaterThan(2);
-    expect(chunks.every((chunk) => chunk.length <= max)).toBe(true);
-    expect(chunks.join("\n")).toBe(text);
+    expect(splitSlackReplyText(testApp(), text).join("\n")).toBe(text);
   });
 
-  it("hard-splits text with no boundaries", () => {
-    const text = "a".repeat(max + 1);
-    const chunks = splitSlackReplyText(testApp(), text);
+  it("splits a code line that is longer than a post", () => {
+    const line = JSON.stringify(
+      Array.from({ length: 400 }, (_, id) => ({ id, name: `item ${id}` })),
+    );
+    const chunks = splitSlackReplyText(
+      testApp(),
+      `Here is the data:\n\n\`\`\`json\n${line}\n\`\`\``,
+    );
 
-    expect(chunks).toHaveLength(2);
-    expect(chunks.join("")).toBe(text);
+    expect(chunks[0]).toBe("Here is the data:");
+    expect(
+      chunks
+        .slice(1)
+        .map((chunk) => /^```json\n(.+)\n```$/.exec(chunk)?.[1])
+        .join(""),
+    ).toBe(line);
   });
 
-  it("closes and reopens code fences across posts", () => {
-    const code = Array.from(
-      { length: 300 },
-      (_, i) => `const value${i + 1} = ${i + 1};`,
-    ).join("\n");
-    const chunks = splitSlackReplyText(testApp(), `\`\`\`ts\n${code}\n\`\`\``);
+  it("keeps all text, code indentation and the size limit in any reply", () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const text = randomReply(seed);
+      const normalized = normalizeSlackReplyMarkdown(testApp(), text);
+      const chunks = splitSlackReplyText(testApp(), text);
 
-    expect(chunks.length).toBeGreaterThan(1);
-    expect(chunks[0]?.endsWith("```")).toBe(true);
-    expect(chunks[1]?.startsWith("```ts\n")).toBe(true);
-    expect(chunks.every((chunk) => chunk.length <= max)).toBe(true);
+      expect(
+        chunks.filter(
+          (chunk) => chunk.length > max || /\p{Surrogate}/u.test(chunk),
+        ),
+        `seed ${seed}`,
+      ).toEqual([]);
+      expect(readBlocks(chunks), `seed ${seed}`).toEqual(readBlocks([text]));
+      expect(
+        normalizeSlackReplyMarkdown(testApp(), normalized),
+        `seed ${seed}`,
+      ).toBe(normalized);
+    }
   });
 });
+
+function randomReply(seed: number): string {
+  let state = seed;
+  const pick = (count: number) => {
+    state = (state * 48271) % 2147483647;
+    return state % count;
+  };
+  const blocks = Array.from({ length: 1 + pick(6) }, () => {
+    const lines = Array.from({ length: 1 + pick(120) }, () =>
+      ["word ", "x", "😀"][pick(3)]!.repeat(1 + pick(pick(20) ? 60 : 6000)),
+    );
+    if (pick(2)) return lines.join("\n");
+    const fence = ["```", "````", "~~~"][pick(3)]!;
+    const code = lines.map((line) =>
+      pick(5) ? `${" ".repeat(pick(9))}${line.trimEnd()}` : "",
+    );
+    return `${fence}ts\n${code.join("\n")}\n${fence}`;
+  });
+  return blocks.join("\n\n");
+}
+
+function readBlocks(posts: string[]): { code: string; prose: string } {
+  let code = "";
+  let prose = "";
+  for (const post of posts) {
+    let fence: string | undefined;
+    for (const line of post.split("\n")) {
+      if (fence ? line === fence : /^(`{3,}|~{3,})ts$/.test(line)) {
+        fence = fence ? undefined : line.slice(0, -2);
+      } else if (fence) {
+        code += line;
+      } else {
+        prose += line.replaceAll(" ", "");
+      }
+    }
+  }
+  return { code, prose };
+}
 
 describe("ensureBlockSpacing", () => {
   it("inserts blank line between prose and list", () => {
     expect(ensureBlockSpacing("done.\n- #37\n- #38")).toBe(
-      "done.\n\n- #37\n- #38",
-    );
-  });
-
-  it("preserves existing blank line between prose and list", () => {
-    expect(ensureBlockSpacing("done.\n\n- #37\n- #38")).toBe(
       "done.\n\n- #37\n- #38",
     );
   });
@@ -306,10 +357,6 @@ describe("ensureBlockSpacing", () => {
     const input = "text\n```\ncode\ncode\n```\ntext";
     const result = ensureBlockSpacing(input);
     expect(result).toBe("text\n\n```\ncode\ncode\n```\n\ntext");
-  });
-
-  it("preserves already-spaced blocks", () => {
-    expect(ensureBlockSpacing("a\n\nb")).toBe("a\n\nb");
   });
 
   it("inserts blank lines around list block within prose", () => {

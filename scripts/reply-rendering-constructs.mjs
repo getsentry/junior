@@ -114,7 +114,7 @@ export const CONSTRUCTS = [
     ios: native(at(IOS_INLINE, "intent.contains(.code)")),
   }),
   markdown("code-block", {
-    slack: native(at(`${SLACK}/output.ts`, "function getFenceContinuation")),
+    slack: native(at(`${SLACK}/output.ts`, "function openFenceAtEnd")),
     dashboard: native(at(DASHBOARD_MARKDOWN, "pre: ({ children })"), ["pre"]),
     ios: native(at(IOS_BLOCKS, "case code("), ["code"]),
   }),
