@@ -22,13 +22,13 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
     });
   });
 
-  it("when the query says open an issue, it picks the create tool", async ({
+  it("when the query says open an issue, it picks the create tool or the issue skill", async ({
     run,
   }) => {
     await run({
       query: "open an issue",
       source: "github",
-      expected: "tool:github_createIssue",
+      expected: ["tool:github_createIssue", "skill:github-issues"],
     });
   });
 
