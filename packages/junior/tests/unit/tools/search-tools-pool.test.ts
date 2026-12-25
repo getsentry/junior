@@ -31,6 +31,29 @@ describe("searchTools over skills, tools, and MCP providers", () => {
     model = await installGateway();
   });
 
+  it("decides from the probability of none, not from the likeliest option", async () => {
+    const pool = capabilityPool({
+      skills: [],
+      catalogTools: catalog(),
+      mcpProviders: [{ provider: "tracker", description: "Issue tracking" }],
+    });
+    const noteFor = async (tool: Record<string, number>) => {
+      model.decide({ tool });
+      const { results, note } = await createSearchToolsTool(testApp(), pool, {
+        owner: "none",
+      }).execute!({ query: "file a ticket" }, {});
+      expect(results).toHaveLength(2);
+      return note;
+    };
+
+    expect(
+      await noteFor({ tool_0: 0.34, tool_1: 0.3, none: 0.36 }),
+    ).toBeUndefined();
+    expect(await noteFor({ tool_0: 0.5, tool_1: 0.05, none: 0.45 })).toContain(
+      "the closest",
+    );
+  });
+
   it("offers skills and MCP providers with the tools, and gives the schema to the first tool", async () => {
     const pool = capabilityPool({
       skills: [
