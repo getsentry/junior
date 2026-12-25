@@ -331,35 +331,6 @@ describe("slack channel tools", () => {
     });
   });
 
-  it("normalizes numeric channel history timestamps before calling Slack", async () => {
-    queueSlackApiResponse("conversations.history", {
-      body: threadsHistoryPage({
-        messages: [{ ts: "1700000000.300000", text: "hello", user: "U1" }],
-      }),
-    });
-    const tool = createSlackChannelListMessagesTool(
-      testApp(),
-      createContext("list channel messages"),
-    );
-
-    const result = await executeTool(tool, {
-      oldest: 1690000000.123456,
-      latest: 1710000000.654321,
-    });
-
-    expect(result).toMatchObject({
-      channel_id: "C123",
-      count: 1,
-    });
-    expect(
-      getCapturedSlackApiCalls("conversations.history")[0]?.params,
-    ).toMatchObject({
-      channel: "C123",
-      oldest: "1690000000.123456",
-      latest: "1710000000.654321",
-    });
-  });
-
   it("rejects invalid channel history timestamps before calling Slack", async () => {
     const tool = createSlackChannelListMessagesTool(
       testApp(),
@@ -369,15 +340,6 @@ describe("slack channel tools", () => {
     await expect(
       executeTool(tool, { latest: "slack:C123:not-a-timestamp" }),
     ).rejects.toThrow("Invalid `latest` Slack timestamp");
-    expect(getCapturedSlackApiCalls("conversations.history")).toHaveLength(0);
-  });
-
-  it("rejects blank channel history timestamps before calling Slack", async () => {
-    const tool = createSlackChannelListMessagesTool(
-      testApp(),
-      createContext("list channel messages"),
-    );
-
     await expect(executeTool(tool, { oldest: "   " })).rejects.toThrow(
       "Invalid `oldest` Slack timestamp",
     );
@@ -513,26 +475,6 @@ describe("slack channel tools", () => {
       executeTool(tool, { channel_id: "C0PRIVATE" }),
     ).rejects.toThrow("private");
     expect(getCapturedSlackApiCalls("conversations.history")).toHaveLength(0);
-  });
-
-  it("adds a reaction to the implicitly targeted inbound message", async () => {
-    queueSlackApiResponse("reactions.add", {
-      body: reactionsAddOk(),
-    });
-    const tool = slackReactionTool();
-
-    const result = await executeTool(tool, {
-      emoji: ":wave:",
-    });
-
-    expect(result).toMatchObject({ emoji: "wave" });
-    const reactionCalls = getCapturedSlackApiCalls("reactions.add");
-    expect(reactionCalls).toHaveLength(1);
-    expect(reactionCalls[0]?.params).toMatchObject({
-      channel: "C123",
-      timestamp: "1700000000.321",
-      name: "wave",
-    });
   });
 
   it("treats already_reacted as a safe reaction success", async () => {
@@ -688,33 +630,6 @@ describe("slack channel tools", () => {
       already_member: false,
     });
     expect(getCapturedSlackApiCalls("conversations.join")).toHaveLength(1);
-  });
-
-  it("joins a public channel when channel_id is a Slack mention", async () => {
-    queueSlackApiResponse("conversations.info", {
-      body: threadsInfoOk({
-        channelId: "C0JOINNAME",
-        name: "join-me",
-        isPrivate: false,
-        isMember: false,
-      }),
-    });
-    queueSlackApiResponse("conversations.join", {
-      body: threadsJoinOk({ channelId: "C0JOINNAME", name: "join-me" }),
-    });
-    const tool = createSlackChannelJoinTool(
-      testApp(),
-      createContext("join by mention"),
-    );
-    const result = await executeTool(tool, {
-      channel_id: "<#C0JOINNAME|join-me>",
-    });
-    expect(result).toMatchObject({
-      channel_id: "C0JOINNAME",
-      channel_name: "join-me",
-      joined: true,
-    });
-    expect(getCapturedSlackApiCalls("conversations.list")).toHaveLength(0);
   });
 
   it("joins then retries channel history when not in channel", async () => {

@@ -2,6 +2,7 @@ import { http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { createEngineFixture } from "../fixtures/engine";
 import { TEST_BOT_USER_ID } from "../fixtures/slack/factories/ids";
+import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
 import { mswServer } from "../msw/server";
 
 const THREAD_TS = "1712345.000100";
@@ -53,6 +54,11 @@ describe("Slack installation tokens", { timeout: 30_000 }, () => {
 
       expect(fixture.slackPosts(THREAD_TS)).toEqual(["Done."]);
       expect(tokens).toEqual([`Bearer ${WORKSPACE_TOKEN}`]);
+      expect(
+        getCapturedSlackApiCalls("chat.postMessage").map(
+          ({ headers }) => headers["authorization"],
+        ),
+      ).toEqual([`Bearer ${WORKSPACE_TOKEN}`]);
     });
   });
 });
