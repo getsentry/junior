@@ -55,12 +55,13 @@ describe("Context cost", () => {
         thread = thread
           ? await thread.continue(webMessage(NOTE), { history })
           : await run(webMessage(NOTE), { history });
-        setupPromptTokens.push(modelCalls().agent.at(-1)?.inputTokens ?? 0);
+        setupPromptTokens.push(modelCalls().agent.at(-1)!.inputTokens);
       }
       const { threadId } = thread!;
       const setup = modelCalls().all;
       const segments = await readSegmentSizes(app, threadId);
 
+      const sentMs = performance.now();
       const result = await thread!.continue(webMessage(costCase.task), {
         history: stages.at(-1)!,
       });
@@ -87,10 +88,7 @@ describe("Context cost", () => {
         valid,
         success: Object.values(checks).every(Boolean),
         checks,
-        turnMs: result.turns.reduce(
-          (total, turn) => total + (turn.durationMs ?? 0),
-          0,
-        ),
+        taskMs: task.agent.at(-1)!.endMs - sentMs,
         historyReads:
           toolCallsOf("searchThreadEvents", result).length +
           toolCallsOf("readThreadEvent", result).length,
@@ -99,7 +97,7 @@ describe("Context cost", () => {
               costCase.retested!.test(JSON.stringify(input)),
             ).length
           : 0,
-        contextAfterSwap: task.agent[0]?.inputTokens,
+        contextAfterSwap: task.agent[0]!.inputTokens,
         setupPromptTokens,
         compactions,
         segments,

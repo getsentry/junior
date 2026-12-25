@@ -15,7 +15,10 @@ const MODEL_OPS = new Set([
 const CONVERSATION_ATTRIBUTE = "gen_ai.conversation.id";
 const dsn = process.env["SENTRY_DSN"]?.trim() || undefined;
 
+const NO_DSN = "https://public@example.com/1";
+
 let testCalls: SpanJSON[] = [];
+const callEndMs = new WeakMap<SpanJSON, number>();
 
 function opOf(span: SpanJSON): string | undefined {
   const op = span.attributes?.["sentry.op"];
@@ -92,13 +95,17 @@ function roachTransport(
   };
 }
 
+function discardTransport(): ReturnType<typeof Sentry.makeNodeTransport> {
+  return { send: async () => ({ statusCode: 200 }), flush: async () => true };
+}
+
 if (!Sentry.getClient()) {
   const client = Sentry.init({
     ...createSentryOptions({}),
-    dsn,
+    dsn: dsn ?? NO_DSN,
     environment: "evals",
     tracesSampleRate: 1,
-    transport: roachTransport,
+    transport: dsn ? roachTransport : discardTransport,
     defaultIntegrations: false,
     integrations: aiIntegrations(),
   });
@@ -118,6 +125,7 @@ if (!Sentry.getClient()) {
       MODEL_OPS.has(op) &&
       json.attributes?.["gen_ai.prompt.name"] !== JUDGE_PROMPT_NAME
     ) {
+      callEndMs.set(json, performance.now());
       testCalls.push(json);
     }
   });
@@ -128,7 +136,6 @@ let testThreadId: string | undefined;
 export interface ModelCall {
   model: string;
   promptName: string | undefined;
-  startMs: number;
   endMs: number;
   inputTokens: number;
   cachedTokens: number;
@@ -144,8 +151,7 @@ export function testModelCalls(): ModelCall[] {
   return testCalls.map((span) => ({
     model: text(span, "gen_ai.request.model") ?? "unknown",
     promptName: text(span, "gen_ai.prompt.name"),
-    startMs: span.start_timestamp * 1000,
-    endMs: (span.end_timestamp ?? span.start_timestamp) * 1000,
+    endMs: callEndMs.get(span)!,
     inputTokens: number(span, "gen_ai.usage.input_tokens"),
     cachedTokens: number(span, "gen_ai.usage.cache_read.input_tokens"),
     outputTokens: number(span, "gen_ai.usage.output_tokens"),

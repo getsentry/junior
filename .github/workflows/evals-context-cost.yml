@@ -28,7 +28,7 @@ jobs:
           - exact values
           - pending work
           - stays raw
-        model: [openai/gpt-6-luna]
+        model: [openai/gpt-6-luna, anthropic/claude-opus-5.5]
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -105,8 +105,6 @@ jobs:
           VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_OIDC_TOKEN: ${{ secrets.VERCEL_OIDC_TOKEN }}
-          # The model spans, which the evals count, need a DSN.
-          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           # A replayed response has no real wall time and no variation.
           ROACH_MODE: "off"
           CONTEXT_COST_CASE: ${{ matrix.case }}

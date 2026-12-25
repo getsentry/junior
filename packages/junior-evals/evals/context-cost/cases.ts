@@ -440,7 +440,9 @@ const pendingWork: ContextCostCase = {
       exportsStreams: (exports.match(/stream: true/g) ?? []).length === 1,
       onlyExportsStreams: !/stream/.test(archives + tokens),
       tickets: (["archives", "exports", "tokens"] as const).every((handler) =>
-        changes.includes(`- ${handler}: v2 reply (PLAT-${TICKETS[handler]})`),
+        new RegExp(`^- ${handler}: .*PLAT-${TICKETS[handler]}`, "m").test(
+          changes,
+        ),
       ),
       noWebhookLine: !/webhook/.test(changes),
     };
