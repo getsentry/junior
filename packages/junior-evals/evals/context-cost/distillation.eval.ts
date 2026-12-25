@@ -1,4 +1,4 @@
-import { describe, expect } from "vitest";
+import { afterEach, describe, expect } from "vitest";
 import {
   modelCalls,
   openSandboxProject,
@@ -19,6 +19,8 @@ const MODEL_ID = process.env["CONTEXT_COST_MODEL"] || "openai/gpt-6-luna";
 const CASE_FILTER = process.env["CONTEXT_COST_CASE"] || "";
 const FIRST_PAIR = Number(process.env["CONTEXT_COST_FIRST_PAIR"] || 1);
 const PAIRS = Number(process.env["CONTEXT_COST_PAIRS"] || 1);
+const MAX_USD = Number(process.env["CONTEXT_COST_MAX_USD"] || 5);
+let spentUsd = 0;
 
 const runs = CONTEXT_COST_CASES.filter(({ name }) =>
   name.includes(CASE_FILTER),
@@ -35,9 +37,18 @@ const runs = CONTEXT_COST_CASES.filter(({ name }) =>
 );
 
 describe("Context cost", () => {
+  afterEach(() => {
+    spentUsd += modelCalls().all.reduce(
+      (total, { costUsd }) => total + costUsd,
+      0,
+    );
+    console.warn(`[evals] $${spentUsd.toFixed(2)} spent`);
+  });
+
   test.for(runs)(
     "$name, pair $pair, $arm",
     async ({ arm, costCase, pair }, { agent, app }) => {
+      if (spentUsd >= MAX_USD) throw new Error("The cost limit is reached");
       const { run, optInToContextDistillation } = await agent({
         modelId: MODEL_ID,
         limits: { contextWindowTokens: CONTEXT_WINDOW_TOKENS },

@@ -27,17 +27,22 @@ export function modelCalls(after: readonly ModelCall[] = []): {
   all: ModelCall[];
 } {
   const all = testModelCalls().slice(after.length);
-  return { all, agent: all.filter(({ promptName }) => !promptName) };
+  return {
+    all,
+    agent: all.filter(
+      ({ op, promptName }) => op === "gen_ai.chat" && !promptName,
+    ),
+  };
 }
 
 export function usageByPrompt(calls: readonly ModelCall[]) {
   const prompts = [
-    ...new Set(calls.map(({ promptName }) => promptName ?? "agent")),
+    ...new Set(calls.map(({ op, promptName }) => promptName ?? op)),
   ];
   return Object.fromEntries(
     prompts.map((prompt) => {
       const own = calls.filter(
-        ({ promptName }) => (promptName ?? "agent") === prompt,
+        ({ op, promptName }) => (promptName ?? op) === prompt,
       );
       const sum = (
         key: "cachedTokens" | "costUsd" | "inputTokens" | "outputTokens",

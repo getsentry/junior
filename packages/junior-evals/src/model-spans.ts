@@ -127,6 +127,11 @@ if (!Sentry.getClient()) {
     ) {
       callEndMs.set(json, performance.now());
       testCalls.push(json);
+      if (json.status && json.status !== "ok") {
+        console.warn(
+          `[evals] Model call failed: ${JSON.stringify({ op, status: json.status, model: json.attributes["gen_ai.request.model"], error: json.attributes["error.type"], ms: Math.round(((json.end_timestamp ?? json.start_timestamp) - json.start_timestamp) * 1000) })}`,
+        );
+      }
     }
   });
 }
@@ -134,6 +139,7 @@ if (!Sentry.getClient()) {
 let testThreadId: string | undefined;
 
 export interface ModelCall {
+  op: string;
   model: string;
   promptName: string | undefined;
   ms: number;
@@ -150,6 +156,7 @@ export function testModelCalls(): ModelCall[] {
     return typeof value === "string" ? value : undefined;
   };
   return testCalls.map((span) => ({
+    op: opOf(span)!,
     model: text(span, "gen_ai.request.model") ?? "unknown",
     promptName:
       text(span, "gen_ai.prompt.name") ?? text(span, "gen_ai.function_id"),

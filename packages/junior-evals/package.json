@@ -11,7 +11,7 @@
     "evals:integration": "vitest run -c vitest.evals.integration.config.ts",
     "evals:guardian": "vitest run -c vitest.evals.guardian.config.ts",
     "evals:context-cost": "vitest run -c vitest.evals.context-cost.config.ts",
-    "segment-ranking": "tsx --tsconfig tsconfig.json src/segment-ranking/run.ts",
+    "candidate-selection": "tsx --tsconfig tsconfig.json src/candidate-selection/run.ts",
     "evals:classifiers": "vitest run -c vitest.evals.classifiers.config.ts",
     "evals:record": "ROACH_MODE=record vitest run -c vitest.evals.behavioral.config.ts"
   },

@@ -1,7 +1,6 @@
 name: Context cost evals
 
-permissions:
-  contents: read
+permissions: {}
 
 on:
   pull_request:
@@ -14,21 +13,25 @@ concurrency:
 jobs:
   distillation:
     name: distillation / ${{ matrix.model }} / ${{ matrix.case }}
-    if: github.event.label.name == 'trigger-context-cost-evals'
+    # The run number caps how often a label can start paid model calls.
+    if: >-
+      github.event.label.name == 'trigger-context-cost-evals' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.run_attempt == 1 &&
+      github.run_number <= 30
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 60
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       # One pull request holds at most 8 tunnel slots.
       max-parallel: 7
       matrix:
         case:
-          - rejected causes
           - corrections
           - exact values
-          - pending work
-          - stays raw
-        model: [openai/gpt-6-luna, anthropic/claude-opus-5.5]
+        model: [anthropic/claude-opus-5.6]
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -111,6 +114,7 @@ jobs:
           CONTEXT_COST_MODEL: ${{ matrix.model }}
           CONTEXT_COST_PAIRS: "1"
           CONTEXT_COST_FIRST_PAIR: "1"
+          CONTEXT_COST_MAX_USD: "8"
         run: pnpm --filter @sentry/junior-evals evals:context-cost
       - name: Release eval tunnel
         if: always()
@@ -134,25 +138,31 @@ jobs:
           path: packages/junior-evals/context-cost-results.jsonl
           retention-days: 30
 
-  segment-ranking:
-    name: segment ranking
-    if: github.event.label.name == 'trigger-context-cost-evals'
+  candidate-selection:
+    name: candidate selection
+    if: >-
+      github.event.label.name == 'trigger-candidate-selection-evals' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.run_attempt == 1 &&
+      github.run_number <= 30
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
       - run: pnpm --filter "@sentry/junior-evals^..." run build
-      - name: Compare rankers
+      - name: Compare models
         env:
           AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
-        run: pnpm --filter @sentry/junior-evals segment-ranking
+        run: pnpm --filter @sentry/junior-evals candidate-selection
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: segment-ranking
-          path: packages/junior-evals/segment-ranking-results.json
+          name: candidate-selection
+          path: packages/junior-evals/candidate-selection-results.json
           retention-days: 30

@@ -5,8 +5,8 @@ import behavioral, {
   resolve,
 } from "./vitest.evals.behavioral.config";
 
-const CASE_TIMEOUT_MS = 20 * 60_000;
-const IDLE_TIMEOUT_MS = 10 * 60_000;
+const CASE_TIMEOUT_MS = 15 * 60_000;
+const IDLE_TIMEOUT_MS = 6 * 60_000;
 
 export default defineConfig({
   resolve,

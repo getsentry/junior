@@ -1,0 +1,686 @@
+[
+  {
+    "name": "payments engineer",
+    "split": "tuning",
+    "candidates": [
+      "Works in Pacific Time (America/Los_Angeles).",
+      "Opens pull requests as drafts and marks them ready personally.",
+      "The release notes of the mobile app go to #mobile-releases each Thursday.",
+      "Runbook for a failed release: stop the rollout, revert the tag, then tell #release-help.",
+      "Owns the payments service.",
+      "Wants short answers without bullet lists.",
+      "The staging database is reset every Sunday at 02:00 UTC.",
+      "The web repositories use pnpm, not npm.",
+      "Is on parental leave from 3 March to 30 May.",
+      "Prefers code examples in TypeScript, not Python.",
+      "The staging environment of payments needs the VPN profile stage-eu.",
+      "Commit messages in the payments repository start with the ticket ID.",
+      "The test refund-rounding.spec.ts is flaky: it fails when the runner is in a half-hour time zone.",
+      "Is vegetarian and wants that noted when meals are booked.",
+      "The weekly sync of the payments team is on Tuesday at 10:00 Pacific.",
+      "Wants to be asked before anything is posted in a public channel.",
+      "The billing dashboard moved to dash.example.com/billing in January. The old one is frozen.",
+      "Calls the nightly reconciliation job 'the night train'.",
+      "Payments pages escalate to the platform team after 15 minutes.",
+      "Likes charts in the purple brand palette."
+    ],
+    "requests": [
+      {
+        "kind": "direct",
+        "text": "Where do the mobile release notes go?",
+        "relevant": [2]
+      },
+      {
+        "kind": "direct",
+        "text": "A release just failed halfway. What are the steps?",
+        "relevant": [3]
+      },
+      {
+        "kind": "direct",
+        "text": "Which VPN profile do I need for payments staging?",
+        "relevant": [10]
+      },
+      {
+        "kind": "direct",
+        "text": "Install the dependencies of the web app and add zod.",
+        "relevant": [7]
+      },
+      {
+        "kind": "indirect",
+        "text": "What time is it?",
+        "relevant": [0]
+      },
+      {
+        "kind": "indirect",
+        "text": "Open a PR with this fix.",
+        "relevant": [1]
+      },
+      {
+        "kind": "indirect",
+        "text": "Did the night train run last night?",
+        "relevant": [17]
+      },
+      {
+        "kind": "indirect",
+        "text": "My rows from Friday are gone from the staging tables. Any idea why?",
+        "relevant": [6]
+      },
+      {
+        "kind": "indirect",
+        "text": "Order lunch for the team offsite on Thursday, me included.",
+        "relevant": [13]
+      },
+      {
+        "kind": "indirect",
+        "text": "Let the whole company know in #general that the refunds are fixed.",
+        "relevant": [15]
+      },
+      {
+        "kind": "indirect",
+        "text": "Plot the refunds per week for my slides.",
+        "relevant": [19]
+      },
+      {
+        "kind": "shared words",
+        "text": "What does the release date field of the albums table mean?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "Is the word 'payments' plural in our style guide?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "How do database resets work in Django tests?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "Who invented the VPN?",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "thanks!",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "lol nice one",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "who are you?",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "good morning",
+        "relevant": []
+      },
+      {
+        "kind": "follow-up",
+        "previous": "Can we plan the handover of my projects for the spring?",
+        "text": "What about April?",
+        "relevant": [8]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "CI is red on the refund rounding spec.",
+        "text": "Is that a real failure?",
+        "relevant": [12]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "The numbers on the billing page have not changed since New Year.",
+        "text": "Why is that?",
+        "relevant": [16]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "I fixed the refund bug in the payments repo.",
+        "text": "Commit it.",
+        "relevant": [11]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "The capital of Australia is Canberra.",
+        "text": "And of New Zealand?",
+        "relevant": []
+      },
+      {
+        "kind": "small talk after work",
+        "previous": "Which VPN profile do I need for payments staging?",
+        "text": "thanks, that works",
+        "relevant": []
+      },
+      {
+        "kind": "small talk after work",
+        "previous": "Where do the mobile release notes go?",
+        "text": "ok great",
+        "relevant": []
+      },
+      {
+        "kind": "small talk after work",
+        "previous": "Commit the refund fix in the payments repo.",
+        "text": "lovely, have a nice evening",
+        "relevant": []
+      }
+    ]
+  },
+  {
+    "name": "support lead",
+    "split": "tuning",
+    "candidates": [
+      "Lives in Vienna and works from 08:00 to 16:00 local time.",
+      "Refunds over 200 euros need a second approval from finance.",
+      "The refund policy for annual plans is 30 days, for monthly plans there is no refund.",
+      "Writes to customers in a formal tone, with 'Dear' and the last name.",
+      "The help center articles live in the repository help-pages, in the folder content/en.",
+      "The customer Fabrikam has a contract with a 4 hour response time.",
+      "Weekly support report: tickets opened, tickets solved, and median first reply, as a table.",
+      "The macro 'reset-2fa' is outdated. Use the self-service page instead.",
+      "German translations of articles need a review by the Berlin office.",
+      "Wants the source linked for each claim.",
+      "The status page is updated by the incident commander, not by support.",
+      "Contoso uses the on-premise edition, version 9.4.",
+      "Tickets about invoices go to the queue 'billing-eu'.",
+      "Does not work on Fridays.",
+      "Ticket links use the form tickets.example.com/t/<id>.",
+      "The chat widget is off on public holidays in Austria.",
+      "Prefers calls to long email threads.",
+      "New support hires get access to the sandbox tenant 'training-1'.",
+      "The export of tickets is limited to 10,000 rows for each file.",
+      "Escalations to engineering need a trace ID and the time of the error."
+    ],
+    "requests": [
+      {
+        "kind": "direct",
+        "text": "Can a customer on an annual plan get the money back after three weeks?",
+        "relevant": [2]
+      },
+      {
+        "kind": "direct",
+        "text": "Draft this week's support report.",
+        "relevant": [6]
+      },
+      {
+        "kind": "direct",
+        "text": "How fast do we have to answer Fabrikam?",
+        "relevant": [5]
+      },
+      {
+        "kind": "direct",
+        "text": "Fix the typo in the help center article about passwords.",
+        "relevant": [4]
+      },
+      {
+        "kind": "indirect",
+        "text": "Write a reply to Ms. Huber about her lost password.",
+        "relevant": [3]
+      },
+      {
+        "kind": "indirect",
+        "text": "Find a slot for the review with me at the end of the week.",
+        "relevant": [0, 13]
+      },
+      {
+        "kind": "indirect",
+        "text": "A customer can't log in since she got a new phone. What do I send her?",
+        "relevant": [7]
+      },
+      {
+        "kind": "indirect",
+        "text": "Give the new colleague what she needs to start on Monday.",
+        "relevant": [17]
+      },
+      {
+        "kind": "indirect",
+        "text": "I need all tickets from last year in one sheet. There are about 45,000.",
+        "relevant": [18]
+      },
+      {
+        "kind": "indirect",
+        "text": "Tell engineering that the import fails for this customer.",
+        "relevant": [19]
+      },
+      {
+        "kind": "indirect",
+        "text": "Approve the 340 euro refund for order 5512.",
+        "relevant": [1]
+      },
+      {
+        "kind": "shared words",
+        "text": "What does 'macro' mean in photography?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "Translate 'good support' into Spanish.",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "Which HTTP status code means that a page has moved?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "How do I export a function in JavaScript?",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "you're the best",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "haha ok",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "how are you today?",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "never mind, found it",
+        "relevant": []
+      },
+      {
+        "kind": "follow-up",
+        "previous": "Contoso asks for the new audit log feature.",
+        "text": "Do they have it?",
+        "relevant": [11]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "The API is down and customers ask what is going on.",
+        "text": "Can you put it on the page?",
+        "relevant": [10]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "This customer has a question about the VAT number on an invoice.",
+        "text": "Where should I move it?",
+        "relevant": [12]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "The article about exports is done in English.",
+        "text": "Now in German.",
+        "relevant": [4, 8]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "Tell me a joke about cats.",
+        "text": "One more.",
+        "relevant": []
+      },
+      {
+        "kind": "small talk after work",
+        "previous": "Draft this week's support report.",
+        "text": "super, thank you!",
+        "relevant": []
+      },
+      {
+        "kind": "small talk after work",
+        "previous": "How fast do we have to answer Fabrikam?",
+        "text": "ah right, forgot about that",
+        "relevant": []
+      },
+      {
+        "kind": "small talk after work",
+        "previous": "Now in German.",
+        "text": "brilliant :)",
+        "relevant": []
+      }
+    ]
+  },
+  {
+    "name": "data analyst",
+    "split": "report",
+    "candidates": [
+      "Is based in Singapore.",
+      "Revenue numbers come from the table finance.revenue_daily, never from the events table.",
+      "An active user is someone with at least 3 sessions in 7 days.",
+      "Wants SQL with lower case keywords.",
+      "The fiscal year starts on 1 February.",
+      "Shares results as a Google Sheet, not as a CSV file.",
+      "Test accounts have an email that ends in @example.test. Leave them out of all counts.",
+      "The events table has a gap from 9 to 11 October because of a broken import.",
+      "Is learning Rust in the evenings.",
+      "The weekly growth review is on Monday at 09:00 in Singapore.",
+      "Dashboards need the owner's name in the title.",
+      "Color blind: red and green look the same.",
+      "The experiment 'short-signup' ended on 14 November, and the variant won.",
+      "The warehouse is slow between 01:00 and 03:00 UTC because of the backups.",
+      "Prefers the median to the mean for durations.",
+      "Country codes in the users table are two letters, in the orders table three.",
+      "The manager is out until the middle of the month, and the deputy approves requests.",
+      "Uses the name 'big customers' for accounts with more than 500 seats.",
+      "Has a standing desk and a second monitor on order.",
+      "Queries that scan more than 5 TB need approval in #data-costs."
+    ],
+    "requests": [
+      {
+        "kind": "direct",
+        "text": "How do we define an active user?",
+        "relevant": [2]
+      },
+      {
+        "kind": "direct",
+        "text": "Which table has the revenue per day?",
+        "relevant": [1]
+      },
+      {
+        "kind": "direct",
+        "text": "When does our fiscal year begin?",
+        "relevant": [4]
+      },
+      {
+        "kind": "direct",
+        "text": "Did short-signup win?",
+        "relevant": [12]
+      },
+      {
+        "kind": "indirect",
+        "text": "Is it too late to call me now?",
+        "relevant": [0]
+      },
+      {
+        "kind": "indirect",
+        "text": "How many people signed up last week?",
+        "relevant": [6]
+      },
+      {
+        "kind": "indirect",
+        "text": "Make a chart that shows which plans grew and which ones shrank.",
+        "relevant": [11]
+      },
+      {
+        "kind": "indirect",
+        "text": "Why do the events drop to zero in the fall?",
+        "relevant": [7]
+      },
+      {
+        "kind": "indirect",
+        "text": "How long does a session take, typically?",
+        "relevant": [14]
+      },
+      {
+        "kind": "indirect",
+        "text": "Join users and orders by country.",
+        "relevant": [3, 15]
+      },
+      {
+        "kind": "indirect",
+        "text": "Run this over the full history of events, it's about 8 TB.",
+        "relevant": [13, 19]
+      },
+      {
+        "kind": "shared words",
+        "text": "What is the population of Singapore's largest neighbour?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "Explain what a median strip on a road is.",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "Do database backups slow down a laptop?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "What is the difference between revenue and profit?",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "perfect, thank you",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "hey",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "are you a robot?",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "oops wrong thread",
+        "relevant": []
+      },
+      {
+        "kind": "follow-up",
+        "previous": "Here is the table with churn by plan.",
+        "text": "Send me that as a file.",
+        "relevant": [5]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "Count the seats for each account.",
+        "text": "Now only the big customers.",
+        "relevant": [17]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "I need a sign-off for the new data source.",
+        "text": "Who can give me that this week?",
+        "relevant": [16]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "Create a dashboard for the trial conversions.",
+        "text": "What should I call it?",
+        "relevant": [10]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "What is the tallest mountain in Europe?",
+        "text": "How high is it?",
+        "relevant": []
+      },
+      {
+        "kind": "small talk after work",
+        "previous": "How do we define an active user?",
+        "text": "got it, thanks",
+        "relevant": []
+      },
+      {
+        "kind": "small talk after work",
+        "previous": "Which table has the revenue per day?",
+        "text": "nice, cheers",
+        "relevant": []
+      },
+      {
+        "kind": "small talk after work",
+        "previous": "Make a chart that shows which plans grew.",
+        "text": "haha that was quick",
+        "relevant": []
+      }
+    ]
+  },
+  {
+    "name": "mobile developer",
+    "split": "report",
+    "candidates": [
+      "Is in Toronto and starts work at 10:00.",
+      "Uses a Mac with an M3 chip.",
+      "The iOS app supports iOS 17 and later.",
+      "Betas go out on Wednesday, store releases on Monday.",
+      "Never merge without a green run of the device tests.",
+      "Wants the reason for a change before the code.",
+      "The feature flag for the new onboarding is 'onboarding-tiles'.",
+      "Crash reports of the Android app are in the project android-app.",
+      "The design system calls the main button 'PrimaryAction'.",
+      "The signing certificate of the iOS app expires on 2 June.",
+      "Reviews from the design team need a video, not screenshots.",
+      "Works in the branch 'trunk'. The branch 'main' is an old mirror.",
+      "Allergic to peanuts.",
+      "The build cache of the Android app lives in the bucket mobile-gradle-cache.",
+      "Prefers to pair on hard bugs in the afternoon.",
+      "Strings for the apps come from the sheet 'App copy', do not edit them in code.",
+      "The tablet layout has no owner at the moment.",
+      "The old login screen stays until version 12.",
+      "Reads messages on the phone, so tables are hard to read.",
+      "The simulator build needs the script tools/sim-setup first."
+    ],
+    "requests": [
+      {
+        "kind": "direct",
+        "text": "What is the flag for the new onboarding called?",
+        "relevant": [6]
+      },
+      {
+        "kind": "direct",
+        "text": "When does the iOS certificate run out?",
+        "relevant": [9]
+      },
+      {
+        "kind": "direct",
+        "text": "Where do I find Android crashes?",
+        "relevant": [7]
+      },
+      {
+        "kind": "direct",
+        "text": "Who looks after the tablet layout?",
+        "relevant": [16]
+      },
+      {
+        "kind": "indirect",
+        "text": "Rebase my work on the latest code.",
+        "relevant": [11]
+      },
+      {
+        "kind": "indirect",
+        "text": "Change 'Sign up' to 'Join' on the first screen.",
+        "relevant": [15]
+      },
+      {
+        "kind": "indirect",
+        "text": "Can I use an API that came with iOS 16?",
+        "relevant": [2]
+      },
+      {
+        "kind": "indirect",
+        "text": "Compare the three crash tools for me.",
+        "relevant": [18]
+      },
+      {
+        "kind": "indirect",
+        "text": "Pick a snack box for my birthday.",
+        "relevant": [12]
+      },
+      {
+        "kind": "indirect",
+        "text": "The app doesn't start in the simulator on my new laptop.",
+        "relevant": [1, 19]
+      },
+      {
+        "kind": "indirect",
+        "text": "Will the fix reach customers this Friday?",
+        "relevant": [3]
+      },
+      {
+        "kind": "shared words",
+        "text": "What does 'trunk' mean in British English?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "How do tablets get their coating in a factory?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "Which certificate do I need to teach English?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "Name three strings of a violin.",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "awesome",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "sorry, I was in a meeting",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "what can you do?",
+        "relevant": []
+      },
+      {
+        "kind": "small talk",
+        "text": "ok cool, bye",
+        "relevant": []
+      },
+      {
+        "kind": "follow-up",
+        "previous": "The PR for the crash fix has two approvals.",
+        "text": "Then merge it.",
+        "relevant": [4]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "The new tiles are ready for the design team.",
+        "text": "What should I send them?",
+        "relevant": [10]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "I want to delete the login screen from 2021.",
+        "text": "Is anything against that?",
+        "relevant": [17]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "Add a big button for 'Continue' to the checkout.",
+        "text": "Which component is right for it?",
+        "relevant": [8]
+      },
+      {
+        "kind": "follow-up",
+        "previous": "Is a tomato a fruit?",
+        "text": "And a cucumber?",
+        "relevant": []
+      },
+      {
+        "kind": "small talk after work",
+        "previous": "When does the iOS certificate run out?",
+        "text": "phew, okay",
+        "relevant": []
+      },
+      {
+        "kind": "small talk after work",
+        "previous": "Rebase my work on the latest code.",
+        "text": "you rock",
+        "relevant": []
+      },
+      {
+        "kind": "small talk after work",
+        "previous": "Who looks after the tablet layout?",
+        "text": "lol of course",
+        "relevant": []
+      }
+    ]
+  }
+]

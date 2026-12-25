@@ -1,0 +1,334 @@
+[
+  {
+    "name": "api team",
+    "split": "tuning",
+    "candidates": [
+      "Search API returns 502 for long queries\nThe gateway cuts requests with more than 8 KB in the URL. A PR moves the query to the body.",
+      "Rotate the API keys of the partner portal\nPlan for new keys with an overlap of two weeks. Three partners have not answered.",
+      "Rate limits for the public API\nDecision: 100 requests per minute for each key. The headers follow the draft standard.",
+      "Upgrade the API to Node 24\nThe build passes. One native module still has no prebuilt binary.",
+      "Pagination skips rows\nOffset paging loses rows during writes. The fix uses a cursor with the row ID.",
+      "Write the onboarding page for new API customers\nOutline with quick start, keys, and limits. The first draft waits for a review.",
+      "Lunch options near the new office\nA list of six places, with prices and walking times.",
+      "Memory leak in the webhook worker\nHeap grows by 40 MB per hour. A listener is added for each delivery and never removed.",
+      "OpenAPI file is out of date\nFourteen routes are missing. A CI check now compares the file with the routes.",
+      "Migrate cron jobs to the new scheduler\nNine of twelve jobs have moved. The report jobs are left."
+    ],
+    "requests": [
+      {
+        "kind": "same work",
+        "text": "Someone reports a 502 when they paste a long text into the search box. Can you look?",
+        "relevant": [0]
+      },
+      {
+        "kind": "same work",
+        "text": "The webhook worker was killed for using too much memory again.",
+        "relevant": [7]
+      },
+      {
+        "kind": "same work",
+        "text": "How many requests may one customer send per minute?",
+        "relevant": [2]
+      },
+      {
+        "kind": "indirect",
+        "text": "A customer says that some orders never show up when they sync the full list.",
+        "relevant": [4]
+      },
+      {
+        "kind": "indirect",
+        "text": "Which partners do I still have to chase before the old keys stop working?",
+        "relevant": [1]
+      },
+      {
+        "kind": "indirect",
+        "text": "The generated client has no method for the invoices route.",
+        "relevant": [8]
+      },
+      {
+        "kind": "indirect",
+        "text": "What is left before we can switch off the old cron server?",
+        "relevant": [9]
+      },
+      {
+        "kind": "two threads",
+        "text": "Write a section for new customers on how many requests they may send.",
+        "relevant": [2, 5]
+      },
+      {
+        "kind": "shared words",
+        "text": "Our API of choice for the weather widget: which provider is cheapest?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "Explain what a node is in graph theory.",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "Can you search for flights to Lisbon in May?",
+        "relevant": []
+      },
+      {
+        "kind": "nothing",
+        "text": "Summarize this PDF about parental leave.",
+        "relevant": []
+      },
+      { "kind": "nothing", "text": "hi junior", "relevant": [] },
+      {
+        "kind": "nothing",
+        "text": "Create a poll about the name of the new meeting room.",
+        "relevant": []
+      }
+    ]
+  },
+  {
+    "name": "web team",
+    "split": "tuning",
+    "candidates": [
+      "Dark mode for the settings pages\nTokens are done for 12 of 18 components. Charts still use fixed colors.",
+      "Flaky checkout test in CI\nThe test clicks before the price has loaded. A wait for the total fixes it.",
+      "Largest contentful paint got worse in March\nThe hero image lost its preload tag in the redesign.",
+      "Cookie banner in France\nLegal wants a reject button on the first layer. The change is live.",
+      "Replace moment with a smaller date library\n31 files use it. The bundle gets 60 KB smaller.",
+      "Blog post about the new editor\nDraft is with marketing. Publication is planned for the 20th.",
+      "Keyboard focus is lost in dialogs\nThe focus goes to the body after closing. A shared hook returns it to the opener.",
+      "Move the design tokens to a package\nThe package is published. The marketing site still has a copy.",
+      "Form errors are not read by screen readers\nThe error text now has a live region. Two forms are left.",
+      "Move the web app to React 19\nAll tests pass. A warning about refs is left in one library."
+    ],
+    "requests": [
+      {
+        "kind": "same work",
+        "text": "The checkout test failed again on my branch, but it passes locally.",
+        "relevant": [1]
+      },
+      {
+        "kind": "same work",
+        "text": "Can the charts follow the dark theme too?",
+        "relevant": [0]
+      },
+      {
+        "kind": "same work",
+        "text": "Marketing asks when the editor post goes out.",
+        "relevant": [5]
+      },
+      {
+        "kind": "indirect",
+        "text": "The home page feels slower since the redesign. Find out why.",
+        "relevant": [2]
+      },
+      {
+        "kind": "indirect",
+        "text": "After I close a popup, Tab starts at the top of the page.",
+        "relevant": [6]
+      },
+      {
+        "kind": "indirect",
+        "text": "The brand purple differs between the app and the marketing site.",
+        "relevant": [7]
+      },
+      {
+        "kind": "indirect",
+        "text": "Make our JavaScript bundle smaller.",
+        "relevant": [4]
+      },
+      {
+        "kind": "two threads",
+        "text": "Which accessibility bugs are we working on?",
+        "relevant": [6, 8]
+      },
+      {
+        "kind": "shared words",
+        "text": "What is the best cookie recipe for a team event?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "Is there a dark roast that has less caffeine?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "Book a table in France for the offsite dinner.",
+        "relevant": []
+      },
+      {
+        "kind": "nothing",
+        "text": "Give me the phone number of IT.",
+        "relevant": []
+      },
+      { "kind": "nothing", "text": "test", "relevant": [] },
+      {
+        "kind": "nothing",
+        "text": "Translate this sentence into Polish: the door is open.",
+        "relevant": []
+      }
+    ]
+  },
+  {
+    "name": "infrastructure team",
+    "split": "report",
+    "candidates": [
+      "Disk alerts on the log servers\nLogs are kept for 30 days, but one service writes debug logs. The level is now info.",
+      "Move the build runners to ARM\nBuilds are 20 percent cheaper. Two images have no ARM version.",
+      "Terraform plan shows changes on every run\nThe provider sorts the tags in another order. A pinned version fixes it.",
+      "Postgres 17 upgrade\nThe replica runs on 17. The switch is planned for the second Sunday of the month.",
+      "DNS for the new docs domain\nThe record exists. The certificate waits for the CAA entry.",
+      "Certificates for internal services\nRenewal is automatic now, except for the VPN server.",
+      "Cost report for the first quarter\nNetwork traffic between zones is the largest increase.",
+      "Restore test of the backups\nA full restore takes 3 hours. The runbook lacks the step for the extensions.",
+      "On-call handover notes for week 12\nTwo pages, both from the queue depth monitor.",
+      "Remove the old Jenkins server\nTwo jobs still run there: the license scan and the nightly mirror."
+    ],
+    "requests": [
+      {
+        "kind": "same work",
+        "text": "The log server is at 92 percent disk again.",
+        "relevant": [0]
+      },
+      {
+        "kind": "same work",
+        "text": "When do we switch the database to version 17?",
+        "relevant": [3]
+      },
+      {
+        "kind": "same work",
+        "text": "terraform plan wants to change the tags although nobody touched them",
+        "relevant": [2]
+      },
+      {
+        "kind": "indirect",
+        "text": "How long would we be down if we lost the primary database?",
+        "relevant": [7]
+      },
+      {
+        "kind": "indirect",
+        "text": "Why did we pay so much more for the cloud since January?",
+        "relevant": [6]
+      },
+      {
+        "kind": "indirect",
+        "text": "The license scan failed last night. Where does that even run?",
+        "relevant": [9]
+      },
+      {
+        "kind": "indirect",
+        "text": "My laptop says that the VPN server is not trusted.",
+        "relevant": [5]
+      },
+      {
+        "kind": "two threads",
+        "text": "The browser warns about the certificate of the new docs site.",
+        "relevant": [4, 5]
+      },
+      {
+        "kind": "shared words",
+        "text": "My arm hurts from typing. Any tips for the desk?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "What does 'restore' do in a photo app?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "Write a report about the history of the postal service.",
+        "relevant": []
+      },
+      {
+        "kind": "nothing",
+        "text": "Suggest a name for my cat.",
+        "relevant": []
+      },
+      { "kind": "nothing", "text": "are you there?", "relevant": [] },
+      {
+        "kind": "nothing",
+        "text": "Convert 14 miles to kilometers.",
+        "relevant": []
+      }
+    ]
+  },
+  {
+    "name": "people team",
+    "split": "report",
+    "candidates": [
+      "Offsite in Porto\n42 people said yes. The hotel needs the final list by the 5th.",
+      "New laptop policy\nLaptops are replaced after 4 years. Contractors get a loan device.",
+      "Survey about meetings\nMost people want one day without meetings. Wednesday has the most votes.",
+      "Interview loop for designers\nFour interviews, with a portfolio review first. The scorecard is new.",
+      "Holiday calendar for next year\nDates for Austria and Canada are in. The US list is open.",
+      "Welcome package for new hires\nHoodie, notebook, and a card. The supplier needs 3 weeks.",
+      "Expense tool gives the wrong exchange rate\nIt uses the rate of the booking day. Finance wants the rate of the purchase day.",
+      "Handbook page about remote work\nThe rule for work from abroad is 30 days per year. Tax questions go to the people team.",
+      "Office plants\nA service waters them every second week.",
+      "Training budget\n1,000 euros per person and year. Books do not count."
+    ],
+    "requests": [
+      {
+        "kind": "same work",
+        "text": "How many people come to Porto?",
+        "relevant": [0]
+      },
+      {
+        "kind": "same work",
+        "text": "The exchange rate on my expense report looks wrong.",
+        "relevant": [6]
+      },
+      {
+        "kind": "same work",
+        "text": "May I work from Spain for two months?",
+        "relevant": [7]
+      },
+      {
+        "kind": "indirect",
+        "text": "My MacBook is from 2021 and very slow. What can I do?",
+        "relevant": [1]
+      },
+      {
+        "kind": "indirect",
+        "text": "I found a conference about testing for 800 euros. Can I go?",
+        "relevant": [9]
+      },
+      {
+        "kind": "indirect",
+        "text": "Someone starts in two weeks. Will the hoodie arrive in time?",
+        "relevant": [5]
+      },
+      {
+        "kind": "indirect",
+        "text": "Can we keep one day of the week free for focused work?",
+        "relevant": [2]
+      },
+      {
+        "kind": "two threads",
+        "text": "A designer joins our interviews as a contractor. What do we ask, and which laptop do they get?",
+        "relevant": [1, 3]
+      },
+      {
+        "kind": "shared words",
+        "text": "What is the power plant with the highest output in Europe?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "Which port does Postgres use by default?",
+        "relevant": []
+      },
+      {
+        "kind": "shared words",
+        "text": "How do I remove a remote branch in git?",
+        "relevant": []
+      },
+      {
+        "kind": "nothing",
+        "text": "Fix the flaky login test.",
+        "relevant": []
+      },
+      { "kind": "nothing", "text": "yo", "relevant": [] },
+      { "kind": "nothing", "text": "Write a haiku about rain.", "relevant": [] }
+    ]
+  }
+]
