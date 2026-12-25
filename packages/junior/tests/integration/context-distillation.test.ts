@@ -66,6 +66,10 @@ const SUMMARY = "The person asked for the deploy checksum.";
 const BELOW_IDLE_MARK = 190_000;
 const SMALL_WINDOW = 210_000;
 
+const IMAGE_ID = "img-8c21f07ade45393f";
+const WRONG_IMAGE_ID = "img-8c21f07ade45393b";
+const TRACE_ID = "dbd7956b-e2cd-406f-b455-70e4e3c83b72";
+
 type Gateway = Awaited<ReturnType<typeof installGateway>>;
 
 function observeWith(gateway: Gateway, observations: string, times = 40) {
@@ -87,11 +91,15 @@ async function runJobs(
   return model.requests;
 }
 
-async function endLongTurn(app: AppContext, inputTokens = BELOW_IDLE_MARK) {
+async function endLongTurn(
+  app: AppContext,
+  inputTokens = BELOW_IDLE_MARK,
+  ask = FIRST_ASK,
+) {
   const turnId = await commitTurn(
     engine.fixture.sql,
     THREAD_ID,
-    longTurn(FIRST_ASK, inputTokens),
+    longTurn(ask, inputTokens),
   );
   return await endTurn(app, THREAD_ID, turnId);
 }
@@ -371,6 +379,24 @@ describe("context distillation", () => {
     ]);
   });
 
+  it("replaces an ID that the observer did not read and keeps the exact ones", async () => {
+    const app = distillingApp(testApp());
+    await optIn(app.sql, THREAD_ID);
+    const line = (image: string) =>
+      `(10:00) 🔴 Image ${image} of build 7421 failed on 2026-10-06T10:00:00Z (20261006T100000Z), trace ${TRACE_ID}, commit 10522fb, see …/oauth2/login.ts. [seq 12]`;
+    observeWith(await installGateway(), line(WRONG_IMAGE_ID));
+
+    const ask = `Check image ${IMAGE_ID}, trace ${TRACE_ID}, commit 10522fbdd6e5494a.`;
+    await runJobs(app, await endLongTurn(app, BELOW_IDLE_MARK, ask));
+
+    const [segment] = await loadSegments(app, THREAD_ID);
+    expect(segment!.observations.split("\n").at(-1)).toBe(
+      line(
+        "img-[ID not exact: read it with readThreadEvent at this line's seq]",
+      ),
+    );
+  });
+
   it("keeps a normal summary ahead of the segments and does not observe it", async () => {
     const app = distillingApp(testApp());
     await installGateway();
@@ -397,16 +423,20 @@ describe("context distillation", () => {
     expect(swapped).not.toContain("late 0 checksum");
   });
 
-  async function fillBudget(app: AppContext, gateway: Gateway, merges = 1) {
+  async function fillBudget(
+    app: AppContext,
+    gateway: Gateway,
+    { fact = "Fact", merged = MERGED, merges = 1 } = {},
+  ) {
     for (let index = 0; index < 40; index += 1) {
       gateway.replyObject(
         index === 0 ? `${EARLY_RESULT} checksum` : "Extract NEW observations",
-        { observations: `Fact ${index}. ${"detail ".repeat(1_500)}` },
+        { observations: `${fact} ${index}. ${"detail ".repeat(1_500)}` },
       );
     }
     for (let index = 0; index < merges; index += 1) {
       gateway.replyObject("Merge the segments", {
-        observations: `Part ${index}. ${MERGED}`,
+        observations: `Part ${index}. ${merged}`,
       });
     }
     await runJobs(app, await endLongTurn(app));
@@ -451,7 +481,7 @@ describe("context distillation", () => {
     const gateway = await installGateway();
     await mockRetrievalModels({ rerank: () => undefined });
     await commitTurn(engine.fixture.sql, THREAD_ID, longTurn(FIRST_ASK));
-    await fillBudget(app, gateway, 8);
+    await fillBudget(app, gateway, { merges: 8 });
 
     const { generation, observations, replaces } = (
       await loadSegments(app, THREAD_ID)
@@ -465,6 +495,27 @@ describe("context distillation", () => {
     for (const fact of replaces!.keys()) {
       expect(calls.filter((call) => factIn(call, fact))).toHaveLength(1);
     }
+  });
+
+  it("replaces an ID in merged text that is in no input segment", async () => {
+    const app = distillingApp(testApp(), SMALL_WINDOW);
+    await optIn(app.sql, THREAD_ID);
+    await commitTurn(engine.fixture.sql, THREAD_ID, [
+      person(`Check image ${IMAGE_ID}.`, Date.now() - 120_000),
+    ]);
+    const gateway = await installGateway();
+    await mockRetrievalModels({ rerank: () => undefined });
+    await fillBudget(app, gateway, {
+      fact: `Image ${IMAGE_ID}, fact`,
+      merged: `Kept ${IMAGE_ID}, wrong ${WRONG_IMAGE_ID}. [seq 12]`,
+    });
+
+    const { generation, observations } = (
+      await loadSegments(app, THREAD_ID)
+    ).at(-1)!;
+    expect(generation).toBe(1);
+    expect(observations).toContain(`Kept ${IMAGE_ID}, wrong img-[ID not exact`);
+    expect(observations).not.toContain(WRONG_IMAGE_ID);
   });
 
   it("keeps the most recent segments when the reranker fails", async () => {

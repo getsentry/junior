@@ -20,6 +20,7 @@ import { compactionDetailsSchema } from "@/threads/compaction-event";
 import type { ThreadsContext } from "@/threads/context";
 import type { ThreadEvent } from "@/threads/history";
 import { projectThreadEvents } from "@/threads/pi-messages";
+import { replaceUnknownIds } from "./exact-ids";
 import {
   entriesAfterSummary,
   latestInstructions,
@@ -179,6 +180,7 @@ function observer(
   app: ObserverApp,
   signal: AbortSignal,
   onCost: PluginModelCostRecorder,
+  onReplacedIds: (count: number) => void,
 ) {
   const model = createPluginModel(
     app.config,
@@ -194,8 +196,10 @@ function observer(
         schema: observerOutputSchema,
         maxTokens,
       });
+      const { replaced, text } = replaceUnknownIds(object.observations, prompt);
+      onReplacedIds(replaced);
       return {
-        observations: object.observations.trim(),
+        observations: text.trim(),
         ...(costUsd === undefined ? undefined : { costUsd }),
       };
     } catch (error) {
@@ -351,15 +355,19 @@ export function historyDistillation(
       let written = 0;
       let merged = 0;
       let workerUsd = 0;
+      let replacedIds = 0;
       const onCost: PluginModelCostRecorder = async ({ costUsd }) => {
         workerUsd += costUsd;
       };
-      const observe = observer(app, signal, onCost);
+      const observe = observer(app, signal, onCost, (count) => {
+        replacedIds += count;
+      });
       const finish = (outcome: "written" | "failed") => {
         setSpanAttributes({
           "app.distillation.outcome": outcome,
           "app.distillation.segments_written": written,
           "app.distillation.segments_merged": merged,
+          "app.distillation.ids_replaced": replacedIds,
           "app.distillation.worker_cost_micro_usd": usdToMicroUsd(workerUsd),
         });
         return outcome === "written";
