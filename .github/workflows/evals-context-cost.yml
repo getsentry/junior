@@ -158,7 +158,7 @@ jobs:
       github.event.label.name == 'trigger-candidate-selection-evals' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.run_attempt == 1 &&
-      github.run_number <= 9
+      github.run_number <= 10
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -172,7 +172,7 @@ jobs:
       - name: Compare models
         env:
           AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
-        run: pnpm --filter @sentry/junior-evals candidate-selection
+        run: pnpm --filter @sentry/junior-evals candidate-selection:hard-segments
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

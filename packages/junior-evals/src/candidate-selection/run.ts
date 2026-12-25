@@ -19,7 +19,8 @@ import {
   type CandidateQuestion,
   type Selection,
 } from "./models";
-import { writeSegmentThreads, type WrittenSegment } from "./segments";
+import { keptWithin, SEGMENT_QUESTION } from "./segment-budget";
+import { writeSegmentThreads } from "./segments";
 
 const REPEATS = 3;
 const WINDOWS = [100_000, 200_000];
@@ -45,14 +46,7 @@ const QUESTIONS = {
         "It only shares words or a broad topic with the request, or the request needs no earlier work.",
     },
   },
-  segments: {
-    instructions:
-      "The state is the latest user instructions of a Thread, oldest first. `candidate` is a note about earlier work in that Thread. Does an agent that acts on the last instruction need the facts in `candidate`?",
-    criteria: {
-      true: "The note has facts, decisions, or open work for the last instruction.",
-      false: "The note is about something else.",
-    },
-  },
+  segments: SEGMENT_QUESTION,
 } satisfies Record<string, CandidateQuestion>;
 
 const setsSchema = z.array(
@@ -135,24 +129,6 @@ async function measureSets(feature: "memory" | "related-threads") {
     }),
     CONCURRENCY,
   );
-}
-
-function keptWithin(
-  segments: readonly WrittenSegment[],
-  scores: readonly number[],
-  tokens: number,
-): Set<number> {
-  const ranked = segments
-    .map((_, index) => index)
-    .sort((left, right) => scores[right]! - scores[left]!);
-  const kept = new Set<number>();
-  let used = 0;
-  for (const index of ranked) {
-    used += segments[index]!.tokens;
-    if (used > tokens) break;
-    kept.add(index);
-  }
-  return kept;
 }
 
 async function measureSegments() {

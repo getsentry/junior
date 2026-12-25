@@ -42,6 +42,18 @@ const threadsSchema = z.array(
     ),
   }),
 );
+const episodeSchema = z.object({ at: z.number(), account: z.string() });
+const hardCasesSchema = z.object({
+  background: z.array(z.string()),
+  cases: z.array(
+    z.object({
+      kind: z.string(),
+      instructions: z.array(z.string()).length(3),
+      needed: episodeSchema,
+      traps: z.array(episodeSchema),
+    }),
+  ),
+});
 const turnSchema = z.object({
   messages: z
     .array(
@@ -144,31 +156,69 @@ async function writeSegment(
   };
 }
 
-async function writeSegments(thread: SegmentThread): Promise<WrittenSegment[]> {
-  const episodes = thread.workstreams
-    .flatMap(({ episodes: accounts, gapAfter, id, start }) =>
-      accounts.map((account, episode) => ({
-        account,
-        at: start + episode * 1.7 + (episode >= 5 ? gapAfter : 0),
-        episode,
-        workstream: id,
-      })),
-    )
-    .sort((left, right) => left.at - right.at);
-  return await mapBounded(episodes, (episode, index) =>
-    writeSegment(index, episode),
+interface PlacedEpisode {
+  account: string;
+  at: number;
+  episode: number;
+  workstream: string;
+}
+
+function placedEpisodes(
+  workstreams: SegmentThread["workstreams"],
+): PlacedEpisode[] {
+  return workstreams.flatMap(({ episodes, gapAfter, id, start }) =>
+    episodes.map((account, episode) => ({
+      account,
+      at: start + episode * 1.7 + (episode >= 5 ? gapAfter : 0),
+      episode,
+      workstream: id,
+    })),
+  );
+}
+
+async function writeSegments(
+  episodes: readonly PlacedEpisode[],
+): Promise<WrittenSegment[]> {
+  return await mapBounded(
+    [...episodes].sort((left, right) => left.at - right.at),
+    (episode, index) => writeSegment(index, episode),
+  );
+}
+
+async function readCases<T>(file: string, schema: z.ZodType<T>): Promise<T> {
+  return schema.parse(
+    JSON.parse(await readFile(path.join(import.meta.dirname, file), "utf8")),
   );
 }
 
 export async function writeSegmentThreads() {
-  const threads = threadsSchema.parse(
-    JSON.parse(
-      await readFile(path.join(import.meta.dirname, "segments.json"), "utf8"),
-    ),
-  );
+  const threads = await readCases("segments.json", threadsSchema);
   return await mapBounded(threads, async (thread) => ({
     name: thread.name,
     queries: thread.queries,
-    segments: await writeSegments(thread),
+    segments: await writeSegments(placedEpisodes(thread.workstreams)),
   }));
+}
+
+export async function writeHardSegments() {
+  const [threads, { background, cases }] = await Promise.all([
+    readCases("segments.json", threadsSchema),
+    readCases("segments-hard.json", hardCasesSchema),
+  ]);
+  const placed = cases.flatMap(({ needed, traps }, index) =>
+    [needed, ...traps].map((source, episode) => ({
+      ...source,
+      episode,
+      workstream: `case ${index}`,
+    })),
+  );
+  const segments = await writeSegments([
+    ...placedEpisodes(
+      threads
+        .flatMap(({ workstreams }) => workstreams)
+        .filter(({ id }) => background.includes(id)),
+    ),
+    ...placed,
+  ]);
+  return { cases, segments };
 }
