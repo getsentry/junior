@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import * as z from "zod";
+import { NEWEST_SEGMENTS_KEPT } from "@/chat/distillation/limits";
 import { renderSegment, type SourceEntry } from "@/chat/distillation/history";
 import {
   DISTILLATION_SYSTEM,
@@ -212,13 +213,18 @@ export async function writeHardSegments() {
       workstream: `case ${index}`,
     })),
   );
-  const segments = await writeSegments([
+  const episodes = [
     ...placedEpisodes(
       threads
         .flatMap(({ workstreams }) => workstreams)
         .filter(({ id }) => background.includes(id)),
     ),
     ...placed,
-  ]);
+  ].sort((left, right) => left.at - right.at);
+  const newest = episodes.slice(-NEWEST_SEGMENTS_KEPT);
+  if (newest.some((episode) => placed.includes(episode))) {
+    throw new Error("A case is in the newest segments, which are always kept");
+  }
+  const segments = await writeSegments(episodes);
   return { cases, segments };
 }

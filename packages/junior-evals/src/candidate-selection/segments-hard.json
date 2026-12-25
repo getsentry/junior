@@ -2,7 +2,7 @@
   "background": [
     "upload-retries",
     "webhook-delivery",
-    "search-index",
+    "gdpr-deletion",
     "invoice-export"
   ],
   "cases": [
