@@ -51,11 +51,11 @@ async function rankRelatedThreads(
   query: string,
 ): Promise<RelatedWorkThread[]> {
   const { conversations, ranking } = await findRelatedWork(app, {
-    decider: ctx.decider,
     embedder: ctx.embedder,
     query,
     requesterThreadId: threadId,
     requesterUserId: async () => (await ctx.users.resolveActor())?.user?.id,
+    reranker: ctx.reranker,
   });
   ctx.setSpanAttributes({
     "app.related-conversations.candidate.count": ranking.candidateCount,

@@ -134,7 +134,7 @@ describe("Memory", { timeout: 30_000 }, () => {
   describe("product-features:memory-auto-recall", () => {
     it("shows a recalled memory once, not again in the next Turn", async () => {
       const fixture = await createEngineFixture({ memory: RECALL });
-      await mockRetrievalModels({ probability: () => 0.9 });
+      await mockRetrievalModels({ rerank: () => 0.9 });
       fixture.model.reply({ text: "", toolCalls: [createMemory] }, "Saved.");
       fixture.model.replyObject(REVIEW_SCHEMA, stored);
       await fixture.mention({
@@ -236,7 +236,7 @@ describe("Memory", { timeout: 30_000 }, () => {
       const fixture = await createEngineFixture({
         memory: { disableRecall: false, disableExtraction: false },
       });
-      await mockRetrievalModels({ probability: () => 0.9 });
+      await mockRetrievalModels({ rerank: () => 0.9 });
       fixture.model.reply({ text: "", toolCalls: [createMemory] }, "Saved.");
       fixture.model.replyObject(REVIEW_SCHEMA, stored);
       fixture.model.replyObject(EXTRACTION_SCHEMA, {
@@ -279,7 +279,7 @@ describe("Memory", { timeout: 30_000 }, () => {
   describe("product-features:memory-provider-result-wins", () => {
     it("shows a recalled memory as plugin context, which the prompt says to check", async () => {
       const fixture = await createEngineFixture({ memory: RECALL });
-      await mockRetrievalModels({ probability: () => 0.9 });
+      await mockRetrievalModels({ rerank: () => 0.9 });
       fixture.model.reply({ text: "", toolCalls: [createMemory] }, "Saved.");
       fixture.model.replyObject(REVIEW_SCHEMA, stored);
       await fixture.mention({

@@ -86,15 +86,6 @@ export interface PluginDecider {
     costUsd?: number;
     probabilities?: Partial<Record<TChoice, number>>;
   }>;
-  decideEach(input: {
-    candidates: string[];
-    criteria: { true: string; false: string };
-    instructions: string;
-    state: string;
-  }): Promise<{
-    costUsd?: number;
-    probabilities: number[];
-  }>;
 }
 
 export type PluginEmbeddingInputType = "document" | "query";
@@ -111,6 +102,22 @@ export interface PluginEmbedder {
     model: string;
     provider: string;
     vectors: number[][];
+  }>;
+}
+
+export interface PluginRerankQuestion {
+  criteria: { true: string; false: string };
+  instructions: string;
+}
+
+export interface PluginReranker {
+  rerank(input: {
+    documents: string[];
+    query: string;
+    question?: PluginRerankQuestion;
+  }): Promise<{
+    costUsd?: number;
+    scores: number[];
   }>;
 }
 

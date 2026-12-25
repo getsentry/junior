@@ -430,7 +430,7 @@ Use the smallest surface that matches the deterministic boundary your plugin nee
 | `tasks`                  | Register plugin-owned background tasks. A task without `payload` runs after each completed session and loads bounded run context with `ctx.run.load()`. A task with `payload` runs only when `ctx.tasks.start(...)` starts it. |
 
 When a hook, tool, or task belongs to a Thread, Junior records the cost
-of each `ctx.model`, `ctx.decider`, and `ctx.embedder` call.
+of each `ctx.model`, `ctx.decider`, `ctx.embedder`, and `ctx.reranker` call.
 The Thread cost includes it. Do not put `costUsd` on your own events,
 because Junior then counts that cost two times. To show model cost in a plugin
 report, read `pluginModelCostEventNames` events with `ctx.eventStats`.

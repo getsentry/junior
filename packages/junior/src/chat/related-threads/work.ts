@@ -3,8 +3,8 @@ import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type {
-  PluginDecider,
   PluginEmbedder,
+  PluginReranker,
   RelatedWorkThread,
 } from "@sentry/junior-plugin-api";
 import { listCodeChanges } from "@/chat/code/store";
@@ -126,12 +126,12 @@ async function toRelatedWorkThread(
 export async function findRelatedWork(
   app: ObjectCardsContext & RelatedWorkApp,
   input: {
-    decider: PluginDecider;
     embedder: PluginEmbedder;
     query: string;
     repository?: string;
     requesterThreadId: string;
     requesterUserId: () => Promise<string | undefined>;
+    reranker: PluginReranker;
   },
 ): Promise<{
   conversations: RelatedWorkThread[];

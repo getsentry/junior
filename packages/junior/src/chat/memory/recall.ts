@@ -3,9 +3,9 @@ import {
   type UserPromptContribution,
   type Actor,
   type Identity,
-  type PluginDecider,
   type PluginThreadEvents,
   type PluginLogger,
+  type PluginReranker,
   type PromptHistory,
   type Source,
   type User,
@@ -24,7 +24,7 @@ const RECALL_CANDIDATE_LIMIT = 20;
 const MAX_PROMPT_CHARS = 4_000;
 const MAX_MEMORY_LINE_CHARS = 600;
 const MAX_REQUEST_CHARS = 20_000;
-const RECALL_MIN_PROBABILITY = 0.65;
+const RECALL_MIN_RERANK_SCORE = 0.65;
 const RECALL_QUESTION = {
   instructions:
     "The state is a request to an assistant. `candidate` is something the assistant remembers. Should the assistant know `candidate` to answer or act on the last message?",
@@ -40,13 +40,13 @@ const RECALL_CONTEXT_VERSION = 1;
 export interface MemoryRecallContext {
   threadId?: string;
   db: MemoryDb;
-  decider: PluginDecider;
   embedder?: MemoryEmbeddingProvider;
   events?: PluginThreadEvents | undefined;
   loadHistory?: (() => Promise<PromptHistory>) | undefined;
   log: PluginLogger;
   locationId?: string;
   actor?: Actor;
+  reranker: PluginReranker;
   setSpanAttributes(attributes: Record<string, number>): void;
   source: Source;
   text: string;
@@ -196,29 +196,29 @@ export async function createMemoryPromptContributions(
     await emitRecallOutcome({ events: context.events, memories: [] });
     return undefined;
   }
-  let probabilities: number[];
+  let scores: number[];
   try {
-    ({ probabilities } = await context.decider.decideEach({
-      ...RECALL_QUESTION,
-      candidates: candidates.map(({ content }) => content),
-      state: context.text.slice(0, MAX_REQUEST_CHARS),
+    ({ scores } = await context.reranker.rerank({
+      documents: candidates.map(({ content }) => content),
+      query: context.text.slice(0, MAX_REQUEST_CHARS),
+      question: RECALL_QUESTION,
     }));
   } catch (error) {
-    context.log.warn("memory_recall_decision_failed", {
+    context.log.warn("memory_recall_rerank_failed", {
       "error.type": error instanceof Error ? error.name : typeof error,
     });
     return undefined;
   }
   const relevant = candidates
-    .map((memory, index) => ({ memory, probability: probabilities[index]! }))
-    .filter(({ probability }) => probability >= RECALL_MIN_PROBABILITY)
-    .sort((left, right) => right.probability - left.probability)
+    .map((memory, index) => ({ memory, score: scores[index]! }))
+    .filter(({ score }) => score >= RECALL_MIN_RERANK_SCORE)
+    .sort((left, right) => right.score - left.score)
     .map(({ memory }) => memory);
   const selected = selectPromptMemories(relevant);
   context.setSpanAttributes({
     "app.memory.recall.admitted.count": relevant.length,
     "app.memory.recall.injected.count": selected.length,
-    "app.memory.recall.score.max": Math.max(...probabilities),
+    "app.memory.recall.score.max": Math.max(...scores),
   });
   await emitRecallOutcome({
     events: context.events,

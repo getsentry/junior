@@ -61,9 +61,9 @@ describe("Related conversations", { timeout: 60_000 }, () => {
         title: "Kafka lunch and learn",
       });
       const fixture = await createEngineFixture();
-      const decisions = await mockRetrievalModels({
-        probability: (candidate) =>
-          /consumer lag/i.test(candidate) ? 0.9 : 0.1,
+      const rerankRequests = await mockRetrievalModels({
+        rerank: (_query, document) =>
+          /consumer lag/i.test(document) ? 0.9 : 0.1,
       });
       fixture.model.reply("On it.", "Checked.");
       const prompt = () =>
@@ -79,7 +79,7 @@ describe("Related conversations", { timeout: 60_000 }, () => {
       expect(first).toContain(`- thread_id: ${KAFKA_THREAD_ID}`);
       expect(first).toContain("title: Kafka consumer lag");
       expect(first).not.toContain(LUNCH_THREAD_ID);
-      expect(decisions).toHaveLength(1);
+      expect(rerankRequests).toHaveLength(1);
 
       await fixture.threadMessage({
         text: "Also check the retry settings for the Kafka consumer lag.",
@@ -87,15 +87,15 @@ describe("Related conversations", { timeout: 60_000 }, () => {
         threadTs: THREAD_TS,
       });
       await fixture.drain();
-      expect(decisions).toHaveLength(1);
+      expect(rerankRequests).toHaveLength(1);
       expect(prompt().split(RELATED_CONTEXT)).toHaveLength(2);
     });
 
-    it("runs the Turn without related conversations when the decision fails", async () => {
+    it("runs the Turn without related conversations when reranking fails", async () => {
       await recordKafkaWork();
       const fixture = await createEngineFixture();
-      const decisions = await mockRetrievalModels({
-        probability: () => undefined,
+      const rerankRequests = await mockRetrievalModels({
+        rerank: () => undefined,
       });
       fixture.model.reply("On it.");
 
@@ -105,7 +105,7 @@ describe("Related conversations", { timeout: 60_000 }, () => {
       });
       await fixture.drain();
 
-      expect(decisions.length).toBeGreaterThan(0);
+      expect(rerankRequests.length).toBeGreaterThan(0);
       expect(
         JSON.stringify(fixture.model.agentPrompts().at(-1)!.messages),
       ).not.toContain(RELATED_CONTEXT);

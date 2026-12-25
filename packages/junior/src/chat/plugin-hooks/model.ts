@@ -3,8 +3,9 @@ import type {
   PluginEmbedder,
   PluginModel,
   PluginModelConfig,
+  PluginReranker,
+  PluginRerankQuestion,
 } from "@sentry/junior-plugin-api";
-import type { Experimental_DecisionQuestion } from "ai";
 import type { BotConfig, ChatConfig } from "@/chat/config";
 import {
   completeDecision,
@@ -24,7 +25,7 @@ export type PluginModelSource = Pick<ChatConfig, "aiGateway"> & {
 
 export type PluginModelCostRecorder = (cost: {
   costUsd: number;
-  modelRole: "decision" | "embedding" | "structured";
+  modelRole: "decision" | "embedding" | "reranking" | "structured";
 }) => Promise<void>;
 
 export function createPluginModel(
@@ -111,83 +112,106 @@ export function createPluginEmbedder(
   };
 }
 
+const DEFAULT_RERANK_QUESTION: PluginRerankQuestion = {
+  instructions:
+    "The state is a query. Is `candidate` relevant to what the query asks for?",
+  criteria: {
+    true: "It has information that the query asks for or needs.",
+    false: "It only shares words or a broad topic with the query.",
+  },
+};
+
+export function createPluginReranker(
+  config: PluginModelSource,
+  pluginName: string,
+  runtime: { onCost?: PluginModelCostRecorder | undefined } = {},
+): PluginReranker {
+  return {
+    async rerank({ documents, query, question = DEFAULT_RERANK_QUESTION }) {
+      const { answers, costUsd } = await completeDecision({
+        gatewayApiKey: config.aiGateway.apiKey,
+        modelId: config.bot.decisionModelId,
+        state: query,
+        questions: Object.fromEntries(
+          documents.map((candidate, index) => [
+            `candidate_${index}`,
+            {
+              type: "boolean" as const,
+              instructions: { candidate, question: question.instructions },
+              criteria: question.criteria,
+            },
+          ]),
+        ),
+        promptName: `${pluginName}.rerank`,
+        metadata: {
+          pluginName,
+          pluginModelRole: "reranking",
+        },
+      });
+      if (costUsd !== undefined) {
+        await runtime.onCost?.({ costUsd, modelRole: "reranking" });
+      }
+      return {
+        ...(costUsd !== undefined ? { costUsd } : undefined),
+        scores: documents.map(
+          (_, index) => answers[`candidate_${index}`]!.probability,
+        ),
+      };
+    },
+  };
+}
+
 export function createPluginDecider(
   config: PluginModelSource,
   pluginName: string,
   runtime: {
-    onCost?: PluginModelCostRecorder | undefined;
+    onCost?: PluginModelCostRecorder;
     signal?: AbortSignal | undefined;
   } = {},
 ): PluginDecider {
-  const decide = async <
-    const TQuestions extends Record<string, Experimental_DecisionQuestion>,
-  >(
-    state: string,
-    questions: TQuestions,
-  ) => {
-    const result = await completeDecision({
-      gatewayApiKey: config.aiGateway.apiKey,
-      modelId: config.bot.decisionModelId,
-      state,
-      questions,
-      signal: runtime.signal,
-      promptName: `${pluginName}.decision`,
-      metadata: {
-        pluginName,
-        pluginModelRole: "decision",
-      },
-    });
-    if (result.costUsd !== undefined) {
-      await runtime.onCost?.({
-        costUsd: result.costUsd,
-        modelRole: "decision",
-      });
-    }
-    return result;
-  };
   return {
     async decide<TChoice extends string>(input: {
       criteria: Record<TChoice, string>;
       instructions: string;
       state: string;
     }) {
-      const { answers, costUsd } = await decide(input.state, {
-        answer: {
-          type: "choice",
-          instructions: input.instructions,
-          criteria: input.criteria,
+      const result = await completeDecision({
+        gatewayApiKey: config.aiGateway.apiKey,
+        modelId: config.bot.decisionModelId,
+        state: input.state,
+        questions: {
+          answer: {
+            type: "choice",
+            instructions: input.instructions,
+            criteria: input.criteria,
+          },
+        },
+        signal: runtime.signal,
+        promptName: `${pluginName}.decision`,
+        metadata: {
+          pluginName,
+          pluginModelRole: "decision",
         },
       });
-      const { choice, probabilities } = answers.answer;
+      if (result.costUsd !== undefined) {
+        await runtime.onCost?.({
+          costUsd: result.costUsd,
+          modelRole: "decision",
+        });
+      }
+      const answer = result.answers.answer;
       return {
-        choice: choice as TChoice,
-        ...(probabilities
+        choice: answer.choice as TChoice,
+        ...(answer.probabilities
           ? {
-              probabilities: probabilities as Partial<Record<TChoice, number>>,
+              probabilities: answer.probabilities as Partial<
+                Record<TChoice, number>
+              >,
             }
           : undefined),
-        ...(costUsd !== undefined ? { costUsd } : undefined),
-      };
-    },
-    async decideEach({ candidates, criteria, instructions, state }) {
-      const { answers, costUsd } = await decide(
-        state,
-        Object.fromEntries(
-          candidates.map((candidate, index) => [
-            `candidate_${index}`,
-            {
-              type: "boolean" as const,
-              instructions: { candidate, question: instructions },
-              criteria,
-            },
-          ]),
-        ),
-      );
-      return {
-        probabilities: candidates.map(
-          (_, index) => answers[`candidate_${index}`]!.probability,
-        ),
-        ...(costUsd !== undefined ? { costUsd } : undefined),
+        ...(result.costUsd !== undefined
+          ? { costUsd: result.costUsd }
+          : undefined),
       };
     },
   };

@@ -1,18 +1,18 @@
 import type {
   PluginCodeChanges,
-  PluginDecider,
   PluginInboxItems,
   PluginEmbedder,
   PluginRegistration,
+  PluginReranker,
   PluginThreadChanges,
   PluginThreadToolContext,
 } from "@sentry/junior-plugin-api";
 import type { PluginCatalogRuntime } from "@/chat/plugins/registry";
 
 export interface PluginThreadSearch {
-  decider: PluginDecider;
   embedder: PluginEmbedder;
   requesterUserId: () => Promise<string | undefined>;
+  reranker: PluginReranker;
 }
 
 export interface PluginServices {

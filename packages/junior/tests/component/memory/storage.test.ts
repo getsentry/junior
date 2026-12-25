@@ -10,10 +10,10 @@ import {
   PluginToolInputError,
   type HeartbeatHookContext,
   type PluginCache,
-  type PluginDecider,
   type PluginThreadEventValue,
   type PluginLogger,
   type PluginModel,
+  type PluginReranker,
   type PluginRunTranscriptEntry,
   type PluginState,
   type PluginTaskContext,
@@ -321,15 +321,12 @@ function createTestEmbedder(
   };
 }
 
-function testDecider(
-  probability: (content: string) => number = () => 0.9,
-): PluginDecider {
+function testReranker(
+  score: (content: string) => number = () => 0.9,
+): PluginReranker {
   return {
-    async decide() {
-      throw new Error("automatic recall must not ask a choice question");
-    },
-    async decideEach({ candidates }) {
-      return { probabilities: candidates.map(probability) };
+    async rerank({ documents }) {
+      return { scores: documents.map(score) };
     },
   };
 }
@@ -4320,7 +4317,7 @@ INSERT INTO junior_memory_memories (
         log: noopLogger,
         model: recallOnlyModel,
         plugin: { name: "memory" },
-        decider: testDecider((content) =>
+        reranker: testReranker((content) =>
           content === personal.memory.content ? 0.9 : 0.7,
         ),
         setSpanAttributes() {},
@@ -4416,7 +4413,7 @@ INSERT INTO junior_memory_memories (
         log: noopLogger,
         model: recallOnlyModel,
         plugin: { name: "memory" },
-        decider: testDecider(),
+        reranker: testReranker(),
         setSpanAttributes() {},
         state: memoryState,
         text: "Walk through the deploy checklist steps.",
@@ -4472,7 +4469,7 @@ INSERT INTO junior_memory_memories (
         log: noopLogger,
         model: recallOnlyModel,
         plugin: { name: "memory" },
-        decider: testDecider(),
+        reranker: testReranker(),
         setSpanAttributes() {},
         state: memoryState,
         text: "Where do release notes live?",
@@ -4600,7 +4597,7 @@ INSERT INTO junior_memory_memories (
         log: noopLogger,
         model: recallOnlyModel,
         plugin: { name: "memory" },
-        decider: testDecider(),
+        reranker: testReranker(),
         setSpanAttributes() {},
         state: memoryState,
         text: "What should I know before the deploy?",
@@ -4625,7 +4622,7 @@ INSERT INTO junior_memory_memories (
     }
   }, 15_000);
 
-  it("admits only candidates whose probability clears the threshold", async () => {
+  it("admits only candidates whose rerank score clears the threshold", async () => {
     const fixture = await createMemoryFixture();
 
     try {
@@ -4661,7 +4658,7 @@ INSERT INTO junior_memory_memories (
         log: noopLogger,
         model: recallOnlyModel,
         plugin: { name: "memory" },
-        decider: testDecider((content) => {
+        reranker: testReranker((content) => {
           if (content === relevant.memory.content) return 0.8;
           return content === vocabulary.memory.content ? 0.4 : 0.3;
         }),
@@ -4716,7 +4713,7 @@ INSERT INTO junior_memory_memories (
           log: noopLogger,
           model: recallOnlyModel,
           plugin: { name: "memory" },
-          decider: testDecider(() => 0.2),
+          reranker: testReranker(() => 0.2),
           setSpanAttributes() {},
           state: memoryState,
           text: "How do autofix PR tests use the dashboard workflow?",
@@ -4759,8 +4756,8 @@ INSERT INTO junior_memory_memories (
           log: noopLogger,
           model: recallOnlyModel,
           plugin: { name: "memory" },
-          decider: testDecider(() => {
-            throw new Error("Decider should not run without candidates");
+          reranker: testReranker(() => {
+            throw new Error("Reranker should not run without candidates");
           }),
           setSpanAttributes() {},
           state: memoryState,
@@ -4781,7 +4778,7 @@ INSERT INTO junior_memory_memories (
     }
   }, 15_000);
 
-  it("continues without recalled context when the decision fails", async () => {
+  it("continues without recalled context when reranking fails", async () => {
     const fixture = await createMemoryFixture();
     const warnings: string[] = [];
     const log: PluginLogger = {
@@ -4814,15 +4811,15 @@ INSERT INTO junior_memory_memories (
           log,
           model: recallOnlyModel,
           plugin: { name: "memory" },
-          decider: testDecider(() => {
-            throw new Error("decision model unavailable");
+          reranker: testReranker(() => {
+            throw new Error("reranker unavailable");
           }),
           setSpanAttributes() {},
           state: memoryState,
           text: "Where do release notes live?",
         }),
       ).resolves.toBeUndefined();
-      expect(warnings).toEqual(["memory_recall_decision_failed"]);
+      expect(warnings).toEqual(["memory_recall_rerank_failed"]);
     } finally {
       await fixture.close();
     }
@@ -4851,7 +4848,7 @@ INSERT INTO junior_memory_memories (
           log: noopLogger,
           model: recallOnlyModel,
           plugin: { name: "memory" },
-          decider: testDecider(),
+          reranker: testReranker(),
           setSpanAttributes() {},
           state: memoryState,
           text: "   ",
@@ -4893,7 +4890,7 @@ INSERT INTO junior_memory_memories (
         log: noopLogger,
         model: recallOnlyModel,
         plugin: { name: "memory" },
-        decider: testDecider(),
+        reranker: testReranker(),
         setSpanAttributes() {},
         state: memoryState,
         text: query,

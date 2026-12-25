@@ -172,7 +172,6 @@ export function createMemoryRegistration(
                 ...(ctx.threadId ? { threadId: ctx.threadId } : undefined),
                 ...(ctx.actor ? { actor: ctx.actor } : undefined),
                 db: memoryDb(ctx.db),
-                decider: ctx.decider,
                 embedder: ctx.embedder,
                 events: ctx.events,
                 ...(ctx.locationId
@@ -180,6 +179,7 @@ export function createMemoryRegistration(
                   : undefined),
                 loadHistory: ctx.loadHistory,
                 log: ctx.log,
+                reranker: ctx.reranker,
                 setSpanAttributes: ctx.setSpanAttributes,
                 source: ctx.source,
                 text: ctx.text,

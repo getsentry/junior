@@ -356,9 +356,9 @@ describe("agent plugin hooks", () => {
               expect(ctx.actor).toBeUndefined();
               expect(ctx.source).toEqual(LOCAL_SOURCE);
               expect(ctx.text).toBe("remember this");
-              expect(ctx).toHaveProperty("decider");
               expect(ctx).toHaveProperty("embedder");
               expect(ctx).toHaveProperty("model");
+              expect(ctx).toHaveProperty("reranker");
               return [{ text: "remembered context" }];
             },
           },

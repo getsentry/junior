@@ -8,8 +8,8 @@ import { recordCodeChange } from "@/chat/code/store";
 import { runThreadEmbeddingBackfill } from "@/threads/embedding-backfill";
 import { createPluginThreads } from "@/chat/related-threads/plugin-threads";
 import {
-  createPluginDecider,
   createPluginEmbedder,
+  createPluginReranker,
 } from "@/chat/plugin-hooks/model";
 import { createPluginAnnotations } from "@/threads/annotations";
 import { parseSlackTeamId } from "@/chat/slack-format/ids";
@@ -42,9 +42,9 @@ const testApp = useAppContext(() => ({
 
 function pluginRetrievalModels() {
   return {
-    decider: createPluginDecider(testApp().config, "github"),
     embedder: createPluginEmbedder(testApp().config, "github"),
     requesterUserId: async () => undefined,
+    reranker: createPluginReranker(testApp().config, "github"),
   };
 }
 
@@ -832,8 +832,8 @@ describe("listAgents query", () => {
       },
     };
     await runThreadEmbeddingBackfill(app, embedder);
-    const decisions = await mockRetrievalModels({
-      probability: (candidate) => (/pull request/.test(candidate) ? 0.9 : 0.1),
+    const rerankRequests = await mockRetrievalModels({
+      rerank: (_query, document) => (/pull request/.test(document) ? 0.9 : 0.1),
     });
 
     for (const [number, repository] of [
@@ -853,9 +853,9 @@ describe("listAgents query", () => {
     }
 
     const threads = createPluginThreads(app, requester, "github", {
-      decider: createPluginDecider(app.config, "github"),
       embedder,
       requesterUserId: async () => undefined,
+      reranker: createPluginReranker(app.config, "github"),
     });
 
     await expect(
@@ -876,6 +876,6 @@ describe("listAgents query", () => {
         title: "Jest failure in redirectToProject",
       }),
     ]);
-    expect(decisions).toHaveLength(1);
+    expect(rerankRequests).toHaveLength(1);
   });
 });

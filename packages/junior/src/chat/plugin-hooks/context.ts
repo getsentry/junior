@@ -11,9 +11,9 @@ import type { SetSpanAttributes } from "@/chat/logging";
 import { createPluginModelCostRecorder } from "@/chat/plugin-hooks/model-cost";
 import { basePluginContext } from "@/chat/plugins/base-plugin-context";
 import {
-  createPluginDecider,
   createPluginEmbedder,
   createPluginModel,
+  createPluginReranker,
 } from "@/chat/plugin-hooks/model";
 import { createPluginState } from "@/chat/plugin-hooks/state";
 import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
@@ -127,9 +127,6 @@ export function invocationPluginContext(
     ...base,
     threadId: context.threadId,
     locationId: context.locationId,
-    decider: createPluginDecider(modelConfig, plugin.manifest.name, {
-      onCost,
-    }),
     embedder: createPluginEmbedder(modelConfig, plugin.manifest.name, {
       onCost,
     }),
@@ -153,6 +150,9 @@ export function invocationPluginContext(
         }
       : undefined),
     model: createPluginModel(modelConfig, plugin.manifest.name, plugin.model, {
+      onCost,
+    }),
+    reranker: createPluginReranker(modelConfig, plugin.manifest.name, {
       onCost,
     }),
     setSpanAttributes: pluginSpanAttributeSetter(

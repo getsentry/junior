@@ -4,10 +4,10 @@ import { routeEmbeddings } from "./ai-gateway";
 
 const GATEWAY_URL = "https://ai-gateway.vercel.sh/v4/ai";
 
-export type CandidateDecision = { candidates: string[]; state: unknown };
+export type RerankRequest = { documents: string[]; query: string };
 
 type RetrievalModelOptions = {
-  probability: (candidate: string) => number | undefined;
+  rerank: (query: string, document: string) => number | undefined;
 };
 
 export function mockEmbeddings(
@@ -46,24 +46,25 @@ export function rejectNextEmbedding(): void {
 
 export async function mockRetrievalModels(
   options: RetrievalModelOptions,
-): Promise<CandidateDecision[]> {
-  const decisions: CandidateDecision[] = [];
+): Promise<RerankRequest[]> {
+  const rerankRequests: RerankRequest[] = [];
   await routeEmbeddings();
   mswServer.use(
     http.post(`${GATEWAY_URL}/decision-model`, async ({ request }) => {
       const { questions, stateParts } = (await request.clone().json()) as {
         questions: Record<string, { instructions: { candidate?: string } }>;
-        stateParts: unknown;
+        stateParts: { text: string }[];
       };
-      const candidates = Object.values(questions).flatMap(
+      const documents = Object.values(questions).flatMap(
         ({ instructions }) => instructions.candidate ?? [],
       );
-      if (candidates.length === 0) return;
-      decisions.push({ candidates, state: stateParts });
-      const probabilities = candidates.map((candidate) =>
-        options.probability(candidate),
+      if (documents.length === 0) return;
+      const query = stateParts.map(({ text }) => text).join("");
+      rerankRequests.push({ documents, query });
+      const scores = documents.map((document) =>
+        options.rerank(query, document),
       );
-      if (probabilities.some((probability) => probability === undefined)) {
+      if (scores.some((score) => score === undefined)) {
         return HttpResponse.json(
           { error: { message: "invalid request", type: "invalid_request" } },
           { status: 400 },
@@ -73,12 +74,12 @@ export async function mockRetrievalModels(
         answers: Object.fromEntries(
           Object.keys(questions).map((id, index) => [
             id,
-            { type: "boolean", probability: probabilities[index] },
+            { type: "boolean", probability: scores[index] },
           ]),
         ),
         usage: {},
       });
     }),
   );
-  return decisions;
+  return rerankRequests;
 }
