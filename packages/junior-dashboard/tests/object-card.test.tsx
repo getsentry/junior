@@ -5,6 +5,13 @@ import { ObjectRow } from "../src/client/threads/ObjectRow";
 import { readMockObjectLinks } from "../src/mock-reporting/objects";
 import { renderInDocument } from "./render-in-document";
 
+const ISSUE = "https://acme.sentry.io/issues/JUNIOR-3ZK/";
+const EVENT =
+  "https://acme.sentry.io/projects/junior/events/7d3e9b1a5c2f4e8d9a0b6c1d2e3f4a5b/";
+const CHART =
+  "https://acme.sentry.io/explore/traces/?project=11&statsPeriod=24h";
+const TRACE =
+  "https://acme.sentry.io/explore/traces/trace/a8c0e1b2d3f4a5b6c7d8e9f0a1b2c3d4/";
 const RELEASE = "https://acme.sentry.io/releases/junior%404.2.0/";
 const DASHBOARD = "https://acme.sentry.io/dashboard/42/";
 const MONITOR = "https://acme.sentry.io/monitors/4021/";
@@ -34,7 +41,7 @@ async function cardText(
     ...texts("p"),
     ...[...container.querySelectorAll("img")].map((image) => image.src),
     ...texts("figcaption").map((caption) => `[chart] ${caption}`),
-    ...texts("[aria-label=Widgets] li").map((widget) => `- ${widget}`),
+    ...texts("li").map((item) => `- ${item}`),
     ...texts("dt").map((label, index) => `${label}: ${values[index]}`),
   ].join("\n");
 }
@@ -44,8 +51,27 @@ describe("object card", () => {
     vi.unstubAllEnvs();
   });
 
-  it("shows the facts of a Sentry release, monitor, and alert", async () => {
+  it("shows the facts of a Sentry issue, event, release, monitor, and alert", async () => {
     vi.stubEnv("TZ", "UTC");
+    expect(await cardText(ISSUE)).toMatchInlineSnapshot(`
+      "Sentry issue · sentry · JUNIOR-3ZK
+      app/checkout.ts in submitOrder
+      1,234 events, 56 users
+      [chart] Events, last 24 hours
+      State: unresolved
+      Assignees: Morgan Lee
+      Priority: High
+      Project: junior
+      Labels: error, regressed"
+    `);
+    expect(await cardText(EVENT)).toMatchInlineSnapshot(`
+      "Sentry event · sentry · 7d3e9b1a · Feb 2, 2026, 8:40 AM
+      app/checkout.ts in submitOrder
+      Level: error
+      Project: junior
+      Release: junior@4.2.0
+      Environment: production"
+    `);
     expect(await cardText(RELEASE)).toMatchInlineSnapshot(`
       "Sentry release · sentry · 4.2.0 · Feb 2, 2026, 8:25 AM
       Projects: junior, junior-dashboard
@@ -73,12 +99,37 @@ describe("object card", () => {
     `);
   });
 
-  it("draws the charts and lists the widgets of a Sentry dashboard in a message", async () => {
+  it("draws the charts, spans, and widgets of a Sentry query, trace, and dashboard in a message", async () => {
+    expect(await cardText(CHART, ObjectRow)).toMatchInlineSnapshot(`
+      "Explore traces · sentry
+      [chart] Last 24 hours
+      - http.client
+      - db
+      - cache.get"
+    `);
+    expect(await cardText(TRACE, ObjectRow)).toMatchInlineSnapshot(`
+      "Sentry trace · sentry · a8c0e1b2
+      [chart] Top-level spans
+      - http.server POST /api/checkout2.43 s
+      - middleware authenticate38 ms
+      - db SELECT * FROM carts WHERE id = %s120 ms
+      - cache.get cart:totals6 ms
+      - db SELECT * FROM cart_items WHERE cart_id = %s410 ms
+      - http.client POST https://payments.internal/charge1.48 s
+      - queue.publish orders.created55 ms
+      - serialize CheckoutResponse260 ms
+      Duration: 2.43 s
+      Spans: 186
+      Issues: 2 errors, 1 performance issue
+      Projects: storefront, checkout-api, payments"
+    `);
     expect(await cardText(DASHBOARD, ObjectRow)).toMatchInlineSnapshot(`
       "Sentry dashboard · sentry
       [chart] Checkout p95
       [chart] Log volume by severity
       [chart] Token usage
+      - error
+      - warning
       - Checkout p95Line chart
       - Log volume by severityBar chart
       - Token usageArea chart

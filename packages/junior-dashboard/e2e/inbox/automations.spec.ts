@@ -717,16 +717,10 @@ test.describe("new UI", () => {
     );
   });
 
-  test("opens one automation's runs, filters by result, and redirects old history links", async ({
+  test("opens one automation's runs and steps through their details", async ({
     page,
     dashboard,
   }) => {
-    await page.goto(
-      `${dashboard.baseURL}/automations/scheduled-1/executions?scope=mine`,
-    );
-    await expect(page).toHaveURL(
-      `${dashboard.baseURL}/automations/scheduled-1/runs?scope=mine`,
-    );
     await page.goto(`${dashboard.baseURL}/automations/scheduled-1/runs`);
 
     await expect(
@@ -818,15 +812,31 @@ test.describe("new UI", () => {
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowUp");
     await expect(page).toHaveURL(/run=scheduled-1-run-1$/);
-    const firstRun = page.getByRole("button", {
-      name: /Weekly project summary/,
-    });
 
     await page.getByRole("button", { name: "Close transcript" }).click();
     await expect(page).toHaveURL(
       `${dashboard.baseURL}/automations/scheduled-1/runs?range=90`,
     );
     await expect(details).toBeHidden();
+  });
+
+  test("filters one automation's runs by result from an old history link", async ({
+    page,
+    dashboard,
+  }) => {
+    const firstRun = page.getByRole("button", {
+      name: /Weekly project summary/,
+    });
+    const failedRun = page.getByRole("button", {
+      name: /Ship notes for the release train/,
+    });
+    const details = page.getByRole("dialog");
+    await page.goto(
+      `${dashboard.baseURL}/automations/scheduled-1/executions?scope=mine`,
+    );
+    await expect(page).toHaveURL(
+      `${dashboard.baseURL}/automations/scheduled-1/runs?scope=mine`,
+    );
 
     const result = page.getByRole("tablist", { name: "Run result" });
     await result.getByRole("tab", { name: /^Failed/ }).click();
