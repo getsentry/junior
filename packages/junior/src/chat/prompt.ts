@@ -196,6 +196,9 @@ function childLine(line: string): string {
   return `    ${line}`;
 }
 
+const MORE_SKILLS_LINE =
+  "This workspace has more skills. `searchTools` finds them.";
+
 function formatAvailableSkillsForPrompt(
   skills: SkillMetadata[],
 ): string | null {
@@ -204,7 +207,7 @@ function formatAvailableSkillsForPrompt(
       (skill) => skill.exposure === "direct" && !skill.disableModelInvocation,
     )
     .map(formatSkillEntry);
-  return entries.length > 0 ? entries.join("\n") : null;
+  return entries.length > 0 ? [...entries, MORE_SKILLS_LINE].join("\n") : null;
 }
 
 function formatActiveMcpCatalogsForPrompt(

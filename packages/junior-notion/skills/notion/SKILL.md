@@ -2,6 +2,7 @@
 name: notion
 description: Search, fetch, and query Notion pages and data sources, read and add comments, and create, update, or move pages. Use when users ask to look up docs, specs, notes, meeting notes, project context, roadmaps, trackers, or internal references stored in Notion, or when they explicitly ask to create, edit, comment on, move, or change who can see Notion content.
 metadata:
+  exposure: direct
   mcp-gateway: true
 ---
 
