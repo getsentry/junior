@@ -18,7 +18,7 @@ jobs:
       github.event.label.name == 'trigger-context-cost-evals' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.run_attempt == 1 &&
-      github.run_number <= 12
+      github.run_number <= 13
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -31,10 +31,10 @@ jobs:
         case: [corrections]
         # One large Thread shows whether a normal summary is requested at 400k.
         setup:
-          - model: openai/gpt-6-luna
+          - model: anthropic/claude-opus-5.6
             first: 50000
-            middle: 215000
-            last: 70000
+            middle: 170000
+            last: 50000
     services:
       postgres:
         image: pgvector/pgvector:pg17
