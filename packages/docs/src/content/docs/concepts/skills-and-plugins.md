@@ -40,7 +40,7 @@ Set `disable-model-invocation: true` in the skill frontmatter when only a person
 
 ### List a skill in every turn
 
-Junior finds a skill by its description through tool search, so a new skill adds nothing to the prompt. Set `metadata.exposure: direct` to list the skill's name and description in every turn instead. Use it only for a skill that many conversations use.
+Junior finds a skill by its description through tool search, so a new skill adds nothing to the prompt. Set `metadata.exposure: direct` to list the skill's name and description in every turn instead. Use it only for a skill that many conversations use and that has a narrow purpose. Junior can use a listed skill with a broad purpose where another skill fits better.
 
 ```yaml
 ---

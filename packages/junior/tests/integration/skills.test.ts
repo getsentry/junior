@@ -139,7 +139,7 @@ describe("skills", { timeout: 60_000 }, () => {
   });
 
   describe("model-prompt:available-skills-direct-only", () => {
-    it("lists each direct skill with its description, and no deferred skill", async () => {
+    it("lists each direct skill with its description, and says that there are more", async () => {
       const { prompts } = await runTurns([
         { text: "Check the deploy.", steps: [] },
       ]);
@@ -150,6 +150,9 @@ describe("skills", { timeout: 60_000 }, () => {
       expect(listed).toContain("\n- deploy-check: Check a deploy.\n");
       expect(listed).not.toMatch(
         /secret-ops|other-manual|release-notes|design-automation-skill/,
+      );
+      expect(listed).toContain(
+        "This workspace has more skills. `searchTools` finds them.",
       );
     });
   });
