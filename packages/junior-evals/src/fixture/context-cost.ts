@@ -1,7 +1,6 @@
 import { appendFileSync } from "node:fs";
 import path from "node:path";
 import type { AppContext } from "@/app/context";
-import { distillationHooks } from "@/chat/compaction/background-compaction";
 import { sourceEntries, totalTokens } from "@/chat/distillation/history";
 import { loadSegments } from "@/chat/distillation/segments";
 import {
@@ -89,29 +88,19 @@ export async function readSegments(app: AppContext, threadId: string) {
   );
 }
 
-export async function readSwapFit(
+export async function estimateHistoryTokens(
   app: AppContext,
-  history: { modelId: string; promptTokens: number; threadId: string },
-) {
-  const { messages, provenance, replacementSeq, seqs } = projectThreadEvents(
-    await app.stores.events.loadCurrentHistory(history.threadId),
+  threadId: string,
+  modelId: string,
+): Promise<number> {
+  const { messages, seqs } = projectThreadEvents(
+    await app.stores.events.loadCurrentHistory(threadId),
   );
   const entries = messages.map((message, index) => ({
     message,
-    provenance: provenance[index],
     seq: seqs[index]!,
   }));
-  const progress = await distillationHooks(app)?.progress({
-    ...history,
-    duringTurn: false,
-    entries,
-    replacementSeq,
-  });
-  return {
-    fits: progress?.covers,
-    promptTokens: history.promptTokens,
-    estimatedHistoryTokens: totalTokens(sourceEntries({ ...history, entries })),
-  };
+  return totalTokens(sourceEntries({ entries, modelId }));
 }
 
 export async function openSandboxProject(

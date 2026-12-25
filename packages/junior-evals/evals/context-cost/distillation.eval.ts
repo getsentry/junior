@@ -1,10 +1,10 @@
 import { afterEach, describe, expect } from "vitest";
 import {
+  estimateHistoryTokens,
   modelCalls,
   openSandboxProject,
   readCompactions,
   readSegments,
-  readSwapFit,
   saveResult,
   usageByPrompt,
 } from "@junior-evals/fixture/context-cost";
@@ -72,11 +72,11 @@ describe("Context cost", () => {
       const { threadId } = thread!;
       const setup = modelCalls().all;
       const segments = await readSegments(app, threadId);
-      const swapFit = await readSwapFit(app, {
-        modelId: MODEL_ID,
-        promptTokens: setupPromptTokens.at(-1)!,
+      const estimatedHistoryTokens = await estimateHistoryTokens(
+        app,
         threadId,
-      });
+        MODEL_ID,
+      );
 
       const sentMs = performance.now();
       const result = await thread!.continue(webMessage(costCase.task), {
@@ -118,7 +118,7 @@ describe("Context cost", () => {
         setupPromptTokens,
         compactions,
         segments,
-        swapFit,
+        estimatedHistoryTokens,
         setup: usageByPrompt(setup),
         task: usageByPrompt(task.all),
         calls: modelCalls().all.map((call, index) => ({
