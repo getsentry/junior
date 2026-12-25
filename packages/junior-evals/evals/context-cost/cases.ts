@@ -5,7 +5,7 @@ import { bash, mixed, turn, withSideWork } from "./side-work";
 
 export const WORKSPACE = "/vercel/sandbox/skills/service-workspace";
 const STAGE_TOKENS = {
-  first: 20_000,
+  first: Number(process.env["CONTEXT_COST_FIRST_TOKENS"] || 20_000),
   middle: Number(process.env["CONTEXT_COST_MIDDLE_TOKENS"] || 22_000),
   last: Number(process.env["CONTEXT_COST_LAST_TOKENS"] || 32_000),
 };

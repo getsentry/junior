@@ -75,6 +75,17 @@ export async function readCompactions(app: AppContext, threadId: string) {
   );
 }
 
+export async function countSummaryRequests(
+  app: AppContext,
+  threadId: string,
+): Promise<number> {
+  const requests = await app.stores.events.loadEventsOfType(
+    threadId,
+    "compaction_requested",
+  );
+  return requests.length;
+}
+
 export async function readSegments(app: AppContext, threadId: string) {
   return (await loadSegments(app, threadId)).map(
     ({ firstSeq, generation, lastSeq, observations, summarySeq, tokens }) => ({

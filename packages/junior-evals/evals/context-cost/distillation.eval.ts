@@ -3,6 +3,7 @@ import {
   estimateHistoryTokens,
   modelCalls,
   openSandboxProject,
+  countSummaryRequests,
   readCompactions,
   readSegments,
   saveResult,
@@ -13,9 +14,13 @@ import { toolCallsOf } from "@junior-evals/fixture/results";
 import { test, type Thread } from "@junior-evals/fixture/test";
 import { CONTEXT_COST_CASES, WORKSPACE } from "./cases";
 
-const CONTEXT_WINDOW_TOKENS = 100_000;
+const CONTEXT_WINDOW_TOKENS = Number(
+  process.env["CONTEXT_COST_WINDOW_TOKENS"] || 100_000,
+);
 const NOTE = "Thanks. Wait for my next message before you do anything else.";
-const ARMS = ["summary", "segments"] as const;
+const ARMS = (["summary", "segments"] as const).filter((arm) =>
+  arm.includes(process.env["CONTEXT_COST_ARM"] || ""),
+);
 const MODEL_ID = process.env["CONTEXT_COST_MODEL"] || "openai/gpt-6-luna";
 const CASE_FILTER = process.env["CONTEXT_COST_CASE"] || "";
 const FIRST_PAIR = Number(process.env["CONTEXT_COST_FIRST_PAIR"] || 1);
@@ -117,6 +122,7 @@ describe("Context cost", () => {
         contextAfterSwap: task.agent[0]!.inputTokens,
         setupPromptTokens,
         compactions,
+        summaryRequests: await countSummaryRequests(app, threadId),
         segments,
         estimatedHistoryTokens,
         setup: usageByPrompt(setup),

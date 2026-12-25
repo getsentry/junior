@@ -18,7 +18,7 @@ jobs:
       github.event.label.name == 'trigger-context-cost-evals' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.run_attempt == 1 &&
-      github.run_number <= 9
+      github.run_number <= 12
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -28,22 +28,13 @@ jobs:
       # One pull request holds at most 8 tunnel slots.
       max-parallel: 7
       matrix:
-        case:
-          - rejected causes
-          - corrections
-          - exact values
-          - pending work
-          - stays raw
-        # The middle size decides whether a summary is ready when the task arrives.
+        case: [corrections]
+        # One large Thread shows whether a normal summary is requested at 400k.
         setup:
           - model: openai/gpt-6-luna
-            pairs: 4
-            middle: 36000
-            last: 45000
-          - model: anthropic/claude-opus-5.6
-            pairs: 3
-            middle: 13000
-            last: 32000
+            first: 50000
+            middle: 215000
+            last: 70000
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -124,11 +115,14 @@ jobs:
           ROACH_MODE: "off"
           CONTEXT_COST_CASE: ${{ matrix.case }}
           CONTEXT_COST_MODEL: ${{ matrix.setup.model }}
-          CONTEXT_COST_PAIRS: ${{ matrix.setup.pairs }}
-          CONTEXT_COST_FIRST_PAIR: "6"
+          CONTEXT_COST_PAIRS: "1"
+          CONTEXT_COST_FIRST_PAIR: "10"
+          CONTEXT_COST_ARM: segments
+          CONTEXT_COST_WINDOW_TOKENS: "400000"
+          CONTEXT_COST_FIRST_TOKENS: ${{ matrix.setup.first }}
           CONTEXT_COST_MIDDLE_TOKENS: ${{ matrix.setup.middle }}
           CONTEXT_COST_LAST_TOKENS: ${{ matrix.setup.last }}
-          CONTEXT_COST_MAX_USD: "10"
+          CONTEXT_COST_MAX_USD: "4"
         run: pnpm --filter @sentry/junior-evals evals:context-cost
       - name: Release eval tunnel
         if: always()
