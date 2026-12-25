@@ -171,8 +171,7 @@ describe("Automation tools", { timeout: 60_000 }, () => {
         call("updateAutomation", { automation_id: id, status: "paused" }),
         call("runAutomationNow", { automation_id: id }),
         call("updateAutomation", { automation_id: id, status: "active" }),
-        call("runAutomationNow", { automation_id: id }),
-        "Ran.",
+        "Resumed.",
       );
       await fixture.mention({
         text: "run it now",
@@ -180,21 +179,48 @@ describe("Automation tools", { timeout: 60_000 }, () => {
         threadTs: THREAD_TS,
       });
       await fixture.drain();
-      const runs = fixture.model.agentPrompts().slice(3).map(firstResult);
+      const paused = fixture.model.agentPrompts().slice(3).map(firstResult);
 
-      expect(runs[1]).toEqual({
+      expect(paused[1]).toEqual({
         content:
           "Scheduled automation must be active before it can be run now.",
         isError: true,
       });
-      expect(automation(runs[2])).toMatchObject({
+      expect(automation(paused[2])).toMatchObject({
         id,
         status: "active",
         schedule: SCHEDULE_TEXT,
       });
-      expect(JSON.parse(runs[3]!.content)).toMatchObject({
+      await fixture.heartbeat();
+      await fixture.drain();
+      expect(await fixture.automationRuns(id)).toEqual([]);
+
+      fixture.model.reply(
+        call("runAutomationNow", { automation_id: id }),
+        "Queued.",
+      );
+      await fixture.mention({
+        text: "run it now",
+        ts: "1712345.000300",
+        threadTs: THREAD_TS,
+      });
+      await fixture.drain();
+      const queued = firstResult(fixture.model.agentPrompts().at(-1)!);
+      expect(JSON.parse(queued!.content)).toMatchObject({
         automation: { id, status: "active" },
       });
+
+      fixture.model.reply({
+        text: "",
+        toolCalls: [{ name: "noReply", arguments: {} }],
+      });
+      await fixture.heartbeat();
+      await fixture.drain();
+      await fixture.heartbeat();
+      await fixture.drain();
+      expect(await fixture.automationRuns(id)).toEqual([
+        expect.objectContaining({ status: "completed" }),
+      ]);
     });
   });
 
