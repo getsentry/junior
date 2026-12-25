@@ -256,7 +256,8 @@ export function parseSkillFile(
   };
 }
 
-const SKILL_CACHE_TTL_MS = 5000;
+const SKILL_CACHE_TTL_MS = 60 * 60 * 1000;
+const DEVELOPMENT_SKILL_CACHE_TTL_MS = 5000;
 
 export interface DiscoverSkillsOptions {
   additionalRoots?: string[] | undefined;
@@ -491,7 +492,11 @@ export async function discoverSkills(
 
   const sorted = discovered.sort((a, b) => a.name.localeCompare(b.name));
   app.skillDiscovery.entry = {
-    expiresAt: Date.now() + SKILL_CACHE_TTL_MS,
+    expiresAt:
+      Date.now() +
+      (app.config.development.enabled
+        ? DEVELOPMENT_SKILL_CACHE_TTL_MS
+        : SKILL_CACHE_TTL_MS),
     key: cacheKey,
     skills: sorted,
   };
