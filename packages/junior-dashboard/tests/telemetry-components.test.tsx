@@ -813,8 +813,15 @@ describe("dashboard canonical-event components", () => {
       status: "error",
     });
 
-    const initialHtml = renderThreadPageWithClient(initialClient);
+    const initialHtml = renderThreadPageWithClient(initialClient, {
+      conversations: {
+        generatedAt: "2026-01-01T00:00:01.000Z",
+        source: "conversation_index",
+        threads: [thread([], { displayTitle: "Title from the feed" })],
+      },
+    });
     expect(initialHtml).toContain("initial detail failed");
+    expect(initialHtml).toContain("Title from the feed");
     expect(initialHtml).not.toContain(
       "Transcript refresh failed. Showing the latest available data.",
     );
@@ -1800,11 +1807,14 @@ function ThreadPageWithData(
   );
 }
 
-function renderThreadPageWithClient(queryClient: QueryClient): string {
+function renderThreadPageWithClient(
+  queryClient: QueryClient,
+  data?: Parameters<typeof ThreadPage>[0]["data"],
+): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={["/conversations/conversation-1"]}>
-        <ThreadPageWithData threadId="conversation-1" />
+        <ThreadPageWithData data={data} threadId="conversation-1" />
       </MemoryRouter>
     </QueryClientProvider>,
   );
