@@ -33,9 +33,8 @@ related:
 | `AI_REASONING_LEVEL`                        | No          | Main-agent reasoning level: `none`, `low`, `medium`, `high`, or `xhigh`. Defaults to `high`.                                                                                |
 | `AI_FAST_MODEL`                             | No          | Faster model for lightweight tasks and classification passes. Defaults to `openai/gpt-6-luna`.                                                                              |
 | `AI_GUARDIAN_MODEL`                         | No          | Model for Guardian action review. Defaults to `openai/gpt-6-luna`.                                                                                                          |
-| `AI_DECISION_MODEL`                         | No          | Decision model for passive reply routing in subscribed threads and for `searchTools`. Uses the AI SDK decision API. Defaults to `typesafe-ai/jev`.                                                |
+| `AI_DECISION_MODEL`                         | No          | Decision model for passive reply routing in subscribed threads, `searchTools`, memory recall, related work, and `ctx.reranker`. Uses the AI SDK decision API. Defaults to `typesafe-ai/jev`. |
 | `AI_EMBEDDING_MODEL`                        | No          | Embedding model for vector retrieval, such as memory recall. Defaults to `openai/text-embedding-3-small`; memory stores 1024- or 1536-dimensional vectors.                  |
-| `AI_RERANKING_MODEL`                        | No          | Reranking model that scores retrieval candidates, such as memory recall. Defaults to `voyage/rerank-2.5-lite`.                                                              |
 | `AI_VISION_MODEL`                           | No          | Describes images sent to Junior when `AI_MODEL` is text-only. Defaults to `openai/gpt-5.6-sol` when absent; an explicitly empty value disables it.                          |
 | `AI_WEB_SEARCH_MODEL`                       | No          | Override for the `webSearch` tool model. Defaults to `openai/gpt-6-luna`; does not fall through to `AI_MODEL`.                                                              |
 | `AI_TRANSCRIPTION_MODEL`                    | No          | Model for the `transcribeAudio` tool. Defaults to `elevenlabs/scribe-v2`. It must accept an ElevenLabs `sourceUrl`, and the storage must be internet-reachable.             |
@@ -534,7 +533,6 @@ const { app } = await createApp({
   fastModelId: "openai/gpt-6-luna",
   guardianModelId: "openai/gpt-6-luna",
   embeddingModelId: "openai/text-embedding-3-small",
-  rerankingModelId: "voyage/rerank-2.5-lite",
   webSearchModelId: "openai/gpt-6-luna",
   imageGenerationModelId: "openai/gpt-image-2",
   transcriptionModelId: "elevenlabs/scribe-v2",

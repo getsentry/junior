@@ -50,15 +50,19 @@ export async function mockRetrievalModels(
   const rerankRequests: RerankRequest[] = [];
   await routeEmbeddings();
   mswServer.use(
-    http.post(`${GATEWAY_URL}/reranking-model`, async ({ request }) => {
-      const body = (await request.json()) as {
-        documents: { values: string[] };
-        query: string;
+    http.post(`${GATEWAY_URL}/decision-model`, async ({ request }) => {
+      const { questions, stateParts } = (await request.clone().json()) as {
+        questions: Record<string, { instructions: { candidate?: string } }>;
+        stateParts: { text: string }[];
       };
-      const documents = body.documents.values;
-      rerankRequests.push({ documents, query: body.query });
+      const documents = Object.values(questions).flatMap(
+        ({ instructions }) => instructions.candidate ?? [],
+      );
+      if (documents.length === 0) return;
+      const query = stateParts.map(({ text }) => text).join("");
+      rerankRequests.push({ documents, query });
       const scores = documents.map((document) =>
-        options.rerank(body.query, document),
+        options.rerank(query, document),
       );
       if (scores.some((score) => score === undefined)) {
         return HttpResponse.json(
@@ -67,10 +71,13 @@ export async function mockRetrievalModels(
         );
       }
       return HttpResponse.json({
-        ranking: scores.map((score, index) => ({
-          index,
-          relevanceScore: score,
-        })),
+        answers: Object.fromEntries(
+          Object.keys(questions).map((id, index) => [
+            id,
+            { type: "boolean", probability: scores[index] },
+          ]),
+        ),
+        usage: {},
       });
     }),
   );

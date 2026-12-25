@@ -359,7 +359,7 @@ const MODEL_FAKE_EXEMPTIONS = new Map([
     "packages/junior/tests/fixtures/retrieval-models.ts",
     [
       "http.post(`${GATEWAY_URL}/embedding-model`",
-      "http.post(`${GATEWAY_URL}/reranking-model`",
+      "http.post(`${GATEWAY_URL}/decision-model`",
     ],
   ],
   [

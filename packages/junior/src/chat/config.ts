@@ -5,7 +5,6 @@ export interface BotModelConfig {
   decisionModelId?: string;
   embeddingModelId?: string;
   fastModelId?: string;
-  rerankingModelId?: string;
   guardianModelId?: string;
   imageGenerationModelId?: string;
   transcriptionModelId?: string;
