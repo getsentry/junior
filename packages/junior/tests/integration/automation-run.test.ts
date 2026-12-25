@@ -90,9 +90,15 @@ describe("Automation runs", { timeout: 60_000 }, () => {
       expect(fixture.slackMessages()).toEqual([
         {
           channel: TEST_CHANNEL_ID,
-          text: expect.stringMatching(/^The weekly digest\./),
+          text: expect.stringMatching(/^The weekly digest\.\n\nAutomation/),
         },
       ]);
+      expect(slackApiOutbox.messages()[0]?.params["blocks"]).toContainEqual({
+        type: "context",
+        elements: expect.arrayContaining([
+          { type: "plain_text", text: expect.stringMatching(/^Automation/) },
+        ]),
+      });
       expect(await fixture.automationRuns(automationId)).toEqual([
         {
           status: "completed",
@@ -101,38 +107,6 @@ describe("Automation runs", { timeout: 60_000 }, () => {
         },
       ]);
       expect(fixture.coreQueueRetries()).toBe(0);
-    });
-  });
-
-  describe("product-features:auto-run-attribution-footer", () => {
-    describe("delivery:slack-reply-dispatch-attribution", () => {
-      it("names the Automation in the footer and fallback text of its post", async () => {
-        const fixture = await createEngineFixture();
-        fixture.model.reply({
-          text: "",
-          toolCalls: [
-            { name: "reply", arguments: { text: "The weekly digest." } },
-          ],
-        });
-
-        await runToEnd(fixture);
-
-        const [post] = slackApiOutbox.messages();
-        expect(post?.params).toMatchObject({
-          text: expect.stringMatching(/^The weekly digest\.\n\nAutomation/),
-          blocks: expect.arrayContaining([
-            {
-              type: "context",
-              elements: expect.arrayContaining([
-                {
-                  type: "plain_text",
-                  text: expect.stringMatching(/^Automation/),
-                },
-              ]),
-            },
-          ]),
-        });
-      });
     });
   });
 
@@ -419,7 +393,7 @@ describe("Automation runs", { timeout: 60_000 }, () => {
 
     it("loads the manual-only skill that its run names, which an instruction run cannot load", async () => {
       const fixture = await createEngineFixture({ skills: [skill] });
-      fixture.model.reply(loadSkill, replyDigest, replyDigest);
+      fixture.model.reply(loadSkill, replyDigest, loadSkill, replyDigest);
 
       const instructionId = await fixture.scheduledRunDue("Post the digest.");
       await fixture.drain();
@@ -443,7 +417,10 @@ describe("Automation runs", { timeout: 60_000 }, () => {
       expect(texts.at(-1)).toMatch(
         /^<invoked-skill name="manual-digest">\n[\s\S]*\nDIGEST-BODY steps\.\n<\/invoked-skill>$/,
       );
-      expect(prompts).toHaveLength(3);
+      expect(toolResults(prompts[3])).toEqual([
+        expect.stringContaining("DIGEST-BODY steps."),
+      ]);
+      expect(prompts).toHaveLength(4);
       for (const id of [instructionId, skillId]) {
         expect(await fixture.automationRuns(id)).toEqual([
           expect.objectContaining({ status: "completed" }),
@@ -476,30 +453,6 @@ describe("Automation runs", { timeout: 60_000 }, () => {
     });
   });
 
-  describe("product-features:auto-run-reportblocked-blocks", () => {
-    it("blocks a run and its Automation on `reportBlocked`, and tells only the creator", async () => {
-      const fixture = await createEngineFixture();
-      const reason = "A GitHub account is not connected.";
-      fixture.model.reply({
-        text: "",
-        toolCalls: [{ name: "reportBlocked", arguments: { missing: reason } }],
-      });
-
-      const automationId = await runToEnd(fixture);
-
-      expect(await fixture.automationRuns(automationId)).toEqual([
-        { status: "blocked", resultMessageTs: null, errorMessage: reason },
-      ]);
-      expect(await fixture.automationStatus(automationId)).toBe("blocked");
-      expect(fixture.slackMessages()).toEqual([
-        {
-          channel: expect.stringMatching(/^D/),
-          text: expect.stringContaining(reason),
-        },
-      ]);
-    });
-  });
-
   describe("product-features:auto-run-blocked-pauses-and-tells-creator", () => {
     it("adds one Automation alert to the creator's Inbox and posts nothing to the Destination", async () => {
       const fixture = await createEngineFixture();
@@ -516,6 +469,9 @@ describe("Automation runs", { timeout: 60_000 }, () => {
       await fixture.heartbeat();
       await fixture.drain();
 
+      expect(await fixture.automationRuns(automationId)).toEqual([
+        { status: "blocked", resultMessageTs: null, errorMessage: reason },
+      ]);
       expect(await fixture.automationStatus(automationId)).toBe("blocked");
       expect(fixture.slackMessages().slice(1)).toEqual([
         {

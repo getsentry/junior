@@ -5,10 +5,7 @@ import { parseArgs } from "node:util";
 import { createApp, type JuniorAppOptions } from "@/app";
 import type { AppContext } from "@/app/context-types";
 import { renderScriptTools } from "@/chat/codemode/script-tools";
-import {
-  createPluginEmbedder,
-  createPluginReranker,
-} from "@/chat/plugin-hooks/model";
+import { createPluginEmbedder } from "@/chat/plugin-hooks/model";
 import { buildCapabilitySections } from "@/chat/prompt";
 import {
   estimateModelTextTokens,
@@ -69,33 +66,17 @@ type Ranker = (query: string) => Promise<string[]>;
 
 interface CallStats {
   ms: number[];
-  costUsd: number[];
   fallbacks: number;
 }
 
 function emptyCallStats(): CallStats {
-  return { ms: [], costUsd: [], fallbacks: 0 };
+  return { ms: [], fallbacks: 0 };
 }
 
 const CANDIDATE_COUNT = 20;
 const RECALL_KS = [1, 3, 5] as const;
 const HINT_K = 3;
 const evalsRoot = path.resolve(import.meta.dirname, "..");
-
-const VOYAGE_RERANK_URL = "https://api.voyageai.com/v1/rerank";
-const VOYAGE_RERANK_MODELS = ["rerank-2.5-lite", "rerank-3"] as const;
-type VoyageRerankModel = (typeof VOYAGE_RERANK_MODELS)[number];
-const VOYAGE_RERANK_USD_PER_MILLION_TOKENS: Record<VoyageRerankModel, number> =
-  {
-    "rerank-2.5-lite": 0.02,
-    "rerank-3": 0.05,
-  };
-const voyageRerankResponseSchema = z.object({
-  data: z.array(z.object({ index: z.number(), relevance_score: z.number() })),
-  usage: z.object({ total_tokens: z.number() }),
-});
-
-type ScoreDocuments = (query: string, documents: string[]) => Promise<number[]>;
 
 const { values: args } = parseArgs({
   options: {
@@ -247,79 +228,6 @@ function fusedRanker(lexical: Ranker, vector: Ranker): Ranker {
   };
 }
 
-function gatewayVoyageScorer(
-  app: AppContext,
-  modelId: string,
-  stats: CallStats,
-): ScoreDocuments {
-  const reranker = createPluginReranker(
-    { ...app.config, bot: { ...app.config.bot, rerankingModelId: modelId } },
-    "memory",
-    {
-      onCost: async ({ costUsd }) => {
-        stats.costUsd.push(costUsd);
-      },
-    },
-  );
-  return async (query, documents) =>
-    (await reranker.rerank({ query, documents })).scores;
-}
-
-function voyageApiScorer(
-  apiKey: string,
-  model: VoyageRerankModel,
-  stats: CallStats,
-): ScoreDocuments {
-  return async (query, documents) => {
-    const response = await fetch(VOYAGE_RERANK_URL, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${apiKey}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ query, documents, model }),
-    });
-    if (!response.ok) {
-      throw new Error(
-        `Voyage returned ${response.status}: ${await response.text()}`,
-      );
-    }
-    const body = voyageRerankResponseSchema.parse(await response.json());
-    stats.costUsd.push(
-      (body.usage.total_tokens * VOYAGE_RERANK_USD_PER_MILLION_TOKENS[model]) /
-        1_000_000,
-    );
-    const scores = documents.map(() => Number.NEGATIVE_INFINITY);
-    for (const { index, relevance_score } of body.data) {
-      scores[index] = relevance_score;
-    }
-    return scores;
-  };
-}
-
-function crossEncoderRanker(
-  entries: PoolEntry[],
-  base: Ranker,
-  score: ScoreDocuments,
-  stats: CallStats,
-): Ranker {
-  const hintById = new Map(entries.map(({ id, hint }) => [id, hint]));
-  return async (query) => {
-    const candidates = (await base(query)).slice(0, CANDIDATE_COUNT);
-    if (candidates.length === 0) return [];
-    const startedAt = performance.now();
-    const scores = await score(
-      query,
-      candidates.map((id) => hintById.get(id)!),
-    );
-    stats.ms.push(performance.now() - startedAt);
-    return candidates
-      .map((id, index) => ({ id, score: scores[index]! }))
-      .sort((left, right) => right.score - left.score)
-      .map(({ id }) => id);
-  };
-}
-
 function searchToolsRanker(
   app: AppContext,
   entries: PoolEntry[],
@@ -356,67 +264,18 @@ async function buildRankers(
   const bm25 = bm25Ranker(entries);
   const rankers: Record<string, Ranker> = { bm25 };
   const callStats: Record<string, CallStats> = {};
-  const addRerank = (
-    baseName: string,
-    label: string,
-    rerank: (stats: CallStats) => Ranker,
-  ) => {
-    const stats = (callStats[label] ??= emptyCallStats());
-    rankers[`${baseName} + ${label}`] = rerank(stats);
-  };
   if (hasGatewayCredential()) {
     const embeddings = await embeddingRanker(app, entries);
-    const bases: Record<string, Ranker> = {
-      bm25,
-      embeddings,
-      "bm25+embeddings (RRF)": fusedRanker(bm25, embeddings),
-    };
-    const searchToolsStats = emptyCallStats();
+    rankers["embeddings"] = embeddings;
+    rankers["bm25+embeddings (RRF)"] = fusedRanker(bm25, embeddings);
     const searchToolsLabel = `searchTools (${app.config.bot.decisionModelId})`;
+    const searchToolsStats = emptyCallStats();
     callStats[searchToolsLabel] = searchToolsStats;
     rankers[searchToolsLabel] = searchToolsRanker(
       app,
       entries,
       searchToolsStats,
     );
-    const memoryModelId = app.config.bot.rerankingModelId;
-    for (const [name, base] of Object.entries(bases)) {
-      rankers[name] = base;
-      addRerank(name, `memory rerank (${memoryModelId})`, (stats) =>
-        crossEncoderRanker(
-          entries,
-          base,
-          gatewayVoyageScorer(app, memoryModelId, stats),
-          stats,
-        ),
-      );
-    }
-    for (const model of VOYAGE_RERANK_MODELS) {
-      const modelId = `voyage/${model}`;
-      if (modelId === memoryModelId) continue;
-      addRerank("bm25", `rerank (${modelId})`, (stats) =>
-        crossEncoderRanker(
-          entries,
-          bm25,
-          gatewayVoyageScorer(app, modelId, stats),
-          stats,
-        ),
-      );
-    }
-    return { rankers, callStats };
-  }
-  const voyageKey = process.env["VOYAGE_API_KEY"]?.trim();
-  if (voyageKey) {
-    for (const model of VOYAGE_RERANK_MODELS) {
-      addRerank("bm25", `rerank (voyage/${model} via Voyage API)`, (stats) =>
-        crossEncoderRanker(
-          entries,
-          bm25,
-          voyageApiScorer(voyageKey, model, stats),
-          stats,
-        ),
-      );
-    }
   }
   return { rankers, callStats };
 }
@@ -424,10 +283,6 @@ async function buildRankers(
 function quantile(values: number[], q: number): number {
   const sorted = [...values].sort((left, right) => left - right);
   return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
-}
-
-function mean(values: number[]): number {
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
 function derivedCases(entries: PoolEntry[]): PoolCase[] {
@@ -664,12 +519,8 @@ console.log(`\nNames shared across kinds: ${sharedNames.join("; ") || "none"}`);
 
 for (const [label, stats] of Object.entries(callStats)) {
   if (stats.ms.length === 0) continue;
-  const cost =
-    stats.costUsd.length > 0
-      ? `, cost per call $${mean(stats.costUsd).toFixed(6)} ($${stats.costUsd.reduce((sum, value) => sum + value, 0).toFixed(4)} total)`
-      : "";
   console.log(
-    `${label}: ${stats.ms.length} calls, ${stats.fallbacks} fell back to the base order, p50 ${Math.round(quantile(stats.ms, 0.5))} ms, p95 ${Math.round(quantile(stats.ms, 0.95))} ms${cost}`,
+    `${label}: ${stats.ms.length} calls, ${stats.fallbacks} fell back to the base order, p50 ${Math.round(quantile(stats.ms, 0.5))} ms, p95 ${Math.round(quantile(stats.ms, 0.95))} ms`,
   );
 }
 process.exit(0);

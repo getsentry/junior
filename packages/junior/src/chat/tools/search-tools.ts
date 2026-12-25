@@ -37,8 +37,8 @@ const MAX_RESULTS = 20;
 
 const NO_MATCH_NOTE =
   "Nothing fits this query. Try other words, or search with only source to list what it has.";
-const KEYWORD_LEAD_NOTE =
-  "This result matches the words of the query, but may not do what it asks. Check its description before you use it, or try other words.";
+const CLOSEST_NOTE =
+  "Nothing clearly fits this query. These results are the closest. Use one only if its description says that it does what you need. If none does, try other words, or search with only source to list what it has.";
 
 const IN_CONTEXT_NOTE =
   "An earlier searchTools result in this conversation shows each in_context entry.";
@@ -334,7 +334,9 @@ export function createSearchToolsTool(
       });
       const notes = [
         allMatches.length === 0 && hasQuery ? NO_MATCH_NOTE : undefined,
-        search.decision === "keyword_lead" ? KEYWORD_LEAD_NOTE : undefined,
+        allMatches.length > 0 && search.decision === "none"
+          ? CLOSEST_NOTE
+          : undefined,
         results.some((result) => "in_context" in result)
           ? IN_CONTEXT_NOTE
           : undefined,

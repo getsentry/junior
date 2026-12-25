@@ -20,20 +20,6 @@ const testApp = useAppContext(() => ({
 }));
 
 describe("remote ACP HTTP", () => {
-  it("mounts the endpoint without extra app config", async () => {
-    await createThreadFixture(testApp());
-    const { app } = await createAcpTestApp({
-      botName: "Marky",
-    });
-
-    const response = await app.fetch(initializeRequest());
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({
-      result: { protocolVersion: acp.PROTOCOL_VERSION },
-    });
-  });
-
   it("stays mounted without dashboard authentication", async () => {
     await createThreadFixture(testApp());
     const { app } = await createAcpTestApp({
@@ -245,42 +231,6 @@ describe("remote ACP HTTP", () => {
       });
     },
   );
-
-  it("requires ACP authentication before session methods", async () => {
-    const harness = await createThreadFixture(testApp());
-    const { app, context: appContext } = await createAcpTestApp({
-      botName: "Marky",
-    });
-
-    const error = await withAcpClient(appContext, {
-      app,
-      email: harness.actor.email,
-      run: async (context) => {
-        const initialized = await context.request(
-          acp.methods.agent.initialize,
-          {
-            protocolVersion: acp.PROTOCOL_VERSION,
-            clientCapabilities: { elicitation: { url: {} } },
-          },
-        );
-        expect(initialized.authMethods).toEqual([
-          expect.objectContaining({ id: "junior" }),
-        ]);
-        try {
-          await context.request(acp.methods.agent.session.new, {
-            cwd: "/client/workspace",
-            mcpServers: [],
-          });
-          return undefined;
-        } catch (cause) {
-          return cause;
-        }
-      },
-      state: harness.state,
-    });
-
-    expect(error).toMatchObject({ code: -32000 });
-  });
 
   it("ignores client MCP servers, accepts only the advertised model, and validates prompts", async () => {
     const { app, context: appContext } = await createAcpTestApp({

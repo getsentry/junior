@@ -219,7 +219,6 @@ function appConfigInput(
       decisionModelId: options?.decisionModelId,
       embeddingModelId: options?.embeddingModelId,
       fastModelId: options?.fastModelId,
-      rerankingModelId: options?.rerankingModelId,
       guardianModelId: options?.guardianModelId,
       imageGenerationModelId: options?.imageGenerationModelId,
       transcriptionModelId: options?.transcriptionModelId,

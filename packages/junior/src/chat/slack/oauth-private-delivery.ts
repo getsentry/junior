@@ -14,7 +14,7 @@ import {
 } from "@/chat/slack/outbound";
 import type { KnownBlock } from "@slack/types";
 
-export async function deliverPrivateMessage(
+async function deliverPrivateMessage(
   app: Pick<AppContext, "config">,
   input: {
     channelId?: string | undefined;

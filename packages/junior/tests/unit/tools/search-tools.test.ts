@@ -655,11 +655,12 @@ describe("searchTools", () => {
     expect(await modelCalls()).toEqual([]);
   });
 
-  it("returns no tool when the decision says that none fits, even with keyword matches", async () => {
+  it("returns the closest tools with a note when the decision says that none fits", async () => {
     model.decide(
       toolAnswer(mixedCatalog(), "github", {
+        github_updateIssue: 0.1,
         github_createIssue: 0.3,
-        none: 0.7,
+        none: 0.6,
       }),
     );
     const result = await createSearchToolsTool(
@@ -668,34 +669,14 @@ describe("searchTools", () => {
       NO_COST,
     ).execute!({ query: "create issue template", source: "github" }, {});
 
-    expect(result).toMatchObject({
-      total_matches: 0,
-      results: [],
-      note: expect.stringContaining("Nothing fits"),
-    });
+    expect(labels(result.results)).toEqual([
+      "github_createIssue",
+      "github_updateIssue",
+    ]);
+    expect(result.note).toContain("the closest");
   });
 
-  it("returns the clear keyword match with a caution when the decision says that none fits", async () => {
-    model.decide(
-      toolAnswer(mixedCatalog(), "memory", {
-        memory_createMemory: 0.3,
-        none: 0.7,
-      }),
-    );
-    const result = await createSearchToolsTool(
-      testApp(),
-      toolPool(mixedCatalog()),
-      NO_COST,
-    ).execute!({ query: "create memory", source: "memory" }, {});
-
-    expect(result).toMatchObject({
-      total_matches: 1,
-      results: [{ tool_name: "memory_createMemory" }],
-      note: expect.stringContaining("may not do what it asks"),
-    });
-  });
-
-  it("returns the picked tool and at most 2 other likely tools", async () => {
+  it("returns the picked tool and at most 3 other likely tools", async () => {
     const found = async (answer: Record<string, number>) => {
       model.decide(toolAnswer(mixedCatalog(), null, answer));
       const { results } = await createSearchToolsTool(
@@ -710,7 +691,8 @@ describe("searchTools", () => {
       await found({
         github_updateIssue: 0.2,
         github_createIssue: 0.4,
-        mcp__linear__get_issue: 0.15,
+        mcp__linear__get_issue: 0.1,
+        github_cloneRepository: 0.05,
         github_commentOnIssue: 0.24,
         none: 0.01,
       }),
@@ -718,6 +700,7 @@ describe("searchTools", () => {
       "github_createIssue",
       "github_commentOnIssue",
       "github_updateIssue",
+      "mcp__linear__get_issue",
     ]);
     expect(
       await found({
@@ -798,7 +781,7 @@ describe("searchTools", () => {
     expect(await modelCalls()).toHaveLength(2);
   });
 
-  it("describes tools to the decision with the values that a parameter allows, and cuts only the longest texts to fit", () => {
+  it("describes tools to the decision with their parameters and the values that these allow, and cuts only the longest texts to fit", () => {
     const report = (description: string) =>
       tool({
         description,
@@ -817,7 +800,7 @@ describe("searchTools", () => {
     );
 
     expect(texts[0]).toBe(
-      "reports_read: Read a report. Parameters: method (get, get_diff).",
+      "reports_read: Read a report. Parameters: method (get, get_diff), id.",
     );
     expect(texts[1]).toHaveLength(texts[2]!.length);
     expect(texts.join("").length).toBeLessThanOrEqual(90_000);

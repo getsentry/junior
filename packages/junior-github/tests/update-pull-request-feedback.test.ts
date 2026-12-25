@@ -156,6 +156,13 @@ describe("updatePullRequestFeedback", () => {
       "/repos/getsentry/junior/pulls/comments/77/reactions",
     );
     expect(fetch).toHaveBeenCalledTimes(4);
+    const createRequest = fetch.mock.calls[3]?.[0]?.request as Request;
+    expect(createRequest.url).toContain(
+      "/repos/getsentry/junior/pulls/comments/77/reactions",
+    );
+    await expect(createRequest.text()).resolves.toBe(
+      JSON.stringify({ content: "-1" }),
+    );
   });
 
   it("resolves the thread of an inline review comment it marks addressed", async () => {

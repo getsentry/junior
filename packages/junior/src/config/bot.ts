@@ -42,7 +42,6 @@ const DEFAULT_GUARDIAN_MODEL_ID = resolveGatewayModel("openai/gpt-6-luna").id;
 const DEFAULT_WEB_SEARCH_MODEL_ID = resolveGatewayModel("openai/gpt-6-luna").id;
 const DEFAULT_DECISION_MODEL_ID = "typesafe-ai/jev";
 const DEFAULT_EMBEDDING_MODEL_ID = "openai/text-embedding-3-small";
-const DEFAULT_RERANKING_MODEL_ID = "voyage/rerank-2.5-lite";
 const DEFAULT_IMAGE_GENERATION_MODEL_ID = "openai/gpt-image-2";
 const DEFAULT_TRANSCRIPTION_MODEL_ID = "elevenlabs/scribe-v2";
 const DEFAULT_VISION_MODEL_ID = resolveGatewayModel("openai/gpt-5.6-sol").id;
@@ -122,9 +121,6 @@ export const botSchema = z.strictObject({
   embeddingModelId: modelId("embeddingModelId").default(
     DEFAULT_EMBEDDING_MODEL_ID,
   ),
-  rerankingModelId: modelId("rerankingModelId").default(
-    DEFAULT_RERANKING_MODEL_ID,
-  ),
   imageGenerationModelId: modelId("imageGenerationModelId").default(
     DEFAULT_IMAGE_GENERATION_MODEL_ID,
   ),
@@ -176,7 +172,6 @@ export const botEnvNames: Record<string, string> = {
   "bot.visionModelId": "AI_VISION_MODEL",
   "bot.decisionModelId": "AI_DECISION_MODEL",
   "bot.embeddingModelId": "AI_EMBEDDING_MODEL",
-  "bot.rerankingModelId": "AI_RERANKING_MODEL",
   "bot.imageGenerationModelId": "AI_IMAGE_MODEL",
   "bot.transcriptionModelId": "AI_TRANSCRIPTION_MODEL",
   "bot.name": "JUNIOR_BOT_NAME",
@@ -251,7 +246,6 @@ export function readBotEnv(env: Env) {
     visionModelId: parseVisionModelId(env["AI_VISION_MODEL"]),
     decisionModelId: toOptionalTrimmed(env["AI_DECISION_MODEL"]),
     embeddingModelId: toOptionalTrimmed(env["AI_EMBEDDING_MODEL"]),
-    rerankingModelId: toOptionalTrimmed(env["AI_RERANKING_MODEL"]),
     imageGenerationModelId: toOptionalTrimmed(env["AI_IMAGE_MODEL"]),
     transcriptionModelId: toOptionalTrimmed(env["AI_TRANSCRIPTION_MODEL"]),
     name: toOptionalTrimmed(env["JUNIOR_BOT_NAME"]),

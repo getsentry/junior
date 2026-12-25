@@ -113,7 +113,7 @@ function certificate(input: {
   extensions: Buffer[];
 }): string {
   const serial = randomBytes(16);
-  serial[0] = (serial[0] ?? 0) & 0x7f;
+  serial[0] = ((serial[0] ?? 0) & 0x7f) | 0x40;
   const algorithm = sequence(oid(OID.ecdsaWithSha256));
   const now = Date.now();
   const tbs = sequence(

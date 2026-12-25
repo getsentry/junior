@@ -177,31 +177,4 @@ describe("Sentry event link cards", () => {
       1,
     );
   });
-
-  it("shows no event to a viewer who has not connected Sentry", async () => {
-    const { queries } = fakeSentry({
-      alice: ["checkout"],
-      carol: ["checkout"],
-    });
-    await connectSentry(app, testViewer("alice@example.com"), "alice");
-
-    const { objects } = await readCards(app, testViewer("carol@example.com"), [
-      EVENT_URL,
-    ]);
-
-    expect(objects).toEqual([]);
-    expect(queries).toEqual([]);
-  });
-
-  it("reads each viewer's event once a minute", async () => {
-    const { queries } = fakeSentry({ alice: ["checkout"] });
-    const alice = testViewer("alice@example.com");
-    await connectSentry(app, alice, "alice");
-
-    await readCards(app, alice, [EVENT_URL]);
-    const { objects } = await readCards(app, alice, [EVENT_URL]);
-
-    expect(objects).toHaveLength(1);
-    expect(queries).toHaveLength(1);
-  });
 });

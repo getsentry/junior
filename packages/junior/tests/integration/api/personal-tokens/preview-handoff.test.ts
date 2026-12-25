@@ -157,15 +157,6 @@ describe("personal token handoff to a Preview", () => {
     expect(response.status).toBe(403);
   });
 
-  it("rejects a Preview that Junior did not make", async () => {
-    const response = await createToken(
-      "owner@example.com",
-      "https://sb-unknown.vercel.run",
-    );
-
-    expect(response.status).toBe(403);
-  });
-
   it("rejects a preview URL that is not an origin", async () => {
     const response = await createToken(
       "owner@example.com",

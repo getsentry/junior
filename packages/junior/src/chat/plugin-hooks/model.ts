@@ -4,6 +4,7 @@ import type {
   PluginModel,
   PluginModelConfig,
   PluginReranker,
+  PluginRerankQuestion,
 } from "@sentry/junior-plugin-api";
 import type { BotConfig, ChatConfig } from "@/chat/config";
 import {
@@ -11,16 +12,11 @@ import {
   completeObject,
   embedTexts,
   GEN_AI_PROVIDER_NAME,
-  rerankTexts,
 } from "@/chat/pi/client";
 
 export type PluginModelIds = Pick<
   BotConfig,
-  | "decisionModelId"
-  | "embeddingModelId"
-  | "fastModelId"
-  | "modelId"
-  | "rerankingModelId"
+  "decisionModelId" | "embeddingModelId" | "fastModelId" | "modelId"
 >;
 
 export type PluginModelSource = Pick<ChatConfig, "aiGateway"> & {
@@ -116,30 +112,51 @@ export function createPluginEmbedder(
   };
 }
 
+const DEFAULT_RERANK_QUESTION: PluginRerankQuestion = {
+  instructions:
+    "The state is a query. Is `candidate` relevant to what the query asks for?",
+  criteria: {
+    true: "It has information that the query asks for or needs.",
+    false: "It only shares words or a broad topic with the query.",
+  },
+};
+
 export function createPluginReranker(
   config: PluginModelSource,
   pluginName: string,
   runtime: { onCost?: PluginModelCostRecorder | undefined } = {},
 ): PluginReranker {
   return {
-    async rerank(input) {
-      const result = await rerankTexts({
+    async rerank({ documents, query, question = DEFAULT_RERANK_QUESTION }) {
+      const { answers, costUsd } = await completeDecision({
         gatewayApiKey: config.aiGateway.apiKey,
-        documents: input.documents,
-        modelId: config.bot.rerankingModelId,
-        query: input.query,
+        modelId: config.bot.decisionModelId,
+        state: query,
+        questions: Object.fromEntries(
+          documents.map((candidate, index) => [
+            `candidate_${index}`,
+            {
+              type: "boolean" as const,
+              instructions: { candidate, question: question.instructions },
+              criteria: question.criteria,
+            },
+          ]),
+        ),
+        promptName: `${pluginName}.rerank`,
         metadata: {
           pluginName,
           pluginModelRole: "reranking",
         },
       });
-      if (result.costUsd !== undefined) {
-        await runtime.onCost?.({
-          costUsd: result.costUsd,
-          modelRole: "reranking",
-        });
+      if (costUsd !== undefined) {
+        await runtime.onCost?.({ costUsd, modelRole: "reranking" });
       }
-      return result;
+      return {
+        ...(costUsd !== undefined ? { costUsd } : undefined),
+        scores: documents.map(
+          (_, index) => answers[`candidate_${index}`]!.probability,
+        ),
+      };
     },
   };
 }

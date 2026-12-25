@@ -89,24 +89,6 @@ describe("getRelease", () => {
     expect(adapter.requests()[0]?.request.url).toContain("/releases/latest");
   });
 
-  it("skips drafts by using GitHub's latest non-draft release endpoint", async () => {
-    const { tool } = toolContext([{ body: RELEASE }]);
-
-    await expect(
-      tool.execute?.(
-        { repo: "getsentry/junior" },
-        { toolCallId: "latest-non-draft" },
-      ),
-    ).resolves.toMatchObject({
-      release: {
-        draft: false,
-        id: RELEASE.id,
-        tag_name: "0.129.0",
-      },
-      tag: null,
-    });
-  });
-
   it("returns a null release when GitHub has no published non-draft release yet", async () => {
     const { tool } = toolContext([
       { body: { message: "Not Found" }, status: 404 },

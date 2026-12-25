@@ -134,4 +134,96 @@ describe("url Attachments", () => {
       await fixture.close();
     }
   });
+
+  it("follow message edits, and leave out messages not for Junior and URLs over the limit", async () => {
+    const threadId = "slack:C123:1700000000.000200";
+    const { events, threads } = testApp().stores;
+    await threads.recordActivity({
+      threadId,
+      nowMs: Date.now(),
+      destination: { platform: "slack", teamId: "T123", channelId: "C123" },
+      visibility: "public",
+    });
+    const entry = (
+      type: "message" | "message_updated",
+      messageId: string,
+      text: string,
+      explicitMention?: boolean | "false",
+    ) => ({
+      createdAtMs: Date.now(),
+      data: {
+        type,
+        messageId,
+        role: "user" as const,
+        text,
+        ...(explicitMention === undefined
+          ? undefined
+          : { meta: { explicitMention } }),
+      },
+    });
+    const longUrl = `https://long.example/${"a".repeat(2_048)}`;
+    await events.append(threadId, [
+      entry("message", "edited", "See https://a.example/"),
+      entry("message", "unmentioned", "See https://b.example/", false),
+      entry("message", "edited-twice", "See https://c.example/", true),
+      entry("message", "unmentioned-text", "See https://d.example/", "false"),
+      entry(
+        "message",
+        "long",
+        `Paths https://m.example/путь/😀?q=é, not httpx://no or https:// alone, too long ${longUrl}`,
+      ),
+      entry("message", "edited-away", "See https://n.example/"),
+      entry(
+        "message",
+        "repeated",
+        "Twice https://v.example/ and https://v.example/. then https://w.example/a?).",
+      ),
+    ]);
+    await events.append(threadId, [
+      entry("message_updated", "edited", "Now https://edited.example/zero"),
+      entry(
+        "message_updated",
+        "edited-twice",
+        "Now https://edited.example/first",
+        true,
+      ),
+    ]);
+    await events.append(threadId, [
+      entry(
+        "message_updated",
+        "edited-twice",
+        "Now https://edited.example/second and https://edited.example/third",
+        true,
+      ),
+      entry("message_updated", "edited-away", "No link"),
+    ]);
+
+    expect(
+      await testApp().sql.query(
+        `SELECT e.payload->>'messageId' AS message, m.position, a.url
+         FROM junior_message_attachments m
+         JOIN junior_attachments a ON a.id = m.attachment_id
+         JOIN junior_thread_events e
+           ON e.thread_id = m.conversation_id AND e.seq = m.seq
+         WHERE m.conversation_id = $1
+         ORDER BY m.seq, m.position`,
+        [threadId],
+      ),
+    ).toEqual([
+      { message: "edited", position: 1, url: "https://edited.example/zero" },
+      {
+        message: "edited-twice",
+        position: 1,
+        url: "https://edited.example/second",
+      },
+      {
+        message: "edited-twice",
+        position: 2,
+        url: "https://edited.example/third",
+      },
+      { message: "long", position: 1, url: "https://m.example/путь/😀?q=é" },
+      { message: "repeated", position: 1, url: "https://v.example/" },
+      { message: "repeated", position: 3, url: "https://w.example/a" },
+    ]);
+  });
 });

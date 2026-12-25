@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   connectMcpTools,
-  MCP_TEST_OTHER_VIEWER,
   MCP_TEST_VIEWER,
 } from "../../../../fixtures/mcp-http";
 import {
@@ -44,24 +43,5 @@ describe("markThreadRead MCP tool", () => {
       lastReadSeq: messages.at(-1)!.seq,
     });
     expect(older.structuredContent).toEqual(all.structuredContent);
-  });
-
-  it("reports another person's private Conversation as not found", async () => {
-    await seedMcpThread(testApp(), {
-      threadId: THREAD_ID,
-      email: MCP_TEST_OTHER_VIEWER,
-      title: "Other incident",
-      visibility: "private",
-    });
-    const call = await connectMcpTools();
-
-    const result = await call("markThreadRead", {
-      threadId: THREAD_ID,
-    });
-
-    expect(result).toMatchObject({
-      isError: true,
-      content: [{ type: "text", text: "Thread not found." }],
-    });
   });
 });

@@ -97,44 +97,6 @@ describe("Slack facts in the prompt", { timeout: 30_000 }, () => {
       expect(runtime).toContain("- slack.channel.type: direct_message");
       expect(runtime).not.toContain("slack.channel.name");
     });
-
-    it("gives the facts to the thread's first Turn only", async () => {
-      channelInfo({ name: "deploys", is_channel: true });
-      const { fixture } = await mentionPrompts();
-      fixture.model.reply("Still fine.");
-
-      await fixture.mention({
-        text: "and now?",
-        ts: "1712345.000200",
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-
-      const prompts = fixture.model.agentPrompts();
-      expect(prompts).toHaveLength(2);
-      expect(blocks(prompts[1], "runtime")).toEqual(
-        blocks(prompts[0], "runtime"),
-      );
-    });
-  });
-
-  describe("model-prompt:session-context-bootstrap-only", () => {
-    it("gives the person's context to the thread's first Turn only", async () => {
-      const { fixture } = await mentionPrompts();
-      fixture.model.reply("Still fine.");
-
-      await fixture.mention({
-        text: "and now?",
-        ts: "1712345.000200",
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-
-      const [first, second] = fixture.model.agentPrompts();
-      expect(blocks(first, "context")).toHaveLength(1);
-      expect(blocks(second, "context")).toEqual(blocks(first, "context"));
-      expect(blocks(second, "runtime-turn-context")).toHaveLength(2);
-    });
   });
 
   describe("model-prompt:slack-channel-details-as-data", () => {

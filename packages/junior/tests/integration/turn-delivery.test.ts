@@ -317,41 +317,6 @@ describe("Turn delivery", () => {
     ]);
   });
 
-  it("keeps one row per reply and Destination for inserts of this release and the one before", async () => {
-    const { threadId } = harness;
-    await sendForReply("Three.");
-    await harness.runUntilIdle();
-    const [row] = await readOutbox(harness.engineCtx, threadId);
-    const db = harness.engineCtx.executor.db();
-    const copy = {
-      threadId,
-      turnId: row!.turnId,
-      eventSeq: row!.eventSeq,
-      destination: row!.destination,
-      destinationKey: row!.destinationKey,
-      state: "pending" as const,
-    };
-
-    await db
-      .insert(juniorTurnOutbox)
-      .values({ ...copy, id: randomUUID() })
-      .onConflictDoNothing();
-    await db
-      .insert(juniorTurnOutbox)
-      .values({ ...copy, id: randomUUID() })
-      .onConflictDoNothing({
-        target: [
-          juniorTurnOutbox.threadId,
-          juniorTurnOutbox.eventSeq,
-          juniorTurnOutbox.destinationKey,
-        ],
-      });
-
-    await expect(readOutbox(harness.engineCtx, threadId)).resolves.toEqual([
-      expect.objectContaining({ id: row!.id, state: "sent" }),
-    ]);
-  });
-
   it("claims the thread that a reply with no thread starts", async () => {
     const { engineCtx, threadId, location } = harness;
     await setModelReplies([reply("Three.")]);

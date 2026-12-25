@@ -114,6 +114,9 @@ describe("Intake", { timeout: 30_000 }, () => {
       const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(personMessages(events)).toHaveLength(1);
       expect(completedTurns(events)).toHaveLength(1);
+      expect(fixture.slackMessages()).toEqual([
+        { channel: TEST_CHANNEL_ID, text: REPLY },
+      ]);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
     });
 
@@ -134,6 +137,7 @@ describe("Intake", { timeout: 30_000 }, () => {
       expect(completedTurns(events)).toHaveLength(1);
       expect(await fixture.events(fixture.threadId(mentionTs))).toEqual([]);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      expect(fixture.slackPosts(mentionTs)).toEqual([]);
     });
   });
 

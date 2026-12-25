@@ -299,19 +299,6 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
 describe.skipIf(!hasJuniorPostgresTestDatabase())(
   "idle compaction beside core Turns",
   () => {
-    it("swaps the summary in when no core Turn is open", async () => {
-      const threadId = await startHarness();
-      await endIdleTurn(threadId);
-
-      const { before, after, requests } = await runWarmup(threadId);
-
-      expect(after).not.toBe(before);
-      const text = await historyText(threadId);
-      expect(text).toContain(SUMMARY);
-      expect(text).not.toContain(OVERSIZED_TEXT.slice(0, 100));
-      expect(requests).toEqual([]);
-    });
-
     it("keeps the History and warms while a queued core Turn is open", async () => {
       const threadId = await startHarness();
       await endIdleTurn(threadId);
@@ -421,11 +408,14 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
         });
       await waitForLockWaiter(lockName, () => placed);
       resume();
-      await warming;
+      const { requests } = await warming;
       const { turnId } = await placing;
 
       expect(openAtWrite).toBe(0);
-      expect(await historyText(threadId)).toContain(SUMMARY);
+      const text = await historyText(threadId);
+      expect(text).toContain(SUMMARY);
+      expect(text).not.toContain(OVERSIZED_TEXT.slice(0, 100));
+      expect(requests).toEqual([]);
       await expect(harness.turn(turnId)).resolves.toMatchObject({
         state: "queued",
       });

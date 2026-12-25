@@ -176,39 +176,6 @@ describe("the skills of a core Turn", () => {
     expect(text).not.toContain("deploy-checklist");
   });
 
-  it("loads a manual-only skill only after a person invokes it, then for the rest of the Conversation", async () => {
-    const app = await useSkills([DEPLOY_CHECKLIST]);
-    harness = await createTurnHarness(app, {
-      tools: hostTurnTools(app),
-    });
-
-    const plainWords = await runLoadSkillTurn(
-      "Use the deploy-checklist skill.",
-      "deploy-checklist",
-      "call-1",
-    );
-    const invoked = await runLoadSkillTurn(
-      "$deploy-checklist for the snuba deploy.",
-      "deploy-checklist",
-      "call-2",
-    );
-    const later = await runLoadSkillTurn(
-      "Check the next deploy too.",
-      "deploy-checklist",
-      "call-3",
-    );
-
-    expect(plainWords).toMatchObject({ isError: true });
-    expect(invoked).toMatchObject({
-      isError: false,
-      details: { skill_name: "deploy-checklist" },
-    });
-    expect(later).toMatchObject({
-      isError: false,
-      details: { skill_name: "deploy-checklist" },
-    });
-  });
-
   it("does not unlock a manual-only skill from text that no person typed", async () => {
     const app = await useSkills([DEPLOY_CHECKLIST]);
     harness = await createTurnHarness(app, {

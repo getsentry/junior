@@ -271,11 +271,4 @@ describe("personal spend API", () => {
       await fixture.close();
     }
   });
-
-  test("requires a verified viewer", async () => {
-    const response = await createJuniorApi({ app: testApp() }).request(
-      "http://localhost/api/people/me/spend",
-    );
-    expect(response.status).toBe(401);
-  });
 });

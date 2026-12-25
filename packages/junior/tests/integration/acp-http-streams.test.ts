@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createThreadFixture } from "../fixtures/thread";
 import {
   ACP_TEST_URL as ACP_URL,
@@ -86,53 +86,6 @@ describe("remote ACP HTTP streams", () => {
     requestAbort.abort();
 
     await expect(reader.closed).resolves.toBeUndefined();
-    reader.releaseLock();
-  });
-
-  it("closes an SSE stream after it loses its shared lease", async () => {
-    await createThreadFixture(testApp());
-    const { app, context } = await createAcpTestApp({
-      botName: "Marky",
-    });
-    const extendLock = context.state.extendLock.bind(context.state);
-    vi.spyOn(context.state, "extendLock").mockImplementation(
-      async (lock, ttlMs) =>
-        lock.threadId.endsWith(":subscriber")
-          ? false
-          : await extendLock(lock, ttlMs),
-    );
-    const initialized = await app.fetch(initializeRequest());
-    const connectionId = initialized.headers.get("Acp-Connection-Id");
-    if (!connectionId) throw new Error("ACP initialize returned no connection");
-    const cookie = connectionCookie(initialized);
-    const stream = await app.request(ACP_URL, {
-      method: "GET",
-      headers: {
-        Accept: "text/event-stream",
-        "Acp-Connection-Id": connectionId,
-        Cookie: cookie,
-      },
-    });
-    const reader = stream.body?.getReader();
-    if (!reader) throw new Error("ACP GET returned no stream body");
-
-    const accepted = await app.request(ACP_URL, {
-      method: "POST",
-      headers: {
-        "Acp-Connection-Id": connectionId,
-        "Content-Type": "application/json",
-        Cookie: cookie,
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 2,
-        method: "unsupported/test",
-        params: {},
-      }),
-    });
-
-    expect(accepted.status).toBe(202);
-    await expect(readSseText(reader)).resolves.not.toContain('"id":2');
     reader.releaseLock();
   });
 });

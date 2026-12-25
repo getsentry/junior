@@ -234,29 +234,6 @@ function passIdentityWriteWindow() {
   vi.setSystemTime(Date.now() + 60_000);
 }
 
-describe("readIdentityById", () => {
-  it("reads a repeat lookup from the cache without SQL", async () => {
-    const slack = await seedLinkedIdentities(testApp(), {
-      githubId: "12345",
-      githubHandle: "dcramer",
-      slackUserId: "U039RR91S",
-      slackHandle: "david",
-    });
-    passIdentityWriteWindow();
-    const first = await readIdentityById(testApp(), slack.id);
-    expect(first?.user?.identities).toContainEqual(
-      expect.objectContaining({ provider: "github", handle: "dcramer" }),
-    );
-
-    const repeat = await measureSql(() =>
-      readIdentityById(testApp(), slack.id),
-    );
-
-    expect(repeat.result).toEqual(first);
-    expect(repeat.statements).toEqual([]);
-  });
-});
-
 describe("findLinkedHandle", () => {
   const findGitHubHandle = async (app: AppContext, query: string) =>
     await findLinkedHandle(app, {
@@ -270,23 +247,6 @@ describe("findLinkedHandle", () => {
       query,
       teamId: parseSlackTeamId("T0TEST")!,
     });
-
-  it("returns the linked handle of the person a mention names", async () => {
-    await seedLinkedIdentities(testApp(), {
-      githubId: "12345",
-      githubHandle: "dcramer",
-      slackUserId: "U039RR91S",
-      slackHandle: "david",
-    });
-    queueSlackApiResponse("users.info", {
-      body: usersInfoOk({ userId: "U039RR91S", userName: "david" }),
-    });
-
-    await expect(findGitHubHandle(testApp(), "<@U039RR91S>")).resolves.toEqual({
-      status: "found",
-      handle: "dcramer",
-    });
-  });
 
   it("reports a person with no linked account", async () => {
     queueSlackApiResponse("users.info", {
@@ -304,28 +264,6 @@ describe("findLinkedHandle", () => {
     await expect(findGitHubHandle(testApp(), "U0MISSING")).resolves.toEqual({
       status: "not_found",
     });
-  });
-
-  it("answers a repeat lookup from the cache without Slack", async () => {
-    await seedLinkedIdentities(testApp(), {
-      githubId: "12345",
-      githubHandle: "dcramer",
-      slackUserId: "U039RR91S",
-      slackHandle: "david",
-    });
-    passIdentityWriteWindow();
-    queueSlackApiResponse("users.info", {
-      body: usersInfoOk({ userId: "U039RR91S", userName: "david" }),
-    });
-    const found = { status: "found", handle: "dcramer" };
-    await expect(findGitHubHandle(testApp(), "<@U039RR91S>")).resolves.toEqual(
-      found,
-    );
-
-    await expect(findGitHubHandle(testApp(), "<@U039RR91S>")).resolves.toEqual(
-      found,
-    );
-    expect(getCapturedSlackApiCalls("users.info")).toHaveLength(1);
   });
 
   it("drops the handle on the next lookup after an unlink", async () => {

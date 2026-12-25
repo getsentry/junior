@@ -122,14 +122,14 @@ attributes. Nested logs and spans inherit them.
 | Egress denied, challenged, or missed | `sandbox.egress.policy.denied`, `sandbox.egress.challenged`, `sandbox.egress.auth_signal.missing`    | `chat/sandbox/sandbox.ts`                                       |
 | Workload identity mint failed        | span `credential.workload_identity.mint`, `sandbox.egress.credential.unavailable`                    | `chat/plugins/auth/workload-identity.ts`                         |
 | Skill or plugin missing              | `startup.discovery.completed`, `plugin.*`, `skill.*`, span `plugin.hook`                             | `chat/plugins/`                                                 |
-| Memory recall slow, empty, or noisy  | `app.memory.recall.*` on `plugin.hook` (`userPrompt`), span `gen_ai.rerank`                          | `chat/memory/`                                                  |
+| Memory recall slow, empty, or noisy  | `app.memory.recall.*` on `plugin.hook` (`userPrompt`), span `gen_ai.decide`                          | `chat/memory/`                                                  |
 | Prompt history read slow             | span `plugin.prompt_history.load`, `app.prompt_history.{row,context}.count`                          | `chat/plugin-hooks/prompt-history.ts`                                |
 | MCP tool called from a `params` preview | `app.mcp.call.schema_missing` (`1`: no search in the Turn returned its full schema; `avg` is the share) on `gen_ai.execute_tool` (`callMcpTool`, the name in telemetry of an `executeTool` call to an MCP tool) | `chat/tools/skill/call-mcp-tool.ts` |
 | Call or tool list of the MCP gateway failed | `mcp_gateway.request.failed` (exception; `app.mcp.client_id`) | `mcp-gateway/route.ts` |
 | Attachment or web search failure     | `attachment.*`, `image.attachment.*`, `gen_ai.execute_tool` (`webSearch`)    | `turn-steps/vision-context.ts`                                  |
 | Slow first use of a large Slack file | span `attachment.store` (`file.size`, `app.attachment.source.provider`)                              | `chat/attachments/download.ts`                                  |
 | Transcription failed or costly       | span `gen_ai.transcription`, `app.transcription.*`, `ai.transcription.failed`, `tool.transcript.write.failed` | `chat/pi/transcription.ts`, `chat/tools/transcribe-audio.ts`                                |
-| AI SDK call failed or costly         | spans `gen_ai.chat`, `gen_ai.embeddings`, `gen_ai.rerank`, `gen_ai.decide`; `gen_ai.cost.*` from AI Gateway on `gen_ai.chat`, `app.cost.*` on `gen_ai.embeddings` and `gen_ai.decide`. Sum model spend over `gen_ai.chat`, not `gen_ai.invoke_agent`, which is one span per Turn | `chat/pi/client.ts`, `chat/pi/chat-span.ts` |
+| AI SDK call failed or costly         | spans `gen_ai.chat`, `gen_ai.embeddings`, `gen_ai.decide`; `gen_ai.cost.*` from AI Gateway on `gen_ai.chat`, `app.cost.*` on `gen_ai.embeddings` and `gen_ai.decide`. Sum model spend over `gen_ai.chat`, not `gen_ai.invoke_agent`, which is one span per Turn | `chat/pi/client.ts`, `chat/pi/chat-span.ts` |
 | Model request slow before gateway    | `app.ai.http.*`, `app.ai.event_loop.utilization` on `gen_ai.chat`                                    | `chat/pi/gateway-request-timing.ts`                             |
 | Prompt cache reset between calls     | `app.ai.request.*` hashes, `gen_ai.usage.cache_*` on `gen_ai.chat`                                   | `chat/pi/request-prefix-attributes.ts`                          |
 | Cache miss after a provider switch   | `app.ai.gateway.*` routing (provider, attempts, affinity) on `gen_ai.chat`; `app.ai.gateway.sticky_provider` when a request stays on its history's provider, `app.ai.gateway.sticky_fallback` on its retry to any provider | `chat/pi/gateway-routing-attributes.ts`, `chat/pi/kept-system-prompt.ts` |
@@ -330,18 +330,19 @@ sort=-timestamp
 `app.tool_search.rerank.outcome` says how a `searchTools` query was answered:
 
 - `picked`: the decision model chose a tool.
-- `none`: the model said that no tool fits, and no tool was returned.
-- `keyword_lead`: the model said that no tool fits, but one tool led the
-  keyword ranking clearly, so that tool was returned.
+- `none`: the model said that no tool fits. The closest tools were returned with
+  a note that says so.
 - `fallback`: the model call failed, so the keyword ranking was returned.
+  `tool_search.rerank.failed` has the reason. A prompt over the model's token
+  limit gives `error.type:invalid_request`.
 
 It is not set for an exact tool name or ID
 (`app.tool_search.query.exact_tool_name`) or a list without a query.
 `app.tool_search.rerank.candidate.count` is the number of tools, skills, and
-MCP providers that the model chose from.
-`app.tool_search.rerank.candidate.trimmed_count` is how many of them had their
-text cut to fit the token limit of the model. The `*tool_name*` attributes hold the
-name of a tool, or the ID of a skill (`skill:<name>`) or MCP provider
+MCP providers that the model chose from. It is 254 when the option limit cut the
+list. `app.tool_search.rerank.candidate.trimmed_count` is how many of them had
+their text cut to fit the token limit of the model. The `*tool_name*` attributes
+hold the name of a tool, or the ID of a skill (`skill:<name>`) or MCP provider
 (`mcp:<provider>`).
 
 Share of each outcome, and its latency, by catalog size.
@@ -350,6 +351,26 @@ Share of each outcome, and its latency, by catalog size.
 dataset=spans query='gen_ai.tool.name:searchTools has:app.tool_search.rerank.outcome'
 fields=app.tool_search.rerank.outcome,app.tool_search.source,tags[app.tool_search.rerank.candidate.count,number],count(),p50(tags[app.tool_search.rerank_ms,number]),p95(tags[app.tool_search.rerank_ms,number])
 sort=-count()
+```
+
+Searches where the model said that no tool fits although one tool led the
+keyword ranking clearly. The model may have missed that tool.
+
+```text
+dataset=spans query='gen_ai.tool.name:searchTools app.tool_search.rerank.outcome:none app.tool_search.keyword.clear:true'
+fields=timestamp,app.turn.id,app.tool_search.source,app.tool_search.keyword.first_tool_name,tags[app.tool_search.rerank.none_probability,number]
+sort=-timestamp
+```
+
+What the agent did after a search, in one Turn. A `none` before a call to one of
+its tools is likely a wrong `none`. A tool that ran through `executeTool` has
+its own name in `gen_ai.tool.name`, and its place in
+`app.tool_search.result.tool_names` is its rank.
+
+```text
+dataset=spans query='span.op:gen_ai.execute_tool app.turn.id:"<turn_id>"'
+fields=timestamp,gen_ai.tool.name,app.tool_search.rerank.outcome,app.tool_search.result.tool_names
+sort=timestamp
 ```
 
 Searches where the model was unsure or did not agree with the keyword ranking.

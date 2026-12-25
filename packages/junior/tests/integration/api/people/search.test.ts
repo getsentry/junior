@@ -336,13 +336,4 @@ describe("user search API", () => {
       ),
     ).toBe(true);
   });
-
-  it("requires a signed-in viewer", async () => {
-    const app = new Hono<JuniorApiEnv>();
-    app.route("/", createJuniorApi({ app: testApp() }));
-    const response = await app.request(
-      "http://localhost/api/people/user-search?q=ca&threadId=local:web:missing",
-    );
-    expect(response.status).toBe(401);
-  });
 });

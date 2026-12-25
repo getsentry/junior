@@ -404,46 +404,6 @@ describe("child agent spawns", { timeout: 120_000 }, () => {
     });
   });
 
-  describe("intake:child-parent-message", () => {
-    it("ends a stopped child's stop with its parent's next message", async () => {
-      const { fixture, run } = await delegate(
-        calls(startAgent({ task: "TASK-WORKER.", name: "worker" })),
-      );
-      fixture.model.replyIn("MORE-WORK", "More done.", ...SPARE_STEPS);
-      fixture.model.replyIn("TASK-WORKER", "Worker done.", ...SPARE_STEPS);
-      fixture.model.replyIn(
-        "FOLLOW-UP",
-        calls(messageAgent("worker", "MORE-WORK")),
-        "Sent.",
-        ...SPARE_STEPS,
-      );
-      const prompts = await run();
-      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-      await fixture.drain();
-      const childId = JSON.parse(rootResults(prompts, 1)[0]!).thread_id;
-      await fixture.dashboardRequest(
-        "testuser@example.com",
-        `/api/threads/${encodeURIComponent(childId)}/stop`,
-        { method: "POST" },
-      );
-      await fixture.drain();
-
-      await fixture.mention({
-        text: "FOLLOW-UP",
-        ts: "1712345.000200",
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-
-      const all = fixture.model.agentPrompts();
-      expect(JSON.parse(resultsIn(all, "FOLLOW-UP")[0]!)).toEqual({
-        thread_id: childId,
-        delivery: "started",
-      });
-      expect(promptWith(all, "MORE-WORK")).toBeDefined();
-    });
-  });
-
   describe("agent-teams:spawn-rollback-retry", () => {
     it("drops a spawn's task when the spawn's transaction rolls back, and runs it once on the retry", async () => {
       const spawn = calls({

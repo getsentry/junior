@@ -23,7 +23,17 @@ import { memoryRuntimeContextSchema } from "./types";
 const RECALL_CANDIDATE_LIMIT = 20;
 const MAX_PROMPT_CHARS = 4_000;
 const MAX_MEMORY_LINE_CHARS = 600;
-const RECALL_MIN_RERANK_SCORE = 0.55;
+const MAX_REQUEST_CHARS = 20_000;
+const RECALL_MIN_RERANK_SCORE = 0.65;
+const RECALL_QUESTION = {
+  instructions:
+    "The state is a request to an assistant. `candidate` is something the assistant remembers. Should the assistant know `candidate` to answer or act on the last message?",
+  criteria: {
+    true: "It answers the last message, or it changes how the assistant should do what the last message asks.",
+    false:
+      "It only shares words or a topic with the message, or the message asks for nothing that it affects, such as thanks or a greeting.",
+  },
+};
 const RECALL_CONTEXT_KIND = "recall";
 const RECALL_CONTEXT_VERSION = 1;
 
@@ -190,7 +200,8 @@ export async function createMemoryPromptContributions(
   try {
     ({ scores } = await context.reranker.rerank({
       documents: candidates.map(({ content }) => content),
-      query: context.text,
+      query: context.text.slice(0, MAX_REQUEST_CHARS),
+      question: RECALL_QUESTION,
     }));
   } catch (error) {
     context.log.warn("memory_recall_rerank_failed", {

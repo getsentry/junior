@@ -8,7 +8,16 @@ const CANDIDATE_LIMIT = 10;
 const MAX_RELATED = 3;
 const MAX_QUERY_CHARS = 2_000;
 const RECENT_ACTIVITY_MS = 14 * 24 * 60 * 60 * 1_000;
-const MIN_RERANK_SCORE = 0.55;
+const MIN_RERANK_SCORE = 0.5;
+const RELATED_QUESTION = {
+  instructions:
+    "The state is a new request to an assistant. `candidate` is the title and summary of an earlier piece of work. Is that work about what the request asks for?",
+  criteria: {
+    true: "The earlier work has the same problem, or facts, decisions, or open work that the request needs.",
+    false:
+      "It only shares words or a broad topic with the request, or the request needs no earlier work.",
+  },
+};
 
 export interface RelatedWorkRanking {
   candidateCount: number;
@@ -54,6 +63,7 @@ export async function rankRelatedWork(
   const { scores } = await input.reranker.rerank({
     documents: candidates.map(({ document }) => document),
     query,
+    question: RELATED_QUESTION,
   });
   const top = candidates
     .map(({ result }, index) => ({ result, score: scores[index]! }))

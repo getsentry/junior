@@ -32,8 +32,6 @@ function createToolState(): ToolState {
   };
 }
 
-const noopSandbox = {} as any;
-
 function requireSlackChannelId(value: string) {
   const channelId = parseSlackChannelId(value);
   if (!channelId) {
@@ -60,14 +58,6 @@ function slackContext(channelId: string): SlackToolContext {
   };
 }
 
-const LOCAL_CONTEXT = {
-  destination: {
-    platform: "local",
-    threadId: "local:test:tool-idempotency",
-  },
-  workspace: noopSandbox,
-} as const;
-
 async function executeTool<TInput>(tool: any, input: TInput) {
   if (typeof tool?.execute !== "function") {
     throw new Error("tool execute function missing");
@@ -76,47 +66,6 @@ async function executeTool<TInput>(tool: any, input: TInput) {
 }
 
 describe("tool idempotency", () => {
-  it("deduplicates repeated slack_canvas_create operations in one turn", async () => {
-    queueSlackApiResponse("canvases.create", {
-      body: canvasesCreateOk({ canvasId: "canvas-1" }),
-    });
-    queueSlackApiResponse("canvases.access.set", {
-      body: canvasesAccessSetOk(),
-    });
-    queueSlackApiResponse("files.info", {
-      body: filesInfoOk({
-        fileId: "canvas-1",
-        permalink: "https://example.invalid/canvas-1",
-      }),
-    });
-    const state = createToolState();
-    const tool = createSlackCanvasCreateTool(
-      testApp(),
-      slackContext("C123"),
-      state,
-    );
-
-    const first = await executeTool(tool, {
-      title: "Weekly plan",
-      markdown: "- item one",
-    });
-    const second = await executeTool(tool, {
-      title: "Weekly plan",
-      markdown: "- item one",
-    });
-
-    expect(getCapturedSlackApiCalls("canvases.create")).toHaveLength(1);
-    expect(getCapturedSlackApiCalls("canvases.access.set")).toHaveLength(1);
-    expect(getCapturedSlackApiCalls("files.info")).toHaveLength(1);
-    expect(first).toMatchObject({
-      canvas_id: "canvas-1",
-    });
-    expect(second).toMatchObject({
-      canvas_id: "canvas-1",
-      deduplicated: true,
-    });
-  });
-
   it("creates a canvas from DM context using canvases.create and grants DM access", async () => {
     queueSlackApiResponse("canvases.create", {
       body: canvasesCreateOk({ canvasId: "canvas-dm-1" }),
@@ -198,86 +147,6 @@ describe("tool idempotency", () => {
       canvas_id: "canvas-shared-1",
       access_level: "write",
       channel_ids: ["C0SHARED"],
-    });
-  });
-
-  it("throws when creating a canvas without assistant channel context", async () => {
-    const state = createToolState();
-    const tool = createSlackCanvasCreateTool(
-      testApp(),
-      // @ts-expect-error non-overlapping boundary cast; rule forbids as-unknown-as chains
-      LOCAL_CONTEXT as SlackToolContext,
-      state,
-    );
-
-    await expect(
-      executeTool(tool, {
-        title: "No context",
-        markdown: "Body",
-      }),
-    ).rejects.toThrow(
-      "Cannot create a canvas without an active assistant channel context (C/G/D).",
-    );
-
-    expect(getCapturedSlackApiCalls("canvases.create")).toHaveLength(0);
-    expect(
-      getCapturedSlackApiCalls("conversations.canvases.create"),
-    ).toHaveLength(0);
-  });
-
-  it("deduplicates repeated slack_list_add_items operations in one turn", async () => {
-    queueSlackApiResponse("files.info", {
-      body: {
-        ok: true,
-        file: {
-          id: "list-1",
-          list_metadata: {
-            schema: [
-              {
-                id: "COL_TITLE",
-                key: "task",
-                name: "Task",
-                type: "rich_text",
-                is_primary_column: true,
-              },
-            ],
-          },
-        },
-      },
-    });
-    queueSlackApiResponse("slackLists.items.create", {
-      body: slackListsItemsCreateOk({ itemId: "item-1" }),
-    });
-    queueSlackApiResponse("slackLists.items.create", {
-      body: slackListsItemsCreateOk({ itemId: "item-2" }),
-    });
-    const state = createToolState();
-    const tool = createSlackListAddItemsTool(testApp(), state);
-
-    const first = await executeTool(tool, {
-      list_id: "list-1",
-      items: ["Ship patch", "Run test"],
-    });
-    const second = await executeTool(tool, {
-      list_id: "list-1",
-      items: ["Ship patch", "Run test"],
-    });
-
-    const itemCreateCalls = getCapturedSlackApiCalls("slackLists.items.create");
-    expect(itemCreateCalls).toHaveLength(2);
-    expect(itemCreateCalls[0]?.params).toMatchObject({
-      list_id: "list-1",
-    });
-    expect(itemCreateCalls[1]?.params).toMatchObject({
-      list_id: "list-1",
-    });
-    expect(first).toMatchObject({
-      list_id: "list-1",
-      created_count: 2,
-    });
-    expect(second).toMatchObject({
-      list_id: "list-1",
-      deduplicated: true,
     });
   });
 

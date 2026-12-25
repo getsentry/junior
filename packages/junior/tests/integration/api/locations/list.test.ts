@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
 import { signedInJuniorApi } from "../../../fixtures/viewer-api";
-import { readLocationDirectoryFromSql } from "@/api/locations/query";
 import { locationDirectoryReportSchema } from "@/api/schema";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";
@@ -19,20 +18,6 @@ import { useAppContext } from "../../../fixtures/app-context";
 const testApp = useAppContext();
 
 describe("locations API", () => {
-  test("serves the route through its response schema", async () => {
-    const fixture = createConfiguredJuniorSqlFixture(testApp());
-    try {
-      await migrateSchema(fixture.sql);
-      const response = await (
-        await signedInJuniorApi(testApp(), "reader@example.com")
-      ).request("http://localhost/api/locations");
-      expect(response.status).toBe(200);
-      locationDirectoryReportSchema.parse(await response.json());
-    } finally {
-      await fixture.close();
-    }
-  });
-
   test("aggregates every location conversation and bounds only recent rows", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
@@ -178,7 +163,13 @@ describe("locations API", () => {
         "failed-stopped-1",
       );
 
-      const directory = await readLocationDirectoryFromSql(testApp().sql.db());
+      const response = await (
+        await signedInJuniorApi(testApp(), "reader@example.com")
+      ).request("http://localhost/api/locations");
+      expect(response.status).toBe(200);
+      const directory = locationDirectoryReportSchema.parse(
+        await response.json(),
+      );
       expect(directory.locations).toHaveLength(2);
       expect(
         directory.locations.find(

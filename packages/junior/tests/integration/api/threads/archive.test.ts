@@ -308,6 +308,15 @@ describe("conversation archive API", () => {
       error:
         "14 child conversations are not archived. Pass applyToChildren to archive them too.",
     });
+    const refusedTaskThread = await archive(
+      taskThreadId,
+      true,
+      await lastSeen(taskThreadId),
+    );
+    await expect(refusedTaskThread.json()).resolves.toEqual({
+      error:
+        "1 child conversation is not archived. Pass applyToChildren to archive it too.",
+    });
     await expect(archivedChildIds()).resolves.toEqual([]);
 
     const archivedThread = await archive(

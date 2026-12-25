@@ -4,11 +4,15 @@ import {
   createPluginDecider,
   createPluginEmbedder,
   createPluginModel,
+  createPluginReranker,
 } from "@/chat/plugin-hooks/model";
 import { modelCalls, setModelRules } from "../../fixtures/ai-emulator";
 import { installGateway } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
-import { mockEmbeddings } from "../../fixtures/retrieval-models";
+import {
+  mockEmbeddings,
+  mockRetrievalModels,
+} from "../../fixtures/retrieval-models";
 
 const testApp = useAppContext({
   options: {
@@ -98,5 +102,23 @@ describe("createPluginModel", () => {
       costUsd: result.costUsd,
       modelRole: "decision",
     });
+  });
+
+  it("returns one rerank score per document, in document order", async () => {
+    const requests = await mockRetrievalModels({
+      rerank: (_query, document) => (document === "second" ? 0.9 : 0.2),
+    });
+    const input = {
+      documents: ["first", "second", "third"],
+      query: "What came second?",
+    };
+
+    const { scores } = await createPluginReranker(
+      testApp().config,
+      "test-plugin",
+    ).rerank(input);
+
+    expect(scores).toEqual([0.2, 0.9, 0.2]);
+    expect(requests).toEqual([input]);
   });
 });

@@ -126,16 +126,16 @@ To roll back, set `AI_EMBEDDING_MODEL` back to the old model. The old vectors st
 </details>
 
 <details class="plugin-config">
-<summary><code>AI_RERANKING_MODEL</code></summary>
+<summary><code>AI_DECISION_MODEL</code></summary>
 
-Reranking model that scores recall candidates against the user's message.
+Decision model that chooses which recall candidates the user's message needs.
 
-- **Define:** Set `AI_RERANKING_MODEL` in the deployment environment
-- **Default:** `voyage/rerank-2.5-lite`
+- **Define:** Set `AI_DECISION_MODEL` in the deployment environment
+- **Default:** `typesafe-ai/jev`
 - **Required:** No
-- **Environment override:** `AI_RERANKING_MODEL`
+- **Environment override:** `AI_DECISION_MODEL`
 
-Automatic recall adds a candidate to the prompt only when its score is at least `0.55`. This threshold is tuned for the default model. If the reranking call fails, the turn continues without recalled memories.
+Automatic recall adds a candidate to the prompt only when its score is at least `0.65`. This threshold is tuned for the default model. If the call fails, the turn continues without recalled memories.
 
 </details>
 
@@ -215,7 +215,7 @@ Memories are public. A durable fact remembered in a public Thread can be recalle
 - **Vector recall misses memories after a model change**: the heartbeat has not embedded all memories with the new model yet. Wait a few minutes. Look for `plugin.heartbeat.failed` in the logs if it does not finish.
 - **Migration error — The Memory plugin migrations are not complete**: the database ran only part of the `@sentry/junior-memory` migrations. Run `junior upgrade` with `@sentry/junior` 0.310.0 and `@sentry/junior-memory` 0.310.0, then upgrade again.
 - **Unsupported embedding vector size**: the model returns vectors that are not 1024 or 1536 numbers long. Pick a model or output size that matches.
-- **Memories not recalled**: first confirm that the last deploy build log shows `junior upgrade` succeeded. If migrations are current, the memories may be outside the configured vector distance, their reranking score may be below the recall threshold, or the Thread history may already hold them. Look for `memory_recall_rerank_failed` in the logs.
+- **Memories not recalled**: first confirm that the last deploy build log shows `junior upgrade` succeeded. If migrations are current, the memories may be outside the configured vector distance, their score may be below the recall threshold, or the Thread history may already hold them. Look for `memory_recall_rerank_failed` in the logs.
 
 ## Next step
 
