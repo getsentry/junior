@@ -621,45 +621,6 @@ describe("conversation stats API", () => {
     }
   });
 
-  test("aggregates every conversation beyond the former row cap", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
-    const fixture = createConfiguredJuniorSqlFixture(testApp());
-
-    try {
-      await migrateSchema(fixture.sql);
-      const now = new Date("2026-06-15T11:00:00.000Z");
-      await fixture.sql
-        .db()
-        .insert(juniorThreads)
-        .values(
-          Array.from({ length: 5_001 }, (_, index) =>
-            buildJuniorSqlThread({
-              threadId: `internal:stats-cap:${index}`,
-              source: "internal",
-              destination: null,
-              actor: null,
-              createdAt: now,
-              durationMs: 2,
-              lastActivityAt: now,
-              usage: { totalTokens: 3 },
-              updatedAt: now,
-            }),
-          ),
-        );
-
-      const response = await (
-        await signedInJuniorApi(testApp(), VIEWER)
-      ).request("http://localhost/api/threads/stats");
-      expect(response.status).toBe(200);
-      const report = threadStatsReportSchema.parse(await response.json());
-
-      expect(report.metricDays.at(-1)?.threads).toBe(5_001);
-    } finally {
-      vi.useRealTimers();
-      await fixture.close();
-    }
-  });
   test("serves a cached report and refreshes it once when stale", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));

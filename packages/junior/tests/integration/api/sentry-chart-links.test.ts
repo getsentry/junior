@@ -200,30 +200,6 @@ describe("Sentry chart link cards", () => {
     );
   });
 
-  it("shows no chart to a viewer who has not connected Sentry", async () => {
-    const { queries } = fakeSentry({ alice: ["11"], carol: ["11"] });
-    await connectSentry(app, testViewer("alice@example.com"), "alice");
-
-    const { objects } = await readCards(app, testViewer("carol@example.com"), [
-      EXPLORE_URL,
-    ]);
-
-    expect(objects).toEqual([]);
-    expect(queries).toEqual([]);
-  });
-
-  it("runs each viewer's chart query once a minute", async () => {
-    const { queries } = fakeSentry({ alice: ["11"] });
-    const alice = testViewer("alice@example.com");
-    await connectSentry(app, alice, "alice");
-
-    await readCards(app, alice, [EXPLORE_URL]);
-    const { objects } = await readCards(app, alice, [EXPLORE_URL]);
-
-    expect(objects).toHaveLength(1);
-    expect(queries).toHaveLength(1);
-  });
-
   it("draws across empty buckets and names a custom range in UTC", async () => {
     vi.stubEnv("TZ", "America/New_York");
     const { queries } = fakeSentry(

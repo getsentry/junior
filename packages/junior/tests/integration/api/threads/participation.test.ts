@@ -228,6 +228,7 @@ async function sharedThread(
 describe("conversation Join and Leave", () => {
   it("leaving a Slack conversation removes it from only your feed, and you keep access", async () => {
     const { ana, ben } = await sharedThread();
+    expect(await ana.open()).not.toHaveProperty("leaveEndsAccess");
 
     await ana.leave();
 
@@ -521,20 +522,5 @@ describe("private conversation membership", () => {
     );
     expect(response.status).toBe(200);
     expect(await as(ben).reads()).toBe(false);
-  });
-
-  it("Leave on a public conversation only takes it out of your feed", async () => {
-    const { ana, ben } = await sharedThread();
-    expect(await ana.open()).not.toHaveProperty("leaveEndsAccess");
-    const left = await ana.api(`/${THREAD_ID}/participants/me`, {
-      method: "DELETE",
-    });
-    expect(left.status).toBe(200);
-
-    expect(await ana.feed()).toEqual([]);
-    expect(await ben.feed()).toEqual([THREAD_ID]);
-    expect(await ana.feed("?q=shared")).toEqual([THREAD_ID]);
-    await ana.join();
-    expect(await ana.feed()).toEqual([THREAD_ID]);
   });
 });

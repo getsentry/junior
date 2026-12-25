@@ -237,9 +237,13 @@ describe("Spaces API", () => {
     );
     expect(space.instructions).toBeNull();
 
-    expect(
-      (await send(bo, "PATCH", `/${space.id}`, { name: "Mine now" })).status,
-    ).toBe(403);
+    const refused = await send(bo, "PATCH", `/${space.id}`, {
+      name: "Mine now",
+    });
+    expect(refused.status).toBe(403);
+    await expect(refused.json()).resolves.toEqual({
+      error: "Join the Space to change it.",
+    });
     expect(
       (await send(bo, "PATCH", `/${space.id}/archive`, { archived: true }))
         .status,
