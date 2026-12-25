@@ -1,5 +1,127 @@
 # Changelog
 
+## 0.364.0
+
+### New Features ✨
+
+#### Acp
+
+- Fit replies and questions to clients on another machine by @markatsentry with @sentry-junior and @claude in [#6107](https://github.com/getsentry/junior/pull/6107)
+- List, resume and title sessions, and fix v1 fallback and replays by @markatsentry with @sentry-junior and @claude in [#6101](https://github.com/getsentry/junior/pull/6101)
+
+#### Tools
+
+- Show the search decision all parameter names by @BYK with @sentry-junior in [#6121](https://github.com/getsentry/junior/pull/6121)
+- Do not repeat searchTools results that are in context by @BYK with @sentry-junior in [#6096](https://github.com/getsentry/junior/pull/6096)
+- Run MCP tools with executeTool by @BYK with @sentry-junior in [#6094](https://github.com/getsentry/junior/pull/6094)
+- Find a plugin's skills and MCP provider by its source by @BYK with @sentry-junior in [#6095](https://github.com/getsentry/junior/pull/6095)
+- Find skills and MCP providers with searchTools by @BYK with @sentry-junior in [#6092](https://github.com/getsentry/junior/pull/6092)
+- Pick searchTools results with the decision model by @BYK with @sentry-junior in [#6087](https://github.com/getsentry/junior/pull/6087)
+
+#### Other
+
+- (check) Fail when a skill is too long to load whole by @BYK with @sentry-junior in [#6091](https://github.com/getsentry/junior/pull/6091)
+- (compaction) Compact idle Threads from a lower mark by @BYK with @sentry-junior in [#6068](https://github.com/getsentry/junior/pull/6068)
+- (dashboard) Run a scheduled automation now from its page by @juraj-blahunka with @sentry-junior in [#6067](https://github.com/getsentry/junior/pull/6067)
+- (ios) Filter the Inbox by type and pinned Threads by @armcknight with @sentry-junior in [#6037](https://github.com/getsentry/junior/pull/6037)
+- (memory) Pick recalled memories and related work with the decision model by @BYK with @sentry-junior in [#6122](https://github.com/getsentry/junior/pull/6122)
+- (skills) List only skills marked direct in every Turn by @BYK with @sentry-junior in [#6119](https://github.com/getsentry/junior/pull/6119)
+
+### Bug Fixes 🐛
+
+#### GitHub
+
+- Say that github_updateIssue closes and reopens issues by @BYK with @sentry-junior in [#6123](https://github.com/getsentry/junior/pull/6123)
+- Record steps that wait for a PR merge as To-dos by @BYK with @sentry-junior in [#5528](https://github.com/getsentry/junior/pull/5528)
+
+#### Prompt
+
+- Skip the skill search for a lookup that listed tools can answer by @BYK with @sentry-junior in [#6126](https://github.com/getsentry/junior/pull/6126)
+- State the tool result cap without asking for less output by @BYK with @sentry-junior in [#6090](https://github.com/getsentry/junior/pull/6090)
+
+#### Sandbox
+
+- Keep Docker egress certificate serials valid DER by @thomasjiangcy with @sentry-junior in [#6128](https://github.com/getsentry/junior/pull/6128)
+- Keep a sandbox persistent after its work is pushed by @BYK with @sentry-junior in [#6078](https://github.com/getsentry/junior/pull/6078)
+
+#### Other
+
+- (checks) Walk thread-events in the core import closure check by @thomasjiangcy with @sentry-junior in [#6127](https://github.com/getsentry/junior/pull/6127)
+- (dashboard) Stop clipping the last letter of reasoning previews by @jamieQ with @sentry-junior in [#6071](https://github.com/getsentry/junior/pull/6071)
+- (deps) Resolve open Dependabot alerts by @BYK with @sentry-junior in [#6074](https://github.com/getsentry/junior/pull/6074)
+- (events) Keep non-terminal Quiet Events quiet on a child agent's Watch by @sentry-junior in [#5649](https://github.com/getsentry/junior/pull/5649)
+- (ios) Dismiss the keyboard when the drawer opens by @armcknight with @sentry-junior in [#6034](https://github.com/getsentry/junior/pull/6034)
+- (threads) Store Slack names on arrival instead of asking Slack on load by @thomasjiangcy with @sentry-junior in [#6045](https://github.com/getsentry/junior/pull/6045)
+- (tools) Let the agent judge when no tool clearly fits a search by @BYK with @sentry-junior in [#6093](https://github.com/getsentry/junior/pull/6093)
+- (turns) Record the error of a refused tool call on its span by @BYK with @sentry-junior in [#6083](https://github.com/getsentry/junior/pull/6083)
+
+### Documentation 📚
+
+#### Design
+
+- Remove two closed gaps about search by @BYK with @sentry-junior in [#6125](https://github.com/getsentry/junior/pull/6125)
+- Put skills, tools, and MCP providers behind one search by @BYK with @sentry-junior in [#6085](https://github.com/getsentry/junior/pull/6085)
+
+### Internal Changes 🔧
+
+#### API
+
+- Remove redundant API and MCP tool tests by @thomasjiangcy with @sentry-junior in [#6134](https://github.com/getsentry/junior/pull/6134)
+- Move schemas and helpers to the code that owns them by @thomasjiangcy with @sentry-junior in [#6042](https://github.com/getsentry/junior/pull/6042)
+- Move the operation toolkit out of the web API by @thomasjiangcy with @sentry-junior in [#6041](https://github.com/getsentry/junior/pull/6041)
+
+#### Deps
+
+- Upgrade to Vitest 5 by @thomasjiangcy with @sentry-junior in [#6110](https://github.com/getsentry/junior/pull/6110)
+- Move shared dependencies to the pnpm catalog by @BYK with @sentry-junior in [#6079](https://github.com/getsentry/junior/pull/6079)
+
+#### Evals
+
+- Remove redundant evals by @thomasjiangcy with @sentry-junior in [#6144](https://github.com/getsentry/junior/pull/6144)
+- Give the classifier evals a Postgres database by @thomasjiangcy with @sentry-junior in [#6133](https://github.com/getsentry/junior/pull/6133)
+- Let the creator credentials case search more than once by @thomasjiangcy with @sentry-junior in [#6103](https://github.com/getsentry/junior/pull/6103)
+- Remove the temporary pool recall step by @BYK with @sentry-junior in [#6082](https://github.com/getsentry/junior/pull/6082)
+- Match the pool recall cases to the usual mix of requests by @BYK with @sentry-junior in [#6080](https://github.com/getsentry/junior/pull/6080)
+- Measure recall of one pool of skills, tools, and MCP providers by @BYK with @sentry-junior in [#5959](https://github.com/getsentry/junior/pull/5959)
+
+#### Junior
+
+- Remove redundant integration tests, files t by @thomasjiangcy with @sentry-junior in [#6143](https://github.com/getsentry/junior/pull/6143)
+- Remove redundant integration tests, files a to r by @thomasjiangcy with @sentry-junior in [#6139](https://github.com/getsentry/junior/pull/6139)
+- Remove redundant Slack, Sandbox and Automation tool tests by @thomasjiangcy with @sentry-junior in [#6136](https://github.com/getsentry/junior/pull/6136)
+
+#### Tools
+
+- Drop the MCP provider list from the searchTools description by @BYK with @sentry-junior in [#6112](https://github.com/getsentry/junior/pull/6112)
+- Let each feature own its agent tools by @thomasjiangcy with @sentry-junior in [#6104](https://github.com/getsentry/junior/pull/6104)
+- Lower the tool result cap to 16,000 characters by @BYK with @sentry-junior in [#6089](https://github.com/getsentry/junior/pull/6089)
+- Build the agent tool list at app setup by @thomasjiangcy with @sentry-junior in [#6044](https://github.com/getsentry/junior/pull/6044)
+
+#### Types
+
+- Run typecheck with tsrs by @thomasjiangcy with @sentry-junior in [#6109](https://github.com/getsentry/junior/pull/6109)
+- Keep a type-check cache for every package by @thomasjiangcy with @sentry-junior in [#6039](https://github.com/getsentry/junior/pull/6039)
+- Check Junior's source and tests as two projects by @thomasjiangcy with @sentry-junior in [#6021](https://github.com/getsentry/junior/pull/6021)
+
+#### Other
+
+- (cards) Let Automations and Slack register their own object cards by @thomasjiangcy with @sentry-junior in [#6047](https://github.com/getsentry/junior/pull/6047)
+- (dashboard) Split and trim the inbox E2E tests that run at the time limit by @thomasjiangcy with @sentry-junior in [#6132](https://github.com/getsentry/junior/pull/6132)
+- (github) Make mocked installation tokens expire relative to now by @thomasjiangcy with @sentry-junior in [#6130](https://github.com/getsentry/junior/pull/6130)
+- (ios) List what is new since the last build in TestFlight notes by @armcknight with @sentry-junior in [#6036](https://github.com/getsentry/junior/pull/6036)
+- (lint) Run type-aware rules with tsrs by @thomasjiangcy with @sentry-junior in [#6106](https://github.com/getsentry/junior/pull/6106)
+- (plugins) Remove redundant GitHub, Google, Sentry, and Vercel tests by @thomasjiangcy with @sentry-junior in [#6140](https://github.com/getsentry/junior/pull/6140)
+- (sandbox) Stop idle sandboxes one keepalive after last activity by @BYK with @sentry-junior in [#5942](https://github.com/getsentry/junior/pull/5942)
+- (skills) List sentry, notion, and linear in every Turn by @BYK with @sentry-junior in [#6124](https://github.com/getsentry/junior/pull/6124)
+- (slack) Return the real private channel shape from the fixture by @thomasjiangcy with @sentry-junior in [#6129](https://github.com/getsentry/junior/pull/6129)
+- (threads) Move the Thread and question formats out of the API layer by @thomasjiangcy with @sentry-junior in [#6046](https://github.com/getsentry/junior/pull/6046)
+- (turns) Stop writing the Slack text key on Turn inputs by @thomasjiangcy with @sentry-junior in [#6038](https://github.com/getsentry/junior/pull/6038)
+- Assert that run-now starts a run and declined sends -1 by @thomasjiangcy with @sentry-junior in [#6131](https://github.com/getsentry/junior/pull/6131)
+- Give every folder one layer and stop features from importing each other by @thomasjiangcy with @sentry-junior in [#6100](https://github.com/getsentry/junior/pull/6100)
+- Keep Dependabot PRs out of the stale PR timer by @BYK with @sentry-junior in [#6076](https://github.com/getsentry/junior/pull/6076)
+- Move four small shared files below the code that uses them by @thomasjiangcy with @sentry-junior in [#6043](https://github.com/getsentry/junior/pull/6043)
+- Enforce one import direction between layers by @thomasjiangcy with @sentry-junior in [#6040](https://github.com/getsentry/junior/pull/6040)
+
 ## 0.363.0
 
 ### New Features ✨
