@@ -117,7 +117,7 @@ export const gitHubUpdateIssueTool = definePluginTool({
     readOnlyHint: false,
   },
   description:
-    "Update an existing GitHub issue's title, body, or open/closed state, or assign it to the requester. Use this instead of raw GitHub API calls when changing issue metadata.",
+    "Close or reopen a GitHub issue, such as owner/repo#123, change its title or body, or assign it to the requester. Use this instead of raw GitHub API calls when changing issue metadata.",
   inputSchema,
   guardian: (input, ctx) => repositoryCall(input.repo, ctx, input.issue),
   outputSchema,

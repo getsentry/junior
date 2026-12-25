@@ -17,11 +17,11 @@ import {
 interface ToolSearchEvalInput {
   query: string;
   source: string | null;
-  expected: string | null;
+  expected: string | string[] | null;
 }
 
 interface ToolSearchEvalOutput extends CheckedOutput {
-  expected: string | null;
+  expected: string | string[] | null;
   found: string[];
 }
 
@@ -116,7 +116,9 @@ export const toolSearchHarness = createHarness<
   name: "tool-search",
   run: async ({ input }) => {
     const { found, fits, modelId } = await search(input.query, input.source);
-    const ok = input.expected === null ? !fits : found[0] === input.expected;
+    const accepted = [input.expected ?? []].flat();
+    const ok =
+      accepted.length === 0 ? !fits : accepted.includes(found[0] ?? "");
     return {
       output: {
         expected: input.expected,
@@ -124,7 +126,7 @@ export const toolSearchHarness = createHarness<
         problems: ok
           ? []
           : [
-              `found [${found.join(", ")}] (${fits ? "fits" : "closest"}), expected ${input.expected ?? "nothing that fits"}`,
+              `found [${found.join(", ")}] (${fits ? "fits" : "closest"}), expected ${accepted.join(" or ") || "nothing that fits"}`,
             ],
       },
       events: [
