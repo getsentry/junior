@@ -31,7 +31,6 @@ import {
   NoObjectGeneratedError,
   NoOutputGeneratedError,
   Output,
-  rerank,
   type EmbedEndEvent,
   type GeneratedFile,
   type Experimental_DecideEndEvent,
@@ -70,7 +69,6 @@ export const GEN_AI_SERVER_ADDRESS = "ai-gateway.vercel.sh";
 export const GEN_AI_SERVER_PORT = 443;
 const GEN_AI_OPERATION_CHAT = "chat" as const;
 const GEN_AI_OPERATION_EMBEDDINGS = "embeddings" as const;
-const GEN_AI_OPERATION_RERANK = "rerank" as const;
 const EMBEDDING_INPUT_COST_USD_PER_MILLION_TOKENS: Readonly<
   Record<string, number>
 > = {
@@ -549,68 +547,6 @@ export function gatewayCostUsd(providerMetadata: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0
     ? value
     : undefined;
-}
-
-export async function rerankTexts(params: {
-  gatewayApiKey: string | undefined;
-  documents: string[];
-  modelId: string;
-  query: string;
-  metadata?: Record<string, unknown>;
-}): Promise<{ costUsd?: number; scores: number[] }> {
-  const query = params.query.trim();
-  if (!query || params.documents.length === 0) {
-    throw new Error("Reranking query and documents are required.");
-  }
-  const credential = await resolveGatewayCredential(params.gatewayApiKey);
-  const provider = createGatewayProvider({ apiKey: credential.token });
-  try {
-    const result = await withLogContext(
-      logContextFromMetadata(params.modelId, params.metadata),
-      () =>
-        rerank({
-          model: provider.rerankingModel(params.modelId),
-          query,
-          documents: params.documents,
-          ...aiSdkSpanCallbacks({
-            "gen_ai.provider.auth_mode": credential.mode,
-            "app.rerank.document.count": params.documents.length,
-          }),
-        }),
-    );
-    const scores = params.documents.map(() => Number.NaN);
-    for (const { originalIndex, score } of result.ranking) {
-      scores[originalIndex] = score;
-    }
-    if (
-      result.ranking.length !== params.documents.length ||
-      !scores.every(Number.isFinite)
-    ) {
-      throw createProviderError("Reranking provider returned invalid scores.", {
-        kind: "invalid_response",
-        modelId: params.modelId,
-      });
-    }
-    const costUsd = gatewayCostUsd(result.providerMetadata);
-    return {
-      ...(costUsd !== undefined ? { costUsd } : undefined),
-      scores,
-    };
-  } catch (error) {
-    const providerError = createProviderError(error, {
-      modelId: params.modelId,
-    });
-    if (isProviderRetryError(providerError)) {
-      throw providerError;
-    }
-
-    logException(providerError, "ai.rerank.failed", {
-      "gen_ai.provider.name": GEN_AI_PROVIDER_NAME,
-      "gen_ai.operation.name": GEN_AI_OPERATION_RERANK,
-      "gen_ai.request.model": params.modelId,
-    });
-    throw providerError;
-  }
 }
 
 const WEB_SEARCH_TOOL_NAME = "parallelSearch";

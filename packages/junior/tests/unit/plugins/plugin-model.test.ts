@@ -8,7 +8,10 @@ import {
 import { modelCalls, setModelRules } from "../../fixtures/ai-emulator";
 import { installGateway } from "../../fixtures/ai-gateway";
 import { useAppContext } from "../../fixtures/app-context";
-import { mockEmbeddings } from "../../fixtures/retrieval-models";
+import {
+  mockEmbeddings,
+  mockRetrievalModels,
+} from "../../fixtures/retrieval-models";
 
 const testApp = useAppContext({
   options: {
@@ -98,5 +101,29 @@ describe("createPluginModel", () => {
       costUsd: result.costUsd,
       modelRole: "decision",
     });
+  });
+
+  it("returns one probability per candidate, in candidate order", async () => {
+    const decisions = await mockRetrievalModels({
+      probability: (candidate) => (candidate === "second" ? 0.9 : 0.2),
+    });
+
+    const { probabilities } = await createPluginDecider(
+      testApp().config,
+      "test-plugin",
+    ).decideEach({
+      candidates: ["first", "second", "third"],
+      criteria: { true: "It helps.", false: "It does not help." },
+      instructions: "Does `candidate` help?",
+      state: "What came second?",
+    });
+
+    expect(probabilities).toEqual([0.2, 0.9, 0.2]);
+    expect(decisions).toEqual([
+      {
+        candidates: ["first", "second", "third"],
+        state: [{ type: "text", text: "What came second?" }],
+      },
+    ]);
   });
 });

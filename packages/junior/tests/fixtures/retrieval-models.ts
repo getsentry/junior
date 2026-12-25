@@ -4,10 +4,10 @@ import { routeEmbeddings } from "./ai-gateway";
 
 const GATEWAY_URL = "https://ai-gateway.vercel.sh/v4/ai";
 
-export type RerankRequest = { documents: string[]; query: string };
+export type CandidateDecision = { candidates: string[]; state: unknown };
 
 type RetrievalModelOptions = {
-  rerank: (query: string, document: string) => number | undefined;
+  probability: (candidate: string) => number | undefined;
 };
 
 export function mockEmbeddings(
@@ -46,33 +46,39 @@ export function rejectNextEmbedding(): void {
 
 export async function mockRetrievalModels(
   options: RetrievalModelOptions,
-): Promise<RerankRequest[]> {
-  const rerankRequests: RerankRequest[] = [];
+): Promise<CandidateDecision[]> {
+  const decisions: CandidateDecision[] = [];
   await routeEmbeddings();
   mswServer.use(
-    http.post(`${GATEWAY_URL}/reranking-model`, async ({ request }) => {
-      const body = (await request.json()) as {
-        documents: { values: string[] };
-        query: string;
+    http.post(`${GATEWAY_URL}/decision-model`, async ({ request }) => {
+      const { questions, stateParts } = (await request.clone().json()) as {
+        questions: Record<string, { instructions: { candidate?: string } }>;
+        stateParts: unknown;
       };
-      const documents = body.documents.values;
-      rerankRequests.push({ documents, query: body.query });
-      const scores = documents.map((document) =>
-        options.rerank(body.query, document),
+      const candidates = Object.values(questions).flatMap(
+        ({ instructions }) => instructions.candidate ?? [],
       );
-      if (scores.some((score) => score === undefined)) {
+      if (candidates.length === 0) return;
+      decisions.push({ candidates, state: stateParts });
+      const probabilities = candidates.map((candidate) =>
+        options.probability(candidate),
+      );
+      if (probabilities.some((probability) => probability === undefined)) {
         return HttpResponse.json(
           { error: { message: "invalid request", type: "invalid_request" } },
           { status: 400 },
         );
       }
       return HttpResponse.json({
-        ranking: scores.map((score, index) => ({
-          index,
-          relevanceScore: score,
-        })),
+        answers: Object.fromEntries(
+          Object.keys(questions).map((id, index) => [
+            id,
+            { type: "boolean", probability: probabilities[index] },
+          ]),
+        ),
+        usage: {},
       });
     }),
   );
-  return rerankRequests;
+  return decisions;
 }

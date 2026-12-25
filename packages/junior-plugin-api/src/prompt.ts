@@ -3,9 +3,9 @@ import type {
   Destination,
   Platform,
   PluginContext,
+  PluginDecider,
   PluginEmbedder,
   PluginModel,
-  PluginReranker,
   Actor,
   Identity,
   Source,
@@ -87,10 +87,10 @@ export type PromptHistoryMessage =
 export type UserPromptContext = Pick<PluginContext, "db" | "log" | "plugin"> & {
   threadId?: string;
   destination: Destination;
+  decider: PluginDecider;
   embedder: PluginEmbedder;
   events?: PluginThreadEvents;
   model: PluginModel;
-  reranker: PluginReranker;
   setSpanAttributes(attributes: Record<string, number>): void;
   locationId?: string | undefined;
   loadHistory?(): Promise<PromptHistory>;
