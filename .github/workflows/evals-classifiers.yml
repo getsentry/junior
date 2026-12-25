@@ -45,6 +45,7 @@ jobs:
               - 'packages/junior-evals/src/inbox-item-reply-harness.ts'
               - 'packages/junior-evals/src/pr-description-check-harness.ts'
               - 'packages/junior-evals/src/eval-ai-gateway-dispatcher.ts'
+              - 'packages/junior-evals/postgres-global-setup.ts'
               - 'packages/junior-evals/vitest.evals.classifiers.config.ts'
               - 'packages/junior-evals/package.json'
               - 'packages/junior-evals/scripts/report.mjs'
@@ -88,8 +89,21 @@ jobs:
       pull-requests: read
       actions: read
       checks: write
-    # Each Pi model call reads the enabled gateway providers from state.
     services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: junior
+          POSTGRES_PASSWORD: junior
+          POSTGRES_DB: junior
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U junior -d junior"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 50
+      # Each Pi model call reads the enabled gateway providers from state.
       redis:
         image: redis:7-alpine
         ports:
@@ -101,6 +115,7 @@ jobs:
           --health-retries 50
     env:
       JUNIOR_EVAL_REDIS_URL: redis://127.0.0.1:6379
+      DATABASE_URL: postgres://junior:junior@localhost:5432/junior
       AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
       VERCEL_OIDC_TOKEN: ${{ secrets.VERCEL_OIDC_TOKEN }}
     steps:
