@@ -676,25 +676,35 @@ describe("searchTools", () => {
     expect(result.note).toContain("the closest");
   });
 
-  it("has no note when none is the likeliest answer but the tools together are likelier", async () => {
-    model.decide(
-      toolAnswer(mixedCatalog(), "github", {
-        github_updateIssue: 0.25,
-        github_createIssue: 0.35,
-        none: 0.4,
-      }),
-    );
-    const result = await createSearchToolsTool(
-      testApp(),
-      toolPool(mixedCatalog()),
-      NO_COST,
-    ).execute!({ query: "file a ticket", source: "github" }, {});
+  it("decides from the probability of none, not from the likeliest option", async () => {
+    const noteFor = async (answer: Record<string, number>) => {
+      model.decide(toolAnswer(mixedCatalog(), "github", answer));
+      const { results, note } = await createSearchToolsTool(
+        testApp(),
+        toolPool(mixedCatalog()),
+        NO_COST,
+      ).execute!({ query: "file a ticket", source: "github" }, {});
+      expect(labels(results)).toEqual([
+        "github_createIssue",
+        "github_updateIssue",
+      ]);
+      return note;
+    };
 
-    expect(labels(result.results)).toEqual([
-      "github_createIssue",
-      "github_updateIssue",
-    ]);
-    expect(result.note).toBeUndefined();
+    expect(
+      await noteFor({
+        github_createIssue: 0.34,
+        github_updateIssue: 0.3,
+        none: 0.36,
+      }),
+    ).toBeUndefined();
+    expect(
+      await noteFor({
+        github_createIssue: 0.5,
+        github_updateIssue: 0.05,
+        none: 0.45,
+      }),
+    ).toContain("the closest");
   });
 
   it("returns the picked tool and at most 2 other likely tools", async () => {
