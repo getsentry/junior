@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   distillation:
-    name: distillation / ${{ matrix.model }} / ${{ matrix.case }}
+    name: distillation / ${{ matrix.setup.model }} / ${{ matrix.case }}
     # The run number caps how often a label can start paid model calls.
     if: >-
       github.event.label.name == 'trigger-context-cost-evals' &&
@@ -34,7 +34,16 @@ jobs:
           - exact values
           - pending work
           - stays raw
-        model: [openai/gpt-6-luna, anthropic/claude-opus-5.6]
+        # The middle size decides whether a summary is ready when the task arrives.
+        setup:
+          - model: openai/gpt-6-luna
+            pairs: 4
+            middle: 36000
+            last: 45000
+          - model: anthropic/claude-opus-5.6
+            pairs: 3
+            middle: 13000
+            last: 32000
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -114,9 +123,11 @@ jobs:
           # A replayed response has no real wall time and no variation.
           ROACH_MODE: "off"
           CONTEXT_COST_CASE: ${{ matrix.case }}
-          CONTEXT_COST_MODEL: ${{ matrix.model }}
-          CONTEXT_COST_PAIRS: "4"
-          CONTEXT_COST_FIRST_PAIR: "2"
+          CONTEXT_COST_MODEL: ${{ matrix.setup.model }}
+          CONTEXT_COST_PAIRS: ${{ matrix.setup.pairs }}
+          CONTEXT_COST_FIRST_PAIR: "6"
+          CONTEXT_COST_MIDDLE_TOKENS: ${{ matrix.setup.middle }}
+          CONTEXT_COST_LAST_TOKENS: ${{ matrix.setup.last }}
           CONTEXT_COST_MAX_USD: "10"
         run: pnpm --filter @sentry/junior-evals evals:context-cost
       - name: Release eval tunnel

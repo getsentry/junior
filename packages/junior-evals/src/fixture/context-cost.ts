@@ -1,12 +1,15 @@
 import { appendFileSync } from "node:fs";
 import path from "node:path";
 import type { AppContext } from "@/app/context";
+import { distillationHooks } from "@/chat/compaction/background-compaction";
+import { sourceEntries, totalTokens } from "@/chat/distillation/history";
 import { loadSegments } from "@/chat/distillation/segments";
 import {
   getPersistedSandboxState,
   getPersistedThreadState,
 } from "@/chat/runtime/thread-state";
 import { compactionDetailsSchema } from "@/threads/compaction-event";
+import { projectThreadEvents } from "@/threads/pi-messages";
 import { testModelCalls, type ModelCall } from "../model-spans";
 
 const RESULTS_PATH = path.resolve(
@@ -73,16 +76,42 @@ export async function readCompactions(app: AppContext, threadId: string) {
   );
 }
 
-export async function readSegmentSizes(app: AppContext, threadId: string) {
+export async function readSegments(app: AppContext, threadId: string) {
   return (await loadSegments(app, threadId)).map(
-    ({ firstSeq, generation, lastSeq, summarySeq, tokens }) => ({
+    ({ firstSeq, generation, lastSeq, observations, summarySeq, tokens }) => ({
       firstSeq,
       lastSeq,
       generation,
       tokens,
+      observations,
       ofSummary: summarySeq !== undefined,
     }),
   );
+}
+
+export async function readSwapFit(
+  app: AppContext,
+  history: { modelId: string; promptTokens: number; threadId: string },
+) {
+  const { messages, provenance, replacementSeq, seqs } = projectThreadEvents(
+    await app.stores.events.loadCurrentHistory(history.threadId),
+  );
+  const entries = messages.map((message, index) => ({
+    message,
+    provenance: provenance[index],
+    seq: seqs[index]!,
+  }));
+  const progress = await distillationHooks(app)?.progress({
+    ...history,
+    duringTurn: false,
+    entries,
+    replacementSeq,
+  });
+  return {
+    fits: progress?.covers,
+    promptTokens: history.promptTokens,
+    estimatedHistoryTokens: totalTokens(sourceEntries({ ...history, entries })),
+  };
 }
 
 export async function openSandboxProject(

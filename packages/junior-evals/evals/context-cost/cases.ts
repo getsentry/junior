@@ -4,7 +4,11 @@ import type { Thread } from "@junior-evals/fixture/test";
 import { bash, mixed, turn, withSideWork } from "./side-work";
 
 export const WORKSPACE = "/vercel/sandbox/skills/service-workspace";
-const STAGE_TOKENS = { first: 20_000, middle: 22_000, last: 32_000 };
+const STAGE_TOKENS = {
+  first: 20_000,
+  middle: Number(process.env["CONTEXT_COST_MIDDLE_TOKENS"] || 22_000),
+  last: Number(process.env["CONTEXT_COST_LAST_TOKENS"] || 32_000),
+};
 const CLAUDE_CHARS_PER_TOKEN = 2.5;
 const OTHER_CHARS_PER_TOKEN = 3.2;
 
