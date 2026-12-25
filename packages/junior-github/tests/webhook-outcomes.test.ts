@@ -77,7 +77,7 @@ function checkSuitePullRequest(
 }
 
 import { createGitHubFixture, type GitHubFixture } from "./github-db";
-import { mswServer } from "./msw";
+import { installationTokenResponse, mswServer } from "./msw";
 
 const objectCache: PluginCache = {
   async get() {
@@ -2518,10 +2518,7 @@ describe("GitHub-owned pull request outcomes", () => {
         "https://api.github.com/app/installations/456/access_tokens",
         async ({ request }) => {
           tokenBodies.push(await request.json());
-          return HttpResponse.json({
-            expires_at: "2027-01-01T00:00:00.000Z",
-            token: "installation-token",
-          });
+          return installationTokenResponse();
         },
       ),
       http.get(
@@ -2619,11 +2616,7 @@ describe("GitHub-owned pull request outcomes", () => {
     mswServer.use(
       http.post(
         "https://api.github.com/app/installations/456/access_tokens",
-        () =>
-          HttpResponse.json({
-            expires_at: "2027-01-01T00:00:00.000Z",
-            token: "installation-token",
-          }),
+        installationTokenResponse,
       ),
       http.get(
         "https://api.github.com/repos/getsentry/junior/pulls/946/commits",
@@ -2742,11 +2735,7 @@ describe("GitHub-owned pull request outcomes", () => {
     mswServer.use(
       http.post(
         "https://api.github.com/app/installations/456/access_tokens",
-        () =>
-          HttpResponse.json({
-            expires_at: "2027-01-01T00:00:00.000Z",
-            token: "installation-token",
-          }),
+        installationTokenResponse,
       ),
       http.get(
         "https://api.github.com/repos/getsentry/junior/collaborators/octocat/permission",
@@ -2885,11 +2874,7 @@ describe("GitHub-owned pull request outcomes", () => {
     mswServer.use(
       http.post(
         "https://api.github.com/app/installations/456/access_tokens",
-        () =>
-          HttpResponse.json({
-            expires_at: "2027-01-01T00:00:00.000Z",
-            token: "installation-token",
-          }),
+        installationTokenResponse,
       ),
       http.get(
         "https://api.github.com/repos/getsentry/junior/collaborators/:login/permission",
