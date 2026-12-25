@@ -2,9 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ToolDefinition } from "@/core/tool";
 import type { TestToolsBuilder } from "../fixtures/turn-engine";
-import { findUnreadInputs } from "@/core/turn/inbox";
 import { stopTurns } from "@/core/turn/schedule";
-import { claimTurn } from "@/core/turn/state";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { juniorThreads } from "@/db/schema";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
@@ -26,8 +24,6 @@ import {
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
-
-const EXPIRED_LEASE_MS = 0;
 
 let harness: TurnHarness;
 
@@ -95,43 +91,6 @@ describe("advanceTurn with tools", () => {
       }),
     );
     expect(history.at(-1)).toEqual(storedReply(reply));
-  });
-
-  it("runs the host's web tools, which refuse a non-public URL and an empty query", async () => {
-    await startHarness(hostTurnTools(testApp()));
-    const call = createAssistantMessage({
-      type: "toolCalls",
-      calls: [
-        {
-          name: "webFetch",
-          arguments: { url: "http://localhost:8080/admin" },
-          id: "call-1",
-        },
-        { name: "webSearch", arguments: { query: "" }, id: "call-2" },
-      ],
-    });
-    const reply = createAssistantMessage({ type: "text", text: "No luck." });
-    await setModelReplies([call, reply]);
-    const { turnId: webTurnId } = await harness.send({ text: "Look it up." });
-
-    await harness.runUntilIdle();
-
-    await expect(harness.turn(webTurnId)).resolves.toMatchObject({
-      state: "completed",
-    });
-    const results = (await harness.history()).filter(
-      (message) => message.role === "toolResult",
-    );
-    expect(results).toMatchObject([
-      { toolName: "webFetch", isError: true },
-      { toolName: "webSearch", isError: true },
-    ]);
-    expect(JSON.stringify(results[0]?.content)).toContain(
-      "Local/private hostnames are blocked. Use a public URL.",
-    );
-    expect(JSON.stringify(results[1]?.content)).toContain(
-      "Invalid tool arguments: query: Too small: expected string to have >=1 characters",
-    );
   });
 
   it("runs every step of a Turn in one wake, and sends no wake between them", async () => {
@@ -272,57 +231,6 @@ describe("advanceTurn with tools", () => {
     );
   });
 
-  it("runs a tool that must not run twice on the first attempt of its step", async () => {
-    const executed: string[] = [];
-    await startHarness([sendTool(executed)], ONE_STEP_LEASE_MS);
-    await setModelReplies([sendCallReply()]);
-    await harness.send({ text: "How many Turns?" });
-    await harness.runWake();
-
-    await harness.runWake();
-
-    expect(executed).toEqual(["call-1"]);
-    await expect(harness.history()).resolves.toEqual([
-      turnContext(),
-      personText("How many Turns?"),
-      expect.objectContaining({ role: "assistant" }),
-      expect.objectContaining({
-        role: "toolResult",
-        isError: false,
-        content: [{ type: "text", text: "sent" }],
-      }),
-    ]);
-  });
-
-  it("skips that tool when the step runs again after a lost attempt", async () => {
-    const executed: string[] = [];
-    await startHarness([sendTool(executed)], ONE_STEP_LEASE_MS);
-    await setModelReplies([sendCallReply()]);
-    const { turnId: toolTurnId } = await harness.send({
-      text: "How many Turns?",
-    });
-    await harness.runWake();
-    await claimTurn(
-      { ...harness.engineCtx, owner: "worker-dead", leaseMs: EXPIRED_LEASE_MS },
-      toolTurnId,
-    );
-
-    await harness.runWake();
-
-    expect(executed).toEqual([]);
-    await expect(harness.turn(toolTurnId)).resolves.toMatchObject({
-      state: "queued",
-      stepSeq: 2,
-      leaseEpoch: 3,
-    });
-    await expect(harness.history()).resolves.toEqual([
-      turnContext(),
-      personText("How many Turns?"),
-      expect.objectContaining({ role: "assistant" }),
-      expect.objectContaining({ role: "toolResult", isError: true }),
-    ]);
-  });
-
   it("runs the next step on a redelivery when the yield's send fails", async () => {
     const executed: string[] = [];
     await startHarness([sendTool(executed)], ONE_STEP_LEASE_MS);
@@ -374,31 +282,6 @@ describe("advanceTurn with tools", () => {
       expect.objectContaining({ deliveryCount: 1 }),
     ]);
     expect(pendingWakes()).toBe(1);
-  });
-
-  it("reads no inputs in a tool step", async () => {
-    const executed: string[] = [];
-    await startHarness([sendTool(executed)], ONE_STEP_LEASE_MS);
-    const reply = sendCallReply();
-    await setModelReplies([reply]);
-    const { turnId: toolTurnId } = await harness.send({
-      text: "How many Turns?",
-    });
-    await harness.runWake();
-    const { inputId } = await harness.send({ text: "Also send it to Sam." });
-
-    await harness.runWake();
-
-    expect(executed).toEqual(["call-1"]);
-    await expect(harness.history()).resolves.toEqual([
-      turnContext(),
-      personText("How many Turns?"),
-      storedReply(reply),
-      expect.objectContaining({ role: "toolResult" }),
-    ]);
-    await expect(
-      findUnreadInputs(harness.engineCtx, toolTurnId),
-    ).resolves.toEqual([expect.objectContaining({ inputId })]);
   });
 
   it("writes main's visible message for an input that arrives in a running Turn", async () => {

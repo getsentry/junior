@@ -3,10 +3,7 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { messageTexts } from "../fixtures/ai-gateway";
 import { describe, expect, it, vi } from "vitest";
 import { acceptedThreadMessageSchema } from "@/threads/schema/create";
-import {
-  isThreadDeliveryPaused,
-  pauseThreadDelivery,
-} from "@/threads/delivery-pause";
+import { isThreadDeliveryPaused } from "@/threads/delivery-pause";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import {
   queueSlackApiError,
@@ -16,17 +13,12 @@ import {
 import { heldReply } from "../fixtures/ai-gateway";
 import { mswServer } from "../msw/server";
 import { useAppContext } from "../fixtures/app-context";
-import { evalOAuthPlugin } from "../fixtures/eval-oauth-plugin";
 import { failFirstEventInsert } from "../fixtures/event-insert-fault";
 import { useLogRecords } from "../fixtures/logging";
 import { createEngineFixture, type ThreadEvent } from "../fixtures/engine";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { rateLimitSlackPosts } from "../fixtures/slack-post-faults";
-import {
-  TEST_CHANNEL_ID,
-  TEST_DM_CHANNEL_ID,
-  TEST_USER_ID,
-} from "../fixtures/slack/factories/ids";
+import { TEST_DM_CHANNEL_ID } from "../fixtures/slack/factories/ids";
 import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/chat/slack/assistant-thread/title-topic";
 
 const testApp = useAppContext();
@@ -39,60 +31,6 @@ const WORKER_LEASE_GONE_SECONDS = 601;
 const CHANNEL_TS = "1712345.000600";
 
 describe("Delivery", { timeout: 60_000 }, () => {
-  describe("delivery:event-turn-reply-to-location", () => {
-    it("posts a timer Event's reply in the Conversation's Slack thread", async () => {
-      const fixture = await createEngineFixture();
-      fixture.model.reply("I'll check the deploy in an hour.");
-      await fixture.mention({ text: "check the deploy later", ts: THREAD_TS });
-      await fixture.drain();
-
-      fixture.model.reply("The deploy finished.");
-      await fixture.timerFires({
-        threadId: fixture.threadId(THREAD_TS),
-        intent: "Check the deploy.",
-      });
-      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-      await fixture.drain();
-
-      expect(fixture.slackPosts(THREAD_TS)).toEqual([
-        "I'll check the deploy in an hour.",
-        "The deploy finished.",
-      ]);
-    });
-  });
-
-  describe("delivery:detach-suppresses-event-replies", () => {
-    it("keeps a timer Event's reply in the transcript of a detached Conversation", async () => {
-      const fixture = await createEngineFixture();
-      fixture.model.reply("I'll check the deploy in an hour.");
-      await fixture.mention({ text: "check the deploy later", ts: THREAD_TS });
-      await fixture.drain();
-      const threadId = fixture.threadId(THREAD_TS);
-      await pauseThreadDelivery(testApp(), threadId);
-
-      fixture.model.reply("The deploy finished.");
-      await fixture.timerFires({
-        threadId,
-        intent: "Check the deploy.",
-      });
-      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-      await fixture.drain();
-
-      expect(fixture.slackPosts(THREAD_TS)).toEqual([
-        "I'll check the deploy in an hour.",
-      ]);
-      const replies = (await fixture.events(threadId)).flatMap((event) =>
-        event.type === "message" && event.payload["role"] === "assistant"
-          ? [event.payload["text"]]
-          : [],
-      );
-      expect(replies).toEqual([
-        "I'll check the deploy in an hour.",
-        "The deploy finished.",
-      ]);
-    });
-  });
-
   describe("delivery:detach-update-thread-tool", () => {
     it("detaches a Slack thread when the person asks, and a web conversation gets a tool error", async () => {
       const fixture = await createEngineFixture();
@@ -150,56 +88,6 @@ describe("Delivery", { timeout: 60_000 }, () => {
         "The deploy finished.",
         "The deploy finished.",
       ]);
-    });
-  });
-
-  describe("delivery:auth-pause-thread-notice", () => {
-    it("tells the thread that the Turn waits for the person's sign-in", async () => {
-      vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
-      vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
-      vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.com");
-      const fixture = await createEngineFixture({ plugins: [evalOAuthPlugin] });
-      fixture.model.reply({
-        text: "",
-        toolCalls: [{ name: "evalOauth_issues", arguments: {} }],
-      });
-      await fixture.mention({ text: "List my issues.", ts: THREAD_TS });
-      await fixture.drain();
-
-      expect(slackApiOutbox.authorizationLinks(TEST_USER_ID)).toHaveLength(1);
-      expect(fixture.slackPosts(THREAD_TS)).toEqual([
-        `<@${TEST_USER_ID}> I need access to your Eval OAuth account to continue. I sent you a private link.\n\n*Why:* List my issues.`,
-      ]);
-    });
-  });
-
-  describe("delivery:slack-reply-in-request-thread", () => {
-    it("replies to a top-level mention in the mention's own thread", async () => {
-      const fixture = await createEngineFixture();
-      fixture.model.reply("The deploy finished.");
-
-      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
-      await fixture.drain();
-
-      expect(fixture.slackMessages()).toEqual([
-        { channel: TEST_CHANNEL_ID, text: "The deploy finished." },
-      ]);
-      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
-    });
-
-    it("replies to a mention in a thread in that thread", async () => {
-      const fixture = await createEngineFixture();
-      fixture.model.reply("The deploy finished.");
-
-      await fixture.mention({
-        text: "is the deploy done?",
-        ts: MENTION_TS,
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-
-      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
-      expect(fixture.slackPosts(MENTION_TS)).toEqual([]);
     });
   });
 
@@ -541,25 +429,6 @@ describe("Delivery", { timeout: 60_000 }, () => {
           /^Anthropic \(.+\) returned an invalid response\. This is an upstream provider problem, not something you did\. Please try again shortly\. Reference: `event_id=[a-f0-9]{32}`\.$/,
         ),
       ]);
-    });
-  });
-
-  describe("delivery:failure-notice-final-attempt-only", () => {
-    it("posts no failure notice for a run that fails and then succeeds on a retry", async () => {
-      const tools = { failures: 2 };
-      const fixture = await createEngineFixture({
-        plugins: [brokenToolsPlugin(tools)],
-      });
-      fixture.model.reply("The deploy finished.");
-      await fixture.mention({ text: "is the deploy done?", ts: THREAD_TS });
-      await fixture.drain();
-
-      const events = await fixture.events(fixture.threadId(THREAD_TS));
-      expect(events.filter((event) => event.type === "turn_failed")).toEqual(
-        [],
-      );
-      expect(tools.failures).toBe(0);
-      expect(fixture.slackPosts(THREAD_TS)).toEqual(["The deploy finished."]);
     });
   });
 

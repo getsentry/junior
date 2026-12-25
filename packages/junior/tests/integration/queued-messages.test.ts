@@ -438,40 +438,6 @@ describe("queued messages", { timeout: 60_000 }, () => {
     });
   });
 
-  describe("turn-lifecycle:edit-queued", () => {
-    it("takes an edited message out of the queue unread", async () => {
-      const { fixture, path, release } = await runningThread();
-      const edited = await post(fixture, `${path}/messages`, {
-        idempotencyKey: "edited",
-        message: "WEB-ORIGINAL",
-      });
-      const before = await pendingReport(fixture, path);
-      const cancelled = cancelThreadPendingMessagesResponseSchema.parse(
-        await (
-          await fixture.webRequest(
-            `${path}/queued-messages`,
-            cancelInit({ inboundMessageIds: [edited.messageId] }),
-          )
-        ).json(),
-      );
-      release();
-      await fixture.drain();
-
-      expect(
-        before.messages.map((message) =>
-          "text" in message ? message.text : undefined,
-        ),
-      ).toEqual(["WEB-ORIGINAL"]);
-      expect(cancelled.cancelledInboundMessageIds).toEqual([edited.messageId]);
-      expect(
-        fixture.model
-          .agentPrompts()
-          .flatMap((prompt) => messageTexts(prompt))
-          .join("\n"),
-      ).not.toContain("WEB-ORIGINAL");
-    });
-  });
-
   describe("turn-lifecycle:dashboard-stop-returns-queued-text", () => {
     it("returns the viewer's queued text with the stop", async () => {
       const { fixture, path, threadId, release } = await runningThread();

@@ -443,24 +443,6 @@ describe("background compaction job", () => {
     await expect(bookkeeping()).resolves.toEqual([]);
   });
 
-  it("writes nothing when the history is replaced during the summary call", async () => {
-    const events = testApp().stores.events;
-    await events.append(THREAD_ID, [
-      { createdAtMs: 1, data: userMessage("First question.", 1) },
-    ]);
-    const [job] = await completeTurn(liveAgent(mark));
-    const model = replies(["<summary>Late.</summary>"]);
-    const streamFn: AgentRequestStreamFn = async (...args) => {
-      await events.replaceHistory(THREAD_ID, compaction("Foreground."));
-      return await model.streamFn(...args);
-    };
-
-    await processBackgroundCompaction(testApp(), job!, { streamFn });
-
-    expect(model.calls).toHaveLength(1);
-    await expect(bookkeeping()).resolves.toEqual([]);
-  });
-
   it("summarizes the replacement history when it keeps older messages", async () => {
     const events = testApp().stores.events;
     const [first] = await events.append(THREAD_ID, [

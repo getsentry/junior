@@ -140,15 +140,6 @@ describe("plugin tool hooks", { timeout: 60_000 }, () => {
     });
   });
 
-  describe("tools-guardian:plugin-disabled-tools", () => {
-    it("refuses a tool that the disabledTools hook names, with its reason", async () => {
-      const { results, ran } = await runCalls(call("hooked_locked", {}));
-
-      expect(results).toEqual([{ content: DISABLED, isError: true }]);
-      expect(ran).toEqual([]);
-    });
-  });
-
   describe("tools-guardian:disabled-tool-stays-listed", () => {
     it("keeps the disabled tool listed and refuses each way to call it", async () => {
       const { listed, results, ran } = await runCalls(

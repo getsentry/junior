@@ -118,11 +118,16 @@ describe("tool results", { timeout: 60_000 }, () => {
   describe("tools-guardian:web-fetch-public-only", () => {
     it("refuses a private address and a non-http scheme", async () => {
       const { results } = await runCalls(
+        call("webFetch", { url: "http://localhost:8080/admin" }),
         call("webFetch", { url: "http://127.0.0.1:8080/admin" }),
         call("webFetch", { url: "file:///etc/passwd" }),
       );
 
       expect(results).toEqual([
+        {
+          content: "Local/private hostnames are blocked. Use a public URL.",
+          isError: true,
+        },
         {
           content: "Private IPv4 addresses are blocked. Use a public URL.",
           isError: true,
