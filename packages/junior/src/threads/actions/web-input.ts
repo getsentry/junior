@@ -2,6 +2,8 @@ import type { ThreadsContext } from "@/threads/context";
 import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { MessageAttachment } from "@/chat/attachments/input";
+import { checkExclusiveInput } from "@/core/turn/inbox";
+import { storeAttachments } from "@/chat/attachments/store";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
   recordAttachmentUploads,
@@ -59,6 +61,7 @@ export interface AppendWebMessageInput {
   threadId: string;
   delivery?: InboundMessageDelivery | undefined;
   message: string;
+  files?: { data: Buffer; filename: string; mimeType: string }[] | undefined;
   uploads?: VerifiedAttachmentUpload[] | undefined;
   idempotencyKey: string;
   reviewItemChange?: AgentInput["reviewItemChange"];
@@ -300,7 +303,12 @@ export async function appendAndEnqueueWebMessage(
   options: EnqueueOptions & { exclusive?: boolean },
 ): Promise<WebMessageResult> {
   const text = input.message.trim();
-  if (!text && !input.uploads?.length && !input.artifactComments) {
+  if (
+    !text &&
+    !input.uploads?.length &&
+    !input.files?.length &&
+    !input.artifactComments
+  ) {
     throw new Error("Web Message must not be empty");
   }
   if (!input.actor.email) {
@@ -334,6 +342,34 @@ export async function appendAndEnqueueWebMessage(
       storage: options.attachmentStorage,
       uploads: input.uploads,
     });
+  }
+  if (input.files?.length) {
+    if (
+      options.exclusive &&
+      (await checkExclusiveInput(
+        { executor: app.sql },
+        { threadId: input.threadId, idempotencyKey: messageId },
+      )) === "active"
+    ) {
+      return { threadId: input.threadId, messageId, status: "active" };
+    }
+    const storage = options.attachmentStorage;
+    if (!storage) throw new Error("Attachment storage is unavailable.");
+    const stored = await storeAttachments({
+      threadId: input.threadId,
+      db: app.sql,
+      files: input.files,
+      nowMs,
+      storage,
+    });
+    attachments.push(
+      ...input.files.map((file, index) => ({
+        id: stored[index]!.id,
+        filename: file.filename,
+        contentType: file.mimeType,
+        bytes: file.data.byteLength,
+      })),
+    );
   }
   const enqueue = options.exclusive
     ? appendAndEnqueueExclusiveInboundMessage

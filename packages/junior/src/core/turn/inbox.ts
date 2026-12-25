@@ -158,6 +158,15 @@ export async function findOpenInputKeys(
   return rows.map((row) => row.idempotencyKey);
 }
 
+export async function checkExclusiveInput(
+  { executor }: Pick<EngineContext, "executor">,
+  args: { threadId: string; idempotencyKey: string },
+): Promise<"free" | "duplicate" | "active"> {
+  if (await hasInput({ executor }, args)) return "duplicate";
+  const open = await findOpenInputKeys({ executor }, args.threadId);
+  return open.length > 0 ? "active" : "free";
+}
+
 export async function findUnplacedThreads(
   { executor }: Pick<EngineContext, "executor">,
   { staleMs, limit }: { staleMs: number; limit: number },

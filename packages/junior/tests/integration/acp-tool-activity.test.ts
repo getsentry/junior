@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { createAcpThreads } from "@/api/acp/threads";
 import { createEngineContext } from "@/turn-steps/engine-context";
+import { requestAttachmentDeletion } from "@/chat/attachments/store";
 import {
   ACP_TEST_URL,
   initializeAndAuthenticate,
@@ -17,6 +18,8 @@ import { createWaitUntilCollector } from "../fixtures/wait-until";
 
 const testApp = useAppContext();
 const ORIGIN = new URL(ACP_TEST_URL).origin;
+const DOT_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const newSession = { cwd: "/", mcpServers: [] };
 
 async function acpFixture() {
@@ -302,5 +305,88 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
     await expect(replayPrompt(sessionId, nextTurn)).resolves.toEqual(
       nextUpdates,
     );
+  });
+
+  it("gives the model the images of a prompt and sends them back on load", async () => {
+    const { client, fixture, updates } = await acpFixture();
+    const reply = heldReply("IMAGE-DONE");
+    const imageOnlyReply = heldReply("IMAGE-ONLY-DONE");
+    fixture.model.reply(reply, imageOnlyReply);
+    const run = withAcpClient(testApp(), {
+      ...client,
+      run: async (context) => {
+        const sessionId = await openSession(context);
+        await context.request(acp.methods.agent.session.prompt, {
+          sessionId,
+          prompt: [
+            { type: "text", text: "Read this." },
+            { type: "image", data: DOT_PNG, mimeType: "image/jpeg" },
+          ],
+        });
+        await context.request(acp.methods.agent.session.prompt, {
+          sessionId,
+          prompt: [
+            { type: "text", text: "" },
+            { type: "image", data: DOT_PNG, mimeType: "image/png" },
+          ],
+        });
+        const load = async (count: number) => {
+          updates.length = 0;
+          await context.request(acp.methods.agent.session.load, {
+            ...newSession,
+            sessionId,
+          });
+          await vi.waitFor(() => expect(updates).toHaveLength(count));
+          return [...updates];
+        };
+        const stored = await load(5);
+        const storageDown = vi
+          .spyOn(fixture.attachmentStorage, "get")
+          .mockRejectedValue(new Error("Storage is down"));
+        const unreadable = await load(5);
+        storageDown.mockRestore();
+        await requestAttachmentDeletion(testApp().sql, [sessionId], Date.now());
+        return { expired: await load(5), sessionId, stored, unreadable };
+      },
+    });
+    await reply.requested;
+    reply.release();
+    await imageOnlyReply.requested;
+    imageOnlyReply.release();
+    await fixture.drain();
+    const { expired, sessionId, stored, unreadable } = await run;
+
+    expect(JSON.stringify(fixture.model.agentPrompts())).toContain(
+      `"media_type":"image/png","data":"${DOT_PNG}"`,
+    );
+    const image = {
+      sessionUpdate: "user_message_chunk",
+      content: { type: "image", data: DOT_PNG, mimeType: "image/png" },
+    };
+    expect(stored).toMatchObject([
+      {
+        sessionUpdate: "user_message_chunk",
+        content: { type: "text", text: "Read this." },
+      },
+      image,
+      { content: { text: "IMAGE-DONE" } },
+      image,
+      { content: { text: "IMAGE-ONLY-DONE" } },
+    ]);
+    expect(unreadable).toEqual(expired);
+    const link = {
+      content: {
+        text: expect.stringContaining(
+          `\n\n[image-1.png](${ORIGIN}/api/threads/${encodeURIComponent(sessionId)}/attachments/`,
+        ),
+      },
+    };
+    expect(expired).toMatchObject([
+      { content: { text: "Read this." } },
+      link,
+      { content: { text: "IMAGE-DONE" } },
+      link,
+      { content: { text: "IMAGE-ONLY-DONE" } },
+    ]);
   });
 });

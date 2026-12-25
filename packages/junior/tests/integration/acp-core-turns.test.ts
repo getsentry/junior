@@ -84,6 +84,7 @@ describe("ACP prompts on the core Turn engine", () => {
     const user = await signedInViewer(configured, actor.email);
     await threads.reserve({ threadId, user });
     const prompt = await threads.prompt({
+      images: [],
       threadId,
       idempotencyKey: "core-prompt",
       text: "Check the deploy.",
@@ -280,6 +281,7 @@ describe("ACP prompts on the core Turn engine", () => {
     const user = await signedInViewer(configured, actor.email);
     await threads.reserve({ threadId, user });
     const prompt = await threads.prompt({
+      images: [],
       threadId,
       idempotencyKey: "core-prompt-stopped",
       text: "Check the deploy.",
@@ -323,6 +325,7 @@ describe("ACP prompts on the core Turn engine", () => {
     const user = await signedInViewer(configured, actor.email);
     await threads.reserve({ threadId, user });
     const prompt = await threads.prompt({
+      images: [],
       threadId,
       idempotencyKey: "core-prompt-queued",
       text: "Check the deploy.",
