@@ -203,4 +203,14 @@ describeEval("Tool Search", toolSearchEvals, (it) => {
       expected: "tool:createAutomation",
     });
   });
+
+  it("when the query reopens an issue by its reference, it picks the issue tool", async ({
+    run,
+  }) => {
+    await run({
+      query: "reopen acme/api#77, it broke again",
+      source: null,
+      expected: "tool:github_updateIssue",
+    });
+  });
 });
