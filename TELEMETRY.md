@@ -328,9 +328,10 @@ sort=-timestamp
 
 `app.tool_search.rerank.outcome` says how a `searchTools` query was answered:
 
-- `picked`: the decision model chose a tool.
-- `none`: the model said that no tool fits. The closest tools were returned with
-  a note that says so.
+- `picked`: the decision model gave the tools together more than half of the
+  probability.
+- `none`: the model gave "none" at least half of the probability. The closest
+  tools were returned with a note that says so.
 - `fallback`: the model call failed, so the keyword ranking was returned.
   `tool_search.rerank.failed` has the reason. A prompt over the model's token
   limit gives `error.type:invalid_request`.

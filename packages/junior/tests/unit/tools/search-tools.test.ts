@@ -676,6 +676,27 @@ describe("searchTools", () => {
     expect(result.note).toContain("the closest");
   });
 
+  it("has no note when none is the likeliest answer but the tools together are likelier", async () => {
+    model.decide(
+      toolAnswer(mixedCatalog(), "github", {
+        github_updateIssue: 0.25,
+        github_createIssue: 0.35,
+        none: 0.4,
+      }),
+    );
+    const result = await createSearchToolsTool(
+      testApp(),
+      toolPool(mixedCatalog()),
+      NO_COST,
+    ).execute!({ query: "file a ticket", source: "github" }, {});
+
+    expect(labels(result.results)).toEqual([
+      "github_createIssue",
+      "github_updateIssue",
+    ]);
+    expect(result.note).toBeUndefined();
+  });
+
   it("returns the picked tool and at most 2 other likely tools", async () => {
     const found = async (answer: Record<string, number>) => {
       model.decide(toolAnswer(mixedCatalog(), null, answer));
