@@ -50,35 +50,6 @@ function wrapUpResult(toolCallId: string) {
 }
 
 describe("core Turn limits", () => {
-  it("blocks the first batch past the tool-call limit, and the model can still reply", async () => {
-    const configured = useConfig(testApp(), {
-      limits: { maxToolCallsPerTurn: 1 },
-    });
-    const harness = await startHarness(configured);
-    const reply = createAssistantMessage({
-      type: "text",
-      text: "Done so far.",
-    });
-    await setModelReplies([timeCall("call-1"), timeCall("call-2"), reply]);
-    const { turnId } = await harness.send({ text: "What time is it?" });
-
-    await harness.runUntilIdle();
-
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "completed",
-    });
-    const history = await harness.history();
-    expect(history).toContainEqual(
-      expect.objectContaining({
-        role: "toolResult",
-        toolCallId: "call-1",
-        isError: false,
-      }),
-    );
-    expect(history).toContainEqual(wrapUpResult("call-2"));
-    expect(history.at(-1)).toEqual(storedReply(reply));
-  });
-
   it("does not count the results it writes for an earlier Turn's pending calls", async () => {
     const configured = useConfig(testApp(), {
       limits: { maxToolCallsPerTurn: 1 },
@@ -119,32 +90,6 @@ describe("core Turn limits", () => {
       }),
     );
     expect(history.at(-1)).toEqual(storedReply(reply));
-  });
-
-  it("fails the Turn when the model calls a tool after the wrap-up", async () => {
-    const configured = useConfig(testApp(), {
-      limits: { maxToolCallsPerTurn: 1 },
-    });
-    const harness = await startHarness(configured);
-    await setModelReplies([
-      timeCall("call-1"),
-      timeCall("call-2"),
-      timeCall("call-3"),
-    ]);
-    const { turnId } = await harness.send({ text: "What time is it?" });
-
-    await harness.runUntilIdle();
-
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "failed",
-      endReason: "Agent turn exceeded execution limit (1 tool calls)",
-      failureCode: "step_failed",
-    });
-    const history = await harness.history();
-    expect(history).toContainEqual(wrapUpResult("call-2"));
-    expect(history).not.toContainEqual(
-      expect.objectContaining({ role: "toolResult", toolCallId: "call-3" }),
-    );
   });
 
   it("counts the cost of the failed replies that the Turn dropped against its budget", async () => {

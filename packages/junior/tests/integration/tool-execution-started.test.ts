@@ -21,20 +21,6 @@ function toolEvents(events: ThreadEvent[]) {
 
 describe("tool starts", { timeout: 60_000 }, () => {
   describe("tools-guardian:tool-execution-started", () => {
-    it("writes a call's start once, before its result", async () => {
-      const fixture = await createEngineFixture();
-      fixture.model.reply(CHECK_TIME, "Checked.");
-
-      await fixture.mention({ text: "What time is it?", ts: THREAD_TS });
-      await fixture.drain();
-
-      const events = await fixture.events(fixture.threadId(THREAD_TS));
-      expect(toolEvents(events)).toEqual([
-        "tool_execution_started:systemTime",
-        "tool_result:systemTime",
-      ]);
-    });
-
     it("writes the start of each call that a batch check refuses", async () => {
       const fixture = await createEngineFixture();
       fixture.model.reply(

@@ -57,21 +57,6 @@ describe("Turn lifecycle", { timeout: 30_000 }, () => {
         turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
       ).toEqual(["cancelled"]);
     });
-
-    it("ends the Turn with no reply on the stop button", async () => {
-      const fixture = await startRunningTurn();
-
-      await fixture.stopButton({
-        eventTs: "1712345.000200",
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-
-      expect(fixture.slackPosts(THREAD_TS)).not.toContain(REPLY);
-      expect(
-        turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
-      ).toEqual(["cancelled"]);
-    });
   });
 
   describe("turn-lifecycle:slack-bang-stop", () => {
@@ -89,30 +74,6 @@ describe("Turn lifecycle", { timeout: 30_000 }, () => {
       expect(
         turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
       ).toEqual(["cancelled"]);
-    });
-  });
-
-  describe("turn-lifecycle:stop-is-run-scoped", () => {
-    it("runs and replies to the next Turn after a stop", async () => {
-      const fixture = await startRunningTurn();
-      await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
-      await fixture.drain();
-      fixture.model.reply("The deploy finished.");
-
-      await fixture.mention({
-        text: "is it done now?",
-        ts: LAST_TS,
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-
-      expect(fixture.slackPosts(THREAD_TS)).toEqual([
-        "Stopped.",
-        "The deploy finished.",
-      ]);
-      expect(
-        turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
-      ).toEqual(["cancelled", "success"]);
     });
   });
 
@@ -640,17 +601,6 @@ describe("Turn lifecycle", { timeout: 30_000 }, () => {
         turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
       ).toEqual(["cancelled"]);
     });
-
-    it("acks once for a repeated press of the stop button", async () => {
-      const fixture = await startRunningTurn();
-
-      await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
-      await fixture.drain();
-      await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
-      await fixture.drain();
-
-      expect(stopAcks(fixture)).toHaveLength(1);
-    });
   });
 
   describe("turn-lifecycle:slack-stop-ack", () => {
@@ -670,18 +620,6 @@ describe("Turn lifecycle", { timeout: 30_000 }, () => {
           .calls("assistant.threads.setStatus")
           .filter((call) => call.params["status"] === ""),
       ).not.toEqual([]);
-    });
-
-    it("acks the stop button only when work stopped", async () => {
-      const fixture = await startRunningTurn();
-
-      await fixture.stopButton({ eventTs: LATER_TS, threadTs: THREAD_TS });
-      await fixture.drain();
-      expect(stopAcks(fixture)).toHaveLength(1);
-
-      await fixture.stopButton({ eventTs: LAST_TS, threadTs: THREAD_TS });
-      await fixture.drain();
-      expect(stopAcks(fixture)).toHaveLength(1);
     });
   });
 

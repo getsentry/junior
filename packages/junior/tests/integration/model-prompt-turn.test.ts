@@ -92,6 +92,10 @@ describe("Model prompt", { timeout: 30_000 }, () => {
       await fixture.drain();
 
       expect(fixture.model.agentRequests()).toBe(3);
+      const events = await fixture.events(fixture.threadId(THREAD_TS));
+      expect(
+        events.filter((event) => event.type === "tool_result"),
+      ).toHaveLength(2);
       const posts = fixture.slackPosts(THREAD_TS);
       expect(posts).toHaveLength(1);
       expect(posts[0]).toMatch(

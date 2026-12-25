@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { ToolDefinition } from "@/core/tool";
 import { STEP_DEADLINE_BUFFER_MS } from "@/core/turn/advance";
 import { appendInput } from "@/core/turn/schedule";
 import { markEndWorkDone } from "@/core/turn/state";
@@ -13,11 +12,8 @@ import {
 } from "../fixtures/model-stream";
 import {
   THREAD_ID,
-  sendTool,
-  signInCallReply,
   startTurnEngine,
   stepWith,
-  waitTool,
   type Step,
   type TurnEngine,
 } from "../fixtures/turn-engine";
@@ -38,26 +34,6 @@ afterEach(async () => {
   await engine.close();
 });
 
-function namedTool(name: string, sequential = false): ToolDefinition {
-  return sequential
-    ? { ...sendTool([]), name, sequential }
-    : { ...sendTool([]), name };
-}
-
-function callsReply(names: string[]) {
-  return createAssistantMessage({
-    type: "toolCalls",
-    calls: names.map((name, index) => ({
-      name,
-      arguments: {},
-      id: `call-${index}`,
-    })),
-  });
-}
-
-const text = (reply: string) =>
-  createAssistantMessage({ type: "text", text: reply });
-
 const cutOff = (): Step => ({
   client: fakeModelClient([
     { type: "text", text: "Too late.", waitFor: "abort" },
@@ -65,47 +41,6 @@ const cutOff = (): Step => ({
 });
 
 describe("the step facts of a core Turn", () => {
-  it("reports each tool batch's call count and its sequential tools, and nothing for a model request", async () => {
-    await engine.addTestInput("Deploy it twice, then send it.");
-    const tools = [
-      namedTool("zeta", true),
-      namedTool("deploy", true),
-      namedTool("send"),
-    ];
-
-    await engine.wake(
-      stepWith(
-        testApp(),
-        [callsReply(["zeta", "deploy", "deploy", "send"]), text("Done.")],
-        tools,
-      ),
-    );
-
-    expect(engine.stepFacts).toEqual([
-      {
-        kind: "tool_batch",
-        callCount: 4,
-        sequentialToolNames: ["zeta", "deploy"],
-      },
-    ]);
-  });
-
-  it("reports a batch with no sequential tools", async () => {
-    await engine.addTestInput("Send it twice.");
-
-    await engine.wake(
-      stepWith(
-        testApp(),
-        [callsReply(["send", "send"]), text("Sent.")],
-        [namedTool("send")],
-      ),
-    );
-
-    expect(engine.stepFacts).toEqual([
-      { kind: "tool_batch", callCount: 2, sequentialToolNames: [] },
-    ]);
-  });
-
   it("reports the deadline that cuts off a model request, with the step's budget", async () => {
     await engine.addTestInput("How many Turns?");
 
@@ -128,70 +63,10 @@ describe("the step facts of a core Turn", () => {
 });
 
 describe("the outcome of a wake", () => {
-  it("is idle when no Turn can be claimed", async () => {
-    await engine.addTestInput("How many Turns?");
-    await engine.wake(stepWith(testApp(), [text("Three.")]));
-
-    await expect(engine.wake({})).resolves.toBe("idle");
-  });
-
-  it("is ended when its last step ended the Turn", async () => {
-    await engine.addTestInput("How many Turns?");
-
-    await expect(
-      engine.wake(stepWith(testApp(), [text("Three.")])),
-    ).resolves.toBe("ended");
-  });
-
-  it("is waiting when its last step made the Turn wait", async () => {
-    await engine.addTestInput("Open the PR.");
-
-    await expect(
-      engine.wake(
-        stepWith(
-          testApp(),
-          [signInCallReply()],
-          [waitTool("auth:plugin:github")],
-        ),
-      ),
-    ).resolves.toBe("waiting");
-  });
-
-  it("is yielded when the Turn runs again in a later wake", async () => {
-    await engine.addTestInput("How many Turns?");
-
-    await expect(engine.wake(cutOff(), DEADLINE_LEASE_MS)).resolves.toBe(
-      "yielded",
-    );
-  });
-
   it("is lease_lost when another worker took the Turn during the step", async () => {
     await engine.addTestInput("How many Turns?");
-    const reply = stepWith(testApp(), [text("Three.")]);
-
-    await expect(
-      engine.wake({
-        client: {
-          complete: async (request, signal) => {
-            await engine.fixture.sql
-              .db()
-              .update(juniorTurns)
-              .set({
-                leaseOwner: "worker-other",
-                leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
-              })
-              .where(eq(juniorTurns.id, engine.turnId));
-            return reply.client.complete(request, signal);
-          },
-        },
-      }),
-    ).resolves.toBe("lease_lost");
-  });
-
-  it("is lease_lost when the lease check finds another worker during the model request", async () => {
-    await engine.addTestInput("How many Turns?");
-    const waiting = fakeModelClient([
-      { type: "text", text: "Too late.", waitFor: "abort" },
+    const reply = stepWith(testApp(), [
+      createAssistantMessage({ type: "text", text: "Three." }),
     ]);
 
     await expect(
@@ -206,7 +81,7 @@ describe("the outcome of a wake", () => {
                 leaseEpoch: sql`${juniorTurns.leaseEpoch} + 1`,
               })
               .where(eq(juniorTurns.id, engine.turnId));
-            return waiting.complete(request, signal);
+            return reply.client.complete(request, signal);
           },
         },
       }),

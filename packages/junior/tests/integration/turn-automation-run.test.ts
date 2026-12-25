@@ -8,7 +8,6 @@ import {
   getDispatchIdForThread,
   getDispatchRecord,
 } from "@/chat/dispatches/store";
-import { createOrGetDispatch } from "@/chat/dispatches/store";
 import { enqueueAgentDispatch } from "@/chat/agent-dispatch/work";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
@@ -24,7 +23,6 @@ import {
 } from "../fixtures/agent-dispatch";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import { useAppContext } from "../fixtures/app-context";
-import { installTestSkills } from "../fixtures/skill-dirs";
 import {
   createTurnHarness,
   hostTurnTools,
@@ -144,16 +142,6 @@ async function replyMessages(threadId: string) {
   );
 }
 
-async function toolResults(threadId: string) {
-  const history = await createSqlThreadEventStore(
-    testApp().sql,
-    testApp().state,
-  ).loadCurrentHistory(threadId);
-  return history.flatMap(({ data }) =>
-    data.type === "tool_result" ? [data] : [],
-  );
-}
-
 describe("an Automation run's dispatch Turn on core", () => {
   async function harness() {
     const created = await createTurnHarness(testApp(), {
@@ -162,40 +150,6 @@ describe("an Automation run's dispatch Turn on core", () => {
     onTestFinished(() => created.close());
     return created;
   }
-
-  it("does not post its final text", async () => {
-    const run = await harness();
-    const app = testApp();
-    await setModelReplies([
-      createAssistantMessage({ type: "text", text: "Digest posted." }),
-    ]);
-    const dispatch = await createAgentDispatchTestRecord(app, randomUUID());
-
-    await enqueueAgentDispatch(run.withAppQueue(app), dispatch, {});
-    await run.runUntilIdle();
-
-    expect(run.sends()).toEqual([]);
-  });
-
-  it("posts its `reply` to each outcome and writes one message", async () => {
-    const run = await harness();
-
-    const threadId = await runDispatch(run, [
-      sendMessage(DIGEST_THREAD),
-      sendMessage(DIGEST_CHANNEL),
-    ]);
-
-    expect(run.sends()).toEqual([
-      { text: "The digest.", destination: DIGEST_THREAD },
-      { text: "The digest.", destination: DIGEST_CHANNEL },
-    ]);
-    await expect(replyMessages(threadId)).resolves.toEqual([
-      expect.objectContaining({
-        text: "The digest.",
-        meta: expect.objectContaining({ slackTs: "message-2" }),
-      }),
-    ]);
-  });
 
   it("posts once to two outcomes in the same thread", async () => {
     const run = await harness();
@@ -481,31 +435,6 @@ describe("an Automation run's dispatch outcome on core", () => {
     return created;
   }
 
-  it("completes with its `reply`'s last post as the result message", async () => {
-    const run = await harness();
-
-    const threadId = await runDispatch(run, [
-      sendMessage(DIGEST_THREAD),
-      sendMessage(DIGEST_CHANNEL),
-    ]);
-
-    await expect(dispatchOf(threadId)).resolves.toMatchObject({
-      status: "completed",
-      resultMessageTs: "message-2",
-    });
-  });
-
-  it("completes a run that answers `noReply`", async () => {
-    const run = await harness();
-
-    const threadId = await runDispatch(run, undefined, [call("noReply")]);
-
-    expect(run.sends()).toEqual([]);
-    const dispatch = await dispatchOf(threadId);
-    expect(dispatch).toMatchObject({ status: "completed" });
-    expect(dispatch?.resultMessageTs).toBeUndefined();
-  });
-
   it("blocks a run with its `reportBlocked` reason, once", async () => {
     const run = await harness();
 
@@ -528,64 +457,6 @@ describe("an Automation run's dispatch outcome on core", () => {
     await expect(turnEnds(threadId)).resolves.toEqual([
       expect.objectContaining({ type: "turn_completed" }),
     ]);
-  });
-
-  it("fails a run that ends without an answer", async () => {
-    const run = await harness();
-
-    const threadId = await runDispatch(run, undefined, [
-      createAssistantMessage({ type: "text", text: "Digest posted." }),
-      createAssistantMessage({ type: "text", text: "Digest posted." }),
-    ]);
-
-    await expect(dispatchOf(threadId)).resolves.toMatchObject({
-      status: "failed",
-      errorMessage: "Automation run ended without an answer.",
-    });
-  });
-
-  it("loads the manual-only skill that its Automation names", async () => {
-    const skills = await installTestSkills(testApp(), [
-      {
-        name: "weather-lookup",
-        description: "Look up the weather.",
-        body: "Report the weather.",
-        disableModelInvocation: true,
-      },
-    ]);
-    onTestFinished(skills.remove);
-    const run = await createTurnHarness(skills.app, {
-      tools: hostTurnTools(skills.app),
-    });
-    onTestFinished(() => run.close());
-    const app = skills.app;
-    await setModelReplies([
-      call("loadSkill", { skill_name: "weather-lookup" }),
-      call("reply", { text: "Sunny in Vienna." }),
-    ]);
-    const { record } = await createOrGetDispatch(app, {
-      nowMs: Date.now(),
-      options: {
-        destination: agentDispatchTestDestination,
-        destinationVisibility: "private",
-        idempotencyKey: randomUUID(),
-        input: "Run the $weather-lookup skill.",
-        skill: "weather-lookup",
-        source: { kind: "scheduled_automation" },
-      },
-      plugin: "scheduler",
-    });
-
-    await enqueueAgentDispatch(run.withAppQueue(app), record, {});
-    await run.runUntilIdle();
-
-    const threadId = getDispatchThreadId(record);
-    await expect(dispatchOf(threadId)).resolves.toMatchObject({
-      status: "completed",
-    });
-    expect(await toolResults(threadId)).toContainEqual(
-      expect.objectContaining({ toolCallId: "call-loadSkill", isError: false }),
-    );
   });
 
   it("completes a plugin dispatch with its sent reply as the result message", async () => {

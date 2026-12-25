@@ -607,7 +607,12 @@ describe("Compaction", { timeout: 60_000 }, () => {
 
       const prompts = fixture.model.agentPrompts().slice(before);
       expect(prompts).toHaveLength(1);
-      expect(textsOf(prompts[0]!)).toContain(SUMMARY);
+      const kept = messageTexts(prompts[0]!).flatMap((text) =>
+        [FIRST_ASK, NEXT_ASK, SUMMARY, LAST_ASK].filter((part) =>
+          text.includes(part),
+        ),
+      );
+      expect(kept).toEqual([FIRST_ASK, NEXT_ASK, SUMMARY, LAST_ASK]);
       expect(textsOf(prompts[0]!)).not.toContain(LOG_LINE);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
       expect(await compactions()).toHaveLength(1);
