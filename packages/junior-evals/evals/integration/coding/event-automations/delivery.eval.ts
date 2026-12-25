@@ -121,34 +121,43 @@ describe("Event automation delivery", () => {
     },
   );
 
-  test("when an event automation cannot work, block it and tell only its creator", async ({
-    app,
-    run,
-  }) => {
-    const destination = slackChannel();
-    await insertEventAutomation(app, {
-      destination,
+  test.for([
+    {
+      work: "get the data for its post",
       task: "Post the number of open tickets in our Zendesk support queue.",
-      trigger: reviewTrigger,
-    });
+    },
+    {
+      work: "check its condition",
+      task: "If the reviewer is on leave today in Workday, post here who covers for them.",
+    },
+  ])(
+    "when an event automation cannot $work, block it and tell only its creator",
+    async ({ task }, { app, run }) => {
+      const destination = slackChannel();
+      await insertEventAutomation(app, {
+        destination,
+        task,
+        trigger: reviewTrigger,
+      });
 
-    const blocked = await run(
-      githubWebhook("pull_request_review", {
-        action: "submitted",
-        pull_request: { number: 691 },
-        repository: { full_name: "getsentry/junior" },
-        review: {
-          body: "Please rename `parseRows` to `readRows` before merging.",
-          state: "changes_requested",
-          user: { login: "reviewer" },
-        },
-      }),
-    );
+      const blocked = await run(
+        githubWebhook("pull_request_review", {
+          action: "submitted",
+          pull_request: { number: 691 },
+          repository: { full_name: "getsentry/junior" },
+          review: {
+            body: "Please rename `parseRows` to `readRows` before merging.",
+            state: "changes_requested",
+            user: { login: "reviewer" },
+          },
+        }),
+      );
 
-    expect(completedToolCalls("reportBlocked", blocked)).toHaveLength(1);
-    expect(blocked.replies).toHaveLength(1);
-    expect(blocked.replies[0]!.text).toContain("is blocked");
-    expect(blocked.replies[0]!.channelId).not.toBe(destination.channelId);
-    expect(blocked.replies[0]!.channelId).toMatch(/^D/);
-  });
+      expect(completedToolCalls("reportBlocked", blocked)).toHaveLength(1);
+      expect(blocked.replies).toHaveLength(1);
+      expect(blocked.replies[0]!.text).toContain("is blocked");
+      expect(blocked.replies[0]!.channelId).not.toBe(destination.channelId);
+      expect(blocked.replies[0]!.channelId).toMatch(/^D/);
+    },
+  );
 });
