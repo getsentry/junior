@@ -406,7 +406,6 @@ export function slackThreadEffects(
   files: string[];
   reactions: string[];
   statuses: string[];
-  threadTitles: string[];
 } {
   const reactions = [
     ...new Set(
@@ -441,10 +440,7 @@ export function slackThreadEffects(
   const statuses = threadCalls("assistant.threads.setStatus").map((captured) =>
     String(captured.params["status"]),
   );
-  const threadTitles = threadCalls("assistant.threads.setTitle").map(
-    (captured) => String(captured.params["title"]),
-  );
-  return { files, reactions, statuses, threadTitles };
+  return { files, reactions, statuses };
 }
 
 export function slackCallReplies(args: {

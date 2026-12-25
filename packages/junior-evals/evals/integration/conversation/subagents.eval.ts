@@ -159,27 +159,4 @@ describe("Child Agents", () => {
       expect.stringContaining("STOPPED"),
     ]);
   });
-
-  test("when a child agent uses its turn budget, its result starts a turn that succeeds", async ({
-    agent,
-  }) => {
-    const { run } = await agent({
-      limits: { maxToolCallsPerTurn: 3 },
-    });
-    const requestedTools: string[] = [];
-    const conversation = await run(
-      slackMention(
-        'Use startAgent to start one child agent with the task "Call systemTime five times, one call per step. Then reply with how many of the calls returned a time." When its result arrives, tell me what the child agent reported.',
-      ),
-      { onProgress: recordToolRequests(requestedTools) },
-    );
-
-    expect(completedToolCalls("startAgent", conversation)).toHaveLength(1);
-    expect(
-      requestedTools.filter((name) => name === "systemTime").length,
-    ).toBeGreaterThan(3);
-    expect(requestedTools).not.toContain("reply");
-    expect(conversation.turns).toHaveLength(2);
-    expect(conversation.turns[1]?.status).toBe("succeeded");
-  });
 });

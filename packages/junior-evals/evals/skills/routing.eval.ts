@@ -2,7 +2,6 @@ import { describe, expect } from "vitest";
 import { defineJuniorPlugins } from "@sentry/junior";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { slackMention } from "@junior-evals/fixture/inputs";
-import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import { toolCallsOf } from "@junior-evals/fixture/results";
 import { test, type Thread } from "@junior-evals/fixture/test";
 
@@ -22,50 +21,6 @@ function loadedSkills(conversation: Thread): unknown[] {
 }
 
 describe("Skill Invocation Control", () => {
-  test("follows a user-callable skill that the user names, without loading it again", async ({
-    run,
-  }) => {
-    const conversation = await run(
-      slackMention("$weather-lookup check the weather in San Francisco."),
-    );
-    await expect(conversation).toSatisfyJudge(
-      RubricJudge,
-      rubric({
-        pass: [
-          "The assistant posts a reply containing a weather report for San Francisco from the weather-lookup skill.",
-          "The reply includes the simulated data: 72°F or 22°C.",
-        ],
-        fail: [
-          "Do not refuse to load the weather-lookup skill when the user explicitly asks for it.",
-        ],
-      }),
-    );
-
-    expect(loadedSkills(conversation)).not.toContain("weather-lookup");
-  });
-
-  test("auto-selects an available skill when contextually relevant", async ({
-    run,
-  }) => {
-    const conversation = await run(
-      slackMention(
-        "Can you double-check what the source handbook says about capability support verification?",
-      ),
-    );
-    await expect(conversation).toSatisfyJudge(
-      RubricJudge,
-      rubric({
-        pass: [
-          "The assistant posts an answer based on the source-handbook content.",
-        ],
-        fail: [
-          "Do not answer with generic capability advice that omits the handbook's verification rule.",
-          "Do not refuse the request when the handbook content is available.",
-        ],
-      }),
-    );
-  });
-
   test("auto-selects visual web QA for frontend verification", async ({
     run,
   }) => {

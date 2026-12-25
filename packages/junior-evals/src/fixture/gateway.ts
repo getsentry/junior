@@ -22,21 +22,13 @@ export function mockGeneratedImage(png: Buffer): void {
 
 let modelRejections: string[] = [];
 
-function rejectNextAgentRequest(message: string): void {
-  modelRejections.push(message);
+export function rejectNextModelRequest(): void {
+  modelRejections.push(
+    "Invalid prompt: your prompt was flagged as potentially violating our usage policy.",
+  );
   onTestFinished(() => {
     modelRejections = [];
   });
-}
-
-export function rejectNextModelRequest(): void {
-  rejectNextAgentRequest(
-    "Invalid prompt: your prompt was flagged as potentially violating our usage policy.",
-  );
-}
-
-export function rejectNextModelRequestAsTooLong(): void {
-  rejectNextAgentRequest("prompt is too long: 213462 tokens > 200000 maximum");
 }
 
 export type GatewayProgress =

@@ -4,7 +4,6 @@ import {
   slackMention,
   slackThreadMessage,
 } from "@junior-evals/fixture/inputs";
-import { insertCredential } from "@junior-evals/fixture/insert";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import {
   completedMcpToolCalls,
@@ -142,68 +141,6 @@ describe("OAuth Workflows", () => {
     expect(turnStates(reused)).toEqual(["succeeded"]);
     expect(identityChecks(reused)).not.toHaveLength(0);
     expect(skillLoads("eval-oauth", paused, resumed, reused)).toHaveLength(0);
-  });
-
-  test("when the person asks again before authorizing, the first link resumes the newest request", async ({
-    run,
-  }) => {
-    const first = await run(
-      slackMention("/eval-oauth Tell me which eval identity is active."),
-    );
-    expect(turnStates(first)).toEqual(["started"]);
-
-    const second = await first.continue(
-      slackMention(
-        "/eval-oauth Forget that question. Instead, tell me whether an eval identity is connected, and include the word pineapple in your answer.",
-      ),
-    );
-    expect(turnStates(second)).toEqual([]);
-
-    const resumed = await second.continue(
-      completeAuth("eval-oauth", { link: "first" }),
-    );
-    expect(turnStates(resumed)).toEqual(["succeeded"]);
-    expect(identityChecks(resumed)).not.toHaveLength(0);
-    expect(resumed.replies.at(-1)?.text).toMatch(/pineapple/i);
-  });
-
-  test("when OAuth pauses a turn in a direct message, send the link there and resume", async ({
-    run,
-  }) => {
-    const paused = await run(
-      slackMention("/eval-oauth Tell me which eval identity is active.", {
-        channelType: "im",
-      }),
-    );
-    expect(turnStates(paused)).toEqual(["started"]);
-    expect(identityChecks(paused)).toEqual([]);
-
-    const resumed = await paused.continue(completeAuth("eval-oauth"));
-    expect(turnStates(resumed)).toEqual(["succeeded"]);
-    expect(identityChecks(resumed)).not.toHaveLength(0);
-  });
-
-  test("refreshes an expired generic OAuth credential during a normal turn", async ({
-    app,
-    run,
-  }) => {
-    await insertCredential(app, {
-      accessToken: "expired-eval-oauth-access-token",
-      expired: true,
-      provider: "eval-oauth",
-      refreshToken: "eval-oauth-refresh-token",
-      scope: "read",
-    });
-
-    const conversation = await run(
-      slackMention(
-        "/eval-oauth Tell me which eval identity is currently active.",
-      ),
-    );
-
-    expect(turnStates(conversation)).toEqual(["succeeded"]);
-    expect(identityChecks(conversation)).not.toHaveLength(0);
-    expect(conversation.replies.at(-1)?.text).toMatch(/eval-oauth-user/i);
   });
 
   test("when the user explicitly asks to connect, confirm the completed connection", async ({

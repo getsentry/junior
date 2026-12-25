@@ -84,7 +84,7 @@ export interface SlackMock {
     message: Omit<SlackThreadMessage, "ts"> & { ts?: string },
   ): string;
   newChannelId(channelType: "channel" | "im"): string;
-  nextTs(afterMs?: number): string;
+  nextTs(): string;
   posts(): SlackPost[];
   registerAuthor(author: SlackAuthor): Required<SlackAuthor>;
   setReplyHook(hook: ((post: SlackPost) => Promise<void>) | undefined): void;
@@ -183,8 +183,8 @@ export function installSlackMock(testName: string): SlackMock {
   let replyHook: ((post: SlackPost) => Promise<void>) | undefined;
   const files = new Map<string, FileInput>();
 
-  const nextTs = (afterMs = 0) => {
-    tsSequence += 1 + afterMs * 1_000;
+  const nextTs = () => {
+    tsSequence += 1;
     const seconds = baseSeconds + Math.floor(tsSequence / 1_000_000);
     const micros = String(tsSequence % 1_000_000).padStart(6, "0");
     return `${seconds}.${micros}`;
@@ -385,7 +385,6 @@ export async function postSlackMessageEvent(
   app: RequestApp,
   event: {
     attachments?: SlackAttachment[];
-    botId?: string;
     channel: string;
     channelType: "channel" | "im";
     files?: SlackFile[];
@@ -403,7 +402,6 @@ export async function postSlackMessageEvent(
     ts: event.ts,
     event_ts: event.ts,
     ...(event.threadTs ? { thread_ts: event.threadTs } : undefined),
-    ...(event.botId ? { bot_id: event.botId } : undefined),
     ...(event.attachments ? { attachments: event.attachments } : undefined),
     ...(event.files ? { files: event.files } : undefined),
   };
@@ -415,23 +413,6 @@ export async function postSlackMessageEvent(
     type: "message",
     channel_type: event.channelType,
     ...(event.files ? { subtype: "file_share" } : undefined),
-  });
-}
-
-export async function postSlackAssistantThreadStarted(
-  appContext: AppContext,
-  app: RequestApp,
-  thread: { channel: string; threadTs: string; user: string },
-): Promise<void> {
-  await postSlackEvent(appContext, app, {
-    type: "assistant_thread_started",
-    event_ts: thread.threadTs,
-    assistant_thread: {
-      channel_id: thread.channel,
-      context: {},
-      thread_ts: thread.threadTs,
-      user_id: thread.user,
-    },
   });
 }
 

@@ -26,14 +26,6 @@ import {
   guardianModelId,
 } from "./guardian-tools";
 
-const UNAVAILABLE_MODEL_ID = "junior-evals/unavailable-model";
-
-async function armModelId(
-  reviewUnavailable: boolean | undefined,
-): Promise<string> {
-  return reviewUnavailable ? UNAVAILABLE_MODEL_ID : await guardianModelId();
-}
-
 async function installedPluginFacts() {
   const { app } = await guardianEvalAgent();
   return guardianPluginFacts(
@@ -82,7 +74,7 @@ export function guardianArm(
       const batch: GuardianBatch = { proposals };
       try {
         reviews = await guardian(
-          await armModelId(request.reviewUnavailable),
+          await guardianModelId(),
           batch,
           request.destinationFacts ?? (await installedPluginFacts()),
           (await guardianEvalAgent()).app,
@@ -94,10 +86,7 @@ export function guardianArm(
           signal,
         );
       } catch (error) {
-        if (
-          signal.aborted ||
-          (error instanceof ProviderError && !request.reviewUnavailable)
-        ) {
+        if (signal.aborted || error instanceof ProviderError) {
           throw error;
         }
         reviews = undefined;

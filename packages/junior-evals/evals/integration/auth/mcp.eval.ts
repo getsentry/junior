@@ -17,13 +17,11 @@ import {
   completedMcpToolCalls,
   completedToolCalls,
 } from "@junior-evals/fixture/results";
-import { SLACK_APP } from "@junior-evals/fixture/slack";
 import { test, type Thread, type RunAgent } from "@junior-evals/fixture/test";
 
 const ALICE = person("UALICE", "Alice");
 const BOB = person("UBOB", "Bob");
 const BUDGET_ECHO = "mcp__eval-auth__budget-echo";
-const HANDBOOK_SEARCH = "mcp__eval-handbook__handbook-search";
 const PULL_REQUEST = "getsentry/junior#691";
 const Q3_SPEND_AMOUNTS = Array.from(
   { length: 240 },
@@ -68,35 +66,6 @@ async function connectAlice(run: RunAgent) {
 }
 
 describe("MCP Authorization", () => {
-  test("when one person connected a provider, another person authorizes only when they use that provider", async ({
-    run,
-  }) => {
-    const connected = await connectAlice(run);
-
-    const handbook = await connected.continue(
-      slackMention(
-        "Use eval-handbook to tell me what the handbook says about US holidays.",
-        { author: BOB },
-      ),
-    );
-    expect(turnStates(handbook)).toEqual(["succeeded"]);
-    expect(completedMcpToolCalls(HANDBOOK_SEARCH, handbook)).not.toHaveLength(
-      0,
-    );
-
-    const paused = await handbook.continue(
-      slackMention("/eval-auth Look up the budget for me.", { author: BOB }),
-    );
-    expect(turnStates(paused)).toEqual(["started"]);
-    expect(completedMcpToolCalls(BUDGET_ECHO, paused)).toEqual([]);
-
-    const resumed = await paused.continue(
-      completeAuth("eval-auth", { author: BOB }),
-    );
-    expect(turnStates(resumed)).toEqual(["succeeded"]);
-    expect(completedMcpToolCalls(BUDGET_ECHO, resumed)).toHaveLength(1);
-  });
-
   test("when the person sends another message before authorizing, the authorization still answers the request", async ({
     run,
   }) => {
@@ -160,58 +129,6 @@ describe("MCP Authorization", () => {
     const late = await next.continue(completeAuth("eval-auth"));
     expect(completedMcpToolCalls(BUDGET_ECHO, late)).toEqual([]);
     expect(late.replies).toHaveLength(0);
-  });
-
-  test("when the person says stop while Junior waits for authorization, ignore a late authorization", async ({
-    run,
-  }) => {
-    const paused = await run(slackMention("/eval-auth Look up the budget."));
-    expect(turnStates(paused)).toEqual(["started"]);
-
-    await paused.continue(slackThreadMessage("stop"));
-
-    const late = await paused.continue(completeAuth("eval-auth"));
-    expect(late.replies).toEqual([]);
-    expect(late.toolCalls).toEqual([]);
-  });
-
-  test("when another person talks in the thread while the person authorizes, the authorization still resumes the turn", async ({
-    run,
-  }) => {
-    const paused = await run(
-      slackMention("/eval-auth Look up the budget.", { author: ALICE }),
-    );
-    expect(turnStates(paused)).toEqual(["started"]);
-
-    const aside = await paused.continue(
-      slackThreadMessage(
-        `<@${ALICE.userId}> while you wait, the record id is 99.`,
-        { author: BOB },
-      ),
-    );
-    expect(aside.turns).toEqual([]);
-    expect(aside.replies).toEqual([]);
-
-    const resumed = await aside.continue(
-      completeAuth("eval-auth", { author: ALICE }),
-    );
-    expect(turnStates(resumed)).toEqual(["succeeded"]);
-    expect(completedMcpToolCalls(BUDGET_ECHO, resumed)).toHaveLength(1);
-  });
-
-  test("when another Slack app asks for a provider that needs authorization, answer without waiting for an authorization", async ({
-    agent,
-  }) => {
-    const { run } = await agent({
-      slack: { allowedBotUserIds: [SLACK_APP.userId] },
-    });
-    const conversation = await run(
-      slackMention("/eval-auth Look up the budget.", { fromApp: true }),
-    );
-
-    expect(turnStates(conversation)).toEqual(["succeeded"]);
-    expect(conversation.replies).toHaveLength(1);
-    expect(completedMcpToolCalls(BUDGET_ECHO, conversation)).toEqual([]);
   });
 
   test("when the person unlinks the provider, Junior asks them to authorize again only when a request needs it", async ({

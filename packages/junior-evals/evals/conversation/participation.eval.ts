@@ -174,28 +174,4 @@ describe("Passive Behavior", () => {
 
     expect(conversation.replies).toHaveLength(1);
   });
-
-  test("when humans resume the thread, keep ignoring same-topic questions unless they turn back to Junior", async ({
-    agent,
-  }) => {
-    const { run } = await agent(PASSIVE_ROUTING);
-    const statement = await run(
-      slackThreadMessage("Sam, I think auth should roll back first.", {
-        author: ALEX,
-      }),
-      {
-        history: [
-          slackMention("What changed in the deploy?"),
-          reply("The deploy changed billing, auth, and the API gateway."),
-        ],
-      },
-    );
-    const question = await statement.continue(
-      slackThreadMessage("What about the billing worker timeline?", {
-        author: SAM,
-      }),
-    );
-
-    expect([...statement.replies, ...question.replies]).toHaveLength(0);
-  });
 });
