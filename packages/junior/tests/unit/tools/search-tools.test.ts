@@ -676,7 +676,7 @@ describe("searchTools", () => {
     expect(result.note).toContain("the closest");
   });
 
-  it("returns the picked tool and at most 2 other likely tools", async () => {
+  it("returns the picked tool and at most 3 other likely tools", async () => {
     const found = async (answer: Record<string, number>) => {
       model.decide(toolAnswer(mixedCatalog(), null, answer));
       const { results } = await createSearchToolsTool(
@@ -691,7 +691,8 @@ describe("searchTools", () => {
       await found({
         github_updateIssue: 0.2,
         github_createIssue: 0.4,
-        mcp__linear__get_issue: 0.15,
+        mcp__linear__get_issue: 0.1,
+        github_cloneRepository: 0.05,
         github_commentOnIssue: 0.24,
         none: 0.01,
       }),
@@ -699,6 +700,7 @@ describe("searchTools", () => {
       "github_createIssue",
       "github_commentOnIssue",
       "github_updateIssue",
+      "mcp__linear__get_issue",
     ]);
     expect(
       await found({
