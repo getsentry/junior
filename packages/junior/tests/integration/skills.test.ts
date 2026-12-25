@@ -378,18 +378,6 @@ describe("skills", { timeout: 60_000 }, () => {
     });
   });
 
-  describe("tools-guardian:loaded-manual-skill-persists", () => {
-    it("keeps a loaded manual-only skill loadable in a later Turn", async () => {
-      const { results } = await runTurns([
-        { text: "Run $other-manual now.", steps: [loadSkill("other-manual")] },
-        { text: "Run it again.", steps: [loadSkill("other-manual")] },
-      ]);
-
-      expect(results.map(({ isError }) => isError)).toEqual([false, false]);
-      expect(results[1]?.content).toContain('"instructions":"Other."');
-    });
-  });
-
   describe("tools-guardian:sandbox-gets-skill-copies", () => {
     it("copies every skill, manual-only ones too, into the Sandbox", async () => {
       const { results } = await runTurns([

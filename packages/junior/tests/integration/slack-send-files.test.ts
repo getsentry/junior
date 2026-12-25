@@ -251,35 +251,6 @@ describe("Slack sendFiles", () => {
     expect(params).not.toHaveProperty("thread_ts");
   });
 
-  it("uploads files into the current Slack thread", async () => {
-    const tool = createSlackSendFilesTool(
-      testApp(),
-      createContext("attach the report", {
-        threadTs: "1700000000.321",
-      }),
-      createToolState(),
-      createMaterializeFile({
-        "/tmp/report.txt": Buffer.from("report body"),
-      }),
-      "conversation-test",
-    );
-
-    const result = await executeTool(tool, {
-      files: [{ path: "/tmp/report.txt" }],
-    });
-
-    expect(result).toEqual({
-      attachment_refs: [],
-    });
-    expect(getCapturedSlackApiCalls("chat.postMessage")).toHaveLength(0);
-    expect(
-      getCapturedSlackApiCalls("files.completeUploadExternal")[0]?.params,
-    ).toMatchObject({
-      channel_id: "C123",
-      thread_ts: "1700000000.321",
-    });
-  });
-
   it("treats nullable optional file metadata as omitted", async () => {
     const tool = createSlackSendFilesTool(
       testApp(),

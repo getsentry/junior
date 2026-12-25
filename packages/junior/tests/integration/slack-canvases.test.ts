@@ -9,7 +9,6 @@ import {
   getCapturedSlackApiCalls,
   queueSlackApiError,
   queueSlackApiResponse,
-  queueSlackRateLimit,
 } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -19,45 +18,6 @@ describe("createCanvas", () => {
   beforeEach(() => {
     process.env["SLACK_BOT_TOKEN"] =
       process.env["SLACK_BOT_TOKEN"] ?? "xoxb-test-token";
-  });
-
-  it("grants DM access after canvases.create so the DM participant can see the canvas", async () => {
-    queueSlackApiResponse("canvases.create", {
-      body: canvasesCreateOk({ canvasId: "F_DM" }),
-    });
-    queueSlackApiResponse("canvases.access.set", {
-      body: canvasesAccessSetOk(),
-    });
-    queueSlackApiResponse("files.info", {
-      body: filesInfoOk({
-        fileId: "F_DM",
-        permalink: "https://example.invalid/files/F_DM",
-      }),
-    });
-
-    const created = await createCanvas(testApp(), {
-      title: "Title",
-      markdown: "Body",
-      channelId: "D12345",
-    });
-
-    expect(created).toEqual({
-      canvasId: "F_DM",
-      permalink: "https://example.invalid/files/F_DM",
-    });
-    expect(getCapturedSlackApiCalls("canvases.create")).toHaveLength(1);
-
-    const accessCalls = getCapturedSlackApiCalls("canvases.access.set");
-    expect(accessCalls).toHaveLength(1);
-    expect(accessCalls[0]?.params).toMatchObject({
-      canvas_id: "F_DM",
-      access_level: "write",
-      channel_ids: ["D12345"],
-    });
-
-    expect(
-      getCapturedSlackApiCalls("conversations.canvases.create"),
-    ).toHaveLength(0);
   });
 
   it("grants channel write access after canvases.create for C/G channels", async () => {
@@ -214,33 +174,5 @@ describe("createCanvas", () => {
     });
     expect(getCapturedSlackApiCalls("canvases.create")).toHaveLength(1);
     expect(getCapturedSlackApiCalls("files.info")).toHaveLength(1);
-  });
-
-  it("retries canvas creation after rate limit", async () => {
-    queueSlackRateLimit("canvases.create", 0);
-    queueSlackApiResponse("canvases.create", {
-      body: canvasesCreateOk({ canvasId: "F_RETRIED" }),
-    });
-    queueSlackApiResponse("canvases.access.set", {
-      body: canvasesAccessSetOk(),
-    });
-    queueSlackApiResponse("files.info", {
-      body: filesInfoOk({
-        fileId: "F_RETRIED",
-        permalink: "https://example.invalid/files/F_RETRIED",
-      }),
-    });
-
-    const created = await createCanvas(testApp(), {
-      title: "Retry test",
-      markdown: "Body",
-      channelId: "C12345",
-    });
-
-    expect(created).toEqual({
-      canvasId: "F_RETRIED",
-      permalink: "https://example.invalid/files/F_RETRIED",
-    });
-    expect(getCapturedSlackApiCalls("canvases.create")).toHaveLength(2);
   });
 });

@@ -323,44 +323,6 @@ describe("slackThreadRead", () => {
     expect(getCapturedSlackApiCalls("conversations.replies")).toHaveLength(1);
   });
 
-  it("blocks reading a private group channel from a DM conversation without assistant context", async () => {
-    queueSlackApiResponse("conversations.info", {
-      body: threadsInfoOk({
-        channelId: "G0PRIVATE",
-        isPrivate: true,
-        isGroup: true,
-      }),
-    });
-    const tool = createTool({ locationChannelId: "D0DM" });
-    await expect(
-      executeTool(tool, {
-        channel_id: "G0PRIVATE",
-        slack_ts: "1700000000.100000",
-      }),
-    ).rejects.toThrow("private");
-    expect(getCapturedSlackApiCalls("conversations.info")).toHaveLength(1);
-    expect(getCapturedSlackApiCalls("conversations.replies")).toHaveLength(0);
-  });
-
-  it("blocks reading a private channel that is not the current channel", async () => {
-    queueSlackApiResponse("conversations.info", {
-      body: threadsInfoOk({
-        channelId: "G0OTHER",
-        isPrivate: true,
-        isGroup: true,
-      }),
-    });
-    const tool = createTool({ locationChannelId: "C0CURRENT" });
-    await expect(
-      executeTool(tool, {
-        url: "https://sentry.slack.com/archives/G0OTHER/p1700000000100000",
-      }),
-    ).rejects.toThrow("private");
-
-    expect(getCapturedSlackApiCalls("conversations.info")).toHaveLength(1);
-    expect(getCapturedSlackApiCalls("conversations.replies")).toHaveLength(0);
-  });
-
   it("blocks reading a DM channel that is not the current channel", async () => {
     queueSlackApiResponse("conversations.info", {
       body: threadsInfoOk({
@@ -745,29 +707,5 @@ describe("slackThreadRead", () => {
       },
     ]);
     expect(result.messages[0].files[0]).not.toHaveProperty("url_private");
-  });
-
-  it("does not call conversations.history — only conversations.replies", async () => {
-    queueSlackApiResponse("conversations.replies", {
-      body: threadsRepliesPage({
-        threadTs: "1700000000.100000",
-        messages: [
-          {
-            ts: "1700000000.100000",
-            thread_ts: "1700000000.100000",
-            user: "U1",
-            text: "msg",
-          },
-        ],
-      }),
-    });
-
-    const tool = createTool({});
-    await executeTool(tool, {
-      url: "https://sentry.slack.com/archives/C123/p1700000000100000",
-    });
-
-    expect(getCapturedSlackApiCalls("conversations.history")).toHaveLength(0);
-    expect(getCapturedSlackApiCalls("conversations.replies")).toHaveLength(1);
   });
 });

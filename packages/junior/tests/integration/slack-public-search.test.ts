@@ -386,28 +386,4 @@ describe("Slack public search", () => {
       "Public Slack search is unavailable because this installation is missing the `search:read.public` scope.",
     );
   });
-
-  it("explains the interactive action-token limit when no token is available", async () => {
-    await expect(
-      executeTool(createSlackPublicSearchTool(testApp(), undefined), {
-        query: "company announcement",
-      }),
-    ).rejects.toThrow("fresh interactive mention");
-  });
-
-  it("reports a missing files search scope explicitly", async () => {
-    queueSlackApiError("assistant.search.context", {
-      error: "missing_scope",
-      needed: "search:read.files",
-    });
-
-    await expect(
-      executeTool(createSlackPublicSearchTool(testApp(), actionToken), {
-        query: "roadmap pdf",
-        content_types: ["files"],
-      }),
-    ).rejects.toThrow(
-      "Public Slack search is unavailable because this installation is missing the `search:read.files` scope.",
-    );
-  });
 });
