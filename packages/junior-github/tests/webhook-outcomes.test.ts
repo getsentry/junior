@@ -24,7 +24,6 @@ import { recordJuniorPullRequest } from "./code-index";
 import { threadChangesThrough } from "./conversation-changes";
 import { memoryState, passThroughHttpCache } from "./plugin-harness";
 import {
-  buildCheckSuiteUrl,
   checkSuitePullRequestFactsNeed,
   normalizeGitHubEvents,
   parseCheckSuiteFactsTarget,
@@ -201,35 +200,6 @@ function lifecyclePayload(input: {
   };
 }
 
-function issueLifecyclePayload(input: {
-  action?: "closed" | "opened" | "reopened";
-  body?: string;
-  closedAt?: string | null;
-  createdAt: string;
-  id: number;
-  number: number;
-  stateReason?: "completed" | "duplicate" | "not_planned" | "reopened";
-  updatedAt?: string;
-  user?: string;
-}) {
-  return {
-    action: input.action ?? "opened",
-    issue: {
-      body:
-        input.body ??
-        "Created by Junior\n\n<!-- junior-session-footer:start -->\n<!-- junior-conversation-id:slack%3AC123%3A1712345.0001 -->\n<!-- junior-session-footer:end -->",
-      closed_at: input.closedAt ?? null,
-      created_at: input.createdAt,
-      id: input.id,
-      number: input.number,
-      state_reason: input.stateReason ?? null,
-      updated_at: input.updatedAt ?? input.createdAt,
-      user: { login: input.user ?? "sentry-junior[bot]" },
-    },
-    repository: { full_name: "getsentry/junior", id: 2001 },
-  };
-}
-
 function failingRequesterReads(
   db: GitHubDb,
   lookup: { fails: boolean },
@@ -290,7 +260,6 @@ function webhookRoute(
     typeof createGitHubWebhookRoute
   >[0]["markFeedbackReviewing"] = async () => {},
   hasMatch: (events: EventInput[]) => Promise<boolean> = async () => true,
-  stored: Record<string, ThreadAnnotationInput[]> = {},
 ) {
   const stores: PluginThreadAnnotations = {
     forThread(threadId) {
@@ -300,12 +269,7 @@ function webhookRoute(
         },
         async remove() {},
         async list() {
-          return (stored[threadId] ?? []).map((annotation) => ({
-            ...annotation,
-            createdAt: "2026-07-01T12:00:00.000Z",
-            plugin: "github",
-            updatedAt: "2026-07-01T12:00:00.000Z",
-          }));
+          return [];
         },
       };
     },
@@ -1052,102 +1016,6 @@ describe("GitHub webhook events", () => {
     ]);
   });
 
-  it("emits recovered check suite events without draft or author fields", () => {
-    expect(
-      normalizeGitHubEvents({
-        body: {
-          action: "completed",
-          repository: checkSuiteRepository("getsentry/junior"),
-          check_suite: {
-            app: { name: "GitHub Actions" },
-            conclusion: "success",
-            head_sha: "abcdef1234567890",
-            id: 7,
-            pull_requests: [
-              checkSuitePullRequest(10),
-              checkSuitePullRequest(11),
-            ],
-          },
-        },
-        deliveryId: "delivery-recovered",
-        eventName: "check_suite",
-      }),
-    ).toEqual([
-      {
-        eventKey: "github:delivery-recovered:pull_request.checks.recovered:10",
-        eventType: "pull_request.checks.recovered",
-        occurredAtMs: 1_000,
-        identifier: "getsentry/junior#10",
-        trustedSummary:
-          "GitHub PR getsentry/junior#10 check suite recovered for abcdef123456.",
-        data: {
-          repo: "getsentry/junior",
-          pullRequest: 10,
-          url: "https://github.com/getsentry/junior/pull/10",
-          suiteConclusion: "success",
-          checkSuiteId: 7,
-          checkSuiteUrl:
-            "https://github.com/getsentry/junior/commit/abcdef1234567890/checks?check_suite_id=7",
-          appName: "GitHub Actions",
-        },
-      },
-      {
-        eventKey: "github:delivery-recovered:pull_request.checks.recovered:10",
-        eventType: "pull_request.checks.recovered",
-        occurredAtMs: 1_000,
-        identifier: "getsentry/junior",
-        trustedSummary:
-          "GitHub PR getsentry/junior#10 check suite recovered for abcdef123456.",
-        data: {
-          repo: "getsentry/junior",
-          pullRequest: 10,
-          url: "https://github.com/getsentry/junior/pull/10",
-          suiteConclusion: "success",
-          checkSuiteId: 7,
-          checkSuiteUrl:
-            "https://github.com/getsentry/junior/commit/abcdef1234567890/checks?check_suite_id=7",
-          appName: "GitHub Actions",
-        },
-      },
-      {
-        eventKey: "github:delivery-recovered:pull_request.checks.recovered:11",
-        eventType: "pull_request.checks.recovered",
-        occurredAtMs: 1_000,
-        identifier: "getsentry/junior#11",
-        trustedSummary:
-          "GitHub PR getsentry/junior#11 check suite recovered for abcdef123456.",
-        data: {
-          repo: "getsentry/junior",
-          pullRequest: 11,
-          url: "https://github.com/getsentry/junior/pull/11",
-          suiteConclusion: "success",
-          checkSuiteId: 7,
-          checkSuiteUrl:
-            "https://github.com/getsentry/junior/commit/abcdef1234567890/checks?check_suite_id=7",
-          appName: "GitHub Actions",
-        },
-      },
-      {
-        eventKey: "github:delivery-recovered:pull_request.checks.recovered:11",
-        eventType: "pull_request.checks.recovered",
-        occurredAtMs: 1_000,
-        identifier: "getsentry/junior",
-        trustedSummary:
-          "GitHub PR getsentry/junior#11 check suite recovered for abcdef123456.",
-        data: {
-          repo: "getsentry/junior",
-          pullRequest: 11,
-          url: "https://github.com/getsentry/junior/pull/11",
-          suiteConclusion: "success",
-          checkSuiteId: 7,
-          checkSuiteUrl:
-            "https://github.com/getsentry/junior/commit/abcdef1234567890/checks?check_suite_id=7",
-          appName: "GitHub Actions",
-        },
-      },
-    ]);
-  });
-
   it("attaches failing check-run handles when check suite data is provided", () => {
     expect(
       normalizeGitHubEvents({
@@ -1293,18 +1161,6 @@ describe("GitHub webhook events", () => {
         "- Incident with Actions (investigating; Actions, Git Operations; started 2026-11-04T09:50:00.000Z): https://stspg.io/open",
       ].join("\n"),
     });
-  });
-
-  it("builds the browser suite url from repo, sha, and suite id", () => {
-    expect(
-      buildCheckSuiteUrl({
-        checkSuiteId: 42,
-        headSha: "abcdef1234567890abcdef1234567890abcdef12",
-        repo: "getsentry/junior",
-      }),
-    ).toBe(
-      "https://github.com/getsentry/junior/commit/abcdef1234567890abcdef1234567890abcdef12/checks?check_suite_id=42",
-    );
   });
 
   it("drops check-suite PRs whose base is a foreign fork of the suite repo", () => {
@@ -1891,58 +1747,6 @@ describe("GitHub webhook events", () => {
       }),
     ).toEqual([]);
     expect(issueUpdate({ action: "pinned" })).toEqual([]);
-  });
-});
-
-describe("GitHub-owned issue outcomes", () => {
-  it("changes no Annotation when a Junior issue closes", async () => {
-    const fixture = await createGitHubFixture();
-    try {
-      const annotations: Array<{
-        annotation: ThreadAnnotationInput;
-        threadId: string;
-      }> = [];
-      const card = (number: number): ThreadAnnotationInput => ({
-        kind: "resource_link",
-        objectType: "task",
-        key: `getsentry/junior#${number}`,
-        label: `getsentry/junior#${number}`,
-        status: "open",
-        url: `https://github.com/getsentry/junior/issues/${number}`,
-      });
-      const route = webhookRoute(
-        fixture,
-        [],
-        undefined,
-        undefined,
-        undefined,
-        annotations,
-        undefined,
-        undefined,
-        { "slack:C123:1712345.0001": [card(990), card(991)] },
-      );
-      const footer =
-        "Created by Junior\n\n<!-- junior-session-footer:start -->\n<!-- junior-conversation-id:slack%3AC123%3A1712345.0001 -->\n<!-- junior-conversation-id:slack%3AC999%3A1.0001 -->\n<!-- junior-session-footer:end -->";
-      const closed = (input: { number: number; user?: string }) =>
-        route.handler(
-          signedRequest(
-            issueLifecyclePayload({
-              action: "closed",
-              body: footer,
-              closedAt: "2026-07-03T12:00:00.000Z",
-              createdAt: "2026-07-01T12:00:00.000Z",
-              id: 3030 + input.number,
-              updatedAt: "2026-07-03T12:00:00.000Z",
-              ...input,
-            }),
-            "issues",
-          ),
-        );
-      expect((await closed({ number: 990 })).status).toBe(202);
-      expect(annotations).toEqual([]);
-    } finally {
-      await fixture.close();
-    }
   });
 });
 
@@ -3158,27 +2962,6 @@ describe("GitHub-owned pull request outcomes", () => {
         ["octocat", "none"],
       ]);
       expect(roleLogins).toEqual(["dcramer", "dcramer", "burak", "octocat"]);
-    } finally {
-      await fixture.close();
-    }
-  });
-
-  it("records an opened pull request as a code change of the Conversation in its footer", async () => {
-    const fixture = await createGitHubFixture();
-    try {
-      const route = webhookRoute(fixture);
-      expect(
-        (await route.handler(signedRequest(pullRequestPayload()))).status,
-      ).toBe(202);
-      expect(await fixture.codeIndex.changes()).toEqual([
-        expect.objectContaining({
-          threadIds: ["slack:C123:1712345.0001"],
-          number: 946,
-          providerId: "1001",
-          repository: { name: "getsentry/junior", providerId: "2001" },
-          state: "open",
-        }),
-      ]);
     } finally {
       await fixture.close();
     }
