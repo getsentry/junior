@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createAssistantMessageEventStream,
   type AssistantMessage,
@@ -67,10 +67,6 @@ function fakeMessage(): AssistantMessage {
 type Provider = StreamFunction<"anthropic-messages", SimpleStreamOptions>;
 
 describe("withChatSpanAttributes", () => {
-  afterEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("calls the provider unchanged outside a pi-ai chat span", async () => {
     const stream = createAssistantMessageEventStream();
     const base = vi.fn<Provider>(() => stream);
