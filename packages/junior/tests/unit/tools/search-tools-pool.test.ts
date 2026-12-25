@@ -129,6 +129,41 @@ describe("searchTools over skills, tools, and MCP providers", () => {
     }
   });
 
+  it("says that nothing clearly fits when the closest results are in context", async () => {
+    const pool = capabilityPool({
+      skills: [],
+      catalogTools: {},
+      mcpProviders: [{ provider: "wiki", description: "Team docs" }],
+    });
+    const search = (history: string[]) =>
+      createSearchToolsTool(
+        testApp(),
+        pool,
+        { owner: "none" },
+        {
+          history: history.map((text, index) => ({
+            role: "toolResult" as const,
+            toolCallId: `call_${index}`,
+            toolName: "searchTools",
+            content: [{ type: "text" as const, text }],
+            isError: false,
+            timestamp: 0,
+          })),
+        },
+      );
+    const shown = JSON.stringify(await search([]).execute!({}, {}));
+
+    model.decide({ tool: { tool_0: 0.3, none: 0.7 } });
+    const { results, note } = await search([shown]).execute!(
+      { query: "book a flight" },
+      {},
+    );
+
+    expect(results).toEqual([{ id: "mcp:wiki", in_context: true }]);
+    expect(note).toContain("Nothing clearly fits this query");
+    expect(note).toContain("An earlier searchTools result");
+  });
+
   it("finds the skills and the MCP provider of a plugin with its source", async () => {
     const pool = capabilityPool({
       skills: [
