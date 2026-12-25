@@ -14,8 +14,24 @@ const MODEL_OPS = new Set([
 ]);
 const CONVERSATION_ATTRIBUTE = "gen_ai.conversation.id";
 const dsn = process.env["SENTRY_DSN"]?.trim() || undefined;
+const sends = Boolean(dsn || process.env["SENTRY_SPOTLIGHT"]?.trim());
+const SETTLE_TIMEOUT_MS = 10_000;
 
 const callsByThread = new Map<string, SpanJSON[]>();
+const openSpans = new WeakMap<object, string>();
+const openByThread = new Map<string, number>();
+const settledByThread = new Map<string, () => void>();
+
+function modelSpansSettled(threadId: string): Promise<void> {
+  if (!openByThread.get(threadId)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, SETTLE_TIMEOUT_MS);
+    settledByThread.set(threadId, () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
 
 function opOf(span: SpanJSON): string | undefined {
   const op = span.attributes?.["sentry.op"];
@@ -105,11 +121,27 @@ if (!Sentry.getClient()) {
   if (!client) throw new Error("model-spans: Sentry.init made no client");
   client.on("spanStart", (span) => {
     const threadId = Sentry.getIsolationScope().getScopeData().conversationId;
-    if (threadId && opOf(Sentry.spanToJSON(span))?.startsWith("gen_ai.")) {
-      span.setAttribute(CONVERSATION_ATTRIBUTE, threadId);
+    const op = opOf(Sentry.spanToJSON(span));
+    if (!threadId || !op?.startsWith("gen_ai.")) return;
+    span.setAttribute(CONVERSATION_ATTRIBUTE, threadId);
+    if (MODEL_OPS.has(op)) {
+      openSpans.set(span, threadId);
+      openByThread.set(threadId, (openByThread.get(threadId) ?? 0) + 1);
     }
   });
   client.on("spanEnd", (span) => {
+    const openThreadId = openSpans.get(span);
+    if (openThreadId) {
+      openSpans.delete(span);
+      const open = (openByThread.get(openThreadId) ?? 1) - 1;
+      if (open > 0) {
+        openByThread.set(openThreadId, open);
+      } else {
+        openByThread.delete(openThreadId);
+        settledByThread.get(openThreadId)?.();
+        settledByThread.delete(openThreadId);
+      }
+    }
     const json = Sentry.spanToJSON(span);
     const op = opOf(json);
     const calls = callsByThread.get(
@@ -139,12 +171,15 @@ aroundEach(async (runTest) => {
     });
   } finally {
     callsByThread.delete(threadId);
+    openByThread.delete(threadId);
+    settledByThread.delete(threadId);
   }
 });
 
 afterEach(async ({ task }) => {
-  if (dsn) await Sentry.flush(10_000);
   const threadId = testThreadId;
+  if (threadId) await modelSpansSettled(threadId);
+  if (sends) await Sentry.flush(10_000);
   const calls = threadId ? callsByThread.get(threadId) : [];
   const run = task.meta.harness?.run;
   if (!threadId || !run || !calls?.length) return;
