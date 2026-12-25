@@ -55,7 +55,7 @@ describe("Context cost", () => {
         thread = thread
           ? await thread.continue(webMessage(NOTE), { history })
           : await run(webMessage(NOTE), { history });
-        setupPromptTokens.push(modelCalls().agent.at(-1)!.inputTokens);
+        setupPromptTokens.push(modelCalls().agent.at(-1)?.inputTokens ?? 0);
       }
       const { threadId } = thread!;
       const setup = modelCalls().all;

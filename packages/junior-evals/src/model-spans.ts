@@ -15,7 +15,7 @@ const MODEL_OPS = new Set([
 const CONVERSATION_ATTRIBUTE = "gen_ai.conversation.id";
 const dsn = process.env["SENTRY_DSN"]?.trim() || undefined;
 
-const callsByThread = new Map<string, SpanJSON[]>();
+let testCalls: SpanJSON[] = [];
 
 function opOf(span: SpanJSON): string | undefined {
   const op = span.attributes?.["sentry.op"];
@@ -112,16 +112,13 @@ if (!Sentry.getClient()) {
   client.on("spanEnd", (span) => {
     const json = Sentry.spanToJSON(span);
     const op = opOf(json);
-    const calls = callsByThread.get(
-      String(json.attributes?.[CONVERSATION_ATTRIBUTE]),
-    );
     if (
-      calls &&
+      testThreadId &&
       op &&
       MODEL_OPS.has(op) &&
       json.attributes?.["gen_ai.prompt.name"] !== JUDGE_PROMPT_NAME
     ) {
-      calls.push(json);
+      testCalls.push(json);
     }
   });
 }
@@ -144,7 +141,7 @@ export function testModelCalls(): ModelCall[] {
     const value = span.attributes?.[key];
     return typeof value === "string" ? value : undefined;
   };
-  return (callsByThread.get(testThreadId ?? "") ?? []).map((span) => ({
+  return testCalls.map((span) => ({
     model: text(span, "gen_ai.request.model") ?? "unknown",
     promptName: text(span, "gen_ai.prompt.name"),
     startMs: span.start_timestamp * 1000,
@@ -159,24 +156,23 @@ export function testModelCalls(): ModelCall[] {
 aroundEach(async (runTest) => {
   const threadId = randomUUID();
   testThreadId = threadId;
-  callsByThread.set(threadId, []);
+  testCalls = [];
   try {
     await Sentry.withIsolationScope(async (scope) => {
       scope.setConversationId(threadId);
       await runTest();
     });
   } finally {
-    callsByThread.delete(threadId);
+    testThreadId = undefined;
   }
 });
 
 afterEach(async ({ task }) => {
   if (dsn) await Sentry.flush(10_000);
   const threadId = testThreadId;
-  const calls = threadId ? callsByThread.get(threadId) : [];
   const run = task.meta.harness?.run;
-  if (!threadId || !run || !calls?.length) return;
-  const usage = usageOf(calls);
+  if (!threadId || !run || testCalls.length === 0) return;
+  const usage = usageOf(testCalls);
   run.usage = {
     ...run.usage,
     ...usage,
