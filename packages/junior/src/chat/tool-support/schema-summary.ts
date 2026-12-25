@@ -70,10 +70,11 @@ function allowedValues(value: unknown): string[] {
   ].filter((allowed) => typeof allowed === "string");
 }
 
-export function parametersWithFixedValues(schema: JsonSchema): string {
+export function parameterNames(schema: JsonSchema): string {
   return Object.entries(asSchema(schema["properties"]))
-    .map(([name, property]) => ({ name, values: allowedValues(property) }))
-    .filter(({ values }) => values.length > 0)
-    .map(({ name, values }) => `${name} (${values.join(", ")})`)
+    .map(([name, property]) => {
+      const values = allowedValues(property);
+      return values.length > 0 ? `${name} (${values.join(", ")})` : name;
+    })
     .join(", ");
 }

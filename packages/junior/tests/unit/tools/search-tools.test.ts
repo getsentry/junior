@@ -779,7 +779,7 @@ describe("searchTools", () => {
     expect(await modelCalls()).toHaveLength(2);
   });
 
-  it("describes tools to the decision with the values that a parameter allows, and cuts only the longest texts to fit", () => {
+  it("describes tools to the decision with their parameters and the values that these allow, and cuts only the longest texts to fit", () => {
     const report = (description: string) =>
       tool({
         description,
@@ -798,7 +798,7 @@ describe("searchTools", () => {
     );
 
     expect(texts[0]).toBe(
-      "reports_read: Read a report. Parameters: method (get, get_diff).",
+      "reports_read: Read a report. Parameters: method (get, get_diff), id.",
     );
     expect(texts[1]).toHaveLength(texts[2]!.length);
     expect(texts.join("").length).toBeLessThanOrEqual(90_000);

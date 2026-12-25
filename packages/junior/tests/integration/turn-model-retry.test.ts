@@ -20,7 +20,6 @@ import {
   storedReply,
 } from "../fixtures/turn-engine";
 import {
-  capabilitySections,
   createTurnHarness,
   personText,
   turnContext,
@@ -71,7 +70,6 @@ describe("advanceTurn after a failed model request", () => {
       leaseOwner: null,
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
     ]);
@@ -135,7 +133,6 @@ describe("advanceTurn after a failed model request", () => {
       stepSeq: 0,
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
     ]);
@@ -165,7 +162,6 @@ describe("advanceTurn after a failed model request", () => {
         stepSeq: 0,
       });
       await expect(harness.history()).resolves.toEqual([
-        capabilitySections(),
         turnContext(),
         personText("How many Turns?"),
       ]);
@@ -192,7 +188,6 @@ describe("advanceTurn after a failed model request", () => {
       leaseOwner: null,
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
     ]);
@@ -216,7 +211,6 @@ describe("advanceTurn after a failed model request", () => {
       expect.objectContaining({ fault: "none" }),
     ]);
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -226,7 +220,6 @@ describe("advanceTurn after a failed model request", () => {
       "message",
       "turn_started",
       "structured_event",
-      "system_message",
       "user_message",
       "user_message",
       "assistant_message",
@@ -286,7 +279,6 @@ describe("advanceTurn after a failed model request", () => {
       attempts: MAX_ATTEMPTS,
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
     ]);

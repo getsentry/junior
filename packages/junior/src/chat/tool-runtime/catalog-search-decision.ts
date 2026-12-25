@@ -4,7 +4,7 @@ import { logWarn, setSpanAttributes } from "@/chat/logging";
 import { completeDecision, type ThreadModelCost } from "@/chat/core-model";
 import { ProviderError } from "@/chat/pi/provider-error";
 import type { CapabilityEntry } from "@/chat/tool-runtime/capability-pool";
-import { parametersWithFixedValues } from "@/chat/tool-support/schema-summary";
+import { parameterNames } from "@/chat/tool-support/schema-summary";
 import {
   listCapabilities,
   searchCapabilities,
@@ -47,7 +47,7 @@ function capabilityCriterion(entry: CapabilityEntry): string {
     kind === "tool" && definition.source
       ? ` (source: ${definition.source.id})`
       : "";
-  const parameters = parametersWithFixedValues(definition.inputSchema);
+  const parameters = parameterNames(definition.inputSchema);
   return [
     `${capabilityLabel(entry)}${source}: ${definition.description.replace(/\s+/g, " ").trim()}`,
     ...(parameters ? [`Parameters: ${parameters}.`] : []),

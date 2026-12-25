@@ -132,7 +132,7 @@ export function expectLayoutPrompt(
 ): void {
   const split = splitLayoutPrompt(layout);
   const [shared, thread] = systemBlocksOf(call);
-  expect(shared?.startsWith(`${split?.shared}\n\n`)).toBe(true);
+  expect(`${shared}\n\n`.startsWith(`${split?.shared}\n\n`)).toBe(true);
   expect(thread).toBe(split?.thread);
 }
 

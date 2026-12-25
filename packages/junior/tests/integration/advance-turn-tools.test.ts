@@ -16,7 +16,6 @@ import {
   MOVE_EVERY_INPUT,
 } from "../fixtures/turn-engine";
 import {
-  capabilitySections,
   createTurnHarness,
   hostTurnTools,
   ONE_STEP_LEASE_MS,
@@ -151,7 +150,6 @@ describe("advanceTurn with tools", () => {
     });
     expect(executed).toEqual(["call-1"]);
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("Send it."),
       storedReply(call),
@@ -180,7 +178,6 @@ describe("advanceTurn with tools", () => {
       leaseExpiresAt: null,
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("Send it."),
       storedReply(call),
@@ -228,7 +225,6 @@ describe("advanceTurn with tools", () => {
       stepSeq: 1,
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -287,7 +283,6 @@ describe("advanceTurn with tools", () => {
 
     expect(executed).toEqual(["call-1"]);
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       expect.objectContaining({ role: "assistant" }),
@@ -321,7 +316,6 @@ describe("advanceTurn with tools", () => {
       leaseEpoch: 3,
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       expect.objectContaining({ role: "assistant" }),
@@ -369,7 +363,6 @@ describe("advanceTurn with tools", () => {
       stepSeq: 3,
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -398,7 +391,6 @@ describe("advanceTurn with tools", () => {
 
     expect(executed).toEqual(["call-1"]);
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),

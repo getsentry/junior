@@ -217,4 +217,23 @@ describe("skill frontmatter validation", () => {
       error: expect.stringContaining("metadata.mcp-gateway"),
     });
   });
+
+  it.each(["direct", "deferred"])("reads metadata.exposure %s", (exposure) => {
+    const raw = `---\nname: brief\ndescription: Create a brief.\nmetadata:\n  exposure: ${exposure}\n---\n\n# Body`;
+
+    expect(parseSkillFile(raw, "brief")).toMatchObject({
+      ok: true,
+      skill: { exposure },
+    });
+  });
+
+  it("rejects another metadata.exposure value", () => {
+    const raw =
+      "---\nname: brief\ndescription: Create a brief.\nmetadata:\n  exposure: always\n---\n\n# Body";
+
+    expect(parseSkillFile(raw, "brief")).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("metadata.exposure"),
+    });
+  });
 });

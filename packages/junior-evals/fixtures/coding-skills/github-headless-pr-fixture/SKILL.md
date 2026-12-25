@@ -1,6 +1,8 @@
 ---
 name: github-headless-pr-fixture
 description: Use for work on the local checkout of GitHub pull request getsentry/junior#691, such as a fix for its failed checks.
+metadata:
+  exposure: direct
 ---
 
 # Headless Pull Request Fixture
