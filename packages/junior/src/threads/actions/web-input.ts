@@ -3,8 +3,7 @@ import type { BaseContext } from "@/base-context";
 import type { PluginsContext } from "@/chat/plugins/context";
 import type { MessageAttachment } from "@/chat/attachments/input";
 import { checkExclusiveInput } from "@/core/turn/inbox";
-import { mapBounded } from "@/fan-out";
-import { storeAttachment } from "@/chat/attachments/store";
+import { storeAttachments } from "@/chat/attachments/store";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import {
   recordAttachmentUploads,
@@ -356,21 +355,19 @@ export async function appendAndEnqueueWebMessage(
     }
     const storage = options.attachmentStorage;
     if (!storage) throw new Error("Attachment storage is unavailable.");
+    const stored = await storeAttachments({
+      threadId: input.threadId,
+      db: app.sql,
+      files: input.files,
+      nowMs,
+      storage,
+    });
     attachments.push(
-      ...(await mapBounded(input.files, async (file) => {
-        const { id } = await storeAttachment({
-          threadId: input.threadId,
-          db: app.sql,
-          file,
-          nowMs,
-          storage,
-        });
-        return {
-          id,
-          filename: file.filename,
-          contentType: file.mimeType,
-          bytes: file.data.byteLength,
-        };
+      ...input.files.map((file, index) => ({
+        id: stored[index]!.id,
+        filename: file.filename,
+        contentType: file.mimeType,
+        bytes: file.data.byteLength,
       })),
     );
   }

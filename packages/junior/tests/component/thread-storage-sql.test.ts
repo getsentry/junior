@@ -36,6 +36,7 @@ import {
 } from "@/threads/projection";
 import { trimThreadMessages } from "@/threads/thread-memory";
 import { projectThreadMessages } from "@/threads/message-projection";
+import { createTurn } from "@/core/turn/state";
 import { recordToolStart } from "@/turn-steps/tool-hooks";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -422,21 +423,19 @@ it("writes main's tool start each time, and a core Turn's once per call", async 
     recordToolStart(testApp(), { threadId, turnId }, call);
   await mainStart();
   await mainStart();
-  await coreStart("turn-a");
-  await coreStart("turn-a");
-  await coreStart("turn-b");
+  const executor = testApp().sql;
+  const first = await createTurn({ executor }, { threadId, priority: 0 });
+  const second = await createTurn({ executor }, { threadId, priority: 0 });
+  await coreStart(first.turnId);
+  await coreStart(first.turnId);
+  await coreStart(second.turnId);
 
   const events = await testApp().stores.events.loadHistory(threadId);
   expect(
     events
       .filter((event) => event.data.type === "tool_execution_started")
-      .map((event) => event.idempotencyKey ?? null),
-  ).toEqual([
-    null,
-    null,
-    "tool_execution_started:turn-a:call-1",
-    "tool_execution_started:turn-b:call-1",
-  ]);
+      .map((event) => event.turnId ?? null),
+  ).toEqual([null, null, first.turnId, second.turnId]);
 });
 
 describe("SQL conversation storage", () => {

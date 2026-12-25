@@ -633,10 +633,12 @@ export async function recordToolExecutionStarted(
     idempotencyKey: string | undefined;
     toolCallId: string;
     toolName: string;
+    turnId?: string;
   },
 ): Promise<void> {
   await app.stores.events.append(args.threadId, [
     {
+      turnId: args.turnId,
       data: {
         type: "tool_execution_started",
         toolCallId: args.toolCallId,

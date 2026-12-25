@@ -5,7 +5,11 @@ import * as z from "zod";
 import { createAcpThreads } from "@/api/acp/threads";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { requestAttachmentDeletion } from "@/chat/attachments/store";
-import { ACP_TEST_URL, withAcpClient } from "../fixtures/acp-http";
+import {
+  ACP_TEST_URL,
+  initializeAndAuthenticate,
+  withAcpClient,
+} from "../fixtures/acp-http";
 import { heldReply } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { patchConfig } from "../fixtures/config";
@@ -28,18 +32,25 @@ async function acpFixture() {
       body: raw.body ? await raw.arrayBuffer() : undefined,
     });
   });
+  const updates: acp.SessionUpdate[] = [];
   return {
-    client: { app, email: "alice@example.com", state: fixture.state },
+    client: {
+      app,
+      email: "alice@example.com",
+      state: fixture.state,
+      onUpdate: (update: acp.SessionUpdate) => {
+        if (update.sessionUpdate !== "session_info_update") {
+          updates.push(update);
+        }
+      },
+    },
     fixture,
+    updates,
   };
 }
 
 async function openSession(context: acp.ClientContext): Promise<string> {
-  await context.request(acp.methods.agent.initialize, {
-    protocolVersion: acp.PROTOCOL_VERSION,
-    clientCapabilities: { elicitation: { url: {} } },
-  });
-  await context.request(acp.methods.agent.authenticate, { methodId: "junior" });
+  await initializeAndAuthenticate(context);
   return z
     .object({ sessionId: z.string() })
     .parse(await context.request(acp.methods.agent.session.new, newSession))
@@ -98,13 +109,17 @@ async function replayPrompt(
 
 describe("ACP tool activity", { timeout: 60_000 }, () => {
   it("streams tool activity and delivered files, and shows the files again on load", async () => {
-    const { client, fixture } = await acpFixture();
+    const { client, fixture, updates } = await acpFixture();
+    const longName = `${"a".repeat(108)}🎉`;
     const first = heldReply({
       text: "",
       toolCalls: [
         {
           name: "bash",
-          arguments: { command: "printf 'a,b' > \"report [1].csv\"" },
+          arguments: {
+            cwd: "/vercel/sandbox",
+            command: "printf 'a,b' > \"report [1].csv\"",
+          },
         },
       ],
     });
@@ -112,7 +127,9 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
       first,
       {
         text: "",
-        toolCalls: [{ name: "readFile", arguments: { path: "missing.txt" } }],
+        toolCalls: [
+          { name: "readFile", arguments: { path: `${longName}.txt` } },
+        ],
       },
       {
         text: "",
@@ -125,15 +142,9 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
       },
       "FILES-DONE",
     );
-    const updates: acp.SessionUpdate[] = [];
     let sessionId = "";
     const run = withAcpClient(testApp(), {
       ...client,
-      onUpdate: (update) => {
-        if (update.sessionUpdate !== "session_info_update") {
-          updates.push(update);
-        }
-      },
       run: async (context) => {
         sessionId = await openSession(context);
         await context.request(acp.methods.agent.session.prompt, {
@@ -179,7 +190,7 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
       },
       { status: "in_progress" },
       { status: "completed" },
-      { title: "readFile: missing.txt", kind: "read", status: "pending" },
+      { title: `readFile: ${longName}…`, kind: "read", status: "pending" },
       { status: "in_progress" },
       { status: "failed" },
       { title: "sendFiles", kind: "other", status: "pending" },
@@ -196,7 +207,7 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
   });
 
   it("ends a cancelled tool call once, and keeps each Turn's activity apart", async () => {
-    const { client, fixture } = await acpFixture();
+    const { client, fixture, updates } = await acpFixture();
     const first = heldReply({
       text: "",
       toolCalls: [
@@ -232,15 +243,9 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
       },
       "NEXT-DONE",
     );
-    const updates: acp.SessionUpdate[] = [];
     let sessionId = "";
     const run = withAcpClient(testApp(), {
       ...client,
-      onUpdate: (update) => {
-        if (update.sessionUpdate !== "session_info_update") {
-          updates.push(update);
-        }
-      },
       run: async (context) => {
         sessionId = await openSession(context);
         const cancelled = context.request(acp.methods.agent.session.prompt, {
@@ -303,16 +308,12 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
   });
 
   it("gives the model the images of a prompt and sends them back on load", async () => {
-    const { client, fixture } = await acpFixture();
+    const { client, fixture, updates } = await acpFixture();
     const reply = heldReply("IMAGE-DONE");
-    fixture.model.reply(reply);
-    const updates: acp.SessionUpdate[] = [];
+    const imageOnlyReply = heldReply("IMAGE-ONLY-DONE");
+    fixture.model.reply(reply, imageOnlyReply);
     const run = withAcpClient(testApp(), {
       ...client,
-      onUpdate: (update) => {
-        if (update.sessionUpdate !== "session_info_update")
-          updates.push(update);
-      },
       run: async (context) => {
         const sessionId = await openSession(context);
         await context.request(acp.methods.agent.session.prompt, {
@@ -320,6 +321,13 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
           prompt: [
             { type: "text", text: "Read this." },
             { type: "image", data: DOT_PNG, mimeType: "image/jpeg" },
+          ],
+        });
+        await context.request(acp.methods.agent.session.prompt, {
+          sessionId,
+          prompt: [
+            { type: "text", text: "" },
+            { type: "image", data: DOT_PNG, mimeType: "image/png" },
           ],
         });
         const load = async (count: number) => {
@@ -331,39 +339,54 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
           await vi.waitFor(() => expect(updates).toHaveLength(count));
           return [...updates];
         };
-        const stored = await load(3);
+        const stored = await load(5);
+        const storageDown = vi
+          .spyOn(fixture.attachmentStorage, "get")
+          .mockRejectedValue(new Error("Storage is down"));
+        const unreadable = await load(5);
+        storageDown.mockRestore();
         await requestAttachmentDeletion(testApp().sql, [sessionId], Date.now());
-        return { expired: await load(2), sessionId, stored };
+        return { expired: await load(5), sessionId, stored, unreadable };
       },
     });
     await reply.requested;
     reply.release();
+    await imageOnlyReply.requested;
+    imageOnlyReply.release();
     await fixture.drain();
-    const { expired, sessionId, stored } = await run;
+    const { expired, sessionId, stored, unreadable } = await run;
 
     expect(JSON.stringify(fixture.model.agentPrompts())).toContain(
       `"media_type":"image/png","data":"${DOT_PNG}"`,
     );
+    const image = {
+      sessionUpdate: "user_message_chunk",
+      content: { type: "image", data: DOT_PNG, mimeType: "image/png" },
+    };
     expect(stored).toMatchObject([
       {
         sessionUpdate: "user_message_chunk",
         content: { type: "text", text: "Read this." },
       },
-      {
-        sessionUpdate: "user_message_chunk",
-        content: { type: "image", data: DOT_PNG, mimeType: "image/png" },
-      },
+      image,
       { content: { text: "IMAGE-DONE" } },
+      image,
+      { content: { text: "IMAGE-ONLY-DONE" } },
     ]);
-    expect(expired).toMatchObject([
-      {
-        content: {
-          text: expect.stringContaining(
-            `Read this.\n\n[image-1.png](${ORIGIN}/api/threads/${encodeURIComponent(sessionId)}/attachments/`,
-          ),
-        },
+    expect(unreadable).toEqual(expired);
+    const link = {
+      content: {
+        text: expect.stringContaining(
+          `\n\n[image-1.png](${ORIGIN}/api/threads/${encodeURIComponent(sessionId)}/attachments/`,
+        ),
       },
+    };
+    expect(expired).toMatchObject([
+      { content: { text: "Read this." } },
+      link,
       { content: { text: "IMAGE-DONE" } },
+      link,
+      { content: { text: "IMAGE-ONLY-DONE" } },
     ]);
   });
 });

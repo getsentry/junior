@@ -42,12 +42,6 @@ import { loadTurnStart, turnTerminalKey } from "@/threads/turn-lifecycle";
 
 const EVENT_PAGE_SIZE = 50;
 
-type ThreadMessage = {
-  id: string;
-  role: "assistant" | "user";
-  text: string;
-};
-
 type PromptResult =
   | {
       afterCursor: number;
@@ -69,8 +63,8 @@ type TurnPage = {
   terminal?: TurnTerminal;
 };
 
-export function messageUpdate(
-  message: ThreadMessage,
+function messageUpdate(
+  message: Pick<TimedMessage, "id" | "role" | "text">,
   content: acp.ContentBlock = { type: "text", text: message.text },
 ): acp.SessionUpdate {
   return {
@@ -273,18 +267,16 @@ export function createAcpThreads(
         readQuestionMessages(options.sql.db(), threadId),
         options.eventStore.loadEventsOfType(threadId, "attachments_delivered"),
       ]);
-      const messages = projectThreadMessages(history).filter(
-        (
-          message,
-        ): message is typeof message & {
-          role: "assistant" | "user";
-        } => message.role !== "system",
-      );
-      const withFiles = messages.map((message) => ({
-        ...message,
-        files: message.meta?.attachments,
-      }));
-      return placeByTime(withFiles, [
+      const messages = projectThreadMessages(history)
+        .filter(
+          (
+            message,
+          ): message is typeof message & {
+            role: "assistant" | "user";
+          } => message.role !== "system",
+        )
+        .map((message) => ({ ...message, files: message.meta?.attachments }));
+      return placeByTime(messages, [
         ...questions,
         ...files.flatMap((event) => fileMessages(app, threadId, event)),
       ]);

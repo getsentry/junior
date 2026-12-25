@@ -172,6 +172,30 @@ describe("dashboard routes", () => {
     );
   });
 
+  it("signs a person in when they open a file link, and returns them to the file", async () => {
+    const path = "/api/threads/local%3Aacp%3A1/attachments/file-1";
+    let callbackURL: string | undefined;
+    const app = createDashboardApp({
+      app: appContext,
+      agentName: "Junior",
+      allowedDomains: ["sentry.io"],
+      auth: auth(null, (value) => {
+        callbackURL = value;
+      }),
+    });
+    const read = await app.fetch(new Request(`http://localhost${path}`));
+    expect(read.status).toBe(401);
+
+    const opened = await app.fetch(
+      new Request(`http://localhost${path}`, {
+        headers: { "Sec-Fetch-Dest": "document" },
+      }),
+    );
+    expect(opened.status).toBe(302);
+    await app.fetch(new Request(opened.headers.get("location")!));
+    expect(callbackURL).toBe(`http://localhost${path}`);
+  });
+
   it("rejects disallowed users on authenticated host routes", async () => {
     const handle = vi.fn(() => new Response("authenticated route"));
     const app = createDashboardApp({
