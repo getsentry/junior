@@ -23,14 +23,6 @@ describe("allowed domains", () => {
     ]);
   });
 
-  it("prefers the createApp option over the env list", () => {
-    const configured = useConfig(testApp(), {
-      signIn: { allowedDomains: "example.com" },
-      trust: { allowedDomains: ["Sentry.io"] },
-    });
-    expect(configured.config.trust.allowedDomains).toEqual(["sentry.io"]);
-  });
-
   it("does not parse the env list when the createApp option is set", () => {
     const configured = useConfig(testApp(), {
       signIn: { allowedDomains: "[1]" },

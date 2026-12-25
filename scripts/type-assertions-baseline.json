@@ -127,7 +127,6 @@
   "packages/junior/src/chat/sandbox/http-error-details.ts": 1,
   "packages/junior/src/chat/sandbox/sandbox.ts": 6,
   "packages/junior/src/chat/sandbox/session.ts": 1,
-  "packages/junior/src/chat/sandbox/skill-sandbox.ts": 1,
   "packages/junior/src/chat/sandbox/skill-sync.ts": 2,
   "packages/junior/src/chat/sentry-payload-filter.ts": 1,
   "packages/junior/src/turn-steps/automated-turn-count.ts": 1,

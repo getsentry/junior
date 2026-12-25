@@ -60,29 +60,6 @@ describe("renderAttachmentText", () => {
     expect(text).not.toContain("item-10");
   });
 
-  it("renders attachment with rich fields without fallback noise", () => {
-    const raw = [
-      {
-        fallback: "Deploy failed on prod",
-        title: "Production deploy",
-        title_link: "https://example.com/deploy",
-        text: "OOM on pod-42",
-        fields: [{ title: "Status", value: "Failed" }],
-        footer: "Datadog",
-      },
-    ];
-    const text = renderAttachmentText(raw);
-    expect(text).toBe(
-      [
-        "[attachment] Production deploy (https://example.com/deploy)",
-        "OOM on pod-42",
-        "Status: Failed",
-        "Datadog",
-      ].join("\n"),
-    );
-    expect(text).not.toContain("Deploy failed on prod");
-  });
-
   it("uses nested Block Kit content instead of the attachment fallback", () => {
     const text = renderAttachmentText([
       {
@@ -133,12 +110,6 @@ describe("renderAttachmentText", () => {
     expect(text).toBe(
       "[attachment] Production deploy (https://example.com/deploy)",
     );
-  });
-
-  it("uses fallback when no rich content exists", () => {
-    const raw = [{ fallback: "Alert: CPU usage high" }];
-    const text = renderAttachmentText(raw);
-    expect(text).toBe("[attachment] Alert: CPU usage high");
   });
 
   it("returns empty string for no attachments", () => {

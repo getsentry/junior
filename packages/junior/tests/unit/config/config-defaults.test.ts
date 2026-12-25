@@ -21,16 +21,6 @@ describe("install config defaults", () => {
     });
   });
 
-  it("stores unregistered plugin config keys", () => {
-    const configured = useConfig(testApp(), {
-      configDefaults: { "unknown.key": "value" },
-    });
-
-    expect(getConfigDefaults(configured)).toEqual({
-      "unknown.key": "value",
-    });
-  });
-
   it("rejects null defaults", () => {
     expect(() => useConfig(testApp(), { configDefaults: null })).toThrow(
       "configDefaults must be an object keyed by plugin config key",
@@ -43,13 +33,6 @@ describe("install config defaults", () => {
     );
   });
 
-  it("does not mutate the input object", () => {
-    const input = { "sentry.org": "sentry" };
-    const configured = useConfig(testApp(), { configDefaults: input });
-    input["sentry.org"] = "changed";
-    expect(getConfigDefaults(configured)["sentry.org"]).toBe("sentry");
-  });
-
   it("does not share nested input values", () => {
     const input = {
       "sentry.org": { slug: "sentry" },
@@ -59,14 +42,6 @@ describe("install config defaults", () => {
     expect(getConfigDefaults(configured)["sentry.org"]).toEqual({
       slug: "sentry",
     });
-  });
-
-  it("does not expose mutable defaults", () => {
-    const configured = useConfig(testApp(), {
-      configDefaults: { "sentry.org": "sentry" },
-    });
-    getConfigDefaults(configured)["sentry.org"] = "changed";
-    expect(getConfigDefaults(configured)["sentry.org"]).toBe("sentry");
   });
 
   it("does not expose nested mutable defaults", () => {

@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Destination, Location } from "@sentry/junior-plugin-api";
 import type { Thread, ThreadStore } from "@/threads/store";
-import {
-  resolveThreadRouting,
-  resolveTurnSessionRouting,
-} from "@/turn-steps/turn-routing";
+import { resolveThreadRouting } from "@/turn-steps/turn-routing";
 import type { SessionSource } from "@/records/session-source";
 import { useAppContext } from "../../fixtures/app-context";
 
@@ -68,44 +65,6 @@ function threadStore(overrides: Partial<ThreadStore> = {}): ThreadStore {
     ...overrides,
   };
 }
-
-describe("resolveTurnSessionRouting", () => {
-  it("loads destination and session source from sql", async () => {
-    const store = threadStore({
-      get: vi.fn(async () =>
-        thread({
-          destination: DESTINATION,
-          sessionSource: SOURCE,
-        }),
-      ),
-    });
-
-    await expect(
-      resolveTurnSessionRouting(testApp(), {
-        threadId: "slack:C123:1712345.0001",
-        threadStore: store,
-      }),
-    ).resolves.toEqual({
-      destination: DESTINATION,
-      source: SOURCE,
-    });
-  });
-
-  it("rejects a conversation without durable routing metadata", async () => {
-    const store = threadStore({
-      get: vi.fn(async () => thread({})),
-    });
-
-    await expect(
-      resolveTurnSessionRouting(testApp(), {
-        threadId: "slack:C123:1712345.0001",
-        threadStore: store,
-      }),
-    ).rejects.toThrow(
-      "Thread slack:C123:1712345.0001 is missing durable routing metadata",
-    );
-  });
-});
 
 describe("resolveConversationRouting", () => {
   it("uses parent destination and session for children without destination", async () => {

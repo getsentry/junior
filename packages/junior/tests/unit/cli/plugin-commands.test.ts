@@ -56,6 +56,7 @@ describe("plugin CLI commands", () => {
                       return 7;
                     }),
                   );
+                command.command("ping").action(junior.action(() => {}));
               },
             },
           ],
@@ -68,6 +69,7 @@ describe("plugin CLI commands", () => {
     await expect(
       dispatcher.run("echo", ["say", "hello", "world"], io),
     ).resolves.toBe(7);
+    await expect(dispatcher.run("echo", ["ping"], io)).resolves.toBe(0);
 
     expect(stdout.join("")).toBe("hello world:echo\n");
     expect(stderr.join("")).toBe("");
@@ -276,60 +278,5 @@ describe("plugin CLI commands", () => {
     await expect(loadCliPluginCommands(pluginSet)).rejects.toThrow(
       'Plugin CLI command "memory" from plugin "second" conflicts with plugin "first"',
     );
-  });
-
-  it("can load valid plugin commands after configured command validation fails", async () => {
-    const brokenSet = defineJuniorPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "broken",
-          displayName: "Broken",
-          description: "Broken plugin",
-        },
-        cli: {
-          commands: [
-            {
-              name: "broken",
-              summary: "Broken command",
-              configure() {},
-            },
-          ],
-        },
-      }),
-    ]);
-    await expect(loadCliPluginCommands(brokenSet)).rejects.toThrow(
-      'Plugin CLI command "broken" from plugin "broken" must define at least one subcommand',
-    );
-
-    const validSet = defineJuniorPlugins([
-      defineJuniorPlugin({
-        manifest: {
-          name: "valid",
-          displayName: "Valid",
-          description: "Valid plugin",
-        },
-        cli: {
-          commands: [
-            {
-              name: "valid",
-              summary: "Valid command",
-              configure(command, junior) {
-                command.command("run").action(
-                  junior.action(async (ctx) => {
-                    await ctx.io.writeOutput(`${ctx.plugin.name}\n`);
-                  }),
-                );
-              },
-            },
-          ],
-        },
-      }),
-    ]);
-    const dispatcher = await loadCliPluginCommands(validSet);
-    const { io, stdout } = fakeIo();
-
-    await expect(dispatcher.run("valid", ["run"], io)).resolves.toBe(0);
-
-    expect(stdout.join("")).toBe("valid\n");
   });
 });

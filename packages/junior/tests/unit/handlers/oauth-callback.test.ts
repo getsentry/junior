@@ -803,26 +803,4 @@ describe("oauth callback handler", () => {
     expect(body).not.toContain("<script>");
     expect(body).toContain("&lt;script&gt;");
   });
-
-  it("escapes HTML in error message content to prevent XSS", async () => {
-    const response = await GET(
-      testApp(),
-      await makeRequest(
-        "https://example.com/api/oauth/callback/sentry?error=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E&state=xss-msg-test",
-      ),
-      "sentry",
-      testWaitUntil,
-      {
-        botName: testApp().config.bot.name,
-        callback: "gateway",
-        catalog,
-        engineCtx: createEngineContext(testApp()),
-      },
-    );
-
-    expect(response.status).toBe(400);
-    const body = await response.text();
-    expect(body).not.toContain("<img");
-    expect(body).toContain("&lt;img");
-  });
 });

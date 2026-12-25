@@ -32,7 +32,6 @@ import type { SlackActionToken } from "@/chat/slack-format/action-token";
 import type { TurnReasoningLevel } from "@/chat/reasoning-level";
 import type {
   ImageGenerateToolDeps,
-  ViewImageToolDeps,
   WebFetchToolDeps,
   WebSearchToolDeps,
 } from "@/chat/tool-runtime/types";
@@ -138,7 +137,6 @@ type AgentEnvironment = {
   sandboxEgressSignals?: SandboxEgressSignalTransport | undefined;
   toolOverrides?: {
     imageGenerate?: ImageGenerateToolDeps;
-    viewImage?: ViewImageToolDeps;
     webFetch?: WebFetchToolDeps;
     webSearch?: WebSearchToolDeps;
   };

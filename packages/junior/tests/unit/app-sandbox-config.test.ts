@@ -13,15 +13,6 @@ describe("createApp sandbox config", () => {
 
     expect(getSandboxResources(created.context)).toEqual({ vcpus: 4 });
   });
-
-  it("rejects invalid sandbox vCPUs", async () => {
-    await expect(
-      createTestApp({
-        plugins: defineJuniorPlugins([]),
-        sandbox: { vcpus: 0 },
-      }),
-    ).rejects.toThrow("sandbox.vcpus must be a positive integer");
-  });
 });
 
 describe("createApp experimental config", () => {

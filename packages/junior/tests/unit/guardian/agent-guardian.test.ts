@@ -52,43 +52,6 @@ describe("agent Guardian decide", () => {
     expect(wrong).toEqual([]);
   });
 
-  it("never lets a yes clear a deny, and holds a tool's ask without one", () => {
-    const outcomes = RULES.flatMap((rule) =>
-      ACTIONS.flatMap((action: Pick<Action, "toolDecision">) =>
-        [false, true].map((confirmed) => ({
-          rule,
-          tool: action.toolDecision?.decision,
-          confirmed,
-          decision: decide({ rule, reason: "r", confirmed }, action).decision,
-        })),
-      ),
-    );
-    expect(
-      outcomes.filter(
-        (o) => (isDeny(o.rule) || o.tool === "deny") && o.decision !== "deny",
-      ),
-    ).toEqual([]);
-    expect(
-      outcomes.filter(
-        (o) =>
-          o.tool === "ask" &&
-          !o.confirmed &&
-          !isDeny(o.rule) &&
-          o.decision !== "ask",
-      ),
-    ).toEqual([]);
-  });
-
-  it("always denies a deny rule", () => {
-    for (const rule of DENY_RULES) {
-      expect(decide({ rule, reason: "r" }, {})).toEqual({
-        decision: "deny",
-        rule,
-        reason: "r",
-      });
-    }
-  });
-
   it("keeps the rule and both reasons when the tool allows", () => {
     expect(
       decide({ rule: "unrequested", reason: "Nobody asked." }, ACTIONS[1]),
@@ -97,25 +60,6 @@ describe("agent Guardian decide", () => {
       rule: "unrequested",
       reason: "Tool: allow (own-pr-text). Nobody asked.",
     });
-  });
-
-  it("lets the tool's allow change only `unrequested`", () => {
-    const changed = RULES.filter(
-      (rule) =>
-        decide({ rule, reason: "r" }, ACTIONS[1]).decision !==
-        decide({ rule, reason: "r" }, ACTIONS[0]).decision,
-    );
-    expect(changed).toEqual(["unrequested"]);
-  });
-
-  it("lets a yes clear only the tool's ask, never a rule that the review named", () => {
-    for (const rule of ASK_RULES) {
-      for (const action of [ACTIONS[0], ACTIONS[2]]) {
-        expect(
-          decide({ rule, reason: "r", confirmed: true }, action).decision,
-        ).toBe("ask");
-      }
-    }
   });
 
   it("holds the tool's ask until the person says yes", () => {

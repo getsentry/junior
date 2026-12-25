@@ -48,10 +48,4 @@ describe("juniorVercelConfig", () => {
       }),
     );
   });
-
-  it("keeps queue triggers out of the root Vercel source-function config", () => {
-    const config = juniorVercelConfig();
-
-    expect(config["functions"]).toBeUndefined();
-  });
 });

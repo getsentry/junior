@@ -1,8 +1,6 @@
 import type { Message, Thread as SlackThread } from "chat";
 import { toOptionalString } from "@/chat/coerce";
 import { normalizeSlackChannelId } from "@/chat/slack-format/ids";
-import { getWorkspaceTeamId } from "@/chat/slack/workspace-context";
-import { isSlackTeamId } from "@/chat/slack-format/ids";
 import {
   readSlackRawMessageContext,
   resolveSlackChannelIdFromMessage,
@@ -11,11 +9,6 @@ import {
   parseSlackMessageTs,
   type SlackMessageTs,
 } from "@/chat/slack-format/timestamp";
-
-function toSlackTeamId(value: unknown): string | undefined {
-  const candidate = toOptionalString(value);
-  return candidate && isSlackTeamId(candidate) ? candidate : undefined;
-}
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -102,17 +95,4 @@ export function getMessageTs(message: Message): SlackMessageTs | undefined {
     }
   }
   return undefined;
-}
-
-export function getTeamId(message: Message): string | undefined {
-  const rawContext = readSlackRawMessageContext(message);
-  if (!rawContext) {
-    return undefined;
-  }
-
-  return (
-    toSlackTeamId(rawContext.teamId) ??
-    toSlackTeamId(getWorkspaceTeamId()) ??
-    toSlackTeamId(rawContext.authorTeamId)
-  );
 }

@@ -15,10 +15,6 @@ export interface TurnSessionRouting {
   source?: SessionSource;
 }
 
-export type RequiredTurnSessionRouting = TurnSessionRouting & {
-  source: SessionSource;
-};
-
 async function loadThreadChain(
   threadId: string,
   threadStore: ThreadStore,
@@ -103,25 +99,5 @@ export async function resolveThreadRouting(
     destination,
     ...(location ? { location } : undefined),
     ...(source ? { source } : undefined),
-  };
-}
-
-export async function resolveTurnSessionRouting(
-  app: Pick<ThreadsContext, "stores">,
-  args: {
-    threadId: string;
-    threadStore?: ThreadStore | undefined;
-  },
-): Promise<RequiredTurnSessionRouting> {
-  const routing = await resolveThreadRouting(app, args);
-  if (!routing?.destination || !routing.source) {
-    throw new Error(
-      `Thread ${args.threadId} is missing durable routing metadata`,
-    );
-  }
-  return {
-    destination: routing.destination,
-    ...(routing.location ? { location: routing.location } : undefined),
-    source: routing.source,
   };
 }

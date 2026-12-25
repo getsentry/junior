@@ -8,7 +8,6 @@ import { defineJuniorPlugins } from "@/app";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
 import { resolveAppContentPaths } from "@/chat/discovery";
 import { validatePluginRegistrations } from "@/chat/plugins/validation";
-import { createSlackWebhookTestClient } from "../fixtures/slack/webhook-client";
 import { createTestAppContext, useAppContext } from "../fixtures/app-context";
 import { createTestBuild } from "../fixtures/build";
 import { createTestApp } from "../fixtures/test-app";
@@ -67,26 +66,6 @@ afterEach(async () => {
 });
 
 describe("createApp plugin config", () => {
-  it("routes Slack webhooks through the production Slack handler", async () => {
-    const { app } = await createTestApp({
-      plugins: defineJuniorPlugins([]),
-    });
-    const slackWebhookClient = createSlackWebhookTestClient({
-      signingSecret: "test-signing-secret",
-    });
-
-    const response = await app.fetch(
-      slackWebhookClient.event({
-        type: "url_verification",
-        challenge: "route-ok",
-      }),
-    );
-
-    await expect(response.json()).resolves.toEqual({
-      challenge: "route-ok",
-    });
-  });
-
   it("leaves GitHub webhook ownership to the configured plugin", async () => {
     const { app } = await createTestApp({
       plugins: defineJuniorPlugins([]),

@@ -27,7 +27,6 @@ const rawSlackMessageSchema = z.object({
   team_id: z.unknown().optional(),
   thread_ts: z.unknown().optional(),
   ts: z.unknown().optional(),
-  user_team: z.unknown().optional(),
 });
 
 const nestedRawSlackMessageSchema = z.object({
@@ -35,7 +34,6 @@ const nestedRawSlackMessageSchema = z.object({
 });
 
 export interface SlackRawMessageContext {
-  authorTeamId?: SlackTeamId;
   channelId?: SlackChannelId;
   messageTs?: SlackMessageTs;
   nestedMessageTs?: SlackMessageTs;
@@ -62,7 +60,6 @@ export function readSlackRawMessageContext(
     nestedMessage.success && parseSlackMessageTs(nestedMessage.data.ts);
   const teamId =
     parseSlackTeamId(raw.data.team_id) ?? parseSlackTeamId(raw.data.team);
-  const authorTeamId = parseSlackTeamId(raw.data.user_team);
 
   return {
     ...(channelId ? { channelId } : undefined),
@@ -70,7 +67,6 @@ export function readSlackRawMessageContext(
     ...(messageTs ? { messageTs } : undefined),
     ...(nestedMessageTs ? { nestedMessageTs } : undefined),
     ...(teamId ? { teamId } : undefined),
-    ...(authorTeamId ? { authorTeamId } : undefined),
   };
 }
 

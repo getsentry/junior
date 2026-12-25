@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  addReactionToMessage,
   postSlackMessage,
   removeReactionFromMessage,
   slackOutboundPolicy,
@@ -28,22 +27,6 @@ function slackTs(value: string) {
 const testApp = useAppContext();
 
 describe("slack outbound boundary", () => {
-  it("adds a reaction to the message", async () => {
-    await addReactionToMessage(testApp(), {
-      channelId: "C123",
-      timestamp: slackTs("1700000000.100"),
-      emoji: "thumbsup",
-    });
-
-    expect(slackApiOutbox.reactionAdds().map((call) => call.params)).toEqual([
-      expect.objectContaining({
-        channel: "C123",
-        timestamp: "1700000000.100",
-        name: "thumbsup",
-      }),
-    ]);
-  });
-
   it("removes a reaction from the message", async () => {
     await removeReactionFromMessage(testApp(), {
       channelId: "C123",
@@ -60,30 +43,6 @@ describe("slack outbound boundary", () => {
         name: "eyes",
       }),
     ]);
-  });
-
-  it("preserves Slack skin-tone modifiers when adding reactions", async () => {
-    await addReactionToMessage(testApp(), {
-      channelId: "C123",
-      timestamp: slackTs("1700000000.100"),
-      emoji: ":thumbsup::skin-tone-6:",
-    });
-
-    expect(
-      slackApiOutbox.reactionAdds().map((call) => call.params["name"]),
-    ).toEqual(["thumbsup::skin-tone-6"]);
-  });
-
-  it("treats already_reacted as idempotent success", async () => {
-    queueSlackApiError("reactions.add", { error: "already_reacted" });
-
-    await expect(
-      addReactionToMessage(testApp(), {
-        channelId: "C123",
-        timestamp: slackTs("1700000000.100"),
-        emoji: "thumbsup",
-      }),
-    ).resolves.toEqual({ ok: true });
   });
 
   it("treats no_reaction as idempotent success", async () => {

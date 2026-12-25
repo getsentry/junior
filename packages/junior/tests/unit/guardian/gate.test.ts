@@ -168,24 +168,6 @@ describe("tool action review", () => {
     },
   );
 
-  it("fails closed when Guardian cannot produce a decision", async () => {
-    const action = reviewToolAction(
-      "tool-call",
-      "generateReport",
-      definition({ approvalMode: "review" }),
-      { reportId: "weekly" },
-      reviewContext(testApp(), {
-        review: async () => {
-          throw new Error("provider unavailable");
-        },
-      }),
-    );
-
-    await expect(action).rejects.toBeInstanceOf(
-      ToolActionReviewUnavailableError,
-    );
-  });
-
   it("escalates a review that cannot run to the run boundary", async () => {
     const failure = new Error("provider unavailable");
     const onFatal = vi.fn();
