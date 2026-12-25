@@ -195,6 +195,18 @@ describe("Automation tools", { timeout: 60_000 }, () => {
       expect(JSON.parse(runs[3]!.content)).toMatchObject({
         automation: { id, status: "active" },
       });
+
+      fixture.model.reply({
+        text: "",
+        toolCalls: [{ name: "noReply", arguments: {} }],
+      });
+      await fixture.heartbeat();
+      await fixture.drain();
+      await fixture.heartbeat();
+      await fixture.drain();
+      expect(await fixture.automationRuns(id)).toEqual([
+        expect.objectContaining({ status: "completed" }),
+      ]);
     });
   });
 
