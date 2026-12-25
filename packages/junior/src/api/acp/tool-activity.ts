@@ -1,5 +1,5 @@
 import * as acp from "@agentclientprotocol/sdk";
-import { and, eq, lt } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { toolInvocation } from "@/chat/tool-runtime/catalog-tool-call";
 import { isAnswerToolName } from "@/chat/turn-answer";
 import type { JuniorDatabase } from "@/db/db";
@@ -12,6 +12,7 @@ import { readToolResult } from "@/threads/events";
 import type { ThreadEvent, ThreadEventStore } from "@/threads/history";
 
 const MAX_TITLE_LENGTH = 120;
+const TITLE_ARGUMENTS = ["command", "path", "query", "url"];
 
 const TOOL_KINDS = new Map<string, acp.ToolKind>([
   ["bash", "execute"],
@@ -26,12 +27,16 @@ const TOOL_KINDS = new Map<string, acp.ToolKind>([
 ]);
 
 function toolTitle(name: string, args: Record<string, unknown>): string {
-  const text = Object.values(args).find((value) => typeof value === "string");
+  const text = [
+    ...TITLE_ARGUMENTS.map((key) => args[key]),
+    ...Object.values(args),
+  ].find((value) => typeof value === "string");
   const title = [name, text?.replace(/\s+/g, " ").trim()]
     .filter(Boolean)
     .join(": ");
-  return title.length > MAX_TITLE_LENGTH
-    ? `${title.slice(0, MAX_TITLE_LENGTH - 1)}…`
+  const characters = Array.from(title);
+  return characters.length > MAX_TITLE_LENGTH
+    ? `${characters.slice(0, MAX_TITLE_LENGTH - 1).join("")}…`
     : title;
 }
 
@@ -45,11 +50,10 @@ export function toolUpdates(
   event: ThreadEvent,
   turnId: string,
 ): acp.SessionUpdate[] {
+  if (event.turnId !== turnId) return [];
   const { data } = event;
   if (data.type === "tool_execution_started") {
-    return event.idempotencyKey ===
-      `tool_execution_started:${turnId}:${data.toolCallId}` &&
-      !isAnswerToolName(data.toolName)
+    return !isAnswerToolName(data.toolName)
       ? [
           {
             sessionUpdate: "tool_call_update",
@@ -59,7 +63,6 @@ export function toolUpdates(
         ]
       : [];
   }
-  if (event.turnId !== turnId) return [];
   const result = readToolResult(data);
   if (result) {
     return result.toolName && isAnswerToolName(result.toolName)
@@ -84,25 +87,6 @@ export function toolUpdates(
   });
 }
 
-async function hasEarlierReply(
-  db: JuniorDatabase,
-  turn: { beforeSeq: number; threadId: string; turnId: string },
-): Promise<boolean> {
-  const rows = await db
-    .select({ seq: juniorThreadEvents.seq })
-    .from(juniorThreadEvents)
-    .where(
-      and(
-        eq(juniorThreadEvents.threadId, turn.threadId),
-        eq(juniorThreadEvents.turnId, turn.turnId),
-        eq(juniorThreadEvents.type, "assistant_message"),
-        lt(juniorThreadEvents.seq, turn.beforeSeq),
-      ),
-    )
-    .limit(1);
-  return rows.length > 0;
-}
-
 export async function withoutEarlierToolResults(
   db: JuniorDatabase,
   {
@@ -111,19 +95,20 @@ export async function withoutEarlierToolResults(
     turnId,
   }: { events: ThreadEvent[]; threadId: string; turnId: string },
 ): Promise<ThreadEvent[]> {
-  const first = events.find(
-    ({ data }) =>
-      data.type === "assistant_message" || data.type === "tool_result",
-  );
-  if (
-    first?.data.type !== "tool_result" ||
-    (await hasEarlierReply(db, { beforeSeq: first.seq, threadId, turnId }))
-  ) {
-    return events;
-  }
-  const replySeq =
-    events.find(({ data }) => data.type === "assistant_message")?.seq ??
-    Infinity;
+  if (!events.some(({ data }) => data.type === "tool_result")) return events;
+  const [firstReply] = await db
+    .select({ seq: juniorThreadEvents.seq })
+    .from(juniorThreadEvents)
+    .where(
+      and(
+        eq(juniorThreadEvents.threadId, threadId),
+        eq(juniorThreadEvents.turnId, turnId),
+        eq(juniorThreadEvents.type, "assistant_message"),
+      ),
+    )
+    .orderBy(asc(juniorThreadEvents.seq))
+    .limit(1);
+  const replySeq = firstReply?.seq ?? Infinity;
   return events.filter(
     ({ data, seq }) => data.type !== "tool_result" || seq > replySeq,
   );

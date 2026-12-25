@@ -4,7 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { createAcpThreads } from "@/api/acp/threads";
 import { createEngineContext } from "@/turn-steps/engine-context";
-import { ACP_TEST_URL, withAcpClient } from "../fixtures/acp-http";
+import {
+  ACP_TEST_URL,
+  initializeAndAuthenticate,
+  withAcpClient,
+} from "../fixtures/acp-http";
 import { heldReply } from "../fixtures/ai-gateway";
 import { useAppContext } from "../fixtures/app-context";
 import { patchConfig } from "../fixtures/config";
@@ -25,18 +29,25 @@ async function acpFixture() {
       body: raw.body ? await raw.arrayBuffer() : undefined,
     });
   });
+  const updates: acp.SessionUpdate[] = [];
   return {
-    client: { app, email: "alice@example.com", state: fixture.state },
+    client: {
+      app,
+      email: "alice@example.com",
+      state: fixture.state,
+      onUpdate: (update: acp.SessionUpdate) => {
+        if (update.sessionUpdate !== "session_info_update") {
+          updates.push(update);
+        }
+      },
+    },
     fixture,
+    updates,
   };
 }
 
 async function openSession(context: acp.ClientContext): Promise<string> {
-  await context.request(acp.methods.agent.initialize, {
-    protocolVersion: acp.PROTOCOL_VERSION,
-    clientCapabilities: { elicitation: { url: {} } },
-  });
-  await context.request(acp.methods.agent.authenticate, { methodId: "junior" });
+  await initializeAndAuthenticate(context);
   return z
     .object({ sessionId: z.string() })
     .parse(await context.request(acp.methods.agent.session.new, newSession))
@@ -95,13 +106,17 @@ async function replayPrompt(
 
 describe("ACP tool activity", { timeout: 60_000 }, () => {
   it("streams tool activity and delivered files, and shows the files again on load", async () => {
-    const { client, fixture } = await acpFixture();
+    const { client, fixture, updates } = await acpFixture();
+    const longName = `${"a".repeat(108)}🎉`;
     const first = heldReply({
       text: "",
       toolCalls: [
         {
           name: "bash",
-          arguments: { command: "printf 'a,b' > \"report [1].csv\"" },
+          arguments: {
+            cwd: "/vercel/sandbox",
+            command: "printf 'a,b' > \"report [1].csv\"",
+          },
         },
       ],
     });
@@ -109,7 +124,9 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
       first,
       {
         text: "",
-        toolCalls: [{ name: "readFile", arguments: { path: "missing.txt" } }],
+        toolCalls: [
+          { name: "readFile", arguments: { path: `${longName}.txt` } },
+        ],
       },
       {
         text: "",
@@ -122,15 +139,9 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
       },
       "FILES-DONE",
     );
-    const updates: acp.SessionUpdate[] = [];
     let sessionId = "";
     const run = withAcpClient(testApp(), {
       ...client,
-      onUpdate: (update) => {
-        if (update.sessionUpdate !== "session_info_update") {
-          updates.push(update);
-        }
-      },
       run: async (context) => {
         sessionId = await openSession(context);
         await context.request(acp.methods.agent.session.prompt, {
@@ -176,7 +187,7 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
       },
       { status: "in_progress" },
       { status: "completed" },
-      { title: "readFile: missing.txt", kind: "read", status: "pending" },
+      { title: `readFile: ${longName}…`, kind: "read", status: "pending" },
       { status: "in_progress" },
       { status: "failed" },
       { title: "sendFiles", kind: "other", status: "pending" },
@@ -193,7 +204,7 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
   });
 
   it("ends a cancelled tool call once, and keeps each Turn's activity apart", async () => {
-    const { client, fixture } = await acpFixture();
+    const { client, fixture, updates } = await acpFixture();
     const first = heldReply({
       text: "",
       toolCalls: [
@@ -229,15 +240,9 @@ describe("ACP tool activity", { timeout: 60_000 }, () => {
       },
       "NEXT-DONE",
     );
-    const updates: acp.SessionUpdate[] = [];
     let sessionId = "";
     const run = withAcpClient(testApp(), {
       ...client,
-      onUpdate: (update) => {
-        if (update.sessionUpdate !== "session_info_update") {
-          updates.push(update);
-        }
-      },
       run: async (context) => {
         sessionId = await openSession(context);
         const cancelled = context.request(acp.methods.agent.session.prompt, {
