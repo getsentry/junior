@@ -103,6 +103,11 @@ describe("Context cost", () => {
         segments,
         setup: usageByPrompt(setup),
         task: usageByPrompt(task.all),
+        calls: modelCalls().all.map((call, index) => ({
+          ...call,
+          endMs: call.endMs - sentMs,
+          phase: index < setup.length ? "setup" : "task",
+        })),
         tools: result.toolCalls.map(({ input, name }) => ({ name, input })),
         reply: result.replies.at(-1)?.text,
       });
