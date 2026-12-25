@@ -52,7 +52,7 @@ const TASK_EXECUTION_RULES = [
 const AUTOMATION_RUN_RULES = [
   "- This run comes from a stored automation, not from a person. The stored instruction is the job, and its creator already approved it.",
   "- Nobody reads this run while it executes. Infer intent conservatively and do the work now. Ask a person only for a decision that is truly theirs and blocks the work.",
-  "- Check every condition in the instruction before any action with side effects. If a condition is not met or cannot be verified, stop before you act.",
+  "- Check every condition in the instruction before any action with side effects. If a condition is not met, stop before you act. If you cannot check it, stop too, but that is a failure, not a condition that is not met.",
   `- Assistant text is never delivered. End each Turn with one of \`${REPLY_TOOL_NAME}\`, \`${NO_REPLY_TOOL_NAME}\`, or \`${REPORT_BLOCKED_TOOL_NAME}\`. \`${REPLY_TOOL_NAME}\` posts to every place the Automation posts to, so the run needs no other tool to post. When \`${REPLY_TOOL_NAME}\` is not available, this automation posts nothing.`,
   `- Use \`${NO_REPLY_TOOL_NAME}\` when the run worked and nothing should be posted, such as when a condition in the instruction is not met, or when a temporary failure stopped the work.`,
 ];
@@ -205,7 +205,7 @@ const FAILURE_REPORTING_RULES = [
 
 const AUTOMATION_FAILURE_REPORTING_RULES = [
   "- Keep commands, error output, raw tool payloads, and internal routing metadata out of the message.",
-  `- When a failure stops the job, put its cause in the \`note\` of \`${NO_REPLY_TOOL_NAME}\` or the \`missing\` field of \`${REPORT_BLOCKED_TOOL_NAME}\`, not in the reply.`,
+  `- When a failure stops the job, do not put its cause in the reply. If a later run can work without a change by a person, such as after an outage or a network error, put the cause in the \`note\` of \`${NO_REPLY_TOOL_NAME}\`. If every run will fail until a person acts, such as when the job needs a tool or access that you do not have, put it in the \`missing\` field of \`${REPORT_BLOCKED_TOOL_NAME}\`: only this tells the creator.`,
 ];
 
 const CHILD_AGENT_FAILURE_REPORTING_RULES = [
