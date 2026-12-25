@@ -5,7 +5,7 @@ import { juniorGitHubPullRequestRequesters } from "../src/db/schema";
 import { githubObjectCacheKey } from "../src/object-cache";
 import { recordJuniorPullRequest } from "./code-index";
 import { createGitHubFixture, type GitHubFixture } from "./github-db";
-import { mswServer } from "./msw";
+import { installationTokenResponse, mswServer } from "./msw";
 import {
   createPluginHarness,
   signedRequest,
@@ -67,10 +67,7 @@ describe("daily reconcile of open pull requests", () => {
             (body.repositories ?? []).every((name) => name === "junior") &&
             (body.repository_ids ?? []).every((id) => id === 1);
           return reachable
-            ? HttpResponse.json({
-                expires_at: "2027-01-01T00:00:00.000Z",
-                token: "installation-token",
-              })
+            ? installationTokenResponse()
             : HttpResponse.json(
                 {
                   message:
