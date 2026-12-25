@@ -15,7 +15,10 @@ const MODEL_OPS = new Set([
 const CONVERSATION_ATTRIBUTE = "gen_ai.conversation.id";
 const dsn = process.env["SENTRY_DSN"]?.trim() || undefined;
 
-const callsByThread = new Map<string, SpanJSON[]>();
+const NO_DSN = "https://public@example.com/1";
+
+let testCalls: SpanJSON[] = [];
+const callEndMs = new WeakMap<SpanJSON, number>();
 
 function opOf(span: SpanJSON): string | undefined {
   const op = span.attributes?.["sentry.op"];
@@ -92,13 +95,17 @@ function roachTransport(
   };
 }
 
+function discardTransport(): ReturnType<typeof Sentry.makeNodeTransport> {
+  return { send: async () => ({ statusCode: 200 }), flush: async () => true };
+}
+
 if (!Sentry.getClient()) {
   const client = Sentry.init({
     ...createSentryOptions({}),
-    dsn,
+    dsn: dsn ?? NO_DSN,
     environment: "evals",
     tracesSampleRate: 1,
-    transport: roachTransport,
+    transport: dsn ? roachTransport : discardTransport,
     defaultIntegrations: false,
     integrations: aiIntegrations(),
   });
@@ -112,43 +119,78 @@ if (!Sentry.getClient()) {
   client.on("spanEnd", (span) => {
     const json = Sentry.spanToJSON(span);
     const op = opOf(json);
-    const calls = callsByThread.get(
-      String(json.attributes?.[CONVERSATION_ATTRIBUTE]),
-    );
     if (
-      calls &&
+      testThreadId &&
       op &&
       MODEL_OPS.has(op) &&
       json.attributes?.["gen_ai.prompt.name"] !== JUDGE_PROMPT_NAME
     ) {
-      calls.push(json);
+      callEndMs.set(json, performance.now());
+      testCalls.push(json);
+      if (json.status && json.status !== "ok") {
+        console.warn(
+          `[evals] Model call failed: ${JSON.stringify({ op, status: json.status, model: json.attributes["gen_ai.request.model"], error: json.attributes["error.type"], ms: Math.round(((json.end_timestamp ?? json.start_timestamp) - json.start_timestamp) * 1000) })}`,
+        );
+      }
     }
   });
 }
 
 let testThreadId: string | undefined;
 
+export interface ModelCall {
+  op: string;
+  model: string;
+  promptName: string | undefined;
+  ms: number;
+  endMs: number;
+  inputTokens: number;
+  cachedTokens: number;
+  outputTokens: number;
+  costUsd: number;
+}
+
+export function testModelCalls(): ModelCall[] {
+  const text = (span: SpanJSON, key: string) => {
+    const value = span.attributes?.[key];
+    return typeof value === "string" ? value : undefined;
+  };
+  return testCalls.map((span) => ({
+    op: opOf(span)!,
+    model: text(span, "gen_ai.request.model") ?? "unknown",
+    promptName:
+      text(span, "gen_ai.prompt.name") ?? text(span, "gen_ai.function_id"),
+    ms:
+      ((span.end_timestamp ?? span.start_timestamp) - span.start_timestamp) *
+      1000,
+    endMs: callEndMs.get(span)!,
+    inputTokens: number(span, "gen_ai.usage.input_tokens"),
+    cachedTokens: number(span, "gen_ai.usage.cache_read.input_tokens"),
+    outputTokens: number(span, "gen_ai.usage.output_tokens"),
+    costUsd: costUsd(span),
+  }));
+}
+
 aroundEach(async (runTest) => {
   const threadId = randomUUID();
   testThreadId = threadId;
-  callsByThread.set(threadId, []);
+  testCalls = [];
   try {
     await Sentry.withIsolationScope(async (scope) => {
       scope.setConversationId(threadId);
       await runTest();
     });
   } finally {
-    callsByThread.delete(threadId);
+    testThreadId = undefined;
   }
 });
 
 afterEach(async ({ task }) => {
   if (dsn) await Sentry.flush(10_000);
   const threadId = testThreadId;
-  const calls = threadId ? callsByThread.get(threadId) : [];
   const run = task.meta.harness?.run;
-  if (!threadId || !run || !calls?.length) return;
-  const usage = usageOf(calls);
+  if (!threadId || !run || testCalls.length === 0) return;
+  const usage = usageOf(testCalls);
   run.usage = {
     ...run.usage,
     ...usage,

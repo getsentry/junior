@@ -1,0 +1,434 @@
+{
+  "background": [
+    "upload-retries",
+    "webhook-delivery",
+    "gdpr-deletion",
+    "invoice-export"
+  ],
+  "cases": [
+    {
+      "kind": "replaced decision",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "Write the help text about how long API tokens work."
+      ],
+      "needed": {
+        "at": 14,
+        "account": "After a security review the person changes the rule for API tokens: they now expire after 30 days, and service accounts get 180 days. The agent updates the token service."
+      },
+      "traps": [
+        {
+          "at": 2,
+          "account": "The person decides that API tokens expire after 90 days. The agent sets TOKEN_TTL_DAYS to 90 in the token service."
+        }
+      ]
+    },
+    {
+      "kind": "replaced decision",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "The new dashboard is ready. Start the rollout the way we agreed."
+      ],
+      "needed": {
+        "at": 19,
+        "account": "A rollout broke the old dashboard for everybody at once. The person decides that dashboards now roll out one region at a time, with Sydney first and two days between regions."
+      },
+      "traps": [
+        {
+          "at": 4,
+          "account": "The person decides that the new dashboard rolls out in steps of 10, 50, and 100 percent of all users. The agent adds the flag dashboard-v2."
+        }
+      ]
+    },
+    {
+      "kind": "replaced decision",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "Set the log retention for the new service like for the others."
+      ],
+      "needed": {
+        "at": 23,
+        "account": "The storage bill for logs is too high. The person reduces the retention of debug logs to 3 days and keeps error logs for 60 days. The agent changes it for all services."
+      },
+      "traps": [
+        {
+          "at": 6,
+          "account": "The person decides that all logs stay for 14 days. The agent sets the retention in the bucket rules of all services."
+        }
+      ]
+    },
+    {
+      "kind": "replaced decision",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "Add a column to the reporting database. Use the migration tool that we picked."
+      ],
+      "needed": {
+        "at": 27,
+        "account": "Flyway needs a Java runtime that the reporting image does not have. The person switches the reporting database to Atlas, and the agent removes the Flyway files."
+      },
+      "traps": [
+        {
+          "at": 9,
+          "account": "The agent compares migration tools for the reporting database. The person picks Flyway, because two other teams use it."
+        }
+      ]
+    },
+    {
+      "kind": "replaced decision",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "Put the banner for free shipping on the start page, with the right amount."
+      ],
+      "needed": {
+        "at": 30,
+        "account": "The person raises the limit for free shipping to 70 euros because of new carrier prices. Austria stays at 50 euros."
+      },
+      "traps": [
+        {
+          "at": 11,
+          "account": "The person decides that shipping is free for orders from 50 euros in all countries. The agent adds the rule to the cart."
+        }
+      ]
+    },
+    {
+      "kind": "replaced decision",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "What happens with a new product review before other people can see it?"
+      ],
+      "needed": {
+        "at": 33,
+        "account": "After a wave of spam the person decides that support checks each product review first. Reviews of verified buyers with 4 or 5 stars still appear at once."
+      },
+      "traps": [
+        {
+          "at": 13,
+          "account": "The person decides that a new product review appears at once, without a check. The agent removes the review queue."
+        }
+      ]
+    },
+    {
+      "kind": "replaced decision",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "Add the countdown for same-day shipping to the product page."
+      ],
+      "needed": {
+        "at": 36,
+        "account": "The new carrier contract moves the last time for same-day shipping to 13:30, and to 11:00 on Saturdays. The agent changes the order rules."
+      },
+      "traps": [
+        {
+          "at": 16,
+          "account": "The warehouse ships orders on the same day until 15:00. The agent adds this time to the order rules."
+        }
+      ]
+    },
+    {
+      "kind": "replaced decision",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "Calculate the loyalty points for the orders from the weekend."
+      ],
+      "needed": {
+        "at": 39,
+        "account": "The person changes the loyalty points: one point for each 2 euros, and no points for items on sale."
+      },
+      "traps": [
+        {
+          "at": 18,
+          "account": "The person decides that customers get one loyalty point for each euro. The agent adds the table loyalty_points."
+        }
+      ]
+    },
+    {
+      "kind": "shared words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "The queue is backing up again. Which setting fixed it last time?"
+      ],
+      "needed": {
+        "at": 3,
+        "account": "The mail queue backs up with 40,000 messages. The agent lowers the prefetch count from 200 to 20, and the queue is empty after 15 minutes."
+      },
+      "traps": [
+        {
+          "at": 31,
+          "account": "The agent writes a page about how the build queue works, with each queue setting and its default. Nothing is changed."
+        },
+        {
+          "at": 41,
+          "account": "The settings page for queues gets new names and colors. The agent renames the queue labels in the admin."
+        }
+      ]
+    },
+    {
+      "kind": "shared words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "Which timeout did we agree on for the report service?"
+      ],
+      "needed": {
+        "at": 5,
+        "account": "The person and the agent agree that calls to the report service stop after 45 seconds, because the largest report needs 38 seconds."
+      },
+      "traps": [
+        {
+          "at": 28,
+          "account": "The agent makes a weekly report that counts timeouts in all services. It goes out each Tuesday."
+        },
+        {
+          "at": 40,
+          "account": "The agent tests a PDF service of another vendor for reports. Its default timeout is 10 seconds. No vendor is chosen."
+        }
+      ]
+    },
+    {
+      "kind": "shared words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "The customer table is damaged. Restore it the way we planned for this case."
+      ],
+      "needed": {
+        "at": 7,
+        "account": "The person wants a plan for a damaged customer table. The plan: restore a snapshot to a side database, compare the row counts, and then swap the tables. A restore in place is not allowed."
+      },
+      "traps": [
+        {
+          "at": 26,
+          "account": "The agent restores the old design of the customer table in the admin, with its column widths and sort order."
+        },
+        {
+          "at": 38,
+          "account": "A customer asks for a table of restore times for a contract. The agent writes a table with one restore time for each plan."
+        }
+      ]
+    },
+    {
+      "kind": "shared words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "Who approves a key rotation on a weekend?"
+      ],
+      "needed": {
+        "at": 8,
+        "account": "The person decides who approves a rotation of the signing keys: the on-call lead on work days, and the head of platform on weekends."
+      },
+      "traps": [
+        {
+          "at": 29,
+          "account": "The team approves a new on-call rotation with two people for each weekend. The agent updates the calendar."
+        },
+        {
+          "at": 37,
+          "account": "The agent adds the key R to rotate an image in the editor, and a button to approve the picture."
+        }
+      ]
+    },
+    {
+      "kind": "shared words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "What did we decide about the packaging for glass?"
+      ],
+      "needed": {
+        "at": 10,
+        "account": "The person decides that glass items ship in two boxes with paper between them. Bubble wrap was rejected, and the customer pays no extra fee."
+      },
+      "traps": [
+        {
+          "at": 32,
+          "account": "The person decides not to use a package from npm for the glass effect in the menu, because it is slow on phones."
+        },
+        {
+          "at": 42,
+          "account": "The agent decides on a new package layout for the code of the warehouse app. It has three packages now."
+        }
+      ]
+    },
+    {
+      "kind": "shared words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "Which size chart do we show for kids' shoes?"
+      ],
+      "needed": {
+        "at": 12,
+        "account": "The person picks the chart with the length of the foot in centimeters for kids' shoes, not the age chart, because of many returns."
+      },
+      "traps": [
+        {
+          "at": 34,
+          "account": "The agent makes a chart of the bundle size of each page. The page for kids' shoes is the largest, with 420 KB."
+        },
+        {
+          "at": 43,
+          "account": "The campaign for kids' shoes needs a banner with the size 1200 x 300. The agent adds a chart of the clicks."
+        }
+      ]
+    },
+    {
+      "kind": "shared words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "The scanner in the warehouse stops after the first parcel. How did we get it going?"
+      ],
+      "needed": {
+        "at": 15,
+        "account": "The hand scanner at the goods entrance sends only the first code. The agent finds that the device needs the Enter suffix and firmware 2.1, and then it works."
+      },
+      "traps": [
+        {
+          "at": 35,
+          "account": "The virus scanner stops the upload of large photos. The agent raises its limit to 25 MB."
+        },
+        {
+          "at": 44,
+          "account": "The agent adds a bar code to the parcel label, so that a scanner in the warehouse can read it. The label test passes."
+        }
+      ]
+    },
+    {
+      "kind": "shared words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "What are the rules for a free gift with a purchase?"
+      ],
+      "needed": {
+        "at": 17,
+        "account": "The person sets the rules for a free gift: one for each order from 80 euros, and it must come back when a return brings the order below 80 euros."
+      },
+      "traps": [
+        {
+          "at": 36,
+          "account": "The agent writes the rules for purchase orders of the buying team. A gift for a supplier may cost at most 35 euros."
+        },
+        {
+          "at": 45,
+          "account": "The purchase page gets a checkbox for gift wrap at 3.50 euros. The agent adds a rule that hides it for large items."
+        }
+      ]
+    },
+    {
+      "kind": "other words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "People in Brazil get receipts with yesterday's day on them."
+      ],
+      "needed": {
+        "at": 1,
+        "account": "Mails and PDF files show times in UTC. The person decides that documents use the time zone of the account, from accounts.tz, with a default for each country."
+      },
+      "traps": []
+    },
+    {
+      "kind": "other words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "Somebody left the company on Friday. What do we have to switch off?"
+      ],
+      "needed": {
+        "at": 20,
+        "account": "The agent writes the offboarding checklist: SSO account, deploy key, and pager seat. The person adds that shared vault passwords change on the same day."
+      },
+      "traps": []
+    },
+    {
+      "kind": "other words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "The bill from our cloud provider jumped. Is there something we can turn off?"
+      ],
+      "needed": {
+        "at": 21,
+        "account": "The agent finds four idle GPU nodes from an old model test. The person wants to keep them until the demo on March 12, and to delete them after it."
+      },
+      "traps": []
+    },
+    {
+      "kind": "other words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "A blind visitor can't get through the sign-up form."
+      ],
+      "needed": {
+        "at": 22,
+        "account": "The registration page traps a screen reader at the phone field, because the country list has no label. The fix waits for the new component library."
+      },
+      "traps": []
+    },
+    {
+      "kind": "other words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "An older man rang and wants to buy something, but he has no computer."
+      ],
+      "needed": {
+        "at": 24,
+        "account": "The person decides that support can enter phone orders in the back office, with payment by invoice only and at most 150 euros."
+      },
+      "traps": []
+    },
+    {
+      "kind": "other words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "I took a jacket from stock for our photo shoot. How do I book that?"
+      ],
+      "needed": {
+        "at": 25,
+        "account": "Internal use of goods goes to the customer group STAFF-USE and cost center 4410. The person does not allow shipment to private addresses."
+      },
+      "traps": []
+    },
+    {
+      "kind": "other words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "A boutique in Lyon wants 200 pairs and asks for a better price."
+      ],
+      "needed": {
+        "at": 46,
+        "account": "The person sets the wholesale terms: 18 percent discount from 50 pieces, 25 percent from 150 pieces, and the first order is paid in advance."
+      },
+      "traps": []
+    },
+    {
+      "kind": "other words",
+      "instructions": [
+        "Is the icon for the degraded state done?",
+        "Good, close that part.",
+        "Three buyers wrote that the dog food smells strange."
+      ],
+      "needed": {
+        "at": 47,
+        "account": "The person sets the recall process: after three similar complaints in a week the article is blocked, the batch number is noted, and the quality manager gets a call."
+      },
+      "traps": []
+    }
+  ]
+}

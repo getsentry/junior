@@ -1,0 +1,6 @@
+{
+  "service": "billing",
+  "replicas": 6,
+  "timeoutMs": 2500,
+  "limits": []
+}

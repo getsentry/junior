@@ -1,0 +1,176 @@
+name: Context cost evals
+
+permissions: {}
+
+on:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: evals-context-cost-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
+jobs:
+  distillation:
+    name: distillation / ${{ matrix.setup.model }} / ${{ matrix.case }}
+    # The run number caps how often a label can start paid model calls.
+    if: >-
+      github.event.label.name == 'trigger-context-cost-evals' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.run_attempt == 1 &&
+      github.run_number <= 13
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      # One pull request holds at most 8 tunnel slots.
+      max-parallel: 7
+      matrix:
+        case: [corrections]
+        # One large Thread shows whether a normal summary is requested at 400k.
+        setup:
+          - model: anthropic/claude-opus-5.6
+            first: 50000
+            middle: 170000
+            last: 50000
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: junior
+          POSTGRES_PASSWORD: junior
+          POSTGRES_DB: junior
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U junior -d junior"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 50
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      # Evals load the built output of some workspace packages.
+      - run: pnpm --filter "@sentry/junior-evals^..." run build
+      - name: Install cloudflared
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { createHash } = require("node:crypto");
+            const { chmod, writeFile } = require("node:fs/promises");
+            const response = await fetch("https://github.com/cloudflare/cloudflared/releases/download/2026.10.4/cloudflared-linux-amd64");
+            if (!response.ok) throw new Error(`cloudflared download returned ${response.status}`);
+            const binary = Buffer.from(await response.arrayBuffer());
+            const digest = createHash("sha256").update(binary).digest("hex");
+            if (digest !== "ae5e8add7884b0531d66bbca4570d1de491ff6da51e4ebe7eb160cdf241d9e42") {
+              throw new Error(`cloudflared has an unexpected digest ${digest}`);
+            }
+            const file = `${process.env.RUNNER_TEMP}/cloudflared`;
+            await writeFile(file, binary);
+            await chmod(file, 0o755);
+            core.addPath(process.env.RUNNER_TEMP);
+      - name: Lease eval tunnel
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
+          CLOUDFLARE_TUNNEL_BASE_DOMAIN: ${{ vars.CLOUDFLARE_TUNNEL_BASE_DOMAIN }}
+          CLOUDFLARE_TUNNEL_SLOT_PREFIX: ${{ vars.CLOUDFLARE_TUNNEL_SLOT_PREFIX }}
+          JUNIOR_EVAL_TUNNEL_OWNER: pr-${{ github.event.pull_request.number }}
+        with:
+          script: |
+            const { acquireEvalTunnel } = await import(`${process.env.GITHUB_WORKSPACE}/packages/junior-evals/scripts/eval-tunnel.mjs`);
+            await acquireEvalTunnel({ core });
+      # The evals build a sandbox snapshot only when this file does not have it.
+      - name: Keep sandbox snapshot ids
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/junior-evals/sandbox-snapshots.json
+          key: eval-sandbox-snapshots-${{ github.run_id }}
+          restore-keys: eval-sandbox-snapshots-
+      - name: Run paired evals
+        env:
+          JUNIOR_EVAL_REDIS_URL: redis://127.0.0.1:6379
+          DATABASE_URL: postgres://junior:junior@localhost:5432/junior
+          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_OIDC_TOKEN: ${{ secrets.VERCEL_OIDC_TOKEN }}
+          # A replayed response has no real wall time and no variation.
+          ROACH_MODE: "off"
+          CONTEXT_COST_CASE: ${{ matrix.case }}
+          CONTEXT_COST_MODEL: ${{ matrix.setup.model }}
+          CONTEXT_COST_PAIRS: "1"
+          CONTEXT_COST_FIRST_PAIR: "10"
+          CONTEXT_COST_ARM: segments
+          CONTEXT_COST_WINDOW_TOKENS: "400000"
+          CONTEXT_COST_FIRST_TOKENS: ${{ matrix.setup.first }}
+          CONTEXT_COST_MIDDLE_TOKENS: ${{ matrix.setup.middle }}
+          CONTEXT_COST_LAST_TOKENS: ${{ matrix.setup.last }}
+          CONTEXT_COST_MAX_USD: "4"
+        run: pnpm --filter @sentry/junior-evals evals:context-cost
+      - name: Release eval tunnel
+        if: always()
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ZONE_ID: ${{ vars.CLOUDFLARE_ZONE_ID }}
+          CLOUDFLARE_TUNNEL_BASE_DOMAIN: ${{ vars.CLOUDFLARE_TUNNEL_BASE_DOMAIN }}
+          CLOUDFLARE_TUNNEL_SLOT_PREFIX: ${{ vars.CLOUDFLARE_TUNNEL_SLOT_PREFIX }}
+          JUNIOR_EVAL_TUNNEL_OWNER: pr-${{ github.event.pull_request.number }}
+        with:
+          script: |
+            const { releaseEvalTunnel } = await import(`${process.env.GITHUB_WORKSPACE}/packages/junior-evals/scripts/eval-tunnel.mjs`);
+            await releaseEvalTunnel({ core });
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: context-cost-${{ strategy.job-index }}
+          path: packages/junior-evals/context-cost-results.jsonl
+          retention-days: 30
+
+  candidate-selection:
+    name: candidate selection
+    if: >-
+      github.event.label.name == 'trigger-candidate-selection-evals' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.run_attempt == 1 &&
+      github.run_number <= 11
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - run: pnpm --filter "@sentry/junior-evals^..." run build
+      - name: Compare models
+        env:
+          AI_GATEWAY_API_KEY: ${{ secrets.AI_GATEWAY_API_KEY }}
+        run: pnpm --filter @sentry/junior-evals candidate-selection:hard-segments
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: candidate-selection
+          path: packages/junior-evals/candidate-selection-results.json
+          retention-days: 30

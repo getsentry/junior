@@ -48,7 +48,7 @@ if (evalRedisHostname !== "localhost" && evalRedisHostname !== "127.0.0.1") {
   );
 }
 
-const resolve = {
+export const resolve = {
   alias: {
     "@": path.resolve(juniorPackageRoot, "src"),
     "@sentry/junior-mcp-gateway": path.resolve(
@@ -63,7 +63,7 @@ const resolve = {
   tsconfigPaths: true,
 };
 
-const projectTest = {
+export const projectTest = {
   environment: "node",
   execArgv: ["--import", import.meta.resolve("@sentry/node/import")],
   provide: { liveAiGateway: true },
@@ -112,6 +112,7 @@ export default defineConfig({
           name: "behavioral",
           include: ["evals/**/*.eval.ts"],
           exclude: [
+            "evals/context-cost/**",
             "evals/guardian/**",
             "evals/integration/**",
             `${artifactsSuiteRoot}/**`,
