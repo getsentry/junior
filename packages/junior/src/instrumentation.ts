@@ -110,6 +110,7 @@ export function createSentryOptions(
     tracesSampleRate: getTracesSampleRate(env),
     ignoreSpans: [
       { op: "http.server", attributes: { "url.path": "/_vercel/ping" } },
+      { op: "middleware" },
     ],
     dataCollection: {
       httpBodies: [],
