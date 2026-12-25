@@ -455,6 +455,11 @@ describe("context distillation", () => {
     await fillBudget(app, gateway);
 
     expect(ranked.at(-1)!.query).toContain(FIRST_ASK);
+    expect(ranked.at(-1)!.question).toContain("latest user instructions");
+    expect(ranked.length).toBeGreaterThan(1);
+    for (const { documents } of ranked) {
+      expect(documents.join("").length).toBeLessThan(110_000);
+    }
     const first = await swapOnIdle(app);
     expect(factIn(first, 0)).toBe(true);
     expect(first).toContain("The deploy of build 7421 is done.");
@@ -518,12 +523,15 @@ describe("context distillation", () => {
     expect(observations).not.toContain(WRONG_IMAGE_ID);
   });
 
-  it("keeps the most recent segments when the reranker fails", async () => {
+  it("keeps the most recent segments when one ranking call fails", async () => {
     const app = distillingApp(testApp(), SMALL_WINDOW);
     await optIn(app.sql, THREAD_ID);
     const gateway = await installGateway();
-    await mockRetrievalModels({ rerank: () => undefined });
+    const ranked = await mockRetrievalModels({
+      rerank: (_query, document) => (factIn(document, 0) ? undefined : 0.5),
+    });
     await fillBudget(app, gateway);
+    expect(ranked.length).toBeGreaterThan(1);
 
     const { replaces = [] } = (await loadSegments(app, THREAD_ID)).at(-1)!;
     const originals = (await loadSegments(app, THREAD_ID)).filter(

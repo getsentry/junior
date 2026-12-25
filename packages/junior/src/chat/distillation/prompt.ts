@@ -1,4 +1,7 @@
-import { renderTag } from "@sentry/junior-plugin-api";
+import {
+  type PluginRerankQuestion,
+  renderTag,
+} from "@sentry/junior-plugin-api";
 
 export const DISTILLATION_SYSTEM = `You are a Thread observer. Your observations will help an agent understand earlier completed Turns. Produce a dense, dated event log, not a general summary.
 
@@ -84,3 +87,12 @@ export function consolidationUser(segments: readonly string[]): string {
     "Merge the segments into one working context.",
   ].join("\n");
 }
+
+export const SEGMENT_QUESTION: PluginRerankQuestion = {
+  instructions:
+    "The state is the latest user instructions of a Thread, oldest first. `candidate` is a note about earlier work in that Thread. Does an agent that acts on the last instruction need the facts in `candidate`?",
+  criteria: {
+    true: "The note has facts, decisions, or open work for the last instruction.",
+    false: "The note is about something else.",
+  },
+};

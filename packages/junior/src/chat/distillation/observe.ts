@@ -40,6 +40,7 @@ import {
   KEPT_SEGMENTS_BUDGET_RATIO,
   MAX_MERGE_CALL_INPUT_TOKENS,
   MAX_MERGE_CALL_OUTPUT_TOKENS,
+  MAX_RANKING_CALL_CHARS,
   MAX_SEGMENT_OUTPUT_TOKENS,
   MERGED_OUTPUT_RATIO,
   MIN_MERGED_OUTPUT_TOKENS,
@@ -52,6 +53,7 @@ import {
   consolidationUser,
   DISTILLATION_SYSTEM,
   distillationUser,
+  SEGMENT_QUESTION,
 } from "./prompt";
 import {
   DISTILLATION_REGISTRATION_NAME,
@@ -211,22 +213,46 @@ function observer(
   };
 }
 
+function splitObservations(
+  segments: readonly Segment[],
+  calls: number,
+): string[][] {
+  const inputTokens = segmentTokens(segments);
+  const parts = Array.from({ length: calls }, (): string[] => []);
+  let readTokens = 0;
+  for (const { observations, tokens } of segments) {
+    parts[Math.floor((readTokens * calls) / inputTokens)]!.push(observations);
+    readTokens += tokens;
+  }
+  return parts.filter((part) => part.length > 0);
+}
+
 async function rankSegments(
   app: ObserverApp,
   segments: readonly Segment[],
   query: string,
   onCost: PluginModelCostRecorder,
 ): Promise<number[]> {
+  const reranker = createPluginReranker(
+    app.config,
+    DISTILLATION_REGISTRATION_NAME,
+    { onCost },
+  );
+  const chars = segments.reduce(
+    (sum, { observations }) => sum + observations.length,
+    0,
+  );
+  const parts = splitObservations(
+    segments,
+    Math.ceil(chars / MAX_RANKING_CALL_CHARS),
+  );
   try {
-    const { scores } = await createPluginReranker(
-      app.config,
-      DISTILLATION_REGISTRATION_NAME,
-      { onCost },
-    ).rerank({
-      query,
-      documents: segments.map(({ observations }) => observations),
-    });
-    return scores;
+    const results = await mapBounded(
+      parts,
+      async (documents) =>
+        await reranker.rerank({ documents, query, question: SEGMENT_QUESTION }),
+    );
+    return results.flatMap(({ scores }) => scores);
   } catch (error) {
     logWarn("context_distillation.rank_failed", {
       "error.type": error instanceof Error ? error.name : typeof error,
@@ -267,14 +293,8 @@ async function mergeSegments(
       outputTokens / MAX_MERGE_CALL_OUTPUT_TOKENS,
     ),
   );
-  const parts = Array.from({ length: calls }, (): string[] => []);
-  let readTokens = 0;
-  for (const { observations, tokens } of segments) {
-    parts[Math.floor((readTokens * calls) / inputTokens)]!.push(observations);
-    readTokens += tokens;
-  }
   const results = await mapBounded(
-    parts.filter((part) => part.length > 0),
+    splitObservations(segments, calls),
     async (part) =>
       await observe(
         CONSOLIDATION_SYSTEM,
