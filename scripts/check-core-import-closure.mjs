@@ -4,6 +4,7 @@ import {
   checkCrossings,
   findCrossings,
   readImports,
+  SRC,
 } from "./lib/import-closure.mjs";
 
 const BASELINE_PATH = "scripts/core-import-closure-baseline.json";
@@ -12,12 +13,17 @@ const ADVICE =
 const CORE = /^core\//;
 const WALKED = [
   CORE,
-  /^conversation-events\//,
-  /^usage(-schema)?\.ts$/,
-  /^queue\/(contract|sign)\.ts$/,
+  /^thread-events\//,
+  /^usage\.ts$/,
+  /^usage-schema\.ts$/,
+  /^queue\/contract\.ts$/,
+  /^queue\/sign\.ts$/,
   /^fan-out\.ts$/,
   /^db\/(?!schema\.ts$)[^/]+\.ts$/,
-  /^db\/schema\/(turns|turn-inbox|turn-outbox|conversation-events)\.ts$/,
+  /^db\/schema\/turns\.ts$/,
+  /^db\/schema\/turn-inbox\.ts$/,
+  /^db\/schema\/turn-outbox\.ts$/,
+  /^db\/schema\/thread-events\.ts$/,
 ];
 const LEAVES = [/^db\/schema\.ts$/, /^db\/schema\/[^/]+\.ts$/];
 
@@ -30,12 +36,26 @@ export function findCoreCrossings(imports) {
   });
 }
 
+export function findStalePatterns(imports) {
+  const files = [...imports].flat(2);
+  return [...WALKED, ...LEAVES]
+    .filter((pattern) => !files.some((file) => pattern.test(file)))
+    .map(
+      (pattern) =>
+        `${pattern}: matches no file in ${SRC}. Update or remove the pattern.`,
+    );
+}
+
 export async function run({ root }) {
   const baseline = JSON.parse(
     fs.readFileSync(path.join(root, BASELINE_PATH), "utf8"),
   );
-  return checkCrossings(findCoreCrossings(await readImports(root)), baseline, {
-    advice: ADVICE,
-    baselinePath: BASELINE_PATH,
-  });
+  const imports = await readImports(root);
+  return [
+    ...findStalePatterns(imports),
+    ...checkCrossings(findCoreCrossings(imports), baseline, {
+      advice: ADVICE,
+      baselinePath: BASELINE_PATH,
+    }),
+  ];
 }
