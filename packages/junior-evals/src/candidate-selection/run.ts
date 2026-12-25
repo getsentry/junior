@@ -163,6 +163,7 @@ async function measureSegments() {
       scores: documents.map((_document, index) => index),
       costUsd: 0,
       calls: 0,
+      refusals: 0,
     }),
     ...selectors(QUESTIONS.segments),
     "openai/gpt-6-luna": listWithLuna,
@@ -195,7 +196,7 @@ async function measureSegments() {
         ({ episode, workstream }) =>
           workstream === query.relevant && episode === query.key,
       );
-      const { calls, costUsd, ms, scores } = await timed(
+      const { calls, costUsd, ms, refusals, scores } = await timed(
         select,
         query.instructions.join("\n"),
         older.map(({ observations }) => observations),
@@ -210,6 +211,7 @@ async function measureSegments() {
         ms,
         costUsd,
         calls,
+        refusals,
         scores,
         relevant,
         keyRank:
@@ -321,9 +323,9 @@ function reportSets(rows: readonly SetRow[]): void {
 
 function printSets(rows: readonly SetRow[]): void {
   console.log(
-    "| Model | Cutoff | Relevant kept | Irrelevant let in | Empty requests with an item | Cost | p50 / p95 |",
+    "| Model | Cutoff | Relevant kept | Irrelevant let in | Empty requests with an item | Refused | Cost | p50 / p95 |",
   );
-  console.log("|---|---|---|---|---|---|---|");
+  console.log("|---|---|---|---|---|---|---|---|");
   for (const model of new Set(rows.map((row) => row.model))) {
     const own = rows.filter((row) => row.model === model);
     const report = own.filter(({ split }) => split === "report");
@@ -340,7 +342,7 @@ function printSets(rows: readonly SetRow[]): void {
       const each = (key: "emptyWithItem" | "kept" | "wrong") =>
         repeats.map((result) => result[key]).join(", ");
       console.log(
-        `| ${model} | ${cutoff} | ${each("kept")} of ${first.relevant} | ${each("wrong")} | ${each("emptyWithItem")} of ${first.empty} | ${costAndTime(own)} |`,
+        `| ${model} | ${cutoff} | ${each("kept")} of ${first.relevant} | ${each("wrong")} | ${each("emptyWithItem")} of ${first.empty} | ${own.reduce((total, { refusals }) => total + refusals, 0)} | ${costAndTime(own)} |`,
       );
     }
   }

@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { createApp } from "@/app";
 import { completeDecision } from "@/chat/core-model";
+import { ProviderError } from "@/chat/pi/provider-error";
 import {
   createPluginModel,
   createPluginReranker,
@@ -32,6 +33,7 @@ const config = {
     rerankingModelId: RERANK_MODEL_IDS[0]!,
   },
 } satisfies PluginModelSource;
+const refusalSchema = z.object({ questionIds: z.array(z.string()) });
 const orderSchema = z.object({
   ids: z
     .array(z.number().int())
@@ -44,6 +46,7 @@ export interface Selection {
   scores: number[];
   costUsd: number;
   calls: number;
+  refusals: number;
 }
 
 export interface CandidateQuestion {
@@ -93,7 +96,7 @@ export async function rerank(
     { ...config, bot: { ...config.bot, rerankingModelId: modelId } },
     NAME,
   ).rerank({ query, documents });
-  return { scores, costUsd, calls: 1 };
+  return { scores, costUsd, calls: 1, refusals: 0 };
 }
 
 function batches(documents: string[]): string[][] {
@@ -110,41 +113,77 @@ function batches(documents: string[]): string[][] {
   return result;
 }
 
+function refusedQuestions(error: unknown): string[] {
+  if (!(error instanceof ProviderError)) return [];
+  const refusal = refusalSchema.safeParse(error.cause);
+  return refusal.success ? refusal.data.questionIds : [];
+}
+
+async function decideBatch(
+  modelId: string,
+  question: CandidateQuestion,
+  query: string,
+  batch: string[],
+  refused: readonly string[] = [],
+): Promise<Selection> {
+  const ids = batch.map((_, index) => `candidate_${index}`);
+  const questions = Object.fromEntries(
+    batch.flatMap((candidate, index) =>
+      refused.includes(ids[index]!)
+        ? []
+        : [
+            [
+              ids[index]!,
+              {
+                type: "boolean" as const,
+                instructions: { candidate, question: question.instructions },
+                criteria: question.criteria,
+              },
+            ],
+          ],
+    ),
+  );
+  try {
+    const { answers, costUsd = 0 } = await completeDecision(app, {
+      modelId,
+      operation: "tool_search_rerank",
+      cost: { owner: "none" },
+      state: query,
+      questions,
+    });
+    return {
+      costUsd,
+      calls: 1,
+      refusals: refused.length,
+      scores: ids.map((id) => answers[id]?.probability ?? 0),
+    };
+  } catch (error) {
+    const ids = refusedQuestions(error);
+    if (ids.length === 0) throw error;
+    const rest = await decideBatch(modelId, question, query, batch, [
+      ...refused,
+      ...ids,
+    ]);
+    return { ...rest, calls: rest.calls + 1 };
+  }
+}
+
 export async function decide(
   modelId: string,
   question: CandidateQuestion,
   query: string,
   documents: string[],
 ): Promise<Selection> {
-  const results = await mapBounded(batches(documents), async (batch) => {
-    const { answers, costUsd = 0 } = await completeDecision(app, {
-      modelId,
-      operation: "tool_search_rerank",
-      cost: { owner: "none" },
-      state: query,
-      questions: Object.fromEntries(
-        batch.map((candidate, index) => [
-          `candidate_${index}`,
-          {
-            type: "boolean" as const,
-            instructions: { candidate, question: question.instructions },
-            criteria: question.criteria,
-          },
-        ]),
-      ),
-    });
-    return {
-      costUsd,
-      scores: batch.map((_, index) => {
-        const answer = answers[`candidate_${index}`]!;
-        return answer.probability;
-      }),
-    };
-  });
+  const results = await mapBounded(batches(documents), (batch) =>
+    decideBatch(modelId, question, query, batch),
+  );
+  const sum = (key: "calls" | "costUsd" | "refusals") =>
+    results.reduce((total, result) => total + result[key], 0);
   return {
     scores: results.flatMap(({ scores }) => scores),
-    costUsd: results.reduce((sum, { costUsd }) => sum + costUsd, 0),
-    calls: results.length,
+    costUsd: sum("costUsd"),
+    calls: sum("calls"),
+    refusals: sum("refusals"),
   };
 }
 
@@ -166,6 +205,7 @@ export async function listWithLuna(
   return {
     costUsd,
     calls: 1,
+    refusals: 0,
     scores: documents.map((_, index) =>
       places.has(index)
         ? 2 * documents.length - places.get(index)!
