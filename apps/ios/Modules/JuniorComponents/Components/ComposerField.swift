@@ -5,7 +5,8 @@ import UIKit
 
 /// The message field: 16pt text, 1.625 line height, at least 48pt tall, as
 /// tall as `size` says. It moves `size` between `fitting` and `grown` as the
-/// draft changes, and ends `collapsed` once the draft fits. With `onSubmit`,
+/// draft changes, and ends `collapsed` once the draft fits. The size buttons
+/// show beside the text unless it is `fitting`. With `onSubmit`,
 /// Return on a hardware keyboard calls it, and it sends when the composer
 /// can. While `dictation` runs, it shows the dictation preview, then puts
 /// the final text at the cursor or in place of the selection. While the
@@ -25,6 +26,7 @@ public struct ComposerField: View {
   public var sendDictation: () -> Void
   @State private var selection = NSRange(location: 0, length: 0)
   @State private var width: CGFloat = 0
+  @State private var fieldHeight: CGFloat = 0
 
   public init(
     text: Binding<String>, placeholder: String, focused: Binding<Bool>, dictation: Dictation,
@@ -92,48 +94,56 @@ public struct ComposerField: View {
   }
 
   public var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      ZStack(alignment: .topLeading) {
-        // The text view stays under the preview and keeps focus, and the
-        // listening view takes the keyboard's place at its height, so the
-        // microphone does not move under a hold.
-        MessageTextView(
-          text: $text, selection: $selection, focused: $focused,
-          keyboardReplacement: previewing
-            // Opaque, so the keyboard's own background does not show through.
-            ? AnyView(ListeningJunior(dictation: dictation).background(Tokens.bg.ignoresSafeArea())) : nil,
-          dictating: dictating, cutDictation: dictation.cut, placeholder: placeholder, onSubmit: onSubmit,
-          onPasteImages: onPasteImages, size: size
-        )
-        .overlay(alignment: .topLeading) {
-          if text.isEmpty, dictating == nil {
-            Text(placeholder)
-              .type(.base, lineHeight: 1.625)
-              .foregroundStyle(Tokens.textFaint)
-              .allowsHitTesting(false)
-              .accessibilityHidden(true)
+    HStack(alignment: .top, spacing: 0) {
+      VStack(alignment: .leading, spacing: 4) {
+        ZStack(alignment: .topLeading) {
+          // The text view stays under the preview and keeps focus, and the
+          // listening view takes the keyboard's place at its height, so the
+          // microphone does not move under a hold.
+          MessageTextView(
+            text: $text, selection: $selection, focused: $focused,
+            keyboardReplacement: previewing
+              // Opaque, so the keyboard's own background does not show through.
+              ? AnyView(ListeningJunior(dictation: dictation).background(Tokens.bg.ignoresSafeArea())) : nil,
+            dictating: dictating, cutDictation: dictation.cut, placeholder: placeholder, onSubmit: onSubmit,
+            onPasteImages: onPasteImages, size: size
+          )
+          .overlay(alignment: .topLeading) {
+            if text.isEmpty, dictating == nil {
+              Text(placeholder)
+                .type(.base, lineHeight: 1.625)
+                .foregroundStyle(Tokens.textFaint)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+          }
+          .opacity(previewing ? 0 : 1)
+          .allowsHitTesting(!previewing)
+          .accessibilityHidden(previewing)
+          if previewing {
+            DictationPreview(slot: slot, dictation: dictation, size: size, onRevealed: insert)
+              // Tap the text to stop and fix a word.
+              .contentShape(Rectangle())
+              .onTapGesture { dictation.finish() }
           }
         }
-        .opacity(previewing ? 0 : 1)
-        .allowsHitTesting(!previewing)
-        .accessibilityHidden(previewing)
-        if previewing {
-          DictationPreview(slot: slot, dictation: dictation, size: size, onRevealed: insert)
-            // Tap the text to stop and fix a word.
-            .contentShape(Rectangle())
-            .onTapGesture { dictation.finish() }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+          proxy.size.width
+        } action: { width in
+          self.width = width
         }
+        if let error = dictation.error { InlineError(text: error) }
       }
+      .padding(.horizontal, 12)
+      .padding(.vertical, 12)
+      .frame(minHeight: 48, maxHeight: size == .expanded ? .infinity : nil, alignment: .topLeading)
       .onGeometryChange(for: CGFloat.self) { proxy in
-        proxy.size.width
-      } action: { width in
-        self.width = width
+        proxy.size.height
+      } action: { height in
+        fieldHeight = height
       }
-      if let error = dictation.error { InlineError(text: error) }
+      if size != .fitting { ComposerSizeButtons(size: $size, fieldHeight: fieldHeight).padding(8) }
     }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 12)
-    .frame(minHeight: 48, maxHeight: size == .expanded ? .infinity : nil, alignment: .topLeading)
     .onChange(of: text) { dictation.error = nil }
     .onChange(of: dictation.typing) { _, typing in if typing { focused = true } }
     // Without the keyboard, Junior shows again, with its keyboard button.

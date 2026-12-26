@@ -31,7 +31,6 @@ public struct NewThreadComposer: View {
   @State private var focused = false
   @State private var dictation = Dictation()
   @State private var size = ComposerSize.fitting
-  @State private var fieldHeight: CGFloat = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var canSend: Bool {
@@ -65,37 +64,24 @@ public struct NewThreadComposer: View {
       if let error { InlineError(text: error).padding(.horizontal, 4) }
       ComposerSurface(focused: $focused, dictation: dictation) {
         if !images.isEmpty { ComposerImageStrip(images: $images, disabled: sending) }
-        HStack(alignment: .top, spacing: 0) {
-          // The bottom padding keeps the text clear of the attach button and
-          // the visibility menu.
-          ComposerField(
-            text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
-            size: $size, onPasteImages: { images = ComposerImage.adding($0, to: images) },
-            sendDictation: { if canSend { send(dictated: true) } }
-          )
-          .padding(.bottom, 44)
-          .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.height
-          } action: { height in
-            fieldHeight = height
-          }
-          VStack(spacing: 8) {
-            ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
-            DictationButton(dictation: dictation)
-            // During dictation, Send sends it, and locked dictation keeps listening.
-            SendButton(enabled: canSend, countdown: dictation.autoSendCountdown) {
-              dictation.isActive ? dictation.finishAndSend() : send()
-            }
-          }
-          .padding(8)
-        }
-        .overlay(alignment: .bottomLeading) {
+        ComposerField(
+          text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
+          size: $size, onPasteImages: { images = ComposerImage.adding($0, to: images) },
+          sendDictation: { if canSend { send(dictated: true) } }
+        )
+        HStack(spacing: 8) {
           HStack(spacing: 4) {
             ComposerPhotoButton(images: $images, disabled: sending)
             VisibilityMenu(visibility: $visibility)
           }
-          .padding(8)
+          Spacer(minLength: 0)
+          DictationButton(dictation: dictation)
+          // During dictation, Send sends it, and locked dictation keeps listening.
+          SendButton(enabled: canSend, countdown: dictation.autoSendCountdown) {
+            dictation.isActive ? dictation.finishAndSend() : send()
+          }
         }
+        .padding([.horizontal, .bottom], 8)
       }
     }
     // Without focus, so no keyboard shows.
