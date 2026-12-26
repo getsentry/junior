@@ -16,7 +16,6 @@ import {
   wrapSandboxSetupError,
 } from "@/chat/sandbox/errors";
 import type { WorkspaceFinalize } from "@sentry/junior-plugin-api";
-import { prepareWorkspaceSnapshot } from "@/chat/sandbox/prepare-workspace";
 import { getSandboxResources } from "@/chat/sandbox/resources";
 import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/ensure-build";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
@@ -380,7 +379,6 @@ export function createSandboxRuntime(
     sandboxName: string;
     signal?: AbortSignal | undefined;
     workspace?: Workspace | undefined;
-    prepareWorkspace?: ((sandbox: SandboxSession) => Promise<void>) | undefined;
   }): Promise<{ session: SandboxSession; snapshot: Snapshot }> => {
     const { runtime, snapshot, sandboxName, signal } = params;
     signal?.throwIfAborted();
@@ -421,10 +419,8 @@ export function createSandboxRuntime(
         rebuilt = await resolveSnapshot(app, {
           runtime,
           timeoutMs,
-          forceRebuild: true,
           staleSnapshotId: snapshot.snapshotId,
           signal,
-          prepareWorkspace: params.prepareWorkspace,
         });
       }
       if (!rebuilt.snapshotId) throw error;
@@ -446,17 +442,6 @@ export function createSandboxRuntime(
   ): Promise<SandboxCandidate> => {
     const runtime = SANDBOX_RUNTIME;
     const sandboxName = createSandboxName();
-    const prepareWorkspace = workspace
-      ? async (sandbox: SandboxSession) =>
-          await prepareWorkspaceSnapshot({
-            sandbox,
-            workspace,
-            signal,
-            applyNetworkPolicy,
-            prepareRepositories: options.onWorkspacePrepare,
-            removeCredentialRoute: Boolean(options.createNetworkPolicy),
-          })
-      : undefined;
 
     let createdSandbox: SandboxSession;
     try {
@@ -475,7 +460,6 @@ export function createSandboxRuntime(
                 runtime,
                 timeoutMs,
                 signal,
-                prepareWorkspace,
               });
           signal?.throwIfAborted();
           setSnapshotSpanAttributes(snapshot);
@@ -485,7 +469,6 @@ export function createSandboxRuntime(
             sandboxName,
             signal,
             workspace,
-            prepareWorkspace,
           });
           return created.session;
         },

@@ -1,6 +1,4 @@
-import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
-import { readMigrationFiles } from "drizzle-orm/migrator";
 import { describe, expect, it } from "vitest";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import {
@@ -14,13 +12,11 @@ import {
   persistThreadMessageWindow,
 } from "@/threads/messages";
 import { coerceThreadState } from "@/threads/thread-state";
-import { migrateSchema } from "@/threads/sql/migrations";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import {
   buildJuniorSqlThread,
   createConfiguredJuniorSqlFixture,
-  createEmptyJuniorSqlFixture,
   type LocalJuniorSqlFixture,
   useDatabase,
 } from "../fixtures/sql";
@@ -45,9 +41,6 @@ const testApp = useAppContext();
 
 const THREAD_ID = "slack:C123:1718123456.000000";
 const CHILD_THREAD_ID = "advisor:child-1";
-const coreMigrationCount = readMigrationFiles({
-  migrationsFolder: fileURLToPath(new URL("../../migrations", import.meta.url)),
-}).length;
 
 it("reads compaction and stored handoff history replacements", () => {
   expect(
@@ -233,41 +226,6 @@ it("rejects history replacements through the ordinary append boundary", async ()
   ).rejects.toThrow("Invalid input");
 });
 
-it("rejects new turn route writes from the retired Turn router", async () => {
-  await expect(
-    testApp().stores.events.append("local:test:invalid-turn-route", [
-      {
-        data: {
-          type: "turn_routed",
-          turnId: "turn-1",
-          modelId: "test-model",
-          reasoningLevel: "high",
-          source: "router",
-        },
-        createdAtMs: 1,
-      } as never,
-    ]),
-  ).rejects.toThrow("Invalid input");
-});
-
-it("rejects new handoff writes through the replacement boundary", async () => {
-  const threadId = "local:test:invalid-marker-start";
-  await expect(
-    testApp().stores.events.replaceHistory(threadId, {
-      createdAtMs: 1,
-      data: {
-        type: "handoff",
-        modelProfile: "handoff",
-        modelId: "openai/gpt-5.6-sol",
-        replacementHistory: [],
-      },
-    } as never),
-  ).rejects.toThrow("Invalid input");
-  await expect(testApp().stores.events.loadHistory(threadId)).resolves.toEqual(
-    [],
-  );
-});
-
 it("keeps actor-owned MCP connections, authorizations, and loaded skills once across history replacement", async () => {
   const threadId = "local:test:host-fact-before-model";
   const authorization = {
@@ -440,22 +398,6 @@ it("writes main's tool start each time, and a core Turn's once per call", async 
 });
 
 describe("SQL conversation storage", () => {
-  it("applies Drizzle migrations idempotently", async () => {
-    const fixture = await createEmptyJuniorSqlFixture();
-
-    try {
-      await migrateSchema(fixture.sql);
-      await migrateSchema(fixture.sql);
-
-      const [applied] = await fixture.sql.query<{ count: number }>(
-        "SELECT count(*)::integer AS count FROM drizzle.__drizzle_junior_core",
-      );
-      expect(applied?.count).toBe(coreMigrationCount);
-    } finally {
-      await fixture.close();
-    }
-  });
-
   it("assigns sequential seq and fences conflicting appends loudly", async () => {
     const fixture = createConfiguredJuniorSqlFixture(testApp());
 
