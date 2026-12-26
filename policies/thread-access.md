@@ -96,8 +96,8 @@ private Space gets "not found" for the Space.
   `canAccessThread`.
   A Thread Watch checks again at each delivery and fails closed,
   before any text from the target reaches the watcher.
-- `loadAttachment` and `transcribeAudio` use `canAccessThread` on the
-  Thread that owns the attachment.
+- `loadAttachment`, `transcribeAudio`, and `viewImage` use `canAccessThread`
+  on the Thread that owns the attachment.
 - `listAgents` with a `query` or a filter finds roots that are public or at
   the Destination of the requester's root, plus the requester's own tree
   except the requester. It finds child agents only when asked. Results
