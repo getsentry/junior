@@ -200,8 +200,6 @@ groups and acts on its rows.
   Inbox item. A dashboard Thread gets nothing. This breaks
   "there is one way to ask a person" and "Slack and the dashboard ask for
   the same things".
-- An Automation alert is an action for its creator, but it sends no push.
-  This breaks "a push goes to each User assigned to an open action".
 - When an item closes, its push stays on a device until the next push to
   that User. This breaks "when the item closes, its push goes away on every
   device".
