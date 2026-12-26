@@ -1,4 +1,5 @@
 import type { WorkspaceFinalize } from "@sentry/junior-plugin-api";
+import { allowWorkspaceEnvrc } from "@/chat/sandbox/direnv";
 import {
   SANDBOX_REPOS_ROOT,
   SANDBOX_WORKSPACE_ROOT,
@@ -39,6 +40,7 @@ export async function prepareWorkspaceRepositories(
     await sandbox.update({ networkPolicy: "allow-all" });
   }
   await finalize?.();
+  await allowWorkspaceEnvrc(sandbox, workspace, signal);
 }
 
 export function workspaceSetupFailureDetail(input: {
