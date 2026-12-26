@@ -2,6 +2,7 @@ import { destinationSchema, type Source } from "@sentry/junior-plugin-api";
 import { eq } from "drizzle-orm";
 import { isUserActor, type UserActor } from "@/chat/actor";
 import { credentialUserSubjectId } from "@/chat/credentials/context";
+import { MCP_AUTH_SESSION_TTL_MS } from "@/chat/mcp/auth-store";
 import {
   authorizationKindSchema,
   type AuthorizationKind,
@@ -52,6 +53,12 @@ import {
   requestText,
   type TurnContextDeps,
 } from "./turn-context";
+
+const SIGN_IN_WAIT_MS = Math.max(OAUTH_STATE_TTL_MS, MCP_AUTH_SESSION_TTL_MS);
+
+function signInWait(reason: string): NonNullable<ToolResult["waits"]> {
+  return { reason, untilMs: Date.now() + SIGN_IN_WAIT_MS };
+}
 
 export function signInWaitReason(
   kind: AuthorizationKind,
@@ -152,11 +159,11 @@ function callWaitResult(args: {
     content: [
       {
         type: "text",
-        text: `${args.providerLabel} needs the person to sign in. ${linkText(args.reused)}. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.`,
+        text: `${args.providerLabel} needs the person to sign in. ${linkText(args.reused)}. The Turn waits up to a day for them to sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.`,
       },
     ],
     details: args.details,
-    waits: { reason: args.reason },
+    waits: signInWait(args.reason),
   };
 }
 
@@ -168,9 +175,9 @@ function sandboxWaitResult(
   return {
     ...withNote(
       result,
-      `${label} needs the person to sign in: a request from the Sandbox had no ${label} access while this command ran, so the commands that used ${label} failed. ${linkText(args.reused)}. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, run one of those commands again to keep waiting. After they sign in, run the failed commands again and answer their newest request.`,
+      `${label} needs the person to sign in: a request from the Sandbox had no ${label} access while this command ran, so the commands that used ${label} failed. ${linkText(args.reused)}. The Turn waits up to a day for them to sign in. If the person writes again before they sign in and does not drop the request, run one of those commands again to keep waiting. After they sign in, run the failed commands again and answer their newest request.`,
     ),
-    waits: { reason: args.reason },
+    waits: signInWait(args.reason),
   };
 }
 

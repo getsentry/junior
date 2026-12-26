@@ -93,7 +93,7 @@ describe("Sign-in waits", { timeout: 60_000 }, () => {
     vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
   });
 
-  describe("turn-lifecycle:sign-in-wait-never-expires", () => {
+  describe("turn-lifecycle:sign-in-wait-deadline", () => {
     type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
     const status = async (fixture: Fixture) => {
       const id = encodeURIComponent(fixture.threadId(THREAD_TS));
@@ -103,8 +103,7 @@ describe("Sign-in waits", { timeout: 60_000 }, () => {
       );
       return ((await response.json()) as { status: unknown }).status;
     };
-
-    it("keeps waiting for an MCP sign-in after its link expires", async () => {
+    const waitForMcpSignIn = async () => {
       const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
       fixture.model.reply(
         batch([
@@ -114,19 +113,14 @@ describe("Sign-in waits", { timeout: 60_000 }, () => {
             intent: "look up the budget",
           },
         ]),
+        DONE,
       );
       await fixture.mention({ text: "Find the budget.", ts: THREAD_TS });
       await fixture.drain();
       expect(await status(fixture)).toBe("needs_input");
-
-      await fixture.advanceTime(MCP_AUTH_SESSION_TTL_MS / 1000 + 60);
-      await fixture.heartbeat();
-      await fixture.drain();
-
-      expect(await status(fixture)).toBe("needs_input");
-    });
-
-    it("keeps waiting for a plugin sign-in after its link expires", async () => {
+      return fixture;
+    };
+    const waitForPluginSignIn = async () => {
       vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
       vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
       const fixture = await createEngineFixture({ plugins: [evalOAuthPlugin] });
@@ -134,12 +128,49 @@ describe("Sign-in waits", { timeout: 60_000 }, () => {
       await fixture.mention({ text: "List my issues.", ts: THREAD_TS });
       await fixture.drain();
       expect(await status(fixture)).toBe("needs_input");
-
-      await fixture.advanceTime(OAUTH_STATE_TTL_MS / 1000 + 60);
+      return fixture;
+    };
+    const passTime = async (fixture: Fixture, ms: number) => {
+      await fixture.advanceTime(ms / 1000);
       await fixture.heartbeat();
       await fixture.drain();
+    };
+
+    it("keeps waiting for a plugin sign-in after its link expires", async () => {
+      const fixture = await waitForPluginSignIn();
+
+      await passTime(fixture, OAUTH_STATE_TTL_MS + 60_000);
 
       expect(await status(fixture)).toBe("needs_input");
+    });
+
+    it("ends a plugin sign-in wait that outlives the longest link", async () => {
+      const fixture = await waitForPluginSignIn();
+
+      await passTime(fixture, MCP_AUTH_SESSION_TTL_MS + 60_000);
+
+      expect(await status(fixture)).toBe("idle");
+    });
+
+    it("ends an MCP sign-in wait after its link expires", async () => {
+      const fixture = await waitForMcpSignIn();
+
+      await passTime(fixture, MCP_AUTH_SESSION_TTL_MS + 60_000);
+
+      expect(await status(fixture)).toBe("idle");
+    });
+
+    it("continues an MCP sign-in wait that the person finishes before its link expires", async () => {
+      const fixture = await waitForMcpSignIn();
+
+      await passTime(fixture, MCP_AUTH_SESSION_TTL_MS - 60_000);
+      expect(await status(fixture)).toBe("needs_input");
+      await fixture.approve(
+        slackApiOutbox.authorizationLinks(TEST_USER_ID).at(-1)!,
+      );
+      await fixture.drain();
+
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
   });
 
