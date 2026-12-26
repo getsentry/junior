@@ -925,26 +925,29 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
 
-    it("sends a new link that asks for the scope that the provider needs", async () => {
-      requireEvalMcpWriteScope();
-      issueNoEvalMcpRefreshTokens();
-      const { fixture, links, approveLatest } = await budgetFixture();
-      mockGuardianModel(["allow"]);
-      fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
-      await fixture.mention({ text: ASK, ts: THREAD_TS });
-      await fixture.drain();
+    it.each([{ refreshTokens: false }, { refreshTokens: true }])(
+      "sends a new link that asks for the scope that the provider needs (refresh tokens: $refreshTokens)",
+      async ({ refreshTokens }) => {
+        requireEvalMcpWriteScope();
+        if (!refreshTokens) issueNoEvalMcpRefreshTokens();
+        const { fixture, links, approveLatest } = await budgetFixture();
+        mockGuardianModel(["allow"]);
+        fixture.model.reply(searchBudget, searchBudget, callBudget, DONE);
+        await fixture.mention({ text: ASK, ts: THREAD_TS });
+        await fixture.drain();
 
-      await approveLatest();
+        await approveLatest();
 
-      expect(links()).toHaveLength(2);
-      const opened = await fixture.openLink(links()[1]!);
-      expect(
-        new URL(opened.providerUrl).searchParams.get("scope")?.split(" "),
-      ).toContain("mcp:write");
-      await fixture.finishSignIn(opened);
-      await fixture.drain();
-      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
-    });
+        expect(links()).toHaveLength(2);
+        const opened = await fixture.openLink(links()[1]!);
+        expect(
+          new URL(opened.providerUrl).searchParams.get("scope")?.split(" "),
+        ).toContain("mcp:write");
+        await fixture.finishSignIn(opened);
+        await fixture.drain();
+        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+      },
+    );
   });
 });
 
