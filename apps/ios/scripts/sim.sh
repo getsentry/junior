@@ -2,6 +2,7 @@
 # Run the Junior app on one throwaway simulator, then delete it.
 #
 #   scripts/sim.sh shots <out-dir> <shot>…   open each shot in a UI test, save PNGs
+#   scripts/sim.sh snapshots <out-dir>       render each SwiftUI #Preview, save PNGs
 #   scripts/sim.sh ui-test <Suite[/test]>…   build-for-testing, then run those UI tests
 #   scripts/sim.sh boot                      boot one and print its UDID; the caller deletes it
 #
@@ -152,6 +153,32 @@ boot_device() {
     --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
 }
 
+build_and_boot() {
+  local scheme="$1"
+  "$ios_dir/scripts/xcbuild.sh" build-for-testing -scheme "$scheme" -sdk iphonesimulator \
+    -destination 'generic/platform=iOS Simulator' -quiet
+  acquire_lock
+  delete_leftovers
+  if [[ -z "$reused" ]]; then
+    wait_for_no_booted
+    wait_for_idle_cpu
+  fi
+  boot_device
+}
+
+cmd_snapshots() {
+  (($# == 1)) || { log "name the output folder"; exit 2; }
+  mkdir -p "$1"
+  local out
+  out="$(cd "$1" && pwd)"
+  build_and_boot JuniorSnapshotTests
+  # Views that move, such as Junior while it listens, hold still.
+  xcrun simctl spawn "$udid" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+  TEST_RUNNER_SNAPSHOTS_EXPORT_DIR="$out" \
+  "$ios_dir/scripts/xcbuild.sh" test-without-building -scheme JuniorSnapshotTests \
+    -destination "platform=iOS Simulator,id=$udid"
+}
+
 cmd_shots() {
   local out="$1"
   shift
@@ -172,15 +199,7 @@ cmd_shots() {
 cmd_ui_test() {
   (($# > 0)) || { log "name the UI tests to run, for example ui-test JuniorUITests/testHome"; exit 2; }
   local only=("$@")
-  "$ios_dir/scripts/xcbuild.sh" build-for-testing -scheme JuniorUITests -sdk iphonesimulator \
-    -destination 'generic/platform=iOS Simulator' -quiet
-  acquire_lock
-  delete_leftovers
-  if [[ -z "$reused" ]]; then
-    wait_for_no_booted
-    wait_for_idle_cpu
-  fi
-  boot_device
+  build_and_boot JuniorUITests
   local args=()
   for test in "${only[@]}"; do args+=("-only-testing:JuniorUITests/${test#JuniorUITests/}"); done
   # On a newly booted simulator, the first accessibility snapshot can take
@@ -206,6 +225,7 @@ cmd_boot() {
 case "${1:-}" in
   boot) cmd_boot ;;
   shots) shift; cmd_shots "$@" ;;
+  snapshots) shift; cmd_snapshots "$@" ;;
   ui-test) shift; cmd_ui_test "$@" ;;
-  *) sed -n '2,13p' "$0"; exit 2 ;;
+  *) sed -n '2,14p' "$0"; exit 2 ;;
 esac

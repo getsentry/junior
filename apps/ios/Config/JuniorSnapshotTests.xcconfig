@@ -1,0 +1,4 @@
+// Build settings for the JuniorSnapshotTests target.
+
+PRODUCT_BUNDLE_IDENTIFIER = $(JUNIOR_BUNDLE_ID).snapshottests
+GENERATE_INFOPLIST_FILE = YES
