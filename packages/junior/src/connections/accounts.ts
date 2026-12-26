@@ -10,7 +10,7 @@ import type {
   UserTokenStore,
 } from "@/chat/credentials/user-token-store";
 import { getMcpStoredOAuthCredentials } from "@/chat/mcp/auth-store";
-import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
+import { captureAuthorization } from "@/chat/oauth-authorization";
 import { startOAuthFlow } from "@/chat/oauth-flow";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import { hasMcpSignIn, startMcpSignIn } from "./mcp-sign-in";
@@ -105,23 +105,14 @@ export async function startConnection(
   if (plugin && hasMcpSignIn(plugin)) {
     return await startMcpSignIn(app, plugin, actor.userId);
   }
-  let request: OAuthAuthorizationRequest | undefined;
+  const authorization = captureAuthorization();
   const result = await startOAuthFlow(app, provider, {
     actorId: actor.userId,
     actor,
-    authorization: {
-      callback: "gateway",
-      deliver: async (next) => {
-        request = next;
-        return "in_context";
-      },
-    },
+    authorization,
   });
   if (!result.ok) return result;
-  if (!request) {
-    throw new Error("OAuth flow finished without an authorization request");
-  }
-  return { ok: true, authorizationUrl: request.authorizationUrl };
+  return { ok: true, authorizationUrl: authorization.url() };
 }
 
 export async function disconnectConnection(
