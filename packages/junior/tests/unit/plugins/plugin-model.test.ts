@@ -119,6 +119,6 @@ describe("createPluginModel", () => {
     ).rerank(input);
 
     expect(scores).toEqual([0.2, 0.9, 0.2]);
-    expect(requests).toEqual([input]);
+    expect(requests).toMatchObject([input]);
   });
 });

@@ -4,7 +4,11 @@ import { routeEmbeddings } from "./ai-gateway";
 
 const GATEWAY_URL = "https://ai-gateway.vercel.sh/v4/ai";
 
-export type RerankRequest = { documents: string[]; query: string };
+export type RerankRequest = {
+  documents: string[];
+  query: string;
+  question: string;
+};
 
 type RetrievalModelOptions = {
   rerank: (query: string, document: string) => number | undefined;
@@ -52,7 +56,10 @@ export async function mockRetrievalModels(
   mswServer.use(
     http.post(`${GATEWAY_URL}/decision-model`, async ({ request }) => {
       const { questions, stateParts } = (await request.clone().json()) as {
-        questions: Record<string, { instructions: { candidate?: string } }>;
+        questions: Record<
+          string,
+          { instructions: { candidate?: string; question: string } }
+        >;
         stateParts: { text: string }[];
       };
       const documents = Object.values(questions).flatMap(
@@ -60,7 +67,8 @@ export async function mockRetrievalModels(
       );
       if (documents.length === 0) return;
       const query = stateParts.map(({ text }) => text).join("");
-      rerankRequests.push({ documents, query });
+      const { question } = Object.values(questions)[0]!.instructions;
+      rerankRequests.push({ documents, query, question });
       const scores = documents.map((document) =>
         options.rerank(query, document),
       );

@@ -425,6 +425,7 @@ export {
   USER_CUSTOMIZATION_MAX_CHARS,
   userCustomizationSchema,
 } from "../chat/identities/schema/customization";
+export { contextDistillationSchema } from "../chat/distillation/schema";
 export {
   baselineSnapshotSchema,
   deleteWorkspaceResponseSchema,

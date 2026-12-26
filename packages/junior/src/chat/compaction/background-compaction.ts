@@ -31,6 +31,11 @@ import { projectThreadEvents } from "@/threads/pi-messages";
 import { tracedModelStreamFor } from "@/chat/pi/model-streams";
 import { withChatStreamTelemetry } from "@/chat/pi/chat-span";
 import { QUEUE_SIGNATURE_MAX_AGE_MS } from "@/queue/sign";
+import type {
+  CoreHooksContext,
+  DistillableHistory,
+  HistoryDistillationHooks,
+} from "@/chat/core-hooks/core-registration";
 import { withCompactionSpan } from "@/chat/compaction/context-compaction-telemetry";
 import { findProviderError } from "@/chat/pi/provider-error";
 import {
@@ -42,6 +47,8 @@ import {
 const MAX_FAILED_ATTEMPTS = 2;
 const MAX_TOKENS_AFTER_READY_SUMMARY = 30_000;
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
+const DISTILLATION_TIMEOUT_MS = 4 * 60 * 1000;
+const DISTILLATION_CLAIM_MS = 5 * 60 * 1000;
 export const SNAPSHOT_TTL_MS = QUEUE_SIGNATURE_MAX_AGE_MS;
 
 export interface BackgroundRequestPrefix {
@@ -283,6 +290,78 @@ async function requestAboveMark(
   await args.queue.send(message);
 }
 
+export function distillationHooks(
+  app: CoreHooksContext,
+): HistoryDistillationHooks | undefined {
+  return app.coreRegistrations.find(({ coreHooks }) => coreHooks?.distillation)
+    ?.coreHooks?.distillation;
+}
+
+function distillationClaimKey(threadId: string): string {
+  return `junior:distillation:${threadId}`;
+}
+
+export async function requestDistillation(
+  app: Pick<BaseContext, "state"> & CoreHooksContext,
+  queue: BackgroundCompactionQueue,
+  history: DistillableHistory & {
+    duringTurn: boolean;
+    historyVersion: number;
+  },
+): Promise<boolean> {
+  try {
+    const progress = await distillationHooks(app)?.progress({
+      ...history,
+      promptTokens:
+        lastRequestInputSize(history.entries.map(({ message }) => message)) ??
+        0,
+    });
+    if (!progress) return false;
+    const { historyVersion, threadId } = history;
+    if (
+      progress.due &&
+      (await app.state.setIfNotExists(
+        distillationClaimKey(threadId),
+        "running",
+        DISTILLATION_CLAIM_MS,
+      ))
+    ) {
+      await queue.send({
+        threadId,
+        historyVersion,
+        markSeq: history.entries.at(-1)!.seq,
+        job: "distillation",
+      });
+    }
+    return (
+      progress.covers &&
+      (await app.state.get(distillationClaimKey(threadId))) !== "failed"
+    );
+  } catch (error) {
+    logWarn("context_distillation.request_failed", {
+      "error.type": error instanceof Error ? error.name : typeof error,
+    });
+    return false;
+  }
+}
+
+async function distillHistory(
+  app: Pick<BaseContext, "state"> & CoreHooksContext,
+  threadId: string,
+): Promise<void> {
+  const finished = await runWithThreadPrivacy(
+    "private",
+    async () =>
+      await distillationHooks(app)?.observe(
+        threadId,
+        AbortSignal.timeout(DISTILLATION_TIMEOUT_MS),
+      ),
+  );
+  const claim = distillationClaimKey(threadId);
+  if (finished) await app.state.delete(claim);
+  else await app.state.set(claim, "failed", DISTILLATION_CLAIM_MS);
+}
+
 function failureLabel(error: unknown, signal: AbortSignal): string {
   if (signal.aborted) {
     return "timeout";
@@ -302,6 +381,7 @@ type JobOutcome = "ready" | "failed" | "stale" | "duplicate";
 export async function processBackgroundCompaction(
   app: Pick<BaseContext, "config" | "state"> &
     Pick<ThreadsContext, "stores"> &
+    CoreHooksContext &
     GatewayProvidersContext,
   message: BackgroundCompactionMessage,
   options: { enqueuedAtMs?: number; streamFn?: AgentRequestStreamFn } = {},
@@ -321,6 +401,10 @@ export async function processBackgroundCompaction(
               ),
             }),
       });
+      if (message.job === "distillation") {
+        await distillHistory(app, message.threadId);
+        return;
+      }
       const outcome = await prepareSummary(app, message, options.streamFn);
       setSpanAttributes({ "app.compaction.outcome": outcome });
     }),

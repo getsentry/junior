@@ -2,6 +2,7 @@ const CORE_REGISTRATION_NAMES: ReadonlySet<string> = new Set([
   "artifacts",
   "automations",
   "bash-waits",
+  "distillation",
   "event-search",
   "inbox",
   "live-activities",

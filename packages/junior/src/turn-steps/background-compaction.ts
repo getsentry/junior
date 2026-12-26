@@ -5,8 +5,10 @@ import type { BotConfig } from "@/chat/config";
 import type { ThreadPrivacy } from "@/records/thread-values";
 import { logWarn } from "@/chat/logging";
 import type { PiMessage } from "@/core/model/pi-messages";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import {
   requestBackgroundCompaction,
+  requestDistillation,
   SNAPSHOT_TTL_MS,
   type BackgroundRequestPrefix,
 } from "@/chat/compaction/background-compaction";
@@ -24,6 +26,7 @@ import type { TurnEndReport } from "@/core/turn/end-report";
 export type TurnBackgroundCompactionDeps = {
   app: Pick<BaseContext, "state"> &
     Pick<ThreadsContext, "stores"> &
+    CoreHooksContext &
     GatewayProvidersContext;
   bot: Pick<BotConfig, "contextWindowTokens">;
   queue: BackgroundCompactionQueue | undefined;
@@ -100,6 +103,19 @@ export async function requestBeforeModelCall(
   ) {
     return;
   }
+  const { historyVersion, replacementSeq } = request;
+  if (
+    await requestDistillation(deps.app, deps.queue, {
+      duringTurn: true,
+      entries: request.history,
+      historyVersion,
+      modelId: prefix.modelId,
+      replacementSeq,
+      threadId: turn.threadId,
+    })
+  ) {
+    return;
+  }
   await requestWithPrefix(
     deps,
     turn.threadId,
@@ -132,13 +148,12 @@ export async function requestAfterTurnEnded(
   if (!deps.queue || outcome === "cancelled") {
     return;
   }
-  const messages = (
-    await loadAgentHistory(
-      { executor },
-      threadId,
-      await findRefusedReplySeqs({ executor }, threadId),
-    )
-  ).entries
+  const agentHistory = await loadAgentHistory(
+    { executor },
+    threadId,
+    await findRefusedReplySeqs({ executor }, threadId),
+  );
+  const messages = agentHistory.entries
     .filter((entry) => entry.turnId === turnId)
     .map((entry) => entry.message);
   let at = messages.length - 1;
@@ -160,6 +175,16 @@ export async function requestAfterTurnEnded(
     reply.content.some(
       (block) => block.type === "toolCall" && !answered.has(block.id),
     )
+  ) {
+    return;
+  }
+  if (
+    await requestDistillation(deps.app, deps.queue, {
+      ...agentHistory,
+      duringTurn: false,
+      modelId: reply.model,
+      threadId,
+    })
   ) {
     return;
   }

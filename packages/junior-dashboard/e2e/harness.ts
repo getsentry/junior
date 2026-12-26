@@ -103,6 +103,7 @@ export function waitForSettingsReads(page: Page) {
     [
       "/api/notifications",
       "/api/user-customization",
+      "/api/context-distillation",
       "/api/personal-tokens",
       "/api/connections",
     ].map((path) =>

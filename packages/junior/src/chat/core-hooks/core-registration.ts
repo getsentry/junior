@@ -12,6 +12,8 @@ import type { InboxItem } from "@/inbox-items/store";
 import type { ThreadSourceTask } from "@/threads/schema/thread";
 import type { Thread } from "@/threads/store";
 import type { AuthorTrust } from "@/chat/author-trust";
+import type { ThreadMessageProvenance } from "@/chat/provenance";
+import type { PiMessage } from "@/core/model/pi-messages";
 import type { TurnHooks } from "@/chat/core-hooks/turn-hooks";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 import type { SandboxAccess } from "@/chat/sandbox/sandbox";
@@ -91,9 +93,45 @@ export interface AutomationHooks {
   runEnded?(input: { creatorUserId: string }): Promise<void>;
 }
 
+export interface DistillableHistory {
+  entries: readonly {
+    message: PiMessage;
+    provenance?: ThreadMessageProvenance | undefined;
+    seq: number;
+  }[];
+  modelId: string;
+  replacementSeq?: number | undefined;
+  threadId: string;
+}
+
+export interface DistilledHistory {
+  coveredSeq: number;
+  historyVersion: number;
+  spanAttributes: Record<string, number>;
+  summary: string;
+}
+
+export interface HistoryDistillationHooks {
+  observe(threadId: string, signal: AbortSignal): Promise<boolean>;
+  mayReplaceOnIdle(input: {
+    modelId: string;
+    prefixTokens: number;
+    threadId: string;
+  }): Promise<boolean>;
+  progress(
+    history: DistillableHistory & { duringTurn: boolean; promptTokens: number },
+  ): Promise<{ covers: boolean; due: boolean } | undefined>;
+  replacement(input: {
+    contextWindowTokens: number;
+    modelId: string;
+    threadId: string;
+  }): Promise<DistilledHistory | undefined>;
+}
+
 export interface CoreRegistration extends PluginRegistration {
   coreHooks?: {
     automations?: AutomationHooks;
+    distillation?: HistoryDistillationHooks;
     dispatchExpired?(dispatch: SettledDispatch): Promise<void>;
     dispatchThreadReady?(input: {
       source: Source;

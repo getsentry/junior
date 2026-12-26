@@ -4,6 +4,8 @@ import type { CoreRegistration } from "@/chat/core-hooks/core-registration";
 import { artifactsRegistration } from "@/artifacts/registration";
 import { automationsRegistration } from "@/automations/registration";
 import { bashWaitsRegistration } from "@/chat/bash-waits/registration";
+import { isDistillationAvailable } from "@/chat/distillation/preference";
+import { distillationRegistration } from "@/chat/distillation/registration";
 import { eventSearchRegistration } from "@/threads/event-embedding";
 import { eventEmbeddingModelId } from "@/threads/event-embedding-config";
 import {
@@ -49,6 +51,7 @@ export function coreRegistrations(
     artifactsRegistration(app),
     automationsRegistration(app),
     bashWaitsRegistration(),
+    ...(isDistillationAvailable(app) ? [distillationRegistration(app)] : []),
     eventSearchRegistration(app, {
       embeddingModelId: eventEmbeddingModelId(app),
     }),
