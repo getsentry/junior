@@ -182,7 +182,8 @@ Dashboard callbacks use `dashboard.baseURL`, `JUNIOR_BASE_URL`, Vercel URL envs,
 
 The dashboard can send push notifications through Web Push. When Junior
 replies in a dashboard Thread, the person who started it gets a notice
-in the Inbox and a notification on each device that they turned on. The notice
+in the Inbox and a notification in each browser that they turned on. The iOS app
+gets no notification for a reply, only for an item that needs them. The notice
 holds the latest reply and closes when they read it, or when they answer or
 dismiss an Inbox item of that Thread. A reply adds no notice when an
 open question or request in that Thread already waits on them, or when
