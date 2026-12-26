@@ -1,3 +1,4 @@
+import * as acp from "@agentclientprotocol/sdk";
 import { isTurnReplyMessage } from "@/threads/turn-replies";
 import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import type { AppContext } from "@/app/context-types";
@@ -25,15 +26,21 @@ import { promptTurn } from "./prompt-turn";
 import { listAcpSessions, type AcpSessionPage } from "./session-list";
 import { setThreadTitle } from "@/threads/sql/title";
 import { readThreadTitle } from "@/chat/notifications/thread-title";
-import { placeQuestions, readQuestionMessages } from "./questions";
+import { fileMessages, messageContent } from "./files";
+import type { PromptImage } from "./prompt-content";
+import {
+  placeByTime,
+  readQuestionMessages,
+  type TimedMessage,
+} from "./questions";
+import {
+  toolUpdates,
+  unfinishedToolUpdates,
+  withoutEarlierToolResults,
+} from "./tool-activity";
+import { loadTurnStart, turnTerminalKey } from "@/threads/turn-lifecycle";
 
 const EVENT_PAGE_SIZE = 50;
-
-type ThreadMessage = {
-  id: string;
-  role: "assistant" | "user";
-  text: string;
-};
 
 type PromptResult =
   | {
@@ -51,10 +58,22 @@ type TurnTerminal =
 
 type TurnPage = {
   cursor: number;
-  messages: ThreadMessage[];
+  updates: acp.SessionUpdate[];
   signInLinks?: WebAuthorizationCard[];
   terminal?: TurnTerminal;
 };
+
+function messageUpdate(
+  message: Pick<TimedMessage, "id" | "role" | "text">,
+  content: acp.ContentBlock = { type: "text", text: message.text },
+): acp.SessionUpdate {
+  return {
+    sessionUpdate:
+      message.role === "user" ? "user_message_chunk" : "agent_message_chunk",
+    content,
+    messageId: message.id,
+  };
+}
 
 export type AcpThreads = {
   cancel(args: {
@@ -66,6 +85,7 @@ export type AcpThreads = {
   prompt(args: {
     threadId: string;
     idempotencyKey: string;
+    images: PromptImage[];
     text: string;
     user: User;
   }): Promise<PromptResult>;
@@ -73,7 +93,11 @@ export type AcpThreads = {
     cursor?: string | undefined;
     user: User;
   }): Promise<AcpSessionPage>;
-  readMessages(threadId: string): Promise<ThreadMessage[]>;
+  readMessages(threadId: string): Promise<TimedMessage[]>;
+  readMessageUpdates(
+    threadId: string,
+    message: TimedMessage,
+  ): Promise<acp.SessionUpdate[]>;
   readTitle(threadId: string): Promise<string | undefined>;
   rename(args: {
     threadId: string;
@@ -169,7 +193,7 @@ export function createAcpThreads(
       return (await sessionAccess(threadId, user)) !== "none";
     },
 
-    async prompt({ threadId, idempotencyKey, text, user }) {
+    async prompt({ threadId, idempotencyKey, images, text, user }) {
       if ((await sessionAccess(threadId, user)) === "none") {
         return { status: "not_found" };
       }
@@ -184,10 +208,12 @@ export function createAcpThreads(
           threadId,
           idempotencyKey,
           message: text,
+          files: images,
           rootVisibility: "private",
         },
         {
           threadStore: options.threadStore,
+          attachmentStorage: app.attachmentStorage,
           exclusive: true,
           state: options.state,
         },
@@ -236,18 +262,29 @@ export function createAcpThreads(
     },
 
     async readMessages(threadId) {
-      const [history, questions] = await Promise.all([
+      const [history, questions, files] = await Promise.all([
         options.eventStore.loadMessageHistory(threadId),
         readQuestionMessages(options.sql.db(), threadId),
+        options.eventStore.loadEventsOfType(threadId, "attachments_delivered"),
       ]);
-      const messages = projectThreadMessages(history).filter(
-        (
-          message,
-        ): message is typeof message & {
-          role: "assistant" | "user";
-        } => message.role !== "system",
-      );
-      return placeQuestions(messages, questions);
+      const messages = projectThreadMessages(history)
+        .filter(
+          (
+            message,
+          ): message is typeof message & {
+            role: "assistant" | "user";
+          } => message.role !== "system",
+        )
+        .map((message) => ({ ...message, files: message.meta?.attachments }));
+      return placeByTime(messages, [
+        ...questions,
+        ...files.flatMap((event) => fileMessages(app, threadId, event)),
+      ]);
+    },
+
+    async readMessageUpdates(threadId, message) {
+      const content = await messageContent(app, threadId, message);
+      return content.map((block) => messageUpdate(message, block));
     },
 
     async readTurn({ afterCursor, threadId, messageId, user }) {
@@ -258,38 +295,72 @@ export function createAcpThreads(
       if (turn.kind === "cancelled") {
         return {
           cursor: afterCursor,
-          messages: [],
+          updates: [],
           terminal: { outcome: "cancelled", status: "completed" },
         };
       }
       if (turn.kind === "waiting") {
-        return { cursor: afterCursor, messages: [] };
+        return { cursor: afterCursor, updates: [] };
       }
       const { turnId } = turn;
       const page = await options.eventStore.query(threadId, {
         afterSeq: afterCursor,
         limit: EVENT_PAGE_SIZE,
-        types: ["message", "turn_completed", "turn_failed"],
+        types: [
+          "message",
+          "tool_execution_started",
+          "assistant_message",
+          "tool_result",
+          "attachments_delivered",
+          "turn_completed",
+          "turn_failed",
+        ],
       });
-      const cursor = page.events.at(-1)?.seq ?? afterCursor;
-      const messages = page.events.flatMap((event): ThreadMessage[] => {
-        const data = event.data;
-        return data.type === "message" && isTurnReplyMessage(event, turnId)
-          ? [
-              {
-                id: data.messageId,
-                role: "assistant",
-                text: data.text,
-              },
-            ]
-          : [];
+      const [turnStart, terminalEvent] = await Promise.all([
+        page.events.length > 0
+          ? loadTurnStart(app, threadId, turnId)
+          : undefined,
+        options.eventStore.loadByIdempotencyKey(
+          threadId,
+          turnTerminalKey(turnId),
+        ),
+      ]);
+      const cursor = Math.max(
+        page.events.at(-1)?.seq ?? afterCursor,
+        turnStart?.seq ?? 0,
+      );
+      const events = await withoutEarlierToolResults(options.sql.db(), {
+        events: turnStart
+          ? page.events.filter(
+              ({ seq }) =>
+                seq > turnStart.seq && seq <= (terminalEvent?.seq ?? Infinity),
+            )
+          : [],
+        threadId,
+        turnId,
+      });
+      const updates = events.flatMap((event): acp.SessionUpdate[] => {
+        const { data } = event;
+        if (data.type === "message") {
+          return isTurnReplyMessage(event, turnId)
+            ? [
+                messageUpdate({
+                  id: data.messageId,
+                  role: "assistant",
+                  text: data.text,
+                }),
+              ]
+            : [];
+        }
+        if (data.type === "attachments_delivered") {
+          return fileMessages(app, threadId, event).map((message) =>
+            messageUpdate(message),
+          );
+        }
+        return toolUpdates(event, turnId);
       });
 
       let terminal: TurnTerminal | undefined;
-      const terminalEvent = await options.eventStore.loadByIdempotencyKey(
-        threadId,
-        `turn:${turnId}:terminal`,
-      );
       if (terminalEvent && terminalEvent.seq <= cursor) {
         const data = terminalEvent.data;
         if (data.type === "turn_completed" && data.turnId === turnId) {
@@ -305,11 +376,19 @@ export function createAcpThreads(
         }
       }
       if (terminalEvent && terminal && terminalEvent.seq > afterCursor) {
-        messages.push(
-          ...(await readQuestionMessages(options.sql.db(), threadId, turnId)),
+        const [unfinished, questions] = await Promise.all([
+          unfinishedToolUpdates(options.eventStore, threadId, {
+            terminalSeq: terminalEvent.seq,
+            turnId,
+          }),
+          readQuestionMessages(options.sql.db(), threadId, turnId),
+        ]);
+        updates.push(
+          ...unfinished,
+          ...questions.map((message) => messageUpdate(message)),
         );
       }
-      const turnPage: TurnPage = { cursor, messages };
+      const turnPage: TurnPage = { cursor, updates };
       if (terminal) turnPage.terminal = terminal;
       if (turn.waiting && user) {
         turnPage.signInLinks = await findViewerWebAuthorizations(
