@@ -1,22 +1,13 @@
 import type { ReactNode } from "react";
 import { SectionTitle } from "./layout/SectionTitle";
 
-export function FactSection(props: {
-  action?: ReactNode;
-  children: ReactNode;
-  title: string;
-}) {
+export function FactSection(props: { children: ReactNode; title: string }) {
   return (
     <section
       aria-label={props.title}
       className="grid min-w-0 gap-2.5 rounded-lg border border-dashboard-border-subtle bg-dashboard-surface-panel p-3"
     >
-      <div className="flex min-w-0 items-baseline justify-between gap-3">
-        <SectionTitle>{props.title}</SectionTitle>
-        {props.action ? (
-          <div className="shrink-0 text-xs">{props.action}</div>
-        ) : null}
-      </div>
+      <SectionTitle>{props.title}</SectionTitle>
       {props.children}
     </section>
   );

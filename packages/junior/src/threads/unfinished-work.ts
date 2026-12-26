@@ -128,11 +128,3 @@ export async function listThreadWork(
     unfinishedIds: threadIds.filter((threadId) => unfinished.has(threadId)),
   };
 }
-
-export async function listUnfinishedWork(
-  app: Pick<BaseContext, "config" | "sql" | "state"> &
-    Pick<PluginsContext, "plugins" | "pluginServices">,
-  threadIds: string[],
-): Promise<string[]> {
-  return (await listThreadWork(app, threadIds)).unfinishedIds;
-}

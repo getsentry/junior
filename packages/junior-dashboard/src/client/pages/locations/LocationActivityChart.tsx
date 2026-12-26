@@ -1,7 +1,3 @@
-import {
-  type TimeRangeBucketUnit,
-  timeRangeBucketAverageUnit,
-} from "../../components/controls/TimeRangeSelector";
 import type { DailyThreadActivity } from "@sentry/junior/api/schema";
 
 import { Bar, BarChart, CartesianGrid } from "recharts";
@@ -19,13 +15,7 @@ import { CardHeader } from "../../components/layout/CardHeader";
 import { ChartContainer, ChartTooltip } from "../../components/ui/chart";
 import { formatActivityChartAverage } from "../../format";
 
-export function LocationActivityChart(props: {
-  bucketUnit?: TimeRangeBucketUnit;
-
-  days: DailyThreadActivity[];
-}) {
-  const bucketUnit = props.bucketUnit ?? "day";
-
+export function LocationActivityChart(props: { days: DailyThreadActivity[] }) {
   const values = props.days.map((day) => day.threads);
   const maximum = Math.max(1, ...values);
   const average = activityChartAverage(values);
@@ -91,7 +81,7 @@ export function LocationActivityChart(props: {
               radius={2}
             />
             <ActivityChartAverageLine
-              unit={timeRangeBucketAverageUnit(bucketUnit)}
+              unit="day"
               average={average}
               format={formatActivityChartAverage}
               stroke="var(--color-cyan-400)"

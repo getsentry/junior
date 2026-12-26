@@ -158,8 +158,7 @@
         "packages/junior/src/instrumentation.ts",
         "packages/junior/src/nitro.ts",
         "packages/junior/src/artifacts-proxy.ts",
-        "packages/junior/src/build/**",
-        "packages/junior/src/env/files.ts"
+        "packages/junior/src/build/**"
       ],
       "rules": {
         "node/no-process-env": "off"

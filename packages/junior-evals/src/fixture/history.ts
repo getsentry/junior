@@ -41,7 +41,7 @@ import { threadVisibilityFromSlackChannelType } from "@/chat/slack-format/channe
 import { parseContent } from "@/chat/slack-format/message/content";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
-import { coerceThreadState, type ThreadMessage } from "@/threads/thread-state";
+import { emptyThreadState, type ThreadMessage } from "@/threads/thread-state";
 import type {
   AppMessage,
   HistoryItem,
@@ -455,7 +455,7 @@ export async function loadHistory(
   if (!args.started)
     await recordRoot(appContext, conversation, tick(), turns[0]?.input);
   const events = appContext.stores.events;
-  const state = coerceThreadState({});
+  const state = emptyThreadState();
   const agentHistory: PiMessage[] = [...(current?.messages ?? [])];
   const agentProvenance: ThreadMessageProvenance[] = [
     ...(current?.provenance ?? []),

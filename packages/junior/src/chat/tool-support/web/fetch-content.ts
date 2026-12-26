@@ -143,10 +143,6 @@ export function extractContentDetails(
   return { content: normalizeWhitespace(normalizedBody) };
 }
 
-export function extractContent(body: string, contentType: string): string {
-  return extractContentDetails(body, contentType).content;
-}
-
 export async function extractWebFetchResponse(
   url: URL,
   response: Response,

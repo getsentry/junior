@@ -1,6 +1,6 @@
 import { mockAutomationEditor } from "../automation-editor-fixture";
 import { expect, test } from "../test";
-import { automationReport } from "./automation-fixture";
+import { automationReport } from "../automation-fixture";
 
 test.describe("new UI", () => {
   test("runs an active scheduled automation now from its page", async ({

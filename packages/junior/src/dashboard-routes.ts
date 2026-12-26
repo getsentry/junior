@@ -9,6 +9,7 @@ import type {
 } from "@/chat/plugin-hooks/routes";
 import type { JuniorDashboardOptions } from "@/dashboard-options";
 import type { AuthenticatedRoute } from "@/operations/authenticated-route";
+import { normalizeDashboardPath } from "@/chat/dashboard-link";
 
 export interface JuniorDashboardRuntimeOptions extends JuniorDashboardOptions {
   agentName: string;
@@ -113,23 +114,6 @@ function isMissingDashboardPackage(error: unknown): boolean {
     (code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND") &&
     error.message.includes("@sentry/junior-dashboard")
   );
-}
-
-function stripTrailingSlashes(value: string): string {
-  let end = value.length;
-  while (end > 1 && value.charCodeAt(end - 1) === 47) {
-    end -= 1;
-  }
-  return end === value.length ? value : value.slice(0, end);
-}
-
-function normalizeDashboardPath(
-  path: string | undefined,
-  fallback: string,
-): string {
-  const value = path?.trim() || fallback;
-  const withSlash = value.startsWith("/") ? value : `/${value}`;
-  return stripTrailingSlashes(withSlash);
 }
 
 function dashboardHostRoutePaths(

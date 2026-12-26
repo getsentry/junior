@@ -1,5 +1,5 @@
 import { mockAutomationCollection } from "../../src/mock-reporting/automation-collection";
-import { automationReport } from "./automation-fixture";
+import { automationReport } from "../automation-fixture";
 import { startDashboardE2eServer } from "../harness";
 import {
   automationAlert,

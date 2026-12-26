@@ -1,5 +1,5 @@
 import { mockAutomationEditor } from "../automation-editor-fixture";
-import { LIST_NOW, automationReport } from "./automation-fixture";
+import { LIST_NOW, automationReport } from "../automation-fixture";
 import { automationAlert, mockInboxItems } from "./inbox-fixture";
 import { mockAutomationCollection } from "../../src/mock-reporting/automation-collection";
 import { NOW } from "../../src/mock-reporting/fixtures";

@@ -1,9 +1,8 @@
-import { useMemo, type ComponentProps, type ReactNode } from "react";
+import { useMemo, type ComponentProps } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@dashboard/lib/utils";
 
 import { Label } from "./label";
-import { Separator } from "./separator";
 
 function FieldSet({ className, ...props }: ComponentProps<"fieldset">) {
   return (
@@ -36,19 +35,6 @@ function FieldLegend({
   );
 }
 
-function FieldGroup({ className, ...props }: ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="field-group"
-      className={cn(
-        "group/field-group @container/field-group flex w-full flex-col gap-5 data-[slot=checkbox-group]:gap-3 *:data-[slot=field-group]:gap-4",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
 const fieldVariants = cva(
   "group/field flex w-full gap-2 data-[invalid=true]:text-destructive",
   {
@@ -57,8 +43,6 @@ const fieldVariants = cva(
         vertical: "flex-col *:w-full [&>.sr-only]:w-auto",
         horizontal:
           "relative isolate flex-row items-center gap-3 [&>:is(button,[role=checkbox],[role=radio])]:relative [&>:is(button,[role=checkbox],[role=radio])]:z-10 has-[>[data-slot=field-content]]:items-start *:data-[slot=field-label]:flex-auto has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
-        responsive:
-          "flex-col *:w-full @md/field-group:flex-row @md/field-group:items-center @md/field-group:*:w-auto @md/field-group:has-[>[data-slot=field-content]]:items-start @md/field-group:*:data-[slot=field-label]:flex-auto [&>.sr-only]:w-auto @md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
       },
     },
     defaultVariants: {
@@ -138,34 +122,6 @@ function FieldDescription({ className, ...props }: ComponentProps<"p">) {
   );
 }
 
-function FieldSeparator({
-  children,
-  className,
-  ...props
-}: ComponentProps<"div"> & { children?: ReactNode }) {
-  return (
-    <div
-      data-slot="field-separator"
-      data-content={!!children}
-      className={cn(
-        "relative -my-2 h-5 text-sm group-data-[variant=outline]/field-group:-mb-2",
-        className,
-      )}
-      {...props}
-    >
-      <Separator className="absolute inset-0 top-1/2" />
-      {children && (
-        <span
-          className="relative mx-auto block w-fit bg-background px-2 text-muted-foreground"
-          data-slot="field-separator-content"
-        >
-          {children}
-        </span>
-      )}
-    </div>
-  );
-}
-
 function FieldError({
   className,
   children,
@@ -225,9 +181,7 @@ export {
   FieldLabel,
   FieldDescription,
   FieldError,
-  FieldGroup,
   FieldLegend,
-  FieldSeparator,
   FieldSet,
   FieldContent,
   FieldTitle,

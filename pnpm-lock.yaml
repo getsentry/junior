@@ -585,15 +585,6 @@ importers:
       jose:
         specifier: ^6.2.3
         version: 6.2.3
-      mdast-util-from-markdown:
-        specifier: 'catalog:'
-        version: 2.1.0
-      mdast-util-gfm:
-        specifier: 'catalog:'
-        version: 3.1.0
-      micromark-extension-gfm:
-        specifier: 'catalog:'
-        version: 3.0.0
       node-html-markdown:
         specifier: ^2.0.0
         version: 2.0.0
@@ -13462,9 +13453,6 @@ snapshots:
       hono: 4.13.28
       jiti: 2.7.0
       jose: 6.2.4
-      mdast-util-from-markdown: 2.1.0
-      mdast-util-gfm: 3.1.0
-      micromark-extension-gfm: 3.0.0
       nitro: 3.0.260522-beta(jiti@2.7.0)
       node-html-markdown: 2.0.0
       p-limit: 7.3.3
@@ -13595,9 +13583,6 @@ snapshots:
       hono: 4.13.28
       jiti: 2.7.0
       jose: 6.2.4
-      mdast-util-from-markdown: 2.1.0
-      mdast-util-gfm: 3.1.0
-      micromark-extension-gfm: 3.0.0
       nitro: 3.0.260522-beta
       node-html-markdown: 2.0.0
       p-limit: 7.3.3
@@ -13728,9 +13713,6 @@ snapshots:
       hono: 4.13.28
       jiti: 2.7.0
       jose: 6.2.4
-      mdast-util-from-markdown: 2.1.0
-      mdast-util-gfm: 3.1.0
-      micromark-extension-gfm: 3.0.0
       node-html-markdown: 2.0.0
       p-limit: 7.3.3
       parse5: 8.1.1

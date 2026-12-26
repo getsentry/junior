@@ -12,12 +12,7 @@ import type { QueueRejectReason, QueueVerifyResult } from "@/queue/sign";
 
 export interface QueueCallbackOptions<Message> {
   maxDeliveries: number | null;
-  onRejected(
-    reason: QueueRejectReason | string,
-    metadata: QueueMessageMetadata,
-    error?: unknown,
-  ): void;
-  permanentError?: (error: unknown) => string | undefined;
+  onRejected(reason: QueueRejectReason, metadata: QueueMessageMetadata): void;
   retryDelaySeconds?: (deliveryCount: number) => number;
   run(message: Message, metadata: QueueMessageMetadata): Promise<void>;
   skip?: (metadata: QueueMessageMetadata) => boolean;
@@ -36,17 +31,7 @@ export function queueCallback<Message>(
     if (options.skip?.(metadata)) {
       return;
     }
-    try {
-      await runWithTurnRequestDeadline(app, () =>
-        options.run(message, metadata),
-      );
-    } catch (error) {
-      const reason = options.permanentError?.(error);
-      if (!reason) {
-        throw error;
-      }
-      options.onRejected(reason, metadata, error);
-    }
+    await runWithTurnRequestDeadline(app, () => options.run(message, metadata));
   };
 
   const handler = async (
@@ -72,14 +57,9 @@ export function queueCallback<Message>(
   };
 
   const retry = (
-    error: unknown,
+    _error: unknown,
     metadata: QueueMessageMetadata,
   ): QueueRetryDirective | undefined => {
-    const reason = options.permanentError?.(error);
-    if (reason) {
-      options.onRejected(reason, metadata, error);
-      return { acknowledge: true };
-    }
     if (
       options.maxDeliveries !== null &&
       metadata.deliveryCount >= options.maxDeliveries

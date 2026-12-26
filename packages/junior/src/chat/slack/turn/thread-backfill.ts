@@ -14,7 +14,7 @@ import { listSlackFiles } from "@/chat/slack/attachments";
 import { ensureSlackThreadMessageActors } from "@/chat/identities/message-actor";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import { lookupSlackUser } from "@/chat/slack/user";
-import { coerceThreadState } from "@/threads/thread-state";
+import { emptyThreadState } from "@/threads/thread-state";
 import type { EngineContext } from "@/core/engine-context";
 import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
@@ -100,7 +100,7 @@ export async function seedSlackThreadMessages(
       : undefined;
   if (location?.provider !== "slack" || !location.threadTs || !teamId) return;
 
-  const thread = coerceThreadState(undefined);
+  const thread = emptyThreadState();
   await hydrateThreadMessages(app, { conversation: thread, threadId });
   const inputIds = new Set(inputs.map(inputMessageId));
   if (
@@ -170,7 +170,7 @@ export async function trimSlackThreadMessages(
   if (!(await readsFirstTurnInputs({ executor }, turn, inputs))) return;
   if (!(await firstSlackInput({ executor }, turn.turnId))) return;
   const { threadId } = turn;
-  const thread = coerceThreadState(undefined);
+  const thread = emptyThreadState();
   await hydrateThreadMessages(app, { conversation: thread, threadId });
   const trimmed = await trimThreadMessages(thread, bot, () =>
     loadThreadContextTrimFloor(app, { threadId, turnId: turn.turnId }),

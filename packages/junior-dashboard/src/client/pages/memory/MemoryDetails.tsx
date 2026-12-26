@@ -1,7 +1,8 @@
 import { RotateCcw, Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { DetailsPanel } from "../../components/DetailsPanel";
+import { Fact } from "../../components/FactSection";
 import { PageContentSkeleton } from "../../components/PageContentSkeleton";
 import {
   AlertDialog,
@@ -160,24 +161,13 @@ function MemoryFacts(props: { record: PluginUserPageRecord }) {
   );
   return (
     <dl className="m-0 grid min-w-0 gap-2 rounded-lg border border-dashboard-border-subtle bg-dashboard-surface-panel p-3 text-xs leading-snug">
-      {origin ? <MemoryFact label="Learned">{origin}</MemoryFact> : null}
+      {origin ? <Fact label="Learned">{origin}</Fact> : null}
       {dates.map((item) => (
-        <MemoryFact key={item.label} label={item.label}>
+        <Fact key={item.label} label={item.label}>
           {item.value}
-        </MemoryFact>
+        </Fact>
       ))}
     </dl>
-  );
-}
-
-function MemoryFact(props: { children: ReactNode; label: string }) {
-  return (
-    <div className="flex min-w-0 items-baseline justify-between gap-4">
-      <dt className="shrink-0 text-dashboard-text-muted">{props.label}</dt>
-      <dd className="m-0 min-w-0 break-words text-right tabular-nums text-dashboard-text">
-        {props.children}
-      </dd>
-    </div>
   );
 }
 

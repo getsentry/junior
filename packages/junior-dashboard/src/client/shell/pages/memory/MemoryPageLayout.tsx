@@ -50,20 +50,13 @@ export function MemoryPageLayout(props: { children: ReactNode }) {
   );
 }
 
-export function MemoryRouteLoading(props: {
-  description?: string;
-  label: string;
-  title?: string;
-}) {
+export function MemoryRouteLoading(props: { label: string }) {
   const library = isMemoryLibraryPath(useLocation().pathname);
   const content = (
     <>
       <PageHeader
-        description={
-          props.description ??
-          `Personal and public memories ${getDashboardAgentName()} can use across threads.`
-        }
-        title={props.title ?? "Memories"}
+        description={`Personal and public memories ${getDashboardAgentName()} can use across threads.`}
+        title="Memories"
       />
       <PageContentSkeleton
         label={props.label}

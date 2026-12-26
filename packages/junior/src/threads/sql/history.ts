@@ -372,24 +372,6 @@ class SqlThreadEventStore implements ThreadEventStore {
     return row ? eventFromRow(row) : undefined;
   }
 
-  async loadEventsAfter(
-    threadId: string,
-    afterSeq: number,
-  ): Promise<ThreadEvent[]> {
-    const rows = await this.executor
-      .db()
-      .select()
-      .from(juniorThreadEvents)
-      .where(
-        and(
-          eq(juniorThreadEvents.threadId, threadId),
-          gt(juniorThreadEvents.seq, afterSeq),
-        ),
-      )
-      .orderBy(asc(juniorThreadEvents.seq));
-    return rows.map(eventFromRow);
-  }
-
   async loadHistoryContaining(
     threadId: string,
     seq: number,

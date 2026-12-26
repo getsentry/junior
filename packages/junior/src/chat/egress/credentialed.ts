@@ -17,7 +17,7 @@ import {
   selectSandboxEgressGrant,
   type SandboxEgressGrantSelection,
 } from "@/chat/egress/credentials";
-import { redactSandboxEgressProxyPath } from "@/chat/egress/proxy-path";
+import { sandboxEgressRoutingAttributes } from "@/chat/egress/proxy-path";
 import { responseTextWithinLimit } from "@/chat/egress/response-text";
 import { fetchWithDeadline } from "@/chat/egress/upstream-deadline";
 import type { SandboxCredentialRequest } from "@/chat/egress/credential-request";
@@ -139,29 +139,6 @@ function egressAttributes(input: {
   };
 }
 
-function routingAttributes(
-  request: Request,
-  upstreamUrl?: URL,
-): Record<string, unknown> {
-  const proxyUrl = new URL(request.url);
-  const attributes: Record<string, unknown> = {
-    "app.sandbox.egress.proxy_path": redactSandboxEgressProxyPath(
-      proxyUrl.pathname,
-    ),
-  };
-  if (upstreamUrl) {
-    attributes["app.sandbox.egress.upstream_path"] = upstreamUrl.pathname;
-    const gitService = upstreamUrl.searchParams.get("service");
-    if (
-      upstreamUrl.hostname.toLowerCase() === "github.com" &&
-      (gitService === "git-upload-pack" || gitService === "git-receive-pack")
-    ) {
-      attributes["app.sandbox.egress.git_service"] = gitService;
-    }
-  }
-  return attributes;
-}
-
 function displayedUpstreamPath(upstreamUrl: URL): string {
   const gitService = upstreamUrl.searchParams.get("service");
   if (
@@ -216,7 +193,7 @@ function logSandboxEgressUpstreamRequest(input: {
       provider: input.provider,
       status: input.upstream.status,
     }),
-    ...routingAttributes(input.request, input.upstreamUrl),
+    ...sandboxEgressRoutingAttributes(input.request, input.upstreamUrl),
     ...credentialAuditAttributes(input.credentialContext.source),
     ...grant.auditAttributes,
     "app.credential.account": credentialAccount(
@@ -303,7 +280,7 @@ function leaseLogAttributes(input: {
       provider: input.provider,
       status: input.status,
     }),
-    ...routingAttributes(input.request, input.upstreamUrl),
+    ...sandboxEgressRoutingAttributes(input.request, input.upstreamUrl),
   };
 }
 
@@ -394,7 +371,7 @@ async function forwardWithoutCredential(input: {
       provider,
       status: upstream.status,
     }),
-    ...routingAttributes(request, upstreamUrl),
+    ...sandboxEgressRoutingAttributes(request, upstreamUrl),
     ...credentialAuditAttributes(input.credentialContext.source),
     ...egressDecisionAttributes("allowed"),
     "app.sandbox.egress.credential_request": input.credentialRequest,
@@ -449,7 +426,7 @@ export async function executeCredentialedEgressRequest(
             provider,
             status: 500,
           }),
-          ...routingAttributes(request, upstreamUrl),
+          ...sandboxEgressRoutingAttributes(request, upstreamUrl),
           ...credentialAuditAttributes(credentialContext.source),
           ...egressDecisionAttributes("denied", "request body is unreadable"),
         }),
@@ -493,7 +470,7 @@ export async function executeCredentialedEgressRequest(
           provider,
           status: 403,
         }),
-        ...routingAttributes(request, upstreamUrl),
+        ...sandboxEgressRoutingAttributes(request, upstreamUrl),
         ...credentialAuditAttributes(credentialContext.source),
         ...pluginAuditAttributesSchema.safeParse(error.auditAttributes).data,
         ...egressDecisionAttributes("denied", error.message),
@@ -555,7 +532,7 @@ export async function executeCredentialedEgressRequest(
             provider: error.provider,
             status: 401,
           }),
-          ...routingAttributes(request, upstreamUrl),
+          ...sandboxEgressRoutingAttributes(request, upstreamUrl),
           ...credentialAuditAttributes(credentialContext.source),
           ...egressDecisionAttributes("denied", error.message),
         },

@@ -4,20 +4,13 @@ import type {
 } from "@sentry/junior/api/schema";
 import { Link } from "react-router";
 
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "../../components/ui/accordion";
 import { FormNotice } from "../../components/FormNotice";
 import { StatusChip } from "../../components/StatusChip";
 import { threadPath } from "../../threads/threadRoutes";
 import { automationPath } from "../../format";
 import { buttonVariants } from "../../components/ui/button";
 import { cn } from "../../styles";
-import { formatAutomationRunTime } from "./automationFormat";
-import { formatRelativeTime, getDashboardTimeZone } from "../../time";
+import { formatRelativeTime } from "../../time";
 import { agentNamePossessive } from "../../agentName";
 
 export function AutomationStateChip({
@@ -44,40 +37,6 @@ export function AutomationStateChip({
           : automation.status}
       </StatusChip>
     </span>
-  );
-}
-
-export function AutomationStatus({
-  automation,
-}: {
-  automation: AutomationSummary;
-}) {
-  const lastResult = automation.lastRunStatus
-    ? `Last run ${automation.lastRunStatus}`
-    : "Last run";
-  return (
-    <div className="grid gap-1.5">
-      <AutomationNextTrigger automation={automation} />
-      <p className="m-0 text-xs text-dashboard-text-muted">
-        {automation.lastRunAt ? (
-          <>
-            {lastResult} ·{" "}
-            <time
-              dateTime={automation.lastRunAt}
-              title={formatAutomationRunTime(automation.lastRunAt)}
-            >
-              {formatRelativeTime(automation.lastRunAt)}
-            </time>
-          </>
-        ) : automation.lastRunStatus ? (
-          `${lastResult} · time not recorded`
-        ) : automation.totalRuns === 0 ? (
-          "No runs yet"
-        ) : (
-          "Last run time not recorded"
-        )}
-      </p>
-    </div>
   );
 }
 
@@ -237,68 +196,4 @@ export function AutomationAttention({
       ) : null}
     </FormNotice>
   );
-}
-
-function AutomationNextTrigger({
-  automation,
-}: {
-  automation: AutomationListItem;
-}) {
-  let description: string;
-  if (automation.status === "completed") description = "No future runs";
-  else if (automation.status === "paused")
-    description = "No new runs while paused";
-  else if (automation.status === "blocked")
-    description = "New runs are blocked until this is fixed";
-  else if (automation.kind === "event")
-    description =
-      automation.trigger.problems.length === 0
-        ? "Waiting for a matching event"
-        : "Waiting for a trigger fix";
-  else if (automation.nextRunAt) {
-    const browserZone = getDashboardTimeZone();
-    const scheduleTime = formatAutomationRunTime(
-      automation.nextRunAt,
-      automation.timezone,
-    );
-    const localTime = formatAutomationRunTime(
-      automation.nextRunAt,
-      browserZone,
-    );
-    const timingLabel =
-      Date.parse(automation.nextRunAt) <= Date.now()
-        ? "Run was due"
-        : "Next run";
-    return (
-      <Accordion>
-        <AccordionItem value="next-run">
-          <AccordionTrigger className="py-1 text-sm font-normal">
-            <span>
-              {timingLabel}{" "}
-              <time dateTime={automation.nextRunAt}>
-                {formatRelativeTime(automation.nextRunAt)}
-              </time>
-            </span>
-          </AccordionTrigger>
-          <AccordionContent>
-            <dl className="m-0 mt-1 grid gap-1 border-l border-dashboard-border pl-3 text-xs leading-relaxed">
-              <dt className="text-dashboard-text-muted">Schedule time</dt>
-              <dd className="m-0">
-                <time dateTime={automation.nextRunAt}>{scheduleTime}</time>
-              </dd>
-              {localTime !== scheduleTime ? (
-                <>
-                  <dt className="mt-1 text-dashboard-text-muted">Your time</dt>
-                  <dd className="m-0">
-                    <time dateTime={automation.nextRunAt}>{localTime}</time>
-                  </dd>
-                </>
-              ) : null}
-            </dl>
-          </AccordionContent>
-        </AccordionItem>
-      </Accordion>
-    );
-  } else description = "Next run not scheduled";
-  return <p className="m-0 text-sm text-dashboard-text">{description}</p>;
 }

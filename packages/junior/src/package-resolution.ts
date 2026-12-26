@@ -11,7 +11,7 @@ export interface ResolvePackageLocationOptions {
   nodeModulesDirs?: string[];
 }
 
-function isDirectory(targetPath: string): boolean {
+export function isDirectory(targetPath: string): boolean {
   try {
     return statSync(targetPath).isDirectory();
   } catch {
@@ -19,7 +19,7 @@ function isDirectory(targetPath: string): boolean {
   }
 }
 
-function isFile(targetPath: string): boolean {
+export function isFile(targetPath: string): boolean {
   try {
     return statSync(targetPath).isFile();
   } catch {
@@ -27,7 +27,7 @@ function isFile(targetPath: string): boolean {
   }
 }
 
-function uniqueResolvedPathsInOrder(values: string[]): string[] {
+export function uniqueResolvedPathsInOrder(values: string[]): string[] {
   const seen = new Set<string>();
   const resolved: string[] = [];
   for (const value of values) {

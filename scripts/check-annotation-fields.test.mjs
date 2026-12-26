@@ -1,25 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  compareFields,
-  droppedReads,
-  objectKeys,
-  schemaColumns,
-} from "./check-annotation-fields.mjs";
-
-test("reads the Annotation columns of the schema source", () => {
-  const source = `export const juniorThreadAnnotations = pgTable(
-  "junior_thread_annotations",
-  {
-    threadId: text("thread_id")
-      .notNull()
-      .references(() => juniorThreads.id, { onDelete: "cascade" }),
-    title: text("title"),
-  },
-  (table) => [index("x").on(table.title)],
-);`;
-  assert.deepEqual(schemaColumns(source), ["thread_id", "title"]);
-});
+import { droppedReads, objectKeys } from "./check-annotation-fields.mjs";
 
 test("reads the keys of a saved Annotation schema", () => {
   const source = `export const savedObjectAnnotationSchema = z
@@ -49,15 +30,4 @@ test("reports a dropped field that source reads from the stored JSON", () => {
   assert.equal(errors.length, 2);
   assert.match(errors[0], /^src\/x\.ts:2: reads "status"/);
   assert.match(errors[1], /^src\/x\.ts:3: reads "facts"/);
-});
-
-test("reports a new field and a stale baseline entry", () => {
-  const errors = compareFields(
-    "junior_thread_annotations",
-    ["key", "status"],
-    ["key", "label"],
-  );
-  assert.equal(errors.length, 2);
-  assert.match(errors[0], /"status" is not in .*live card/);
-  assert.match(errors[1], /"label" is gone/);
 });

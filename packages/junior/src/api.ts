@@ -35,8 +35,8 @@ import {
 import { logException } from "./chat/logging";
 import { createInboxItemShow } from "@/chat/slack/inbox-item-show";
 import type { WaitUntilFn } from "./wait-until";
+import { readHealthReport } from "./handlers/health";
 import {
-  readHealthReport,
   readPlugins,
   readRuntimeInfoReport,
   readSkillReports,

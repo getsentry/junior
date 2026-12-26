@@ -49,7 +49,8 @@ import { McpSettings } from "../../../pages/settings/McpSettings";
 import { PersonalTokensSettings } from "../../../pages/settings/PersonalTokensSettings";
 import { SettingFrame } from "../../../pages/settings/SettingFrame";
 import { TranscriptScrollerSetting } from "../../../pages/settings/TranscriptScrollerSetting";
-import { SettingsPageLayout, SettingsSection } from "./SettingsPageLayout";
+import { SettingsSection } from "../../../pages/settings/SettingsSection";
+import { SettingsPageLayout } from "./SettingsPageLayout";
 import { getDashboardAgentName } from "../../../agentName";
 
 const dashboardCoreQueryKey = ["dashboard", "core"] as const;

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   postSlackMessage,
   removeReactionFromMessage,
-  slackOutboundPolicy,
 } from "@/chat/slack/outbound";
 import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 import { useAppContext } from "../../fixtures/app-context";
@@ -97,7 +96,7 @@ describe("slack outbound boundary", () => {
     await expect(
       postSlackMessage(testApp(), {
         channelId: "C123",
-        text: "a".repeat(slackOutboundPolicy.maxMessageTextChars + 1),
+        text: "a".repeat(40_001),
       }),
     ).rejects.toThrow("40000 character truncation limit");
     expect(slackApiOutbox.messages()).toEqual([]);

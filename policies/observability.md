@@ -33,14 +33,14 @@ recipes.
   no owner handled.
 - Event and span names are stable and low-cardinality. Put ids, provider
   names, and user values in attributes.
-- Record safe correlation ids (conversation, run, task, plugin, provider,
+- Record safe correlation ids (Thread, run, task, plugin, provider,
   sandbox session) when relevant.
 
 ### Emission
 
 - Emit a stable event name plus attributes. Do not add a duplicate
   human-readable message.
-- Bind request, conversation, actor, destination, and run correlation once at
+- Bind request, Thread, actor, destination, and run correlation once at
   the operation edge. Nested logs inherit it.
 - Async log context is not durable. Queues, callbacks, and resumed work carry
   context explicitly and bind it again.

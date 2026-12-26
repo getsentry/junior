@@ -6,7 +6,7 @@ import type {
 
 import { messageRawText } from "../src/client/threads/transcriptRenderModel";
 import { threadTranscriptMessages } from "../src/client/threads/eventTranscript";
-import type { ThreadTranscript } from "../src/client/types";
+import { thread } from "./transcript-thread";
 
 function event(
   seq: number,
@@ -14,25 +14,6 @@ function event(
   data: ThreadReportEventData,
 ): ThreadReportEvent {
   return { seq, createdAt, data };
-}
-
-function thread(events: ThreadReportEvent[]): ThreadTranscript {
-  return {
-    kind: "thread",
-    threadId: "conversation-1",
-    cumulativeDurationMs: 0,
-    displayTitle: "Thread",
-    eventHistory: { status: "available" },
-    events,
-    generatedAt: "2026-01-01T00:01:00.000Z",
-    isParticipant: false,
-    lastProgressAt: "2026-01-01T00:00:00.000Z",
-    lastSeenAt: "2026-01-01T00:00:00.000Z",
-    startedAt: "2026-01-01T00:00:00.000Z",
-    status: "done",
-    turnActive: false,
-    surface: "internal",
-  };
 }
 
 describe("transcript message context classification", () => {

@@ -2,9 +2,7 @@ import * as z from "zod";
 import { toOptionalString } from "@/chat/coerce";
 import {
   parseSlackChannelId,
-  parseSlackTeamId,
   type SlackChannelId,
-  type SlackTeamId,
 } from "@/chat/slack-format/ids";
 import {
   parseSlackMessageTs,
@@ -23,8 +21,6 @@ const slackMessageEnvelopeSchema = z.object({
 const rawSlackMessageSchema = z.object({
   channel: z.unknown().optional(),
   message: z.unknown().optional(),
-  team: z.unknown().optional(),
-  team_id: z.unknown().optional(),
   thread_ts: z.unknown().optional(),
   ts: z.unknown().optional(),
 });
@@ -37,7 +33,6 @@ export interface SlackRawMessageContext {
   channelId?: SlackChannelId;
   messageTs?: SlackMessageTs;
   nestedMessageTs?: SlackMessageTs;
-  teamId?: SlackTeamId;
   threadTs?: SlackMessageTs;
 }
 
@@ -58,15 +53,12 @@ export function readSlackRawMessageContext(
   const messageTs = parseSlackMessageTs(raw.data.ts);
   const nestedMessageTs =
     nestedMessage.success && parseSlackMessageTs(nestedMessage.data.ts);
-  const teamId =
-    parseSlackTeamId(raw.data.team_id) ?? parseSlackTeamId(raw.data.team);
 
   return {
     ...(channelId ? { channelId } : undefined),
     ...(threadTs ? { threadTs } : undefined),
     ...(messageTs ? { messageTs } : undefined),
     ...(nestedMessageTs ? { nestedMessageTs } : undefined),
-    ...(teamId ? { teamId } : undefined),
   };
 }
 

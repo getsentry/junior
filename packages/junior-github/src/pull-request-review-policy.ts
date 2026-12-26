@@ -1,16 +1,13 @@
 import { EgressPolicyDenied } from "@sentry/junior-plugin-api";
 
+import { isGitHubApiUrl } from "./credential-support.js";
+
 export function assertGitHubPullRequestApprovalDenied(input: {
   bodyText?: string;
   method: string;
   upstreamUrl: URL;
 }): void {
-  if (
-    input.method !== "POST" ||
-    input.upstreamUrl.hostname.toLowerCase() !== "api.github.com"
-  ) {
-    return;
-  }
+  if (input.method !== "POST" || !isGitHubApiUrl(input.upstreamUrl)) return;
   const match = input.upstreamUrl.pathname
     .toLowerCase()
     .match(

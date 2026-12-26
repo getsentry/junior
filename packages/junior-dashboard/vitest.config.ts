@@ -47,6 +47,7 @@ export default defineConfig({
     ],
   },
   test: {
+    isolate: false,
     exclude: [...configDefaults.exclude, "e2e/**"],
     include: ["tests/**/*.{test,spec}.{ts,tsx}", "visual/**/*.test.ts"],
     server: {

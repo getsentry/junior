@@ -6,7 +6,7 @@ import {
   type Ref,
   type RefObject,
 } from "react";
-import { Info, MessagesSquare, ScrollText, Search, X } from "lucide-react";
+import { MessagesSquare, ScrollText, Search, X } from "lucide-react";
 
 import { Button } from "../components/ui/button";
 import {
@@ -32,60 +32,19 @@ import {
   type ThreadMenuItem,
 } from "./threadMenuItems";
 
-export function ThreadHeaderActions(props: {
-  disabled?: boolean | undefined;
-  menu: ThreadMenu;
-  onDetailsClick(): void;
-  onSearchClick(): void;
-  placement: "desktop" | "mobile";
-  searchOpen: boolean;
-}) {
+export function ThreadHeaderActions(props: { menu: ThreadMenu }) {
   const groups = useThreadMenuItems(props.menu);
-  const mobile = props.placement === "mobile";
-  return (
-    <>
-      {mobile && !props.menu.eventLogOpen ? (
-        <DropdownMenuItem
-          disabled={props.disabled}
-          onClick={props.onSearchClick}
-        >
-          {props.searchOpen ? (
-            <X aria-hidden="true" />
-          ) : (
-            <Search aria-hidden="true" />
-          )}
-          {props.searchOpen ? "Hide search" : "Search transcript"}
-        </DropdownMenuItem>
-      ) : null}
-      {mobile ? (
-        <DropdownMenuItem
-          disabled={props.disabled}
-          onClick={props.onDetailsClick}
-        >
-          <Info aria-hidden="true" />
-          Thread details
-        </DropdownMenuItem>
-      ) : null}
-      {groups.map((items, index) => (
-        <Fragment key={index}>
-          {index > 0 ? <DropdownMenuSeparator /> : null}
-          {items.map((item) => (
-            <ThreadMenuRow
-              disabled={props.disabled}
-              item={item}
-              key={item.key}
-            />
-          ))}
-        </Fragment>
+  return groups.map((items, index) => (
+    <Fragment key={index}>
+      {index > 0 ? <DropdownMenuSeparator /> : null}
+      {items.map((item) => (
+        <ThreadMenuRow item={item} key={item.key} />
       ))}
-    </>
-  );
+    </Fragment>
+  ));
 }
 
-function ThreadMenuRow(props: {
-  disabled?: boolean | undefined;
-  item: ThreadMenuItem;
-}) {
+function ThreadMenuRow(props: { item: ThreadMenuItem }) {
   const { item } = props;
   if (item.href) {
     return (
@@ -99,7 +58,7 @@ function ThreadMenuRow(props: {
     <>
       <DropdownMenuItem
         closeOnClick={!item.stayOpen && !item.toggle}
-        disabled={props.disabled || item.disabled}
+        disabled={item.disabled}
         onClick={item.onClick}
       >
         <item.icon aria-hidden="true" />
@@ -163,25 +122,21 @@ function ViewModeItem(props: {
 export function HeaderIconButton({
   children,
   className,
-  controls,
   expanded,
   keyShortcuts,
   label,
   pressed,
   shortcut,
-  tooltip,
   tooltipDisabled,
   ...buttonProps
 }: Omit<ComponentProps<typeof Button>, "children" | "size"> & {
   children: ReactNode;
-  controls?: string;
   expanded?: boolean;
   keyShortcuts?: string | undefined;
   label: string;
   pressed?: boolean;
   ref?: Ref<HTMLButtonElement>;
   shortcut?: string | undefined;
-  tooltip?: ReactNode;
   tooltipDisabled?: boolean;
 }) {
   return (
@@ -189,7 +144,6 @@ export function HeaderIconButton({
       <TooltipTrigger
         render={
           <Button
-            aria-controls={controls}
             aria-expanded={expanded}
             aria-keyshortcuts={keyShortcuts}
             aria-label={label}
@@ -207,11 +161,8 @@ export function HeaderIconButton({
           </Button>
         }
       />
-      <TooltipContent
-        className={tooltip ? "max-w-64" : undefined}
-        size={tooltip ? "default" : "compact"}
-      >
-        {tooltip ?? label}
+      <TooltipContent size="compact">
+        {label}
         {shortcut ? (
           <Kbd className="ml-1.5" variant="plain">
             {shortcut}

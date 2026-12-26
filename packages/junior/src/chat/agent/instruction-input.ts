@@ -1,4 +1,4 @@
-export type AgentInstructionInput =
+type AgentInstructionInput =
   | { kind: "person"; text: string }
   | { kind: "runtime"; text: string; requestText?: string };
 

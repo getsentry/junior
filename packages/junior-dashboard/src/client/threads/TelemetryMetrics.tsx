@@ -13,7 +13,6 @@ import {
   totalThreadCost,
   type CostUsageSummary,
   type TokenUsageSummary,
-  type ToolCallSummary,
 } from "../format";
 import { MetricValue, type MetricTooltipLine } from "../components/Metric";
 import { ShimmerText } from "../components/ShimmerText";
@@ -445,28 +444,6 @@ export function SubagentsMetric(props: {
       ]}
     >
       {label}
-    </MetricValue>
-  );
-}
-
-export function ToolCallsMetric(props: {
-  align?: "left" | "right";
-  live?: boolean;
-  loading?: boolean;
-  summary: ToolCallSummary | undefined;
-}) {
-  if (props.loading) return <span>tool calls loading</span>;
-  if (!props.summary || props.summary.total <= 0) return null;
-  const tooltip = props.summary.items.map((item) => ({
-    label: item.name,
-    labelStyle: "code" as const,
-    value: plural("call", item.count),
-  }));
-  return (
-    <MetricValue align={props.align} tooltip={tooltip}>
-      <ShimmerText active={props.live}>
-        {plural("tool call", props.summary.total)}
-      </ShimmerText>
     </MetricValue>
   );
 }

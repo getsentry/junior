@@ -12,14 +12,6 @@ export type SandboxCommandRunner = (
   input: SandboxCommandInput,
 ) => Promise<SandboxCommandResult>;
 
-export function positiveInteger(value: unknown): number | undefined {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return undefined;
-  }
-  const integer = Math.floor(value);
-  return integer > 0 ? integer : undefined;
-}
-
 export function isMissingPathError(error: unknown): boolean {
   if (!error || typeof error !== "object") {
     return false;

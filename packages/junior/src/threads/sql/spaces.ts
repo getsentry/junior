@@ -153,7 +153,7 @@ export async function getSpaceRoot(
 
 const threadRoot = alias(juniorThreads, "thread_space_root");
 
-export interface ThreadSpace {
+interface ThreadSpace {
   id: string;
   name: string;
   instructions: string | null;

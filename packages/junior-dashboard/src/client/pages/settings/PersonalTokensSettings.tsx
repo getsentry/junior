@@ -14,7 +14,7 @@ import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { InlineError } from "../../components/InlineError";
 import { Card } from "../../components/layout/Card";
-import { SettingsSection } from "./SettingsPageLayout";
+import { SettingsSection } from "./SettingsSection";
 import { parsePreviewOrigin, PreviewTokenHandoff } from "./PreviewTokenHandoff";
 import { formatTime } from "../../time";
 

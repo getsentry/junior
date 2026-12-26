@@ -1,6 +1,7 @@
 import type { AppContext } from "@/app/context-types";
 import type { PluginMarkdownFormat } from "@/chat/plugins/format-markdown";
 import { applyPluginFormatMarkdown } from "@/chat/plugins/format-markdown";
+import { fenceAfterLine, type CodeFence } from "@/chat/slack-format/code-fence";
 import {
   wrapBareReferences,
   wrapBareSlackUserIds,
@@ -14,28 +15,26 @@ export function isTableRow(line: string): boolean {
 
 function bulletListFollowUpParagraphs(text: string): string {
   const lines = text.split("\n");
-  let inCodeBlock = false;
+  let fence: CodeFence | undefined;
   let inList = false;
 
   for (const [i, line] of lines.entries()) {
     const trimmed = line.trimStart();
-    const isFence = trimmed.startsWith("```");
-    if (!inCodeBlock && trimmed && trimmed.length === line.length) {
+    const nextFence = fenceAfterLine(fence, line);
+    if (!fence && trimmed && trimmed.length === line.length) {
       inList = LIST_ITEM_PATTERN.test(line);
     } else if (
-      !inCodeBlock &&
+      !fence &&
       inList &&
       trimmed &&
-      !isFence &&
+      !nextFence &&
       lines[i - 1]?.trim() === "" &&
       !LIST_ITEM_PATTERN.test(trimmed) &&
       !isTableRow(trimmed)
     ) {
       lines[i] = `${line.slice(0, line.length - trimmed.length)}- ${trimmed}`;
     }
-    if (isFence) {
-      inCodeBlock = !inCodeBlock;
-    }
+    fence = nextFence;
   }
 
   return lines.join("\n");
@@ -44,29 +43,23 @@ function bulletListFollowUpParagraphs(text: string): string {
 export function ensureBlockSpacing(text: string): string {
   const lines = text.split("\n");
   const result: string[] = [];
-  let inCodeBlock = false;
+  let fence: CodeFence | undefined;
 
   for (const line of lines) {
-    const isCodeFence = line.trimStart().startsWith("```");
-
-    if (isCodeFence) {
-      if (!inCodeBlock) {
-        const prev = result.length > 0 ? result[result.length - 1] : undefined;
-        if (prev !== undefined && prev.trim() !== "") {
-          result.push("");
-        }
+    const prev = result.at(-1);
+    const wasOpen = fence;
+    fence = fenceAfterLine(fence, line);
+    if (wasOpen || fence) {
+      if (!wasOpen && prev?.trim()) {
+        result.push("");
       }
-      inCodeBlock = !inCodeBlock;
       result.push(line);
       continue;
     }
-
-    if (inCodeBlock) {
-      result.push(line);
+    if (prev?.trim() === "" && line.trim() === "") {
       continue;
     }
 
-    const prev = result.length > 0 ? result[result.length - 1] : undefined;
     const isListItem = LIST_ITEM_PATTERN.test(line.trimStart());
     const isListContinuation =
       prev !== undefined &&
@@ -105,5 +98,5 @@ export function normalizeSlackReplyMarkdown(
   normalized = wrapBareReferences(normalized);
   normalized = ensureBlockSpacing(normalized);
   normalized = bulletListFollowUpParagraphs(normalized);
-  return normalized.replace(/\n{3,}/g, "\n\n").trim();
+  return normalized.trim();
 }

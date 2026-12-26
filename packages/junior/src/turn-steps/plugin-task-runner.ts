@@ -36,10 +36,9 @@ import {
   normalizeToolNameFromResult,
   stripRuntimeTurnContext,
 } from "@/chat/pi/transcript";
-import { getPersistedThreadState } from "@/chat/runtime/thread-state";
 import { resolveThreadRouting } from "@/turn-steps/turn-routing";
 import { readActorIdentity } from "@/chat/identities/viewer";
-import { coerceThreadState } from "@/threads/thread-state";
+import { emptyThreadState } from "@/threads/thread-state";
 import { hydrateThreadMessages } from "@/threads/messages";
 import type { ThreadMessage } from "@/threads/thread-state";
 import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
@@ -70,6 +69,7 @@ import { processStartedPluginTask } from "@/chat/plugin-hooks/started-task-runne
 import { createPluginTaskStarter } from "@/chat/plugin-hooks/task-start";
 import type { Lock } from "chat";
 import { mapBounded } from "@/fan-out";
+import { sanitizeText } from "@/chat/pi/sanitize-text";
 
 const PLUGIN_MESSAGE_SEND_CONCURRENCY = 5;
 
@@ -113,22 +113,6 @@ function toolResultText(message: PiMessage): string {
     (value): value is string => typeof value === "string" && value.length > 0,
   );
   return sanitizeText(parts.join("\n"));
-}
-
-function sanitizeText(text: string): string {
-  return text
-    .replace(
-      // oxlint-disable-next-line junior/no-prompt-tag-matching
-      /<data_base64>[\s\S]*?<\/data_base64>/g,
-      // oxlint-disable-next-line junior/no-hand-built-prompt-tags
-      "<data_base64>[omitted]</data_base64>",
-    )
-    .replace(
-      /data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+/gi,
-      "[image data omitted]",
-    )
-    .replaceAll("\u0000", " ")
-    .trim();
 }
 
 function messageProvenance(
@@ -241,7 +225,7 @@ function messageExistedAtRunCompletion(
 }
 
 async function loadThreadContextTranscriptEntries(
-  app: Pick<BaseContext, "state"> & Pick<ThreadsContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   record: CompletedTurn,
   location: Location | undefined,
   visibility: ThreadPrivacy | undefined,
@@ -250,8 +234,7 @@ async function loadThreadContextTranscriptEntries(
   if (location?.provider !== "slack" || visibility !== "public") {
     return [];
   }
-  const state = await getPersistedThreadState(app, record.threadId);
-  const thread = coerceThreadState(state);
+  const thread = emptyThreadState();
   await hydrateThreadMessages(app, {
     conversation: thread,
     threadId: record.threadId,

@@ -53,14 +53,9 @@ export function createWebFetchTool(
     lookup: HostnameLookup;
   },
 ) {
-  const override = hooks.toolOverrides?.webFetch;
   return zodTool({
     ...webFetchToolDefinition,
     execute: async ({ url }) => {
-      if (override?.execute) {
-        return override.execute({ url });
-      }
-
       const safeUrl = await assertPublicUrl(url, options.lookup);
       const response = await withTimeout(
         fetchTextWithRedirects(safeUrl, MAX_REDIRECTS, options.lookup),

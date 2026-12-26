@@ -1,5 +1,4 @@
 import type { Platform } from "@sentry/junior-plugin-api";
-import { promptPlatform } from "@/chat/agent/prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 import type { Location } from "@/records/location";
 
@@ -7,6 +6,6 @@ export function turnPromptPlatform(
   location: Location | undefined,
   mode: PromptMode,
 ): Platform {
-  if (mode !== "conversation") return promptPlatform({ location }, mode);
+  if (mode === "child_agent") return "local";
   return location?.provider === "slack" ? "slack" : "local";
 }

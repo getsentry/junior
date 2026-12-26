@@ -19,6 +19,7 @@ import type { OAuthAuthorizationRequest } from "@/chat/oauth-authorization";
 import type { CoreChatSession, CoreToolResult } from "./chat-core-engine";
 import { withCliAppContext } from "./context";
 import { freeLocalPort } from "./local-port";
+import { writeStream } from "./write-stream";
 
 export const CHAT_USAGE = "usage: junior chat\n       junior chat -p <message>";
 
@@ -109,21 +110,6 @@ async function reportToolResult(
     io,
     `tool: ${result.toolName} ok${formatToolPayload(result.details ?? {})}`,
   );
-}
-
-function writeStream(
-  stream: NodeJS.WritableStream,
-  text: string,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    stream.write(text, (error?: Error | null) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-      resolve();
-    });
-  });
 }
 
 async function loadLocalPluginSet(): Promise<JuniorPluginSet | undefined> {

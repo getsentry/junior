@@ -5,12 +5,12 @@ import { verifyVercelSandboxOidcToken } from "@/chat/egress/oidc";
 import {
   executeSandboxEgressRequest,
   sandboxEgressAttributes,
-  sandboxEgressRoutingAttributes,
   type SandboxEgressProxyDeps,
 } from "@/chat/egress/proxy";
 import {
   redactSandboxEgressProxyPath,
   SANDBOX_EGRESS_PROXY_PATH,
+  sandboxEgressRoutingAttributes,
 } from "@/chat/egress/proxy-path";
 import type { SandboxNetworkPolicy } from "@/chat/egress/network-policy";
 import type { JWTPayload } from "jose";

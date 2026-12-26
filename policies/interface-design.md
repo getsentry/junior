@@ -96,11 +96,11 @@ function names are part of the interface.
   `Record`, `State`, `Data`, `Payload`, `Manager`, and `Handler` unless that
   role is the edge.
 - Let the module path and parent object carry context: `commitMessages` in
-  `state/session-log`, `execution` inside `Thread`.
+  `threads/projection`, `execution` inside `Thread`.
 - Name files and modules by the concern they own, not the mechanism:
-  `state/session-log.ts`, not `state/redis-agent-session-log-store.ts`.
+  `threads/history.ts`, not `threads/postgres-event-history-store.ts`.
 - Name shared indexes, queues, and keys by membership and order
-  (`conversation:by-activity`), not by one consumer (`recovery`).
+  (`junior_threads_space_activity_idx`), not by one consumer (`recovery`).
 - Optimize for the import site. Add a canonical domain term to a shared export
   only when exact search would mix unrelated concepts. Five qualifiers means
   the module edge does too little.

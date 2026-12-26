@@ -23,7 +23,7 @@ import {
   requesterPerson,
   resolveGitHubRequester,
 } from "../tool-support/attribution.js";
-import { appendGitHubFooter } from "../conversation-footer.js";
+import { appendGitHubFooter, footerThreadId } from "../conversation-footer.js";
 import {
   githubApi,
   githubErrorMessage,
@@ -101,14 +101,6 @@ const providerIssueSchema = z.object({
   title: z.string(),
 });
 
-function nonEmptyString(value: string | undefined, name: string): string {
-  if (!value?.trim())
-    throw new PluginToolInputError(
-      `${name} is missing in this Turn, so the GitHub footer cannot be added. No change to the call can fix this.`,
-    );
-  return value.trim();
-}
-
 export const gitHubUpdateIssueTool = definePluginTool({
   annotations: {
     destructiveHint: true,
@@ -175,7 +167,7 @@ export const gitHubUpdateIssueTool = definePluginTool({
                 requester,
                 currentBody,
               ),
-              nonEmptyString(ctx.threadId, "threadId"),
+              footerThreadId(ctx.threadId),
               ctx.threadLink?.url,
               currentBody,
             ),

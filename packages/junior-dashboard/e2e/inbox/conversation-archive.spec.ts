@@ -1,4 +1,4 @@
-import { threadMenuRow, viewAsParticipant } from "./conversationMenu";
+import { threadMenuRow, viewAsParticipant } from "../conversationMenu";
 import type { Locator, Route } from "@playwright/test";
 import { mockInboxItems, openRow } from "./inbox-fixture";
 import { expect, test } from "../test";

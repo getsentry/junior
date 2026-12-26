@@ -1,7 +1,6 @@
 import type { Hono } from "hono";
 import { jsonResponse, type JuniorApiVariables } from "@sentry/junior/api";
 import {
-  apiErrorSchema,
   inboxSnoozeCreateSchema,
   inboxSnoozeResourceSchema,
   inboxSnoozeSchema,
@@ -13,6 +12,7 @@ import {
   inboxItemSchema,
   inboxItemWaitingThreadsSchema,
 } from "@sentry/junior/api/schema";
+import { errorResponse } from "./errors";
 import { NOW_MS } from "./fixtures";
 import {
   actOnMockInboxItem,
@@ -27,10 +27,6 @@ import {
 import { readMockSnoozeResource } from "./snooze-resources";
 import { setMockTodoStatus } from "./todos";
 
-function errorResponse(error: string, status: 400 | 404): Response {
-  return jsonResponse(apiErrorSchema, { error }, { status });
-}
-
 function readMockInboxItemList(query: Record<string, string>) {
   const { threadId, for: forViewer, owner, q, snoozed, status } = query;
   return {
@@ -44,7 +40,7 @@ function readMockInboxItemList(query: Record<string, string>) {
   };
 }
 
-export function readMockInboxItemCount(query: Record<string, string>) {
+function readMockInboxItemCount(query: Record<string, string>) {
   const { automations, ...counts } = readMockInboxItemCounts(NOW_MS);
   return {
     ...(query["include"]?.split(",").includes("automations")

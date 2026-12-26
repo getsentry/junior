@@ -76,8 +76,8 @@ export function createVercelArtifactPublishJobCallback(
 ): (request: Request) => Promise<Response> {
   return queueCallback<ArtifactPublishJobMessage>(app, {
     maxDeliveries: MAX_DELIVERIES,
-    onRejected: (reason, metadata, error) =>
-      logException(error, "artifact.publish_job.rejected", {
+    onRejected: (reason, metadata) =>
+      logException(new Error(reason), "artifact.publish_job.rejected", {
         "app.queue.delivery_count": metadata.deliveryCount,
         "app.queue.message_id": metadata.messageId,
         "app.queue.reject_reason": reason,

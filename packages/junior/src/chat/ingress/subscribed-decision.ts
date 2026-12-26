@@ -1,9 +1,5 @@
-import { renderEmptyTag } from "@sentry/junior-plugin-api";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
-import {
-  estimateTextTokens,
-  textCharsForTokens,
-} from "@/chat/pi/token-estimate";
+import { estimateTextTokens } from "@/chat/pi/token-estimate";
 import { isProviderRetryError } from "@/chat/pi/provider-error";
 import {
   buildSubscribedReplyRouterQuestions,
@@ -11,6 +7,7 @@ import {
   type SubscribedReplyRouterQuestions,
 } from "@/chat/ingress/subscribed-reply-router-policy";
 import type { BaseContext } from "@/base-context";
+import { truncateToTokens } from "@/chat/pi/truncate-to-tokens";
 
 export const SubscribedReplyReason = {
   ThreadOptOut: "thread_opt_out",
@@ -192,25 +189,6 @@ function isTerseClarification(text: string): boolean {
   return TERSE_CLARIFICATION_RE.test(text.trim());
 }
 
-function truncateEvidenceText(text: string, maxTokens: number): string {
-  const tokenCount = estimateTextTokens(text);
-  if (tokenCount <= maxTokens) {
-    return text;
-  }
-  const maxChars = textCharsForTokens(maxTokens);
-  const omittedTokens = Math.max(1, tokenCount - maxTokens);
-  const marker = renderEmptyTag("truncated", {
-    omitted_approx_tokens: omittedTokens,
-  });
-  if (maxChars <= marker.length) {
-    return marker;
-  }
-  const availableChars = maxChars - marker.length;
-  const prefixChars = Math.floor(availableChars / 2);
-  const suffixChars = availableChars - prefixChars;
-  return `${text.slice(0, prefixChars)}${marker}${text.slice(-suffixChars)}`;
-}
-
 function parseTranscriptMessages(
   threadContext: string | undefined,
 ): TranscriptMessage[] {
@@ -248,7 +226,7 @@ function parseTranscriptMessages(
 function buildRouterEvidence(input: SubscribedDecisionInput): RouterEvidence {
   const transcriptMessages = parseTranscriptMessages(input.threadContext);
   const candidates = transcriptMessages.map((message) => {
-    const text = truncateEvidenceText(message.text, MAX_MESSAGE_ENTRY_TOKENS);
+    const text = truncateToTokens(message.text, MAX_MESSAGE_ENTRY_TOKENS);
     return {
       entry: { ...message, text },
       tokens: estimateTextTokens(`${message.role} ${message.author}: ${text}`),

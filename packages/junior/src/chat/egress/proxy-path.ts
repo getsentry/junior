@@ -14,3 +14,26 @@ export function redactSandboxEgressProxyPath(value: string): string {
   }
   return `${value.slice(0, index)}${PROXY_PATH_PREFIX}<token>`;
 }
+
+export function sandboxEgressRoutingAttributes(
+  request: Request,
+  upstreamUrl?: URL,
+): Record<string, unknown> {
+  const proxyUrl = new URL(request.url);
+  const attributes: Record<string, unknown> = {
+    "app.sandbox.egress.proxy_path": redactSandboxEgressProxyPath(
+      proxyUrl.pathname,
+    ),
+  };
+  if (upstreamUrl) {
+    attributes["app.sandbox.egress.upstream_path"] = upstreamUrl.pathname;
+    const gitService = upstreamUrl.searchParams.get("service");
+    if (
+      upstreamUrl.hostname.toLowerCase() === "github.com" &&
+      (gitService === "git-upload-pack" || gitService === "git-receive-pack")
+    ) {
+      attributes["app.sandbox.egress.git_service"] = gitService;
+    }
+  }
+  return attributes;
+}

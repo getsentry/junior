@@ -1,8 +1,12 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { discoverInstalledPluginPackageContent } from "@/chat/plugins/package-discovery";
 import { globToRegex } from "@/build/glob-to-regex";
-import { isValidPackageName, resolvePackageDir } from "@/package-resolution";
+import {
+  isDirectory,
+  isValidPackageName,
+  resolvePackageDir,
+} from "@/package-resolution";
 
 const DASHBOARD_PACKAGE_NAME = "@sentry/junior-dashboard";
 const JUNIOR_PACKAGE_NAME = "@sentry/junior";
@@ -166,14 +170,6 @@ function parseIncludePattern(pattern: string): {
     subDir: path.dirname(subpath),
     fileGlob: path.basename(subpath),
   };
-}
-
-function isDirectory(targetPath: string): boolean {
-  try {
-    return statSync(targetPath).isDirectory();
-  } catch {
-    return false;
-  }
 }
 
 function copyIfExists(source: string, target: string): boolean {

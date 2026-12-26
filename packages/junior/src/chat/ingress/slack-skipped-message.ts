@@ -6,7 +6,7 @@ import { slackMentionedUserIds } from "@/chat/slack-format/mention";
 import { saveSlackUserNames } from "@/chat/slack/user";
 import { listSlackFiles } from "@/chat/slack/attachments";
 import { parseContent } from "@/chat/slack-format/message/content";
-import { coerceThreadState } from "@/threads/thread-state";
+import { emptyThreadState } from "@/threads/thread-state";
 
 export async function saveSkippedSlackMessage(
   app: Pick<
@@ -24,7 +24,7 @@ export async function saveSkippedSlackMessage(
   if (args.teamId) {
     await saveSlackUserNames(app, args.teamId, slackMentionedUserIds(text));
   }
-  const thread = coerceThreadState(undefined);
+  const thread = emptyThreadState();
   recordSkippedThreadMessage({
     conversation: thread,
     message: args.message,

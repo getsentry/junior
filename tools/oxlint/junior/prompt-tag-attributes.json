@@ -12,7 +12,7 @@
   "packages/junior/src/chat/current-instruction.ts": {
     "current-instruction": ["author_id", "author_name", "slack_ts"]
   },
-  "packages/junior/src/chat/guardian/evidence.ts": {
+  "packages/junior/src/chat/pi/truncate-to-tokens.ts": {
     "truncated": ["omitted_approx_tokens"]
   },
   "packages/junior/src/chat/input-tags.ts": {
@@ -47,9 +47,6 @@
       "sent_at",
       "slack_ts"
     ]
-  },
-  "packages/junior/src/chat/ingress/subscribed-decision.ts": {
-    "truncated": ["omitted_approx_tokens"]
   },
   "packages/junior/src/chat/system-prompt-rules.ts": {
     "*": ["for", "format"]

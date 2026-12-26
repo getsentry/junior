@@ -371,13 +371,7 @@ export function ThreadHeader(props: {
               </HeaderIconButton>
             ) : null}
             <ThreadOverflowMenu>
-              <ThreadHeaderActions
-                menu={props.menu}
-                onDetailsClick={props.onDetailsClick}
-                onSearchClick={toggleSearch}
-                placement="desktop"
-                searchOpen={searchOpenVisible}
-              />
+              <ThreadHeaderActions menu={props.menu} />
             </ThreadOverflowMenu>
             {detailsOpen ? null : (
               <HeaderIconButton

@@ -1,12 +1,9 @@
 import type { StateAdapter } from "chat";
 import { toOptionalString } from "@/chat/coerce";
-import { buildThreadStatePatch } from "@/threads/thread-state";
-import type { ThreadState } from "@/threads/thread-state";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 
 interface ThreadStatePatch {
-  conversation?: ThreadState;
   sandboxRef?: SandboxRef | null | undefined;
 }
 
@@ -18,9 +15,6 @@ function buildThreadStatePayload(
   patch: ThreadStatePatch,
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {};
-  if (patch.conversation) {
-    Object.assign(payload, buildThreadStatePatch(patch.conversation));
-  }
   if (patch.sandboxRef !== undefined) {
     payload["app_sandbox_id"] = patch.sandboxRef?.id ?? "";
     payload["app_sandbox_dependency_profile_hash"] =

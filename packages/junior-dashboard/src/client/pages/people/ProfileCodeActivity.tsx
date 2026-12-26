@@ -1,5 +1,4 @@
 import type { CodePersonReport } from "@sentry/junior/api/schema";
-import { Coins, GitPullRequest, LibraryBig, Timer } from "lucide-react";
 import {
   selectTimeSeries,
   timeRangeBucketUnit,
@@ -7,25 +6,9 @@ import {
 } from "../../components/controls/TimeRangeSelector";
 import { anchorTitleId } from "../../components/layout/AnchorHeading";
 import { SectionIntro } from "../../components/layout/SectionIntro";
-import { StatCard } from "../../components/metrics/StatCard";
-import { formatCompactNumber, formatCostSummary } from "../../format";
 import { CodeActivityChart } from "../code/CodeActivityChart";
+import { CodeSummaryCards } from "../code/CodeSummaryCards";
 import { ProfileCodeChanges } from "./ProfileCodeChanges";
-import { formatDuration } from "../../time";
-
-function mergeRate(value: number | undefined): string {
-  return value === undefined ? "—" : `${Math.round(value * 100)}%`;
-}
-
-function medianMergeTime(value: number | undefined): string {
-  return formatDuration(value) || "—";
-}
-
-function costUsd(value: number | undefined): string {
-  return (
-    formatCostSummary(value === undefined ? undefined : { total: value }) || "—"
-  );
-}
 
 function hasCodeActivity(report: CodePersonReport): boolean {
   const summary = report.summary;
@@ -42,36 +25,10 @@ export function ProfileCodeActivity(props: {
   report: CodePersonReport;
 }) {
   if (!hasCodeActivity(props.report)) return null;
-  const summary = props.report.summary;
   return (
     <section aria-labelledby={anchorTitleId("code")} className="grid gap-4">
       <SectionIntro anchor="code" title="Code" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard
-          detail="In the last 30 days"
-          icon={GitPullRequest}
-          label="Created"
-          value={formatCompactNumber(summary.created)}
-        />
-        <StatCard
-          detail="Share of completed changes that merged"
-          icon={LibraryBig}
-          label="Merge rate"
-          value={mergeRate(summary.mergeRate)}
-        />
-        <StatCard
-          detail="Median time from open to merge in the last 30 days"
-          icon={Timer}
-          label="Median merge time"
-          value={medianMergeTime(summary.medianMergeTimeMs)}
-        />
-        <StatCard
-          detail="Thread cost for changes opened in the last 30 days"
-          icon={Coins}
-          label="Cost"
-          value={costUsd(summary.costUsd)}
-        />
-      </div>
+      <CodeSummaryCards summary={props.report.summary} />
       <CodeActivityChart
         bucketUnit={timeRangeBucketUnit(props.range)}
         days={selectTimeSeries({

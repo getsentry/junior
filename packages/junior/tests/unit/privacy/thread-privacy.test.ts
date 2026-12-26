@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   canExposeThreadPayload,
   resolveThreadPrivacy,
-  toCanonicalInputMessage,
   toGenAiPayloadMetadata,
   toGenAiPayloadTraceAttributes,
 } from "@/chat/thread-privacy";
@@ -58,28 +57,5 @@ describe("conversation privacy metadata", () => {
       JSON.stringify(payload).length,
     );
     expect(JSON.stringify(metadata)).not.toContain("private value");
-  });
-});
-
-describe("canonical GenAI messages", () => {
-  it("represents tool results as tool_call_response parts", () => {
-    expect(
-      toCanonicalInputMessage({
-        role: "toolResult",
-        toolCallId: "call_123",
-        toolName: "weather",
-        content: [{ type: "text", text: "sunny" }],
-        timestamp: 0,
-      } as any),
-    ).toEqual({
-      role: "tool",
-      parts: [
-        {
-          type: "tool_call_response",
-          id: "call_123",
-          response: [{ type: "text", content: "sunny" }],
-        },
-      ],
-    });
   });
 });

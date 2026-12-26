@@ -273,10 +273,6 @@ export function inboxItemPlugin(
   return subjectKindPlugin(item.subject.kind);
 }
 
-export function isAutomationAlertItem(item: Pick<InboxItem, "subject">) {
-  return item.subject.kind === INBOX_SUBJECT_KINDS.automation;
-}
-
 export function isPluginInboxItem(item: Pick<InboxItem, "subject">) {
   return inboxItemPlugin(item) !== undefined;
 }

@@ -1,6 +1,6 @@
 import type { Locator, Page, Route } from "@playwright/test";
 import { NOW_MS } from "../../src/mock-reporting/fixtures";
-import { attentionCount } from "./automation-fixture";
+import { attentionCount } from "../automation-fixture";
 import type { InboxSnoozeTrigger } from "@sentry/junior/api/schema";
 import {
   mockViewerSnooze,

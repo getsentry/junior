@@ -4,7 +4,6 @@ import {
   type AnnotatedObject,
   type CodeChangeInput,
   definePluginTool,
-  EgressAuthRequired,
   PluginToolInputError,
   type WatchResult,
   type SubscribableResource,
@@ -43,6 +42,11 @@ import {
   requesterPerson,
   resolveGitHubRequester,
 } from "../tool-support/attribution.js";
+import {
+  isEgressAuthRequired,
+  nonEmptyString,
+  runtimeId,
+} from "../tool-support/tool-input.js";
 import type { GitHubDb } from "../db/database.js";
 import { saveGitHubDraftReviewers } from "../pull-request-requesters/draft-reviewers.js";
 import { setGitHubDraftChoice } from "../pull-request-requesters/draft-choices.js";
@@ -269,24 +273,6 @@ async function resolveBase(
   }
 }
 
-function nonEmptyString(value: string | undefined, name: string): string {
-  if (!value?.trim()) {
-    throw new PluginToolInputError(
-      `${name} must not be empty. Set it and call the tool again.`,
-    );
-  }
-  return value.trim();
-}
-
-function runtimeId(value: string | undefined, name: string): string {
-  if (!value?.trim()) {
-    throw new PluginToolInputError(
-      `${name} is missing in this Turn. No change to the call can fix this.`,
-    );
-  }
-  return value.trim();
-}
-
 function createPullRequestState(
   value: unknown,
 ): CreatePullRequestState | undefined {
@@ -300,13 +286,6 @@ function createPullRequestState(
       cause: error,
     });
   }
-}
-
-function isEgressAuthRequired(error: unknown): boolean {
-  return (
-    error instanceof EgressAuthRequired ||
-    (error instanceof Error && error.name === "EgressAuthRequired")
-  );
 }
 
 function isDefinitiveGitHubPullRequestCreateRejection(error: unknown): boolean {

@@ -74,7 +74,6 @@ export const fileTools = toolTable<AppContext>({
               modelCost,
               sandbox: context.workspace,
             },
-            hooks.toolOverrides?.imageGenerate,
           )
         : undefined,
   ),

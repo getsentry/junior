@@ -8,10 +8,6 @@ const defaultAuthor: Author = {
   isMe: false,
 };
 
-function createTestAuthor(overrides?: Partial<Author>): Author {
-  return { ...defaultAuthor, ...overrides };
-}
-
 interface SlackRawMessage {
   channel?: string;
   event_ts?: string;
@@ -39,7 +35,7 @@ export function createTestMessage(args: {
     id: args.id ?? "msg-1",
     threadId: slackThreadId,
     text: args.text ?? "hello",
-    author: createTestAuthor(args.author),
+    author: { ...defaultAuthor, ...args.author },
     isMention: args.isMention,
     attachments: args.attachments ?? [],
     metadata: { dateSent: args.dateSent ?? new Date(), edited: false },

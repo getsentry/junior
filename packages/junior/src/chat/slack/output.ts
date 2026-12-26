@@ -1,5 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { PluginMarkdownFormat } from "@/chat/plugins/format-markdown";
+import { fenceAfterLine, type CodeFence } from "@/chat/slack-format/code-fence";
 import {
   isTableRow,
   normalizeSlackReplyMarkdown,
@@ -7,62 +8,36 @@ import {
 
 const MAX_INLINE_CHARS = 4000;
 
-type FenceContinuation = {
-  closeSuffix: string;
-  reopenPrefix: string;
-};
+const MAX_FENCE_OPENER_CHARS = 100;
 
-function getFenceContinuation(text: string): FenceContinuation | null {
-  let open:
-    | {
-        fence: string;
-        openerLine: string;
-      }
-    | undefined;
-
+function openFenceAtEnd(
+  text: string,
+): (CodeFence & { empty: boolean }) | undefined {
+  let open: CodeFence | undefined;
+  let empty = false;
   for (const line of text.split("\n")) {
-    const trimmed = line.trimStart();
-    const openerMatch = trimmed.match(/^(`{3,}|~{3,})(.*)$/);
-    if (!openerMatch?.[1]) {
-      continue;
-    }
-
-    if (!open) {
-      open = {
-        fence: openerMatch[1],
-        openerLine: trimmed,
-      };
-      continue;
-    }
-
-    if (new RegExp(`^${open.fence}\\s*$`).test(trimmed)) {
-      open = undefined;
-    }
+    const next = fenceAfterLine(open, line);
+    empty = next !== open;
+    open = next;
   }
-
-  if (!open) {
-    return null;
-  }
-
-  return {
-    closeSuffix: text.endsWith("\n") ? open.fence : `\n${open.fence}`,
-    reopenPrefix: `${open.openerLine}\n`,
-  };
+  return open && open.opener.length <= MAX_FENCE_OPENER_CHARS
+    ? { ...open, empty }
+    : undefined;
 }
 
-function findSplitIndex(text: string, maxChars: number): number {
+function findSplitIndex(text: string, maxChars: number, after = 0): number {
   const bounded = text.slice(0, maxChars);
   const newlineIndex = bounded.lastIndexOf("\n");
-  if (newlineIndex > 0) {
+  if (newlineIndex > after) {
     return newlineIndex;
   }
 
   const spaceIndex = bounded.lastIndexOf(" ");
-  if (spaceIndex > 0) {
+  if (spaceIndex > after) {
     return spaceIndex;
   }
 
-  return maxChars;
+  return /[\uD800-\uDBFF]$/.test(bounded) ? maxChars - 1 : maxChars;
 }
 
 function takePrefix(
@@ -106,25 +81,34 @@ function splitOutsideTable(
 }
 
 function takeChunk(text: string): { chunk: string; rest: string } {
-  let { prefix, rest } = takePrefix(text, MAX_INLINE_CHARS);
-  let carryover = getFenceContinuation(prefix);
-  if (!carryover) {
-    return splitOutsideTable(text, prefix, rest);
+  const full = takePrefix(text, MAX_INLINE_CHARS);
+  const fence = openFenceAtEnd(full.prefix);
+  if (!fence) {
+    return splitOutsideTable(text, full.prefix, full.rest);
   }
 
-  ({ prefix, rest } = takePrefix(
-    text,
-    MAX_INLINE_CHARS - carryover.closeSuffix.length,
-  ));
-  carryover = getFenceContinuation(prefix);
-  if (!carryover || !rest) {
+  const maxChars = MAX_INLINE_CHARS - fence.marker.length - 1;
+  const { prefix, rest } = takePrefix(text, maxChars);
+  const open = openFenceAtEnd(prefix);
+  if (!open) {
     return { chunk: prefix, rest };
   }
 
-  return {
-    chunk: `${prefix}${carryover.closeSuffix}`,
-    rest: `${carryover.reopenPrefix}${rest}`,
-  };
+  let end = prefix.length;
+  if (open.empty) {
+    const before = prefix.slice(0, prefix.lastIndexOf("\n") + 1).trimEnd();
+    if (before) {
+      return { chunk: before, rest: text.slice(before.length).trimStart() };
+    }
+    end = findSplitIndex(text, maxChars, end + 1);
+  }
+
+  const chunk = `${text.slice(0, end)}\n${open.marker}`;
+  const code = text.slice(end).replace(/^\n/, "");
+  const nextLine = code.split("\n", 1)[0] ?? "";
+  return fenceAfterLine(open, nextLine)
+    ? { chunk, rest: `${open.opener}\n${code}` }
+    : { chunk, rest: code.slice(nextLine.length).trimStart() };
 }
 
 export function splitSlackText(text: string, maxChars: number): string[] {

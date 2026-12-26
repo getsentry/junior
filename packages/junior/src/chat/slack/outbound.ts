@@ -531,7 +531,3 @@ export async function removeReactionFromMessage(
 
   return { ok: true };
 }
-
-export const slackOutboundPolicy = {
-  maxMessageTextChars: MAX_SLACK_MESSAGE_TEXT_CHARS,
-};

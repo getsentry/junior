@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { JuniorSqlDatabase } from "@/db/db";
 import {
   juniorThreadParticipants,
@@ -143,29 +143,4 @@ export async function recordStartedThreadParticipants(
     executor.db(),
     added.map((row) => row.rootThreadId),
   );
-}
-
-export async function rootThreadIdsForParticipant(
-  executor: JuniorSqlDatabase,
-  args: {
-    rootThreadIds: readonly string[];
-    userId: string;
-  },
-): Promise<Set<string>> {
-  if (args.rootThreadIds.length === 0) {
-    return new Set();
-  }
-  const rows = await executor
-    .db()
-    .select({
-      rootThreadId: juniorThreadParticipants.rootThreadId,
-    })
-    .from(juniorThreadParticipants)
-    .where(
-      and(
-        eq(juniorThreadParticipants.userId, args.userId),
-        inArray(juniorThreadParticipants.rootThreadId, [...args.rootThreadIds]),
-      ),
-    );
-  return new Set(rows.map((row) => row.rootThreadId));
 }

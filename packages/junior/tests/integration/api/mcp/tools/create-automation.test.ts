@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listScheduledAutomations } from "@/automations/schedules/tasks";
+import { listScheduledAutomationsForTeam } from "@/automations/schedules/tasks";
 import { queueSlackApiResponse } from "../../../../msw/handlers/slack-api";
 import { threadsInfoOk } from "../../../../fixtures/slack/factories/api";
 import {
@@ -61,7 +61,7 @@ describe("createAutomation MCP tool", () => {
     const id = (created.structuredContent as { id: string }).id;
     expect(retried.structuredContent).toMatchObject({ id });
     expect(
-      (await listScheduledAutomations(testApp().sql.db())).map(
+      (await listScheduledAutomationsForTeam(testApp().sql.db(), "T123")).map(
         (task) => task.id,
       ),
     ).toEqual([id]);
@@ -132,6 +132,8 @@ describe("createAutomation MCP tool", () => {
     expect(JSON.stringify(unlinked.content)).toContain(
       "no linked Slack account",
     );
-    expect(await listScheduledAutomations(testApp().sql.db())).toEqual([]);
+    expect(
+      await listScheduledAutomationsForTeam(testApp().sql.db(), "T123"),
+    ).toEqual([]);
   });
 });

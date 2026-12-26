@@ -12,8 +12,6 @@ current.
 - `README.md` is for people who find a package on GitHub or npm. npm always
   publishes it. Keep it to the purpose, install or setup, and a link to
   `junior.sentry.dev`. Do not put internal design in it.
-- The repo root `AGENTS.md` is the only one. Do not add one in a directory.
-  Directory docs grew with each patch and repeated what the code shows.
 - Code defines its own design. Code has no comments (see
   `code-comments.md`). Put a repo-wide rule in a policy.
 - Do not write feature descriptions. Do not write
@@ -31,7 +29,7 @@ current.
 - Reference docs that agents look up, such as `TELEMETRY.md` and setup guides,
   can be long. Keep them current and free of repeated text. `TELEMETRY.md` and
   `TERMINOLOGY.md` have at most 1,000 lines.
-- `pnpm file-length:check` enforces these limits and the single `AGENTS.md`.
+- `pnpm file-length:check` enforces these limits.
 - Change a doc only when intent, an invariant, or a boundary changes. Do not
   add a paragraph for each feature. When you add a rule, remove a rule that is
   stale.
@@ -43,4 +41,3 @@ current.
   skill, and `automate-design-doc-updates` keeps it true.
 - Public product docs live in `packages/docs` and follow the `public-docs`
   skill.
-- Skills follow the `skill-writer` skill.

@@ -1,9 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import {
-  createDefaultEnvFileLoader,
-  createEnvFileLoader,
-} from "../../src/env/files";
+import { createDefaultEnvFileLoader, createEnvFileLoader } from "./env-files";
 
 const ENV_FILES = [".env", ".env.local", ".env.test", ".env.test.local"];
 

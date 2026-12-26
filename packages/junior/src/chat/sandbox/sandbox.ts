@@ -4,6 +4,7 @@ import type { PluginsContext } from "@/chat/plugins/context";
 import type { SandboxContext } from "@/chat/sandbox/context";
 import {
   missingFileResult,
+  positiveInteger,
   sliceFileContent,
 } from "@/chat/tool-support/text-range-result";
 import { editFile } from "@/chat/sandbox/edit-file";
@@ -68,7 +69,6 @@ import type { SkillMetadata } from "@/chat/skill-types";
 import type { Workspace } from "@/chat/sandbox/workspaces/types";
 import {
   isMissingPathError,
-  positiveInteger,
   resolveWorkspacePath,
 } from "@/chat/sandbox/file-utils";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

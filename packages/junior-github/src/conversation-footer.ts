@@ -5,13 +5,13 @@ export const GITHUB_SESSION_FOOTER_START =
 export const GITHUB_SESSION_FOOTER_END = "<!-- junior-session-footer:end -->";
 const GITHUB_CONVERSATION_ID_MARKER = "junior-conversation-id:";
 
-function nonEmptyString(value: string | undefined, name: string): string {
-  if (!value?.trim()) {
+export function footerThreadId(threadId: string | undefined): string {
+  if (!threadId?.trim()) {
     throw new PluginToolInputError(
-      `${name} is missing in this Turn, so the GitHub footer cannot be added. No change to the call can fix this.`,
+      "threadId is missing in this Turn, so the GitHub footer cannot be added. No change to the call can fix this.",
     );
   }
-  return value.trim();
+  return threadId.trim();
 }
 
 function escapeRegExp(value: string): string {
@@ -57,7 +57,7 @@ export function githubConversationFooter(
   dashboardUrl?: string,
   earlierThreadIds: string[] = [],
 ): string | undefined {
-  const id = nonEmptyString(threadId, "threadId");
+  const id = footerThreadId(threadId);
   const normalizedDashboardUrl = dashboardUrl?.trim();
   const sentryUrl = sentryConversationUrl(id);
   const sessionLinks = normalizedDashboardUrl

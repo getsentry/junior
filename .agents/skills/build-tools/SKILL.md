@@ -110,10 +110,9 @@ Give each rule one home. Use the first one that works:
 
 ## Prompt sections
 
-- The block map and the Prompt mode rules are in the header of
-  `packages/junior/src/chat/system-prompt-rules.ts`. Put each new rule in
-  the block that owns it. If no block fits, change the block map in the
-  same change.
+- The rules are in `packages/junior/src/chat/system-prompt-rules.ts`, where
+  `MODE_RULE_SETS` maps each Prompt mode to its rule sets. Put each new rule
+  in the block that owns it.
 - When a rule replaces another, delete the old one in the same change.
 - Add a line only when it changes behavior. Keep prompts short.
 - Base a change to shape, order, or authority on a first-party OpenAI or
@@ -125,7 +124,7 @@ Give each rule one home. Use the first one that works:
 
 Write, escape, and read every tag with the helpers in
 `packages/junior-plugin-api/src/prompt-tags.ts`. Oxlint fails on any other
-tag text. Its header holds the escaping rules.
+tag text.
 
 - Give each input kind one kebab-case tag. The tag names the kind. Never put
   the kind in an attribute (no `change="submitted"`). A child tag never

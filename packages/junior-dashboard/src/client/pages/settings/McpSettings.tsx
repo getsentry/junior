@@ -3,7 +3,7 @@ import { useDashboardCoreData } from "../../api";
 import { CopyButton } from "../../components/CopyButton";
 import { AnchorHeading } from "../../components/layout/AnchorHeading";
 import { dashboardInlineLinkClass } from "../../styles";
-import { SettingsSection } from "./SettingsPageLayout";
+import { SettingsSection } from "./SettingsSection";
 import { OutboundLink } from "../../components/OutboundLink";
 
 const MCP_DOCS_URL = "https://junior.sentry.dev/operate/mcp-server/";

@@ -25,6 +25,7 @@ import {
 } from "../../../pages/system/SystemPageLayout";
 import { PeopleActivityChart } from "../../../pages/people/PeopleActivityChart";
 import {
+  actorName,
   sortPeople,
   formatSpendDelta,
   PeopleDirectory,
@@ -38,12 +39,6 @@ const PEOPLE_SORTS = [
   "recent",
   "runtime",
 ] as const satisfies readonly PeopleSort[];
-
-function actorName(person: ActorSummaryReport): string {
-  return (
-    person.actor.fullName ?? person.actor.slackUserName ?? person.actor.email
-  );
-}
 
 export function PeoplePage() {
   const query = useActorDirectoryData();
