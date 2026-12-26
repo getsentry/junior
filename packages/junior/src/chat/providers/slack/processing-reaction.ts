@@ -14,14 +14,10 @@ import { SlackActionError } from "@/chat/slack-format/action-error";
 import type { AppContext } from "@/app/context-types";
 
 export interface ProcessingReaction {
-  complete: () => Promise<void>;
-  keep: () => void;
   stop: () => Promise<void>;
 }
 
 const noProcessingReaction: ProcessingReaction = {
-  complete: async () => undefined,
-  keep: () => undefined,
   stop: async () => undefined,
 };
 
@@ -120,25 +116,13 @@ export async function startProcessingReactionForMessage(
     return noProcessingReaction;
   }
 
-  let shouldRemove = true;
-  const message = { channelId: args.channelId, timestamp: args.timestamp };
   return {
-    complete: async () => {
-      if (shouldRemove) {
-        await settleProcessingReaction(app, {
-          ...message,
-          outcome: "completed",
-        });
-      }
-    },
-    keep: () => {
-      shouldRemove = false;
-    },
-    stop: async () => {
-      if (shouldRemove) {
-        await settleProcessingReaction(app, { ...message, outcome: "stopped" });
-      }
-    },
+    stop: () =>
+      settleProcessingReaction(app, {
+        channelId: args.channelId,
+        timestamp: args.timestamp,
+        outcome: "stopped",
+      }),
   };
 }
 

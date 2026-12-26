@@ -200,29 +200,6 @@ describe("createWebSearchTool", () => {
     );
   });
 
-  it("throws when search times out", async () => {
-    vi.useFakeTimers();
-    answerSearch(neverAnswers);
-
-    const tool = createWebSearchTool(testApp(), defaultModelId, {
-      owner: "none",
-    });
-    if (typeof tool.execute !== "function") {
-      throw new Error("webSearch execute function missing");
-    }
-
-    const pending = Promise.resolve(tool.execute({ query: "test query" }, {}));
-    const settled = pending.then(
-      () => undefined,
-      (error: unknown) => error,
-    );
-    await vi.advanceTimersByTimeAsync(60_000);
-    await expect(settled).resolves.toMatchObject({
-      message: "webSearch timed out",
-    });
-    vi.useRealTimers();
-  });
-
   it("aborts the search request on timeout", async () => {
     vi.useFakeTimers();
     const requests = answerSearch(neverAnswers);

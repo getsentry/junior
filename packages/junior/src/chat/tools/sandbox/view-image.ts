@@ -11,7 +11,6 @@ import {
 } from "@/chat/tool-runtime/attachments";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ViewImageToolDeps } from "@/chat/tool-runtime/types";
 import { readSandboxImage } from "@/chat/sandbox/image-files";
 import {
   fitModelImage,
@@ -104,7 +103,6 @@ async function viewAttachment(
 export function createViewImageTool(
   sandbox: SandboxWorkspace,
   supportsImageInput: () => boolean,
-  deps: ViewImageToolDeps = {},
   attachments?: ToolAttachments,
 ) {
   return zodTool({
@@ -128,8 +126,7 @@ export function createViewImageTool(
       if (path && !attachment_id) {
         const image = await readSandboxImage(
           path,
-          deps.readFile ??
-            ((targetPath) => sandbox.readFileToBuffer({ path: targetPath })),
+          (targetPath) => sandbox.readFileToBuffer({ path: targetPath }),
           MAX_VIEW_IMAGE_BYTES,
         );
         fitted = await fitModelImage({

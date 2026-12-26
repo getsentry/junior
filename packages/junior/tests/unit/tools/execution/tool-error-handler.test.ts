@@ -1,131 +1,14 @@
 import { PluginToolInputError } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
-import {
-  ToolActionRejectedError,
-  ToolActionReviewUnavailableError,
-} from "@/chat/guardian/errors";
-import { withSpan } from "@/chat/logging";
+import { PluginCredentialFailureError } from "@/chat/credentials/plugin-credential-failure";
 import { McpToolError } from "@/chat/mcp/errors";
+import { OAuthProviderError } from "@/chat/oauth-response";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import {
-  handleToolExecutionError,
   isExpectedToolFailure,
+  toolErrorSpanAttributes,
 } from "@/chat/tool-runtime/tool-error-handler";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { useLogRecords } from "../../../fixtures/logging";
-import { useSentryCapture } from "../../../fixtures/sentry";
-
-const records = useLogRecords();
-const sentry = useSentryCapture();
-
-async function toolSpanAttributes(
-  error: Error,
-  toolName: string,
-): Promise<Record<string, unknown> | undefined> {
-  await withSpan("execute_tool", "gen_ai.execute_tool", {}, async () => {
-    expect(() =>
-      handleToolExecutionError(error, toolName, "call_1", true),
-    ).toThrow(error);
-  });
-  return sentry.spans.find(
-    (span) => span.attributes?.["sentry.op"] === "gen_ai.execute_tool",
-  )?.attributes;
-}
-
-async function errorTypeInSpan(
-  error: Error,
-  toolName: string,
-): Promise<unknown> {
-  return (await toolSpanAttributes(error, toolName))?.["error.type"];
-}
-
-function warnings() {
-  return records.filter((record) => record.level === "warn");
-}
-
-describe("handleToolExecutionError", () => {
-  it("reports system errors to Sentry", async () => {
-    const error = new Error("sandbox API failed");
-
-    expect(await errorTypeInSpan(error, "editFile")).toBe("Error");
-    expect(sentry.events).toHaveLength(1);
-  });
-
-  it("does not report ToolInputError to Sentry", async () => {
-    const error = new ToolInputError("Could not find edits[0] in file.ts");
-
-    expect(await errorTypeInSpan(error, "editFile")).toBe("tool_input_error");
-    expect(sentry.events).toEqual([]);
-    expect(warnings()).toHaveLength(1);
-  });
-
-  it("does not report plugin policy denials to Sentry", async () => {
-    const error = new PluginToolDeniedError("blocked by plugin");
-
-    expect(await errorTypeInSpan(error, "bash")).toBe("plugin_tool_denied");
-    expect(sentry.events).toEqual([]);
-    expect(warnings()).toHaveLength(1);
-  });
-
-  it("does not report McpToolError to Sentry", async () => {
-    const error = new McpToolError("mcp tool failed");
-
-    expect(await errorTypeInSpan(error, "mcpTool")).toBe("tool_error");
-    expect(sentry.events).toEqual([]);
-  });
-
-  it.each([
-    [
-      "a ToolInputError reason",
-      new ToolInputError("Workspace name already exists: relay", {
-        reason: "workspace_name_exists",
-      }),
-      "workspace_name_exists",
-    ],
-    [
-      "a PluginToolInputError reason",
-      new PluginToolInputError("Pull request description rejected.", {
-        reason: "pull_request_description_rejected",
-      }),
-      "pull_request_description_rejected",
-    ],
-    [
-      "the fallback for an input error with no reason",
-      new ToolInputError("Could not find edits[0] in file.ts"),
-      "unspecified",
-    ],
-    [
-      "the fallback for a reason that is not a code",
-      new ToolInputError("bad", { reason: "path /tmp/x exists" }),
-      "unspecified",
-    ],
-    [
-      "the fallback for a system error",
-      new Error("sandbox API failed"),
-      "unspecified",
-    ],
-  ])("records %s on the tool span", async (_kind, error, reason) => {
-    expect(
-      (await toolSpanAttributes(error, "createPullRequest"))?.[
-        "app.tool_error.reason"
-      ],
-    ).toBe(reason);
-  });
-
-  it("leaves Guardian errors to their owning boundary", async () => {
-    for (const error of [
-      new ToolActionRejectedError(
-        "deny",
-        "The action does not match the request.",
-      ),
-      new ToolActionReviewUnavailableError(),
-    ]) {
-      expect(await errorTypeInSpan(error, "deleteRecord")).toBeUndefined();
-    }
-    expect(sentry.events).toEqual([]);
-    expect(records).toEqual([]);
-  });
-});
 
 function pluginInputErrorFromAnotherCopy(): Error {
   const error = new Error("The query is empty.");
@@ -149,5 +32,80 @@ describe("isExpectedToolFailure", () => {
 
   it("does not expect an error from a system call", () => {
     expect(isExpectedToolFailure(new Error("sandbox API failed"))).toBe(false);
+  });
+});
+
+describe("toolErrorSpanAttributes", () => {
+  it.each([
+    [
+      "a ToolInputError with a reason",
+      new ToolInputError("Name exists", { reason: "workspace_name_exists" }),
+      {
+        "error.type": "tool_input_error",
+        "app.tool_error.reason": "workspace_name_exists",
+      },
+    ],
+    [
+      "a PluginToolInputError with a reason",
+      new PluginToolInputError("Rejected", { reason: "description_rejected" }),
+      {
+        "error.type": "tool_input_error",
+        "app.tool_error.reason": "description_rejected",
+      },
+    ],
+    [
+      "a reason that is not a code",
+      new ToolInputError("bad", { reason: "path /tmp/x exists" }),
+      {
+        "error.type": "tool_input_error",
+        "app.tool_error.reason": "unspecified",
+      },
+    ],
+    [
+      "an MCP tool error",
+      new McpToolError("mcp tool failed"),
+      { "error.type": "tool_error", "app.tool_error.reason": "unspecified" },
+    ],
+    [
+      "a plugin denial",
+      new PluginToolDeniedError("blocked by plugin"),
+      {
+        "error.type": "plugin_tool_denied",
+        "app.tool_error.reason": "unspecified",
+      },
+    ],
+    [
+      "an OAuth provider error",
+      new OAuthProviderError({
+        phase: "token_refresh",
+        provider: "sentry",
+        resourceHost: "sentry.io",
+        status: 503,
+      }),
+      {
+        "error.type": "oauth_provider_error",
+        "app.tool_error.reason": "unspecified",
+        "app.credential.provider": "sentry",
+        "app.oauth.error.phase": "token_refresh",
+        "http.response.status_code": 503,
+        "server.address": "sentry.io",
+      },
+    ],
+    [
+      "a rejected plugin credential",
+      new PluginCredentialFailureError("github", "GitHub rejected the token."),
+      {
+        "error.type": "PluginCredentialFailureError",
+        "app.tool_error.reason": "unspecified",
+        "app.credential.provider": "github",
+      },
+    ],
+    [
+      "a system error",
+      new Error("sandbox API failed"),
+      { "error.type": "Error", "app.tool_error.reason": "unspecified" },
+    ],
+  ])("classifies %s", (_kind, error, attributes) => {
+    expect(toolErrorSpanAttributes(error)).toEqual(attributes);
   });
 });

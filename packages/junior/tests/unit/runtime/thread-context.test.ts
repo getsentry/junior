@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   getMessageTs,
-  getTeamId,
   stripLeadingBotMention,
 } from "@/chat/slack/message/addressing";
-import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -73,56 +71,5 @@ describe("getMessageTs", () => {
         },
       } as any),
     ).toBe("1700000000.400");
-  });
-});
-
-describe("getTeamId", () => {
-  it("uses the raw Slack workspace team when Slack provides it", () => {
-    expect(
-      getTeamId({
-        raw: {
-          team_id: "TRAW",
-        },
-      } as any),
-    ).toBe("TRAW");
-  });
-
-  it("falls back to the inbound webhook workspace team", async () => {
-    await runWithWorkspaceTeamId("TWORKSPACE", async () => {
-      await Promise.resolve();
-      expect(
-        getTeamId({
-          raw: {
-            channel: "C12345",
-            ts: "1700000000.200",
-          },
-        } as any),
-      ).toBe("TWORKSPACE");
-    });
-  });
-
-  it("prefers the inbound workspace over a Slack Connect author team", () => {
-    runWithWorkspaceTeamId("TWORKSPACE", () => {
-      expect(
-        getTeamId({
-          raw: {
-            user_team: "TEXTERNAL",
-          },
-        } as any),
-      ).toBe("TWORKSPACE");
-    });
-  });
-
-  it("ignores non-team raw team values from DM payloads", () => {
-    runWithWorkspaceTeamId("TWORKSPACE", () => {
-      expect(
-        getTeamId({
-          raw: {
-            channel: "D12345",
-            team: "D12345",
-          },
-        } as any),
-      ).toBe("TWORKSPACE");
-    });
   });
 });

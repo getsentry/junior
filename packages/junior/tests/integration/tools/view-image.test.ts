@@ -54,7 +54,7 @@ async function setup() {
     });
   await recordThread(THREAD_ID, "CVIEW", "public");
   await recordThread(PRIVATE_THREAD_ID, "CPRIVATE", "private");
-  const tool = createViewImageTool(workspace, () => true, undefined, {
+  const tool = createViewImageTool(workspace, () => true, {
     threadId: THREAD_ID,
     db,
     readAttachmentSource: slackAttachmentSourceReader(testApp()),

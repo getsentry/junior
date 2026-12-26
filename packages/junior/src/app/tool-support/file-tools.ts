@@ -57,7 +57,6 @@ export const fileTools = toolTable<AppContext>({
       ? createViewImageTool(
           run.context.workspace,
           run.context.supportsImageInput,
-          run.hooks.toolOverrides?.viewImage,
           toolAttachments(run),
         )
       : undefined,

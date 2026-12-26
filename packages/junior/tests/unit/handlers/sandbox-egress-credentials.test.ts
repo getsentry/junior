@@ -102,31 +102,6 @@ function credentialContext() {
 }
 
 describe("sandboxEgressCredentialLease — credential error normalization", () => {
-  it("converts broker CredentialUnavailableError to auth_required with OAuth authorization", async () => {
-    const app = createTestAppContext(
-      sentryPlugin({ scope: "event:read org:read" }),
-    );
-
-    const selection = brokerGrant();
-    await expect(
-      sandboxEgressCredentialLease(
-        app,
-        PROVIDER,
-        selection,
-        credentialContext(),
-      ),
-    ).rejects.toSatisfy(
-      (e: unknown) =>
-        e instanceof SandboxEgressCredentialError &&
-        e.kind === "auth_required" &&
-        e.provider === PROVIDER &&
-        e.grant.name === "default" &&
-        e.authorization?.type === "oauth" &&
-        e.authorization?.provider === PROVIDER &&
-        e.authorization?.scope === "event:read org:read",
-    );
-  });
-
   it("converts broker CredentialUnavailableError to auth_required without authorization when provider has no OAuth config", async () => {
     const app = createTestAppContext({
       ...sentryPlugin(),

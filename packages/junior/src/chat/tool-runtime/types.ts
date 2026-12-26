@@ -62,10 +62,6 @@ export interface WebSearchToolDeps {
   }) => Promise<JuniorToolOutput> | JuniorToolOutput;
 }
 
-export interface ViewImageToolDeps {
-  readFile?: (path: string) => Promise<Buffer | null | undefined>;
-}
-
 export interface ToolHooks {
   writeGeneratedFiles?: (
     files: FileUpload[],
@@ -74,7 +70,6 @@ export interface ToolHooks {
   toolOverrides?:
     | {
         imageGenerate?: ImageGenerateToolDeps;
-        viewImage?: ViewImageToolDeps;
         webFetch?: WebFetchToolDeps;
         webSearch?: WebSearchToolDeps;
       }

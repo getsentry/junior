@@ -1,6 +1,9 @@
 import { describe, expect, it, onTestFinished } from "vitest";
 
-import { startProcessingReactionForMessage } from "@/chat/providers/slack/processing-reaction";
+import {
+  settleProcessingReaction,
+  startProcessingReactionForMessage,
+} from "@/chat/providers/slack/processing-reaction";
 import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 import { useAppContext } from "../../../fixtures/app-context";
 import { useLogRecords } from "../../../fixtures/logging";
@@ -46,34 +49,14 @@ function reactionCalls() {
 }
 
 describe("Slack processing reaction", () => {
-  it("removes the processing reaction and adds done on complete", async () => {
-    const reaction = await startProcessingReactionForMessage(testApp(), {
-      channelId: "C0PROCESSING",
-      timestamp: slackTs("1700007301.000000"),
-    });
-
-    await reaction.complete();
-
-    expect(reactionCalls()).toEqual([
-      { method: "reactions.add", channel: "C0PROCESSING", name: "eyes" },
-      { method: "reactions.remove", channel: "C0PROCESSING", name: "eyes" },
-      {
-        method: "reactions.add",
-        channel: "C0PROCESSING",
-        name: "white_check_mark",
-      },
-    ]);
-  });
-
   it("still adds done when removing the processing reaction fails", async () => {
     queueSlackApiError("reactions.remove", { error: "no_reaction" });
 
-    const reaction = await startProcessingReactionForMessage(testApp(), {
+    await settleProcessingReaction(testApp(), {
       channelId: "C0PROCESSING",
       timestamp: slackTs("1700007302.000000"),
+      outcome: "completed",
     });
-
-    await reaction.complete();
 
     expect(slackApiOutbox.reactionRemovals()).toHaveLength(1);
     expect(reactionCalls().at(-1)).toEqual({
@@ -81,20 +64,6 @@ describe("Slack processing reaction", () => {
       channel: "C0PROCESSING",
       name: "white_check_mark",
     });
-  });
-
-  it("keeps the processing reaction when keep() is called", async () => {
-    const reaction = await startProcessingReactionForMessage(testApp(), {
-      channelId: "C0PROCESSING",
-      timestamp: slackTs("1700007303.000000"),
-    });
-
-    reaction.keep();
-    await reaction.complete();
-
-    expect(reactionCalls()).toEqual([
-      { method: "reactions.add", channel: "C0PROCESSING", name: "eyes" },
-    ]);
   });
 
   it("logs a deleted message or ack timeout as a warning and captures other failures", async () => {

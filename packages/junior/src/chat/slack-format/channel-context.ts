@@ -170,13 +170,6 @@ export function formatSlackChannelTypeLabel(type: SlackChannelType): string {
   return "Private Channel or Group DM";
 }
 
-export function formatSlackChannelContextLabel(
-  context: SlackChannelContext | undefined,
-): string | undefined {
-  if (!context) return undefined;
-  return context.name ?? formatSlackChannelTypeLabel(context.type);
-}
-
 export function formatSlackChannelRedactedLabel(
   context: SlackChannelContext | undefined,
 ): string | undefined {

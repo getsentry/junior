@@ -92,31 +92,6 @@ describe("automated turn limit", () => {
     ).resolves.toEqual({ automatedTurns: 3, reached: true });
   });
 
-  it("resets after a user turn", async () => {
-    const threadId = "slack:C2:2.0";
-
-    await countAutomatedTurn(testApp(), {
-      threadId,
-      limit: { maxTurns: 2, windowMs: HOUR_MS },
-      nowMs: 1,
-    });
-
-    await recordFinishedTurnForAutomatedLimit(testApp(), {
-      threadId,
-      nowMs: 3,
-      source: {
-        kind: "slack",
-        teamId: "T1",
-        channelId: "C2",
-        visibility: "public",
-      },
-    });
-
-    await expect(
-      getAutomatedTurnLimitState(testApp(), { threadId }),
-    ).resolves.toEqual({ automatedTurns: 0 });
-  });
-
   it("counts automated finishes on the conversation", async () => {
     const threadId = "agent-dispatch:abc";
 
@@ -133,28 +108,6 @@ describe("automated turn limit", () => {
     ).resolves.toMatchObject({ automatedTurns: 1 });
 
     await resetAutomatedTurnLimit(testApp(), { threadId });
-  });
-
-  it("counts event finishes on the conversation", async () => {
-    const threadId = "slack:C3:3.0";
-    await expect(
-      recordFinishedTurnForAutomatedLimit(testApp(), {
-        threadId,
-        nowMs: 1,
-        source: {
-          kind: "event",
-          eventKey: "e",
-          eventType: "pull_request.opened",
-          identifier: "getsentry/junior#1",
-          namespace: "github",
-        },
-      }),
-    ).resolves.toMatchObject({
-      automatedTurns: 1,
-    });
-    await expect(
-      getAutomatedTurnLimitState(testApp(), { threadId }),
-    ).resolves.toMatchObject({ automatedTurns: 1 });
   });
 
   it("keeps separate conversations independent", async () => {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  formatSlackChannelContextLabel,
   formatSlackChannelRedactedLabel,
   formatSlackChannelTypeLabel,
   resolveSlackChannelTypeFromMessage,
@@ -160,26 +159,6 @@ describe("Slack conversation prompt context", () => {
     expect(formatSlackChannelTypeLabel("private_channel_or_group_dm")).toBe(
       "Private Channel or Group DM",
     );
-  });
-
-  it("uses conversation names before falling back to type labels", () => {
-    expect(
-      formatSlackChannelContextLabel({
-        type: "public_channel",
-        name: "#engineering",
-      }),
-    ).toBe("#engineering");
-    expect(
-      formatSlackChannelContextLabel({
-        type: "direct_message",
-        name: "alice",
-      }),
-    ).toBe("alice");
-    expect(
-      formatSlackChannelContextLabel({
-        type: "direct_message",
-      }),
-    ).toBe("Direct Message");
   });
 
   it("redacts conversation names for trace and reporting labels", () => {

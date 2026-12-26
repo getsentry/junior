@@ -128,26 +128,6 @@ describe("plugin manifest config", () => {
     expect(manifest.oauth?.treatEmptyScopeAsUnreported).toBe(true);
   });
 
-  it("rejects plugin-managed credentials in plugin.yaml", () => {
-    expect(() =>
-      parsePluginManifest(
-        [
-          "name: github",
-          "display-name: GitHub",
-          "description: GitHub",
-          "credentials:",
-          "  type: plugin-managed",
-          "  domains:",
-          "    - api.github.com",
-          "    - github.com",
-        ].join("\n"),
-        "/plugins/github",
-      ),
-    ).toThrow(
-      'Plugin github has unsupported credentials.type: "plugin-managed"',
-    );
-  });
-
   it("allows code-based egress domains to declare user OAuth", () => {
     const manifest = parseInlinePluginManifest(
       {

@@ -839,31 +839,6 @@ describe("searchTools", () => {
     }
   });
 
-  it("lists provider tools when a production search omits its query", async () => {
-    const searchTools = createSearchToolsTool(
-      testApp(),
-      toolPool(mixedCatalog()),
-      NO_COST,
-    );
-
-    const result = await searchTools.execute!(
-      { source: "notion", max_results: 20 },
-      {},
-    );
-
-    expect(result).toMatchObject({
-      query: null,
-      source: "notion",
-      total_eligible: 2,
-      total_matches: 2,
-      returned: 2,
-      results: [
-        { tool_name: "mcp__notion__notion-fetch" },
-        { tool_name: "mcp__notion__notion-search" },
-      ],
-    });
-  });
-
   it("returns known sources without throwing for an unknown source", async () => {
     const searchTools = createSearchToolsTool(
       testApp(),

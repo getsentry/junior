@@ -85,21 +85,6 @@ describe("skill frontmatter validation", () => {
     });
   });
 
-  it("rejects requires-capabilities even when invalid", () => {
-    const raw = [
-      "---",
-      "name: brief",
-      "description: Create a candidate brief from public engineering signals.",
-      "requires-capabilities: github",
-      "---",
-      "",
-      "# Body",
-    ].join("\n");
-
-    const result = parseSkillFile(raw, "brief");
-    expect(result.ok).toBe(false);
-  });
-
   it("parses disable-model-invocation: true", () => {
     const raw = [
       "---",

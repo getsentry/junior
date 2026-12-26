@@ -1,17 +1,8 @@
 import {
-  logException,
-  logInfo,
-  logWarn,
-  setSpanAttributes,
-  type SetSpanAttributes,
-} from "@/chat/logging";
-import type { ThreadPrivacy } from "@/records/thread-values";
-import {
   getOAuthProviderErrorAttributes,
   OAuthProviderError,
 } from "@/chat/oauth-response";
 import {
-  getMcpAwareTelemetryMessage,
   getMcpProviderErrorAttributes,
   McpProviderError,
   McpToolError,
@@ -27,11 +18,6 @@ import {
   suggestionCount,
   ToolNameMissError,
 } from "@/chat/tool-support/tool-name-suggestions";
-import {
-  ToolActionRejectedError,
-  ToolActionReviewLimitError,
-  ToolActionReviewUnavailableError,
-} from "@/chat/guardian/errors";
 
 export function toolErrorSpanAttributes(error: unknown) {
   return {
@@ -83,64 +69,4 @@ export function getToolErrorAttributes(
       ? { "app.slack.detail_rule": error.detailRule }
       : undefined),
   };
-}
-
-export function handleToolExecutionError(
-  error: unknown,
-  toolName: string,
-  toolCallId: string | undefined,
-  shouldTrace: boolean,
-  threadPrivacy?: ThreadPrivacy,
-  setExecutionSpanAttributes?: SetSpanAttributes,
-): never {
-  if (
-    error instanceof ToolActionRejectedError ||
-    error instanceof ToolActionReviewLimitError ||
-    error instanceof ToolActionReviewUnavailableError
-  ) {
-    throw error;
-  }
-  const errorAttributes = toolErrorSpanAttributes(error);
-  const errorType = errorAttributes["error.type"];
-  const errorMessage = getMcpAwareTelemetryMessage(error, threadPrivacy);
-  if (setExecutionSpanAttributes) {
-    setExecutionSpanAttributes(errorAttributes);
-  } else {
-    setSpanAttributes(errorAttributes);
-  }
-
-  if (error instanceof PluginCredentialFailureError) {
-    if (shouldTrace) {
-      logInfo("plugin.credential.rejected", {
-        "app.credential.provider": error.provider,
-        "gen_ai.operation.name": "execute_tool",
-        "gen_ai.tool.name": toolName,
-        ...(toolCallId ? { "gen_ai.tool.call.id": toolCallId } : undefined),
-        "error.type": errorType,
-      });
-    }
-    throw error;
-  }
-
-  if (shouldTrace) {
-    logWarn("agent.tool_call.failed", {
-      "gen_ai.operation.name": "execute_tool",
-      "gen_ai.tool.name": toolName,
-      ...(toolCallId ? { "gen_ai.tool.call.id": toolCallId } : undefined),
-      ...errorAttributes,
-      "exception.message": errorMessage,
-    });
-  }
-
-  if (!isExpectedToolFailure(error)) {
-    logException(error, "agent.tool_call.failed", {
-      "gen_ai.operation.name": "execute_tool",
-      "gen_ai.tool.name": toolName,
-      ...(toolCallId ? { "gen_ai.tool.call.id": toolCallId } : undefined),
-      ...errorAttributes,
-      ...getToolErrorAttributes(error),
-    });
-  }
-
-  throw error;
 }

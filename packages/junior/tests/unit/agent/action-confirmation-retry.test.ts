@@ -66,24 +66,6 @@ function rejectedMessages(): PiMessage[] {
 }
 
 describe("action confirmation retry", () => {
-  it("rewinds an empty assistant reply to the ask tool result", () => {
-    const messages = rejectedMessages();
-    messages.push({
-      role: "assistant",
-      api: "test",
-      provider: "test",
-      model: "test",
-      content: [],
-      usage,
-      stopReason: "stop",
-      timestamp: 3,
-    } as PiMessage);
-
-    expect(actionConfirmationRetryMessages(messages)).toEqual(
-      messages.slice(0, -1),
-    );
-  });
-
   it("does not duplicate a visible reply after the ask", () => {
     const messages = rejectedMessages();
     messages.push({

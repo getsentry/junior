@@ -2,8 +2,6 @@ import { recordSkillLoaded } from "@/threads/projection";
 import { logWarn } from "@/chat/logging";
 import { discoverSkills, logSkillDiscovery } from "@/chat/skills";
 import type { SkillMetadata } from "@/chat/skill-types";
-import { SkillSandbox } from "@/chat/sandbox/skill-sandbox";
-import { loadSkillResult, renderInvokedSkill } from "@/chat/skill-load";
 import { incrementStat } from "@/stats";
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
@@ -78,34 +76,4 @@ export async function discoverRunSkills(
     logSkillDiscovery(app, availableSkills);
   }
   return availableSkills;
-}
-
-export async function loadInvokedSkills(
-  app: Pick<BaseContext, "sql"> &
-    Pick<ThreadsContext, "stores"> &
-    Pick<PluginsContext, "catalog">,
-  args: {
-    availableSkills: SkillMetadata[];
-    threadId: string;
-    invokedSkillNames: readonly string[];
-    resumed: boolean;
-    skillSandbox: SkillSandbox;
-  },
-): Promise<string[]> {
-  const parts: string[] = [];
-  /* oxlint-disable no-await-in-loop -- Skills load in invocation order, so the last one stays active. */
-  for (const name of args.invokedSkillNames) {
-    const { result, skill } = await loadSkillResult(
-      app,
-      args.availableSkills,
-      name,
-    );
-    const active = await args.skillSandbox.loadSkill(app, name);
-    if (!args.resumed) {
-      await recordLoadedSkill(app, args.threadId, active ?? skill);
-    }
-    parts.push(renderInvokedSkill(result));
-  }
-  /* oxlint-enable no-await-in-loop */
-  return parts;
 }

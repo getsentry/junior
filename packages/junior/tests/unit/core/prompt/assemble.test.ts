@@ -14,7 +14,6 @@ import {
   type InputPrompt,
   type PromptBuildContext,
   type PromptLayout,
-  type Skip,
 } from "@/core/prompt/layout";
 import type { UnreadInput } from "@/core/turn/inbox";
 
@@ -676,96 +675,5 @@ describe("assemblePrompt", () => {
     ).rejects.toBe(stopped);
     expect(running).toBe(FAN_OUT_CONCURRENCY);
     expect(queuedLoad).not.toHaveBeenCalled();
-  });
-
-  it("builds the layout of the `definePromptLayout` example", async () => {
-    const soul = "Be direct.";
-    const memoryStore = {
-      recall: (threadId: string, _signal: AbortSignal) =>
-        Promise.resolve(
-          threadId === "conversation-1" ? ["Thomas likes short replies."] : [],
-        ),
-    };
-    const memories = loader(
-      "memories",
-      (ctx, signal) => memoryStore.recall(ctx.turn.threadId, signal),
-      { timeoutMs: 2_000, optional: true },
-    );
-    const recalled = fragment("recalled-memories", {
-      loader: memories,
-      enabled: (ctx) => ctx.inputs.length > 0,
-      format: (notes): FragmentMessage | Skip =>
-        notes && notes.length > 0
-          ? { role: "user", content: notes.join("\n") }
-          : skip("no memories"),
-    });
-    const layout = definePromptLayout({
-      systemPrompt: [
-        { name: "identity", text: "You are Junior, Sentry's Slack bot." },
-        { name: "personality", text: soul },
-      ],
-      messages: [
-        recalled,
-        inputs({
-          format: (input) => ({
-            message: { role: "user", content: String(input.payload["text"]) },
-            provenance: { authority: "instruction" },
-          }),
-        }),
-      ],
-    });
-    const withInput = { ...CTX, inputs: [INPUT] };
-
-    const recall = await assemble(layout, withInput);
-    const noInputs = await assemble(layout, CTX);
-    const noMemories = await assemble(layout, {
-      ...withInput,
-      turn: { ...CTX.turn, threadId: "conversation-2" },
-    });
-
-    expect(recall).toEqual({
-      baseSystemPrompt: "You are Junior, Sentry's Slack bot.\n\nBe direct.",
-      systemPrompt: "You are Junior, Sentry's Slack bot.\n\nBe direct.",
-      messages: [
-        userText("Thomas likes short replies."),
-        userText("How many Turns?", INPUT_TIME),
-      ],
-      newMessages: [
-        {
-          source: "fragment",
-          fragment: "recalled-memories",
-          message: userText("Thomas likes short replies."),
-          events: [],
-        },
-        {
-          source: "input",
-          inputIds: ["input-1"],
-          message: userText("How many Turns?", INPUT_TIME),
-          provenance: { authority: "instruction" },
-        },
-      ],
-      diagnostics: {
-        systemPrompt: [
-          { name: "identity", chars: 35 },
-          { name: "personality", chars: 10 },
-        ],
-        loaders: [expect.objectContaining({ label: "memories", status: "ok" })],
-        fragments: [
-          { name: "recalled-memories", field: "messages", status: "included" },
-          INPUTS_INCLUDED,
-        ],
-      },
-    });
-    expect(noInputs.diagnostics.fragments[0]).toEqual({
-      name: "recalled-memories",
-      field: "messages",
-      status: "disabled",
-    });
-    expect(noMemories.diagnostics.fragments[0]).toEqual({
-      name: "recalled-memories",
-      field: "messages",
-      status: "skipped",
-      reason: "no memories",
-    });
   });
 });
