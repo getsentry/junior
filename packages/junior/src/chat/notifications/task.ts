@@ -39,6 +39,7 @@ import type { ThreadMessage } from "@/threads/thread-state";
 import { logException, logInfo, setSpanAttributes } from "@/chat/logging";
 import { findUserByEmailFromSql } from "@/chat/identities/viewer";
 import { mapBounded } from "@/fan-out";
+import { notifyFailedTurn } from "./failed-turn-task";
 import { reloadWidgets } from "./widget-push";
 import { readNotificationPause } from "./pause";
 import { notificationPreview } from "./preview";
@@ -213,7 +214,7 @@ export function notificationsRegistration(
     manifest: {
       name: NOTIFICATIONS_REGISTRATION_NAME,
       displayName: "Notifications",
-      description: "Push notifications for dashboard replies",
+      description: "Push notifications for dashboard replies and failed Turns",
     },
     coreHooks: {
       threadDeliveryChanged: async ({ thread }) =>
@@ -254,6 +255,12 @@ export function notificationsRegistration(
             notifyReply: {
               async run(context: PluginTaskContext) {
                 await notifyReply(app, context);
+              },
+            },
+            notifyFailedTurn: {
+              trigger: "turn_ended",
+              async run(context: PluginTaskContext) {
+                await notifyFailedTurn(app, context);
               },
             },
           },

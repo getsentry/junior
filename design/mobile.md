@@ -33,8 +33,9 @@ show on the two sides of the fold.
 - The app uses the same words and states as the dashboard. For example,
   "Needs you" means an open Inbox item that waits on you
   ([Inbox](./inbox.md)).
-- A notification comes only for an Inbox item that waits on you. Progress
-  and status changes do not send a notification.
+- A notification comes for an Inbox item that waits on you, and when a
+  Turn that you started fails. Other progress and status changes do not
+  send a notification.
 - On a locked device, notifications show no message content.
 - A message that you send while offline waits in the app, and it sends
   when the connection comes back. A draft that you did not send stays a

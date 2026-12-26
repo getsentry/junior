@@ -193,6 +193,10 @@ one. After a question or a reply notice closes, the next notification removes
 it from the device. A Thread in a Slack thread does not send these
 notifications or add a reply notice. Slack notifies people there.
 
+When a Turn fails, the person who started it from the dashboard or the iOS app
+gets a notification, unless they already saw the failure. It adds no Inbox
+notice.
+
 1. Create one VAPID key pair for the deployment:
 
    ```bash
