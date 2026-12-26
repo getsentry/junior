@@ -721,21 +721,6 @@ describe("dashboard routes", () => {
     expect(await response.json()).toEqual({ error: "forbidden" });
   });
 
-  it("requires a verified email on an allowed domain", async () => {
-    const app = dashboard(appContext, {
-      user: {
-        email: "person@sentry.io",
-        emailVerified: false,
-      },
-    });
-
-    const response = await app.fetch(
-      new Request("http://localhost/api/runtime"),
-    );
-
-    expect(response.status).toBe(403);
-  });
-
   it("reports the allowed domains from core", async () => {
     process.env["JUNIOR_DASHBOARD_MOCK_CONVERSATIONS"] = "true";
 

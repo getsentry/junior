@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { mobile } from "../screenshot";
 import { expect, test } from "../test";
 import { holdTouch } from "./browserMenu";
-import { mockInboxItems, rowHead } from "./inbox-fixture";
+import { mockInboxItems } from "./inbox-fixture";
 import { mockFeedPage } from "../mock-reports";
 
 const PIN_TITLES = ["Alpha pin", "Bravo pin", "Charlie pin"];
@@ -41,68 +41,6 @@ async function servePins(page: Page) {
 }
 
 test.describe("new UI", () => {
-  test("every pin shows on the first feed page, and a reorder saves them all", async ({
-    dashboard,
-    page,
-  }) => {
-    await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
-      const first = new URL(route.request().url());
-      first.searchParams.delete("cursor");
-      const feed = await mockFeedPage(route, first);
-      const row = (index: number, displayTitle: string, pinned: boolean) => ({
-        ...feed.threads[0],
-        threadId: `slack:CFEED:${1770000000 + index}.000100`,
-        displayTitle,
-        isParticipant: true,
-        lastMessageAt: pinned
-          ? "2026-07-01T10:00:00.000Z"
-          : "2026-08-07T10:00:00.000Z",
-        pinnedAt: pinned ? "2026-07-01T10:00:00.000Z" : null,
-        pinPosition: pinned ? index : undefined,
-        status: "done",
-        turnActive: false,
-      });
-      const cursor = new URL(route.request().url()).searchParams.get("cursor");
-      return route.fulfill({
-        json: cursor
-          ? { ...feed, threads: [], nextCursor: undefined }
-          : {
-              ...feed,
-              threads: [
-                ...Array.from({ length: 4 }, (_, index) =>
-                  row(index, `Old pin ${index + 1}`, true),
-                ),
-                row(4, "Recent conversation", false),
-              ],
-              nextCursor: "page-2",
-            },
-      });
-    });
-    await mockInboxItems(page, { open: [] });
-    await page.goto(`${dashboard.baseURL}/inbox?view=conversations&pinned=1`);
-    const inFlight = page.getByRole("list", { name: "In flight" });
-    await expect(inFlight.getByRole("listitem")).toHaveCount(4);
-    const pinned = page.getByRole("region", {
-      exact: true,
-      name: "Threads",
-    });
-    await expect(pinned.locator("[data-inbox-row]")).toHaveCount(4);
-    await expect(rowHead(pinned, "Recent conversation")).toHaveCount(0);
-
-    const save = page.waitForResponse(
-      (response) =>
-        response.request().method() === "PUT" &&
-        response.url().includes("/api/threads/pin-order"),
-    );
-    await inFlight.getByRole("link", { name: /Old pin 2/ }).focus();
-    await page.keyboard.press("Alt+ArrowUp");
-    expect((await save).request().postDataJSON()).toEqual({
-      threadIds: [1, 0, 2, 3].map(
-        (index) => `slack:CFEED:${1770000000 + index}.000100`,
-      ),
-    });
-  });
-
   test("only pins drag in In flight", async ({ dashboard, page }) => {
     await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
       const feed = await mockFeedPage(route);

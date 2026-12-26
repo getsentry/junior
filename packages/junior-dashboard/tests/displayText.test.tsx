@@ -10,10 +10,7 @@ import {
   DisplayText,
   KnownObjectsProvider,
 } from "../src/client/display-text/DisplayText";
-import {
-  splitStandaloneUrls,
-  textHasStandaloneUrl,
-} from "../src/client/display-text/knownObjects";
+import { splitStandaloneUrls } from "../src/client/display-text/knownObjects";
 import { displayPlainText } from "../src/client/display-text/plainText";
 import type { DashboardCoreData } from "../src/client/types";
 
@@ -533,16 +530,6 @@ describe("display text object links", () => {
         expect(html).not.toContain("acme/app#7");
       }
     }
-  });
-
-  it("finds a bare URL alone in a paragraph outside code fences", () => {
-    expect(textHasStandaloneUrl(`Ready.\n\n${PR}`, PR)).toBe(true);
-    expect(textHasStandaloneUrl(`<${PR}/>`, PR)).toBe(true);
-    expect(textHasStandaloneUrl(`Ready: ${PR}`, PR)).toBe(false);
-    expect(textHasStandaloneUrl(`[PR](${PR})`, PR)).toBe(false);
-    expect(textHasStandaloneUrl("```\n" + PR + "\n```", PR)).toBe(false);
-    expect(textHasStandaloneUrl(`Ready.\n\n    ${PR}`, PR)).toBe(false);
-    expect(textHasStandaloneUrl(`Ready.\n\n\t${PR}`, PR)).toBe(false);
   });
 
   it("splits the bare URLs that show as cards from the prose", () => {

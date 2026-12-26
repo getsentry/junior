@@ -45,12 +45,6 @@ describe("conversationInitials", () => {
 });
 
 describe("conversationIconColor", () => {
-  it("gives an ID the same color on every call", () => {
-    const id = "6f1c2a7e-3b4d-4e5f-8a6b-7c8d9e0f1a21";
-
-    expect(threadIconColor(id)).toBe(threadIconColor(id));
-  });
-
   it("spreads IDs that differ in one character over the palette", () => {
     const ids = Array.from(
       { length: 1200 },

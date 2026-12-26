@@ -149,6 +149,10 @@ test.describe("new UI", () => {
     dashboard,
     page,
   }) => {
+    let releaseFeed!: () => void;
+    const feedReleased = new Promise<void>((resolve) => {
+      releaseFeed = resolve;
+    });
     let firstPage = 0;
     let olderPage = 0;
     await page.route(/\/api\/threads(\?.*)?$/, async (route) => {
@@ -178,16 +182,19 @@ test.describe("new UI", () => {
         });
       }
       firstPage += 1;
+      await feedReleased;
       return route.fulfill({
         json: { ...(await mockFeedPage(route)), nextCursor: "older" },
       });
     });
     await mockInboxItems(page);
     await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
+    const list = page.getByRole("region", { name: "Threads" });
+    await expect(list.getByText("Loading", { exact: true })).toBeAttached();
+    releaseFeed();
     const older = page.getByRole("link", { name: /An older conversation/ });
     await expect(older).toHaveCount(0);
     expect(olderPage).toBe(0);
-    const list = page.getByRole("region", { name: "Threads" });
     await scrollListUntil(
       () =>
         list
@@ -568,8 +575,11 @@ test.describe("new UI", () => {
       page,
     }) => {
       await mockInboxItems(page);
-      await page.goto(`${dashboard.baseURL}/inbox?view=inbox`);
+      await page.goto(`${dashboard.baseURL}/conversations/new`);
       const composer = page.getByLabel("Start a thread");
+      await expect(composer).toBeFocused();
+
+      await page.goto(`${dashboard.baseURL}/inbox?view=inbox`);
       await page.getByRole("button", { name: "New thread" }).click();
       await expect(page).toHaveURL(/\/conversations\/new$/);
       await expect(composer).toBeFocused();

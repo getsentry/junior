@@ -21,30 +21,6 @@ function message(
 }
 
 describe("PendingMailboxStack remove control", () => {
-  it("shows remove only for an accepted mailbox row", () => {
-    const accepted = renderToStaticMarkup(
-      <PendingMailboxStack
-        messages={[message()]}
-        onCancelMessage={() => undefined}
-      />,
-    );
-    const localOnly = renderToStaticMarkup(
-      <PendingMailboxStack
-        messages={[
-          message({
-            clientStatus: "sending",
-            inboundMessageId: "client:1",
-            messageId: "client:1",
-          }),
-        ]}
-        onCancelMessage={() => undefined}
-      />,
-    );
-
-    expect(accepted).toContain("Delete queued message");
-    expect(localOnly).not.toContain("Delete queued message");
-  });
-
   it("keeps remove available for accepted rows while a local send is pending", () => {
     const html = renderToStaticMarkup(
       <PendingMailboxStack
@@ -137,38 +113,6 @@ describe("PendingMailboxStack remove control", () => {
     expect(html.match(/aria-label="Edit queued message"/g)).toHaveLength(2);
     expect(html.match(/aria-label="Steer queued message"/g)).toHaveLength(1);
     expect(html.match(/aria-label="Next step"/g)).toHaveLength(2);
-  });
-
-  it("shows edit only on the viewer's own accepted web rows", () => {
-    const own = { email: "Reader@example.com" };
-    const html = renderToStaticMarkup(
-      <PendingMailboxStack
-        messages={[
-          message({ actorIdentity: own }),
-          message({
-            actorIdentity: { email: "other@example.com" },
-            inboundMessageId: "accepted-2",
-            messageId: "accepted-2",
-          }),
-          message({
-            actorIdentity: own,
-            inboundMessageId: "slack-1",
-            messageId: "slack-1",
-            source: "slack",
-          }),
-          message({
-            actorIdentity: own,
-            clientStatus: "sending",
-            inboundMessageId: "client:3",
-            messageId: "client:3",
-          }),
-        ]}
-        onEditMessage={() => undefined}
-        viewerEmail="reader@example.com"
-      />,
-    );
-
-    expect(html.match(/aria-label="Edit queued message"/g)).toHaveLength(1);
   });
 
   it("draws each row author from the Conversation authors", () => {

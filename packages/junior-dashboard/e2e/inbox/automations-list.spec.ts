@@ -142,6 +142,13 @@ test.describe("new UI", () => {
     ).toBeVisible();
     expect(summaryReads).toHaveLength(2);
     await versionsRead;
+    await page
+      .getByRole("region", { name: "Recent runs" })
+      .getByRole("img")
+      .getByRole("link")
+      .last()
+      .hover();
+    await expect(page.getByRole("tooltip")).toContainText("Duration");
   });
 
   test("To do lists an alert that the Inbox has not loaded yet", async ({

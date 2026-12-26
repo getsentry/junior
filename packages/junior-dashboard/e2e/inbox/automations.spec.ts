@@ -578,6 +578,9 @@ test.describe("new UI", () => {
     await expect(
       page.getByRole("button", { name: "Remove creator filter", exact: true }),
     ).toBeVisible();
+    await mobileFilters.click();
+    await page.getByRole("button", { name: "Clear all", exact: true }).click();
+    await expect(page).not.toHaveURL(/[?&](type|creator)=/);
   });
 
   test("cancels a delete, keeps the Automation when the delete fails, then deletes it", async ({

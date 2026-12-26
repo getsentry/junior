@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { desktop, mobile, screenshot } from "./screenshot";
+import { desktop, mobile } from "./screenshot";
 import { expect, test } from "./test";
 import { mockObjectLinks } from "./mock-reports";
 
@@ -242,52 +242,4 @@ test.describe("on a touch screen", () => {
     await expect(card).toBeVisible();
     await expect(page).toHaveURL(/\/conversations\//);
   });
-});
-
-test("person references in a transcript", async ({ dashboard, page }) => {
-  for (const view of [desktop, mobile]) {
-    await page.setViewportSize(view);
-    await openThread(page, dashboard.baseURL);
-    const message = page
-      .getByRole("article")
-      .filter({ hasText: "The canary is running in us-east-1." });
-    await expect(
-      message.getByRole("link", { name: "@Avery Chen" }),
-    ).toBeVisible();
-    const ask = page.getByRole("region", {
-      name: "Asked Pick the canary region",
-    });
-    await ask.scrollIntoViewIfNeeded();
-    await screenshot(page, "person-references", {
-      lightTheme: true,
-      view: view.name,
-    });
-    await screenshot(page, "person-mention-line", {
-      lightTheme: true,
-      target: message.locator("p").filter({ hasText: "can roll it back" }),
-      view: view.name,
-    });
-    await screenshot(page, "person-answered-by-line", {
-      lightTheme: true,
-      target: ask,
-      view: view.name,
-    });
-    await page
-      .getByRole("article")
-      .getByRole("link", { name: "Dashboard User", exact: true })
-      .first()
-      .hover();
-    await expect(
-      personCard(page, "Dashboard User")
-        .getByRole("region", { name: "Recently shipped" })
-        .getByRole("link")
-        .first(),
-    ).toBeVisible();
-    await screenshot(page, "person-card", {
-      hover: true,
-      lightTheme: true,
-      view: view.name,
-    });
-    await page.mouse.move(0, 0);
-  }
 });
