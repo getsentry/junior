@@ -6,7 +6,7 @@ import {
   exchangeAuthorizationCode,
   issueAuthorizationCode,
 } from "@/api/oauth/grants";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineJuniorPlugins } from "@sentry/junior";
 import { findUserByEmail, setUserAdminFromSql } from "@/chat/identities/viewer";
 import {
@@ -58,7 +58,6 @@ function notesRoutes() {
 describe("dashboard plugin routes", () => {
   useDatabase();
   beforeEach(() => {
-    vi.clearAllMocks();
     resetDashboardEnv();
   });
 

@@ -1,6 +1,6 @@
 import type { FileUpload } from "chat";
 import sharp from "sharp";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { createImageGenerateTool } from "@/chat/tools/web/image-generate";
@@ -72,10 +72,6 @@ function writeGeneratedFiles(files: FileUpload[]) {
 describe("createImageGenerateTool", () => {
   beforeEach(async () => {
     await installGateway();
-  });
-
-  afterEach(() => {
-    vi.clearAllMocks();
   });
 
   it("uses the configured image generation model", async () => {
