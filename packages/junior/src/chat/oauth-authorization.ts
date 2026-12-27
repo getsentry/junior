@@ -25,3 +25,22 @@ export function authorizationId(args: {
 }): string {
   return `${args.sessionId}:${args.kind}:${args.provider}`;
 }
+
+export function captureAuthorization(): OAuthAuthorization & {
+  url(): string;
+} {
+  let request: OAuthAuthorizationRequest | undefined;
+  return {
+    callback: "gateway",
+    deliver: async (next) => {
+      request = next;
+      return "in_context";
+    },
+    url: () => {
+      if (!request) {
+        throw new Error("OAuth flow finished without an authorization request");
+      }
+      return request.authorizationUrl;
+    },
+  };
+}
