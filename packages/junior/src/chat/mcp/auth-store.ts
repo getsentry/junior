@@ -46,6 +46,7 @@ export interface McpAuthSessionState {
   authorizationUrl?: string;
   codeVerifier?: string;
   coreTurn?: CoreTurnLink | undefined;
+  threadAuthSessionId?: string | undefined;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -117,6 +118,7 @@ const mcpAuthSessionSchema = z.object({
     .object({ threadId: z.string().min(1), turnId: z.string().min(1) })
     .optional()
     .catch(undefined),
+  threadAuthSessionId: optionalStoredString,
   createdAtMs: z.number(),
   updatedAtMs: z.number(),
 });

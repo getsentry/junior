@@ -121,7 +121,7 @@ async function readMcpAuthorizationAttempt(
     kind: "mcp",
     provider,
     userId: authSession.userId,
-    authSessionId: authSession.authSessionId,
+    authSessionId: authSession.threadAuthSessionId ?? authSession.authSessionId,
   });
 }
 
@@ -301,7 +301,8 @@ export async function GET(
       kind: "mcp",
       provider,
       userId: authSession.userId,
-      authSessionId: authSession.authSessionId,
+      authSessionId:
+        authSession.threadAuthSessionId ?? authSession.authSessionId,
     });
     await deleteWebAuthorization(app, {
       actorId: authSession.userId,

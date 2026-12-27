@@ -5,6 +5,7 @@ import {
   startConnectionResponseSchema,
 } from "@/api/schema";
 import { recordThreadParticipant } from "@/db/thread-participants";
+import { threadPendingMessagesReportSchema } from "@/threads/schema/pending-messages";
 import { setModelReplies } from "../../fixtures/ai-emulator";
 import {
   createEngineFixture,
@@ -12,6 +13,7 @@ import {
   WEB_VIEWER_EMAIL,
 } from "../../fixtures/engine";
 import { evalOAuthPlugin } from "../../fixtures/eval-oauth-plugin";
+import { mockGuardianModel } from "../../fixtures/guardian-model";
 import { openSignInLink } from "../../fixtures/oauth-gateway";
 import { slackApiOutbox } from "../../fixtures/slack-api-outbox";
 import { TEST_USER_ID } from "../../fixtures/slack/factories/ids";
@@ -30,6 +32,9 @@ import { signedInJuniorApi } from "../../fixtures/viewer-api";
 import {
   EVAL_MCP_AUTH_PROVIDER,
   EVAL_MCP_SERVER_URL,
+  grantOnlyEvalMcpReadScope,
+  nameEvalMcpMetadataOnlyInChallenge,
+  requireEvalMcpWriteScope,
 } from "../../msw/handlers/eval-mcp-auth";
 
 const THREAD_TS = "1712345.000100";
@@ -61,6 +66,18 @@ const searchBudget = {
       arguments: {
         source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
         intent: "look up the budget",
+      },
+    },
+  ],
+};
+const callBudget = {
+  text: "",
+  toolCalls: [
+    {
+      name: "executeTool",
+      arguments: {
+        tool_name: `mcp__${EVAL_MCP_AUTH_PROVIDER}__budget-echo`,
+        arguments: { query: "Q3" },
       },
     },
   ],
@@ -264,6 +281,169 @@ describe("sign-in requests API", { timeout: 60_000 }, () => {
 
     expect(fixture.slackPosts(OTHER_THREAD_TS).at(-1)).toBe(DONE);
     await expect(waitingThreads()).resolves.toEqual([]);
+  });
+
+  it("continues each waiting MCP Thread, also once the account has tokens", async () => {
+    const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+    await fixture.linkSlackUser();
+    fixture.model.reply(searchBudget, searchBudget);
+    const threads = [THREAD_TS, OTHER_THREAD_TS];
+    for (const ts of threads) {
+      await fixture.mention({ text: "Look up the budget.", ts });
+      await fixture.drain();
+    }
+
+    for (const ts of threads) {
+      fixture.model.reply(searchBudget, DONE);
+      await fixture.approve(await connect(fixture, fixture.threadId(ts)));
+      await fixture.drain();
+      expect(fixture.slackPosts(ts).at(-1)).toBe(DONE);
+    }
+
+    await expect(signInRequests(fixture)).resolves.toEqual([]);
+  });
+
+  it("asks an MCP server for the same scope as the Thread's link", async () => {
+    const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+    await fixture.linkSlackUser();
+    fixture.model.reply(searchBudget);
+    await fixture.mention({ text: "Look up the budget.", ts: THREAD_TS });
+    await fixture.drain();
+    const scope = async (link: string) =>
+      new URL((await fixture.openLink(link)).providerUrl).searchParams.get(
+        "scope",
+      );
+
+    const link = await connect(fixture, fixture.threadId(THREAD_TS));
+
+    await expect(scope(link)).resolves.toBe(await scope(slackLinks()[0]!));
+  });
+
+  it("ends the Turn with no further link when an MCP sign-in from Settings does not give the scope", async () => {
+    requireEvalMcpWriteScope();
+    grantOnlyEvalMcpReadScope();
+    const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+    await fixture.linkSlackUser();
+    mockGuardianModel(["allow", "allow"]);
+    fixture.model.reply(
+      searchBudget,
+      searchBudget,
+      callBudget,
+      callBudget,
+      DONE,
+    );
+    await fixture.mention({ text: "Look up the budget.", ts: THREAD_TS });
+    await fixture.drain();
+    await fixture.approve(slackLinks()[0]!);
+    await fixture.drain();
+    expect(slackLinks()).toHaveLength(2);
+
+    await fixture.approve(await connect(fixture, fixture.threadId(THREAD_TS)));
+    await fixture.drain();
+
+    expect(slackLinks()).toHaveLength(2);
+    expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    await expect(signInRequests(fixture)).resolves.toEqual([]);
+  });
+
+  it("refuses an older MCP sign-in from Settings once the Thread asks for more scope, and lets the person connect again", async () => {
+    requireEvalMcpWriteScope();
+    const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+    await fixture.linkSlackUser();
+    mockGuardianModel(["allow", "allow"]);
+    fixture.model.reply(
+      searchBudget,
+      searchBudget,
+      callBudget,
+      callBudget,
+      DONE,
+    );
+    const threadId = fixture.threadId(THREAD_TS);
+    await fixture.mention({ text: "Look up the budget.", ts: THREAD_TS });
+    await fixture.drain();
+    const older = await fixture.openLink(await connect(fixture, threadId));
+    await fixture.approve(slackLinks()[0]!);
+    await fixture.drain();
+
+    const page = await fixture.finishSignIn(older);
+    await fixture.drain();
+
+    expect(page.status).toBe(400);
+    await expect(signInRequests(fixture)).resolves.toHaveLength(1);
+
+    await fixture.approve(await connect(fixture, threadId));
+    await fixture.drain();
+    expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    await expect(signInRequests(fixture)).resolves.toEqual([]);
+  });
+
+  it("connects after a cancelled sign-in when the MCP server names its metadata only in the 401 response", async () => {
+    nameEvalMcpMetadataOnlyInChallenge();
+    const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+    await fixture.linkSlackUser();
+    fixture.model.reply(searchBudget, searchBudget, DONE);
+    const threadId = fixture.threadId(THREAD_TS);
+    await fixture.mention({ text: "Look up the budget.", ts: THREAD_TS });
+    await fixture.drain();
+    const { cookie, providerUrl } = await fixture.openLink(
+      await connect(fixture, threadId),
+    );
+    const authorization = new URL(providerUrl).searchParams;
+    const cancelled = new URL(authorization.get("redirect_uri")!);
+    cancelled.searchParams.set("error", "access_denied");
+    cancelled.searchParams.set("state", authorization.get("state")!);
+    await fixture.request(cancelled.toString(), { headers: { cookie } });
+
+    await fixture.approve(await connect(fixture, threadId));
+    await fixture.drain();
+
+    expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    await expect(signInRequests(fixture)).resolves.toEqual([]);
+  });
+
+  it("leaves the MCP link in the Thread as it was when the person starts a sign-in from Settings", async () => {
+    const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+    fixture.model.reply(searchBudget, searchBudget, searchBudget, DONE);
+    const threadId = await fixture.webMessage({ text: "Look up the budget." });
+    await fixture.drain();
+    const threadLink = async () => {
+      const response = await fixture.webRequest(
+        `/api/threads/${encodeURIComponent(threadId)}/queued-messages`,
+        { method: "GET" },
+      );
+      return threadPendingMessagesReportSchema.parse(await response.json())
+        .authorizations![0]!.authorizationUrl;
+    };
+    const link = await threadLink();
+
+    await connect(fixture, threadId);
+    await fixture.webMessage({ text: "Try again.", threadId });
+    await fixture.drain();
+
+    expect(await threadLink()).toBe(link);
+    await fixture.approve(link);
+    await fixture.drain();
+    await expect(signInRequests(fixture)).resolves.toEqual([]);
+  });
+
+  it("sends the person back to the web Thread after an MCP sign-in from Settings", async () => {
+    vi.stubEnv("GOOGLE_CLIENT_ID", "google-client-id");
+    vi.stubEnv("GOOGLE_CLIENT_SECRET", "google-client-secret");
+    const fixture = await createEngineFixture({
+      plugins: [budgetPlugin],
+      dashboardUrl: "https://junior.example.test",
+    });
+    fixture.model.reply(searchBudget, searchBudget, DONE);
+    const threadId = await fixture.webMessage({ text: "Look up the budget." });
+    await fixture.drain();
+
+    const link = await connect(fixture, threadId);
+    const page = await fixture.finishSignIn(await fixture.openLink(link));
+    await fixture.drain();
+
+    expect(await page.text()).toContain(
+      `/conversations/${encodeURIComponent(threadId)}`,
+    );
   });
 
   it("starts a sign-in only for the person whose request waits", async () => {

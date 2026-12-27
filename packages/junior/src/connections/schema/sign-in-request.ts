@@ -1,10 +1,12 @@
 import * as z from "zod";
 import { connectionParamsSchema } from "./connection";
 
+const signInKindSchema = z.enum(["mcp", "plugin"]);
+
 export const signInRequestSchema = z
   .object({
     turnId: z.string(),
-    kind: z.enum(["mcp", "plugin"]),
+    kind: signInKindSchema,
     provider: z.string(),
     label: z.string(),
     threadId: z.string(),
@@ -15,7 +17,7 @@ export const signInRequestSchema = z
 export const connectSignInRequestParamsSchema = connectionParamsSchema
   .extend({
     turnId: z.string().uuid(),
-    kind: z.literal("plugin"),
+    kind: signInKindSchema,
   })
   .strict();
 

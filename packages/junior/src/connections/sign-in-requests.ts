@@ -1,14 +1,23 @@
-import type { User } from "@sentry/junior-plugin-api";
+import {
+  auth,
+  extractWWWAuthenticateParams,
+} from "@modelcontextprotocol/sdk/client/auth.js";
+import type { Source, User } from "@sentry/junior-plugin-api";
 import { desc, eq } from "drizzle-orm";
 import type * as z from "zod";
 import { webActorFromUser } from "@/chat/actor";
 import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import { credentialUserIds } from "@/chat/credentials/owner";
+import { PluginMcpClient } from "@/chat/mcp/client";
+import { McpProviderError } from "@/chat/mcp/errors";
+import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
 import {
   authorizationId,
   captureAuthorization,
 } from "@/chat/oauth-authorization";
 import { formatProviderLabel, startOAuthFlow } from "@/chat/oauth-flow";
+import { fetchWithBoundedOAuthErrorBodies } from "@/chat/oauth-response";
+import type { PluginDefinition } from "@/chat/plugins/types";
 import { waitsOnAny } from "@/core/turn/wait-state";
 import { juniorThreads, juniorTurns } from "@/db/schema";
 import { createThreadAccessReader } from "@/threads/access";
@@ -17,6 +26,7 @@ import type { AuthorizationKind } from "@/threads/history";
 import { fallbackShortTitle } from "@/threads/short-title";
 import { findTurnRequesterSource } from "@/turn-records/requester";
 import { signInWaitReason } from "@/turn-steps/auth-gate";
+import { createMcpSignInLink } from "./mcp-sign-in";
 import type { signInRequestSchema } from "./schema/sign-in-request";
 
 type SignInRequest = z.output<typeof signInRequestSchema>;
@@ -118,6 +128,65 @@ async function readNewestRequest(
     .at(-1);
 }
 
+async function readResourceMetadataUrl(
+  app: EngineAppContext,
+  plugin: PluginDefinition,
+): Promise<URL | undefined> {
+  let resourceMetadataUrl: URL | undefined;
+  const client = new PluginMcpClient(app, plugin, {
+    fetch: async (input, init) => {
+      const response = await fetch(input, init);
+      if (response.status === 401) {
+        ({ resourceMetadataUrl } = extractWWWAuthenticateParams(response));
+      }
+      return response;
+    },
+  });
+  try {
+    await client.listTools();
+  } catch (error) {
+    if (!(error instanceof McpProviderError && error.status === 401)) {
+      throw error;
+    }
+  } finally {
+    await client.close();
+  }
+  return resourceMetadataUrl;
+}
+
+async function startMcpSignInForTurn(
+  app: EngineAppContext,
+  { userId, provider, threadId, turnId }: SignInWait,
+  {
+    source,
+    scope,
+    threadAuthSessionId,
+  }: {
+    source: Source | undefined;
+    scope: string | undefined;
+    threadAuthSessionId: string | undefined;
+  },
+): Promise<string> {
+  const plugin = app.catalog.getDefinition(provider)!;
+  const resourceMetadataUrl = await readResourceMetadataUrl(app, plugin);
+  const authProvider = await createMcpOAuthClientProvider(app, {
+    provider,
+    userId,
+    threadId,
+    source,
+    coreTurn: { threadId, turnId },
+    threadAuthSessionId,
+  });
+  authProvider.tokens = async () => undefined;
+  await auth(authProvider, {
+    serverUrl: plugin.manifest.mcp!.url,
+    scope,
+    resourceMetadataUrl,
+    fetchFn: fetchWithBoundedOAuthErrorBodies(),
+  });
+  return await createMcpSignInLink(app, authProvider.authSessionId);
+}
+
 export async function connectSignInRequest(
   app: EngineAppContext,
   viewer: User,
@@ -133,12 +202,27 @@ export async function connectSignInRequest(
   );
   if (!wait) return undefined;
   const { userId, provider, threadId, turnId } = wait;
+  const request = await readNewestRequest(app, wait);
+  const source = await findTurnRequesterSource(
+    { executor: app.sql },
+    { turnId },
+  );
+  if (wait.kind === "mcp") {
+    return {
+      ok: true,
+      authorizationUrl: await startMcpSignInForTurn(app, wait, {
+        source,
+        scope: request?.scope,
+        threadAuthSessionId: request?.authSessionId,
+      }),
+    };
+  }
   const authorization = captureAuthorization();
   const started = await startOAuthFlow(app, provider, {
     actorId: userId,
     actor: webActorFromUser(viewer),
-    source: await findTurnRequesterSource({ executor: app.sql }, { turnId }),
-    scope: (await readNewestRequest(app, wait))?.scope,
+    source,
+    scope: request?.scope,
     coreTurn: { threadId, turnId },
     authorization,
   });

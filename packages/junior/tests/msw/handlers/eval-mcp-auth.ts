@@ -13,6 +13,8 @@ export const EVAL_MCP_SERVER_URL = `${EVAL_MCP_AUTH_ORIGIN}/mcp`;
 export const EVAL_MCP_NO_AUTH_ORIGIN = "https://eval-mcp.example.test";
 const EVAL_MCP_NO_AUTH_SERVER_URL = `${EVAL_MCP_NO_AUTH_ORIGIN}/mcp`;
 const EVAL_MCP_RESOURCE_METADATA_URL = `${EVAL_MCP_AUTH_ORIGIN}/.well-known/oauth-protected-resource/mcp`;
+const EVAL_MCP_CUSTOM_METADATA_URL = `${EVAL_MCP_AUTH_ORIGIN}/custom/resource-metadata`;
+const EVAL_MCP_SEPARATE_LOGIN_ORIGIN = "https://eval-login.example.test";
 export const EVAL_MCP_AUTHORIZATION_ENDPOINT = `${EVAL_MCP_AUTH_ORIGIN}/oauth/authorize`;
 const EVAL_MCP_TOKEN_ENDPOINT = `${EVAL_MCP_AUTH_ORIGIN}/oauth/token`;
 const EVAL_MCP_REGISTRATION_ENDPOINT = `${EVAL_MCP_AUTH_ORIGIN}/oauth/register`;
@@ -52,6 +54,7 @@ let scopeChallenge: ScopeChallenge | undefined;
 let grantsOnlyReadScope = false;
 let namesGrantedScope = true;
 let metadataDocumentClientId: string | undefined;
+let metadataOnlyInChallenge = false;
 let releasePushCalls = 0;
 
 export function revokeEvalMcpGrant(): void {
@@ -95,6 +98,39 @@ export function useEvalMcpClientMetadataDocument(clientId: string): void {
   metadataDocumentClientId = clientId;
 }
 
+export function nameEvalMcpMetadataOnlyInChallenge(): void {
+  metadataOnlyInChallenge = true;
+}
+
+function challengeMetadataUrl(): string {
+  return metadataOnlyInChallenge
+    ? EVAL_MCP_CUSTOM_METADATA_URL
+    : EVAL_MCP_RESOURCE_METADATA_URL;
+}
+
+function resourceMetadata(authorizationServer: string) {
+  return HttpResponse.json({
+    resource: EVAL_MCP_SERVER_URL,
+    authorization_servers: [authorizationServer],
+    scopes_supported: [EVAL_MCP_READ_SCOPE, EVAL_MCP_WRITE_SCOPE],
+  });
+}
+
+function authorizationServerMetadata(issuer: string) {
+  return HttpResponse.json({
+    issuer,
+    authorization_endpoint: EVAL_MCP_AUTHORIZATION_ENDPOINT,
+    token_endpoint: EVAL_MCP_TOKEN_ENDPOINT,
+    ...(metadataDocumentClientId
+      ? { client_id_metadata_document_supported: true }
+      : { registration_endpoint: EVAL_MCP_REGISTRATION_ENDPOINT }),
+    response_types_supported: ["code"],
+    grant_types_supported: ["authorization_code", "refresh_token"],
+    token_endpoint_auth_methods_supported: ["none"],
+    code_challenge_methods_supported: ["S256"],
+  });
+}
+
 function issueToken(kind: "access" | "refresh"): string {
   issuedTokens += 1;
   return `eval-auth-${kind}-token-${issuedTokens}`;
@@ -132,7 +168,7 @@ function unauthorizedResponse(hasToken: boolean) {
   return new HttpResponse(null, {
     status: 401,
     headers: {
-      "WWW-Authenticate": `Bearer ${error}resource_metadata="${EVAL_MCP_RESOURCE_METADATA_URL}", scope="${EVAL_MCP_READ_SCOPE}"`,
+      "WWW-Authenticate": `Bearer ${error}resource_metadata="${challengeMetadataUrl()}", scope="${EVAL_MCP_READ_SCOPE}"`,
     },
   });
 }
@@ -141,7 +177,7 @@ function insufficientScopeResponse(scope: string) {
   return new HttpResponse(null, {
     status: 403,
     headers: {
-      "WWW-Authenticate": `Bearer error="insufficient_scope", resource_metadata="${EVAL_MCP_RESOURCE_METADATA_URL}", scope="${scope}"`,
+      "WWW-Authenticate": `Bearer error="insufficient_scope", resource_metadata="${challengeMetadataUrl()}", scope="${scope}"`,
     },
   });
 }
@@ -170,6 +206,7 @@ export function resetEvalMcpAuthMockState(): void {
   grantsOnlyReadScope = false;
   namesGrantedScope = true;
   metadataDocumentClientId = undefined;
+  metadataOnlyInChallenge = false;
   releasePushCalls = 0;
   resetEvalDocs();
 }
@@ -701,27 +738,27 @@ export const evalMcpAuthHandlers = [
     }
   }),
   http.get(EVAL_MCP_RESOURCE_METADATA_URL, async () =>
-    HttpResponse.json({
-      resource: EVAL_MCP_SERVER_URL,
-      authorization_servers: [EVAL_MCP_AUTH_ORIGIN],
-      scopes_supported: [EVAL_MCP_READ_SCOPE, EVAL_MCP_WRITE_SCOPE],
-    }),
+    metadataOnlyInChallenge
+      ? new HttpResponse(null, { status: 404 })
+      : resourceMetadata(EVAL_MCP_AUTH_ORIGIN),
+  ),
+  http.get(EVAL_MCP_CUSTOM_METADATA_URL, async () =>
+    resourceMetadata(EVAL_MCP_SEPARATE_LOGIN_ORIGIN),
   ),
   http.get(
     `${EVAL_MCP_AUTH_ORIGIN}/.well-known/oauth-authorization-server`,
     async () =>
-      HttpResponse.json({
-        issuer: EVAL_MCP_AUTH_ORIGIN,
-        authorization_endpoint: EVAL_MCP_AUTHORIZATION_ENDPOINT,
-        token_endpoint: EVAL_MCP_TOKEN_ENDPOINT,
-        ...(metadataDocumentClientId
-          ? { client_id_metadata_document_supported: true }
-          : { registration_endpoint: EVAL_MCP_REGISTRATION_ENDPOINT }),
-        response_types_supported: ["code"],
-        grant_types_supported: ["authorization_code", "refresh_token"],
-        token_endpoint_auth_methods_supported: ["none"],
-        code_challenge_methods_supported: ["S256"],
-      }),
+      metadataOnlyInChallenge
+        ? new HttpResponse(null, { status: 404 })
+        : authorizationServerMetadata(EVAL_MCP_AUTH_ORIGIN),
+  ),
+  http.get(
+    `${EVAL_MCP_SEPARATE_LOGIN_ORIGIN}/.well-known/oauth-authorization-server`,
+    async () => authorizationServerMetadata(EVAL_MCP_SEPARATE_LOGIN_ORIGIN),
+  ),
+  http.get(
+    `${EVAL_MCP_AUTH_ORIGIN}/.well-known/*`,
+    async () => new HttpResponse(null, { status: 404 }),
   ),
   http.get(EVAL_MCP_AUTHORIZATION_ENDPOINT, async ({ request }) => {
     const url = new URL(request.url);

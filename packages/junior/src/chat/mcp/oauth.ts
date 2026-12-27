@@ -47,6 +47,7 @@ export async function createMcpOAuthClientProvider(
     configuration?: Record<string, unknown>;
     createAuthorizationState?: (() => Promise<string>) | undefined;
     coreTurn?: CoreTurnLink | undefined;
+    threadAuthSessionId?: string | undefined;
   },
 ): Promise<StateBackedMcpOAuthClientProvider> {
   const plugin = requirePluginWithMcp(app, input.provider);
@@ -83,6 +84,7 @@ export async function createMcpOAuthClientProvider(
         ? { configuration: input.configuration }
         : undefined),
       ...(input.coreTurn ? { coreTurn: input.coreTurn } : undefined),
+      threadAuthSessionId: input.threadAuthSessionId,
     },
     undefined,
     plugin.manifest.mcp?.oauthClient,
