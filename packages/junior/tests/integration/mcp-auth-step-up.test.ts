@@ -10,6 +10,7 @@ import {
   EVAL_MCP_READ_SCOPE,
   EVAL_MCP_SERVER_URL,
   EVAL_MCP_WRITE_SCOPE,
+  expireEvalMcpAccessToken,
   grantOnlyEvalMcpReadScope,
   issueNoEvalMcpRefreshTokens,
   omitEvalMcpGrantedScope,
@@ -84,10 +85,14 @@ function nameOneScopeAtATime() {
   });
 }
 
-function requireWriteScopeOfConfiguredClient() {
+function useConfiguredClient() {
   vi.stubEnv("EVAL_AUTH_CLIENT_ID", "configured-client");
   vi.stubEnv("EVAL_AUTH_CLIENT_SECRET", "configured-secret");
   useEvalMcpClientMetadataDocument("configured-client");
+}
+
+function requireWriteScopeOfConfiguredClient() {
+  useConfiguredClient();
   requireEvalMcpWriteScope();
 }
 
@@ -102,6 +107,21 @@ function nameNewScopeEachTime() {
     method === "tools/call" ? `mcp:extra-${(named += 1)}` : undefined,
   );
 }
+
+const boundedServers = [
+  {
+    server: "never grants the scope",
+    challenge: neverGrantWriteScope,
+    plugin: budgetPlugin,
+    sent: 2,
+  },
+  {
+    server: "needs more than the plugin's configured scope",
+    challenge: requireWriteScopeOfConfiguredClient,
+    plugin: configuredScopePlugin,
+    sent: 1,
+  },
+];
 
 const links = () => slackApiOutbox.authorizationLinks(TEST_USER_ID);
 
@@ -153,12 +173,21 @@ describe("MCP step-up sign-in", { timeout: 60_000 }, () => {
 
   describe("tools-guardian:mcp-step-up-keeps-access", () => {
     it.each([
-      { response: "names the scope", prepare: () => {} },
-      { response: "omits the scope", prepare: omitEvalMcpGrantedScope },
+      { response: "names", prepare: () => {}, refreshTokens: false },
+      {
+        response: "omits",
+        prepare: omitEvalMcpGrantedScope,
+        refreshTokens: false,
+      },
+      {
+        response: "omits",
+        prepare: omitEvalMcpGrantedScope,
+        refreshTokens: true,
+      },
     ])(
-      "keeps the account's access when a sign-in adds the one scope that the server names, and the token response $response",
-      async ({ prepare }) => {
-        issueNoEvalMcpRefreshTokens();
+      "keeps the account's access when a sign-in adds the one scope that the server names, and the token response $response the scope (refresh tokens: $refreshTokens)",
+      async ({ prepare, refreshTokens }) => {
+        if (!refreshTokens) issueNoEvalMcpRefreshTokens();
         prepare();
         nameOneScopeAtATime();
         const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
@@ -178,6 +207,7 @@ describe("MCP step-up sign-in", { timeout: 60_000 }, () => {
         await fixture.approve(links()[0]!);
         await fixture.drain();
 
+        if (refreshTokens) expireEvalMcpAccessToken();
         await fixture.mention({ text: ASK, ts: OTHER_TS });
         await fixture.drain();
         await fixture.approve(links()[1]!);
@@ -194,6 +224,57 @@ describe("MCP step-up sign-in", { timeout: 60_000 }, () => {
   });
 
   describe("tools-guardian:mcp-step-up-ends", () => {
+    it("sends no link in a later Turn when the plugin's scope is fixed and the account has a refresh token", async () => {
+      useConfiguredClient();
+      const fixture = await createEngineFixture({
+        plugins: [configuredScopePlugin],
+      });
+      mockGuardianModel(["allow", "allow"]);
+      fixture.model.reply(searchBudget, searchBudget, DONE, callBudget, DONE);
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.approve(links()[0]!);
+      await fixture.drain();
+
+      requireEvalMcpWriteScope();
+      await fixture.mention({ text: ASK, ts: OTHER_TS });
+      await fixture.drain();
+
+      expect(links()).toHaveLength(1);
+      expect(fixture.slackPosts(OTHER_TS).at(-1)).toBe(DONE);
+    });
+
+    it("refreshes an expired access token in a script after a refused call", async () => {
+      let calls = 0;
+      challengeEvalMcpScope(({ method }) => {
+        if (method !== "tools/call") return undefined;
+        calls += 1;
+        if (calls === 2) expireEvalMcpAccessToken();
+        return calls <= 2 ? EVAL_MCP_WRITE_SCOPE : undefined;
+      });
+      const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+      mockGuardianModel(Array<"allow">(3).fill("allow"));
+      fixture.model.reply(
+        searchBudget,
+        searchBudget,
+        callBudget,
+        callBudgetTwice,
+        DONE,
+      );
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.approve(links()[0]!);
+      await fixture.drain();
+      await fixture.approve(links()[1]!);
+      await fixture.drain();
+
+      expect(links()).toHaveLength(2);
+      expect(JSON.stringify(fixture.model.agentPrompts().at(-1))).toContain(
+        "$150,000",
+      );
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+
     it("sends a link for another scope that one script needs after a refused call", async () => {
       issueNoEvalMcpRefreshTokens();
       const needed = [EVAL_MCP_WRITE_SCOPE, EVAL_MCP_WRITE_SCOPE, "mcp:admin"];
@@ -228,28 +309,19 @@ describe("MCP step-up sign-in", { timeout: 60_000 }, () => {
     });
 
     it.each([
-      {
-        server: "never grants the scope",
-        challenge: neverGrantWriteScope,
-        plugin: budgetPlugin,
-        sent: 2,
-      },
-      {
-        server: "needs more than the plugin's configured scope",
-        challenge: requireWriteScopeOfConfiguredClient,
-        plugin: configuredScopePlugin,
-        sent: 1,
-      },
+      ...boundedServers.map((server) => ({ ...server, refreshTokens: true })),
+      ...boundedServers.map((server) => ({ ...server, refreshTokens: false })),
       {
         server: "names a new scope each time",
         challenge: nameNewScopeEachTime,
         plugin: budgetPlugin,
         sent: 5,
+        refreshTokens: false,
       },
     ])(
-      "stops sending links and replies when the server $server",
-      async ({ challenge, plugin, sent }) => {
-        issueNoEvalMcpRefreshTokens();
+      "stops sending links and replies when the server $server (refresh tokens: $refreshTokens)",
+      async ({ challenge, plugin, refreshTokens, sent }) => {
+        if (!refreshTokens) issueNoEvalMcpRefreshTokens();
         challenge();
         const fixture = await createEngineFixture({ plugins: [plugin] });
         mockGuardianModel(Array<"allow">(10).fill("allow"));
