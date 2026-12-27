@@ -12,12 +12,14 @@ import {
   EVAL_MCP_WRITE_SCOPE,
   grantOnlyEvalMcpReadScope,
   issueNoEvalMcpRefreshTokens,
+  omitEvalMcpGrantedScope,
   requireEvalMcpWriteScope,
   useEvalMcpClientMetadataDocument,
 } from "../msw/handlers/eval-mcp-auth";
 
 const THREAD_TS = "1712345.000100";
 const OTHER_TS = "1712345.000900";
+const LATER_TS = "1712345.001700";
 const DONE = "All set.";
 const ASK = "Look up the Q3 budget.";
 
@@ -149,6 +151,48 @@ describe("MCP step-up sign-in", { timeout: 60_000 }, () => {
     });
   });
 
+  describe("tools-guardian:mcp-step-up-keeps-access", () => {
+    it.each([
+      { response: "names the scope", prepare: () => {} },
+      { response: "omits the scope", prepare: omitEvalMcpGrantedScope },
+    ])(
+      "keeps the account's access when a sign-in adds the one scope that the server names, and the token response $response",
+      async ({ prepare }) => {
+        issueNoEvalMcpRefreshTokens();
+        prepare();
+        nameOneScopeAtATime();
+        const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+        mockGuardianModel(["allow", "allow"]);
+        fixture.model.reply(
+          searchBudget,
+          searchBudget,
+          DONE,
+          callBudget,
+          callBudget,
+          DONE,
+          searchBudget,
+          DONE,
+        );
+        await fixture.mention({ text: ASK, ts: THREAD_TS });
+        await fixture.drain();
+        await fixture.approve(links()[0]!);
+        await fixture.drain();
+
+        await fixture.mention({ text: ASK, ts: OTHER_TS });
+        await fixture.drain();
+        await fixture.approve(links()[1]!);
+        await fixture.drain();
+        expect(fixture.slackPosts(OTHER_TS).at(-1)).toBe(DONE);
+
+        await fixture.mention({ text: ASK, ts: LATER_TS });
+        await fixture.drain();
+
+        expect(links()).toHaveLength(2);
+        expect(fixture.slackPosts(LATER_TS).at(-1)).toBe(DONE);
+      },
+    );
+  });
+
   describe("tools-guardian:mcp-step-up-ends", () => {
     it("sends a link for another scope that one script needs after a refused call", async () => {
       issueNoEvalMcpRefreshTokens();
@@ -187,12 +231,6 @@ describe("MCP step-up sign-in", { timeout: 60_000 }, () => {
       {
         server: "never grants the scope",
         challenge: neverGrantWriteScope,
-        plugin: budgetPlugin,
-        sent: 2,
-      },
-      {
-        server: "names one scope at a time",
-        challenge: nameOneScopeAtATime,
         plugin: budgetPlugin,
         sent: 2,
       },

@@ -7,6 +7,7 @@ import { chooseMcpServiceAccount } from "@/chat/mcp/account-choice";
 import { createJwtBearerMcpClientProvider } from "@/chat/mcp/jwt-bearer-provider";
 import { McpToolError } from "@/chat/mcp/errors";
 import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
+import { requestedScope } from "@/chat/mcp/oauth-provider";
 import {
   deleteMcpAuthSession,
   getMcpAuthSession,
@@ -163,10 +164,7 @@ export function createMcpAuthOrchestration(
       throw new AuthorizationFlowDisabledError("mcp", provider);
     }
     const authSession = await getMcpAuthSession(app, authSessionId);
-    const scope =
-      URL.parse(authSession?.authorizationUrl ?? "")?.searchParams.get(
-        "scope",
-      ) ?? undefined;
+    const scope = requestedScope(authSession?.authorizationUrl);
     const providerLabel = formatProviderLabel(app, provider);
     const requestId = authorizationId({ kind: "mcp", provider, sessionId });
     if (

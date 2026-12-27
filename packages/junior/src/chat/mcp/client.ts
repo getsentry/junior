@@ -69,6 +69,7 @@ export class McpAuthorizationRequiredError extends Error {
 type HostManagedSessionProvider = OAuthClientProvider & {
   getMcpServerSessionId?: () => Promise<string | undefined>;
   mcpLoginOwner?: () => Promise<McpLoginOwner>;
+  needsMoreScopeWhen?: (needsMoreScope: () => boolean) => void;
   saveMcpServerSessionId?: (sessionId: string | undefined) => Promise<void>;
 };
 
@@ -257,6 +258,9 @@ export class PluginMcpClient {
     const sessionId = await this.getStoredTransportSessionId();
     this.lastAttemptedTransportSessionId = sessionId;
     const loginProvider = this.options.authProvider;
+    loginProvider?.needsMoreScopeWhen?.(
+      () => this.errorResponseStore.getStore()?.insufficientScope === true,
+    );
     const mcpLoginOwner = loginProvider?.mcpLoginOwner?.bind(loginProvider);
     const providerFetch = mcpLoginOwner
       ? serializeMcpTokenRefresh(this.app, mcpLoginOwner, this.options.fetch)

@@ -50,6 +50,7 @@ let issuesRefreshTokens = true;
 let codeExchangeError: CodeExchangeError | undefined;
 let scopeChallenge: ScopeChallenge | undefined;
 let grantsOnlyReadScope = false;
+let namesGrantedScope = true;
 let metadataDocumentClientId: string | undefined;
 let releasePushCalls = 0;
 
@@ -80,6 +81,10 @@ export function grantOnlyEvalMcpReadScope(): void {
 
 export function failEvalMcpCodeExchange(error: CodeExchangeError): void {
   codeExchangeError = error;
+}
+
+export function omitEvalMcpGrantedScope(): void {
+  namesGrantedScope = false;
 }
 
 export function issueNoEvalMcpRefreshTokens(): void {
@@ -163,6 +168,7 @@ export function resetEvalMcpAuthMockState(): void {
   codeExchangeError = undefined;
   scopeChallenge = undefined;
   grantsOnlyReadScope = false;
+  namesGrantedScope = true;
   metadataDocumentClientId = undefined;
   releasePushCalls = 0;
   resetEvalDocs();
@@ -807,7 +813,7 @@ export const evalMcpAuthHandlers = [
         token_type: "Bearer",
         expires_in: 3600,
         refresh_token: grant.refreshToken,
-        scope: grant.scope,
+        ...(namesGrantedScope ? { scope: grant.scope } : undefined),
       });
     }
     if (codeExchangeError) {
@@ -855,7 +861,7 @@ export const evalMcpAuthHandlers = [
       ...(grant.refreshToken
         ? { refresh_token: grant.refreshToken }
         : undefined),
-      scope: grant.scope,
+      ...(namesGrantedScope ? { scope: grant.scope } : undefined),
     });
   }),
 ];
