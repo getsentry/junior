@@ -83,6 +83,7 @@ describe.skipIf(!sandboxCredentialsReady())(
         const session = await testApp().sandboxProvider.createSession({
           runtime: SANDBOX_RUNTIME,
           timeoutMs: SANDBOX_TIMEOUT_MS,
+          persistent: false,
           networkPolicy: buildSandboxEgressNetworkPolicy(testApp()),
         });
         try {
