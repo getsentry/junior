@@ -334,6 +334,10 @@ export {
   startConnectionResponseSchema,
 } from "../connections/schema/connection";
 export {
+  signInRequestListSchema,
+  signInRequestSchema,
+} from "../connections/schema/sign-in-request";
+export {
   automationLiveActivitySchema,
   LIVE_ACTIVITY_STALE_MINUTES,
   liveActivitySettingsBodySchema,
