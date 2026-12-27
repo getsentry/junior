@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { connectionParamsSchema } from "./connection";
 
 export const signInRequestSchema = z
   .object({
@@ -8,6 +9,13 @@ export const signInRequestSchema = z
     label: z.string(),
     threadId: z.string(),
     threadTitle: z.string(),
+  })
+  .strict();
+
+export const connectSignInRequestParamsSchema = connectionParamsSchema
+  .extend({
+    turnId: z.string().uuid(),
+    kind: z.literal("plugin"),
   })
   .strict();
 

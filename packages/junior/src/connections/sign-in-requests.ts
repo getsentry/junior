@@ -1,26 +1,34 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { desc, eq } from "drizzle-orm";
 import type * as z from "zod";
+import { webActorFromUser } from "@/chat/actor";
 import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import { credentialUserIds } from "@/chat/credentials/owner";
-import { formatProviderLabel } from "@/chat/oauth-flow";
+import {
+  authorizationId,
+  captureAuthorization,
+} from "@/chat/oauth-authorization";
+import { formatProviderLabel, startOAuthFlow } from "@/chat/oauth-flow";
 import { waitsOnAny } from "@/core/turn/wait-state";
 import { juniorThreads, juniorTurns } from "@/db/schema";
 import { createThreadAccessReader } from "@/threads/access";
 import { readFirstHumanMessageTexts } from "@/threads/first-message";
 import type { AuthorizationKind } from "@/threads/history";
 import { fallbackShortTitle } from "@/threads/short-title";
+import { findTurnRequesterSource } from "@/turn-records/requester";
 import { signInWaitReason } from "@/turn-steps/auth-gate";
 import type { signInRequestSchema } from "./schema/sign-in-request";
 
 type SignInRequest = z.output<typeof signInRequestSchema>;
+type SignIn = Pick<SignInRequest, "kind" | "provider"> & { userId: string };
+type SignInWait = Awaited<ReturnType<typeof findViewerWaits>>[number];
 
 const KINDS: AuthorizationKind[] = ["plugin", "mcp"];
 
 function viewerWaitReasons(
   app: Pick<EngineAppContext, "catalog">,
   viewer: User,
-): Map<string, Pick<SignInRequest, "kind" | "provider">> {
+): Map<string, SignIn> {
   const userIds = credentialUserIds(viewer);
   return new Map(
     app.catalog
@@ -31,7 +39,7 @@ function viewerWaitReasons(
             (userId) =>
               [
                 signInWaitReason(kind, provider, userId),
-                { kind, provider },
+                { kind, provider, userId },
               ] as const,
           ),
         ),
@@ -88,4 +96,53 @@ export async function listSignInRequests(
     threadTitle:
       threadTitle ?? fallbackShortTitle(firstTexts.get(threadId) ?? ""),
   }));
+}
+
+async function readNewestRequest(
+  app: Pick<EngineAppContext, "stores">,
+  wait: SignInWait,
+) {
+  const id = authorizationId({ ...wait, sessionId: wait.turnId });
+  const events = await app.stores.events.loadEventsOfType(
+    wait.threadId,
+    "authorization_requested",
+  );
+  return events
+    .flatMap(({ data }) =>
+      data.type === "authorization_requested" &&
+      data.authorizationId === id &&
+      data.actorId === wait.userId
+        ? [data]
+        : [],
+    )
+    .at(-1);
+}
+
+export async function connectSignInRequest(
+  app: EngineAppContext,
+  viewer: User,
+  key: Pick<SignInRequest, "turnId" | "kind" | "provider">,
+): Promise<
+  | { ok: true; authorizationUrl: string }
+  | { ok: false; error: string }
+  | undefined
+> {
+  const wait = (await findViewerWaits(app, viewer)).find(
+    ({ turnId, kind, provider }) =>
+      turnId === key.turnId && kind === key.kind && provider === key.provider,
+  );
+  if (!wait) return undefined;
+  const { userId, provider, threadId, turnId } = wait;
+  const authorization = captureAuthorization();
+  const started = await startOAuthFlow(app, provider, {
+    actorId: userId,
+    actor: webActorFromUser(viewer),
+    source: await findTurnRequesterSource({ executor: app.sql }, { turnId }),
+    scope: (await readNewestRequest(app, wait))?.scope,
+    coreTurn: { threadId, turnId },
+    authorization,
+  });
+  return started.ok
+    ? { ok: true, authorizationUrl: authorization.url() }
+    : started;
 }
