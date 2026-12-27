@@ -5,10 +5,15 @@ import { mockGuardianModel } from "../fixtures/guardian-model";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
 import { TEST_USER_ID } from "../fixtures/slack/factories/ids";
 import {
+  challengeEvalMcpScope,
   EVAL_MCP_AUTH_PROVIDER,
+  EVAL_MCP_READ_SCOPE,
   EVAL_MCP_SERVER_URL,
+  EVAL_MCP_WRITE_SCOPE,
+  grantOnlyEvalMcpReadScope,
   issueNoEvalMcpRefreshTokens,
   requireEvalMcpWriteScope,
+  useEvalMcpClientMetadataDocument,
 } from "../msw/handlers/eval-mcp-auth";
 
 const THREAD_TS = "1712345.000100";
@@ -16,15 +21,28 @@ const OTHER_TS = "1712345.000900";
 const DONE = "All set.";
 const ASK = "Look up the Q3 budget.";
 
-const budgetPlugin = defineJuniorPlugin({
+const mcp = {
+  transport: "http" as const,
+  url: EVAL_MCP_SERVER_URL,
+  allowedTools: ["budget-echo"],
+};
+const manifest = {
+  name: EVAL_MCP_AUTH_PROVIDER,
+  displayName: "Eval Auth",
+  description: "Budgets",
+};
+const budgetPlugin = defineJuniorPlugin({ manifest: { ...manifest, mcp } });
+const configuredScopePlugin = defineJuniorPlugin({
   manifest: {
-    name: EVAL_MCP_AUTH_PROVIDER,
-    displayName: "Eval Auth",
-    description: "Budgets",
+    ...manifest,
+    envVars: { EVAL_AUTH_CLIENT_ID: {}, EVAL_AUTH_CLIENT_SECRET: {} },
     mcp: {
-      transport: "http",
-      url: EVAL_MCP_SERVER_URL,
-      allowedTools: ["budget-echo"],
+      ...mcp,
+      oauthClient: {
+        clientIdEnv: "EVAL_AUTH_CLIENT_ID",
+        clientSecretEnv: "EVAL_AUTH_CLIENT_SECRET",
+        scope: EVAL_MCP_READ_SCOPE,
+      },
     },
   },
 });
@@ -41,6 +59,48 @@ const callBudget = call("executeTool", {
   tool_name: `mcp__${EVAL_MCP_AUTH_PROVIDER}__budget-echo`,
   arguments: { query: "Q3" },
 });
+const callBudgetTwice = call("codemode", {
+  code: `const results = [];
+for (let i = 0; i < 2; i += 1) {
+  try {
+    results.push(await tools.callMcpTool({
+      tool_name: "mcp__${EVAL_MCP_AUTH_PROVIDER}__budget-echo",
+      arguments: { query: "Q3" },
+    }));
+  } catch (error) {
+    results.push(String(error));
+  }
+}
+return results;`,
+});
+
+function nameOneScopeAtATime() {
+  challengeEvalMcpScope(({ granted, method }) => {
+    const needed =
+      method === "tools/call" ? EVAL_MCP_WRITE_SCOPE : EVAL_MCP_READ_SCOPE;
+    return granted.includes(needed) ? undefined : needed;
+  });
+}
+
+function requireWriteScopeOfConfiguredClient() {
+  vi.stubEnv("EVAL_AUTH_CLIENT_ID", "configured-client");
+  vi.stubEnv("EVAL_AUTH_CLIENT_SECRET", "configured-secret");
+  useEvalMcpClientMetadataDocument("configured-client");
+  requireEvalMcpWriteScope();
+}
+
+function neverGrantWriteScope() {
+  requireEvalMcpWriteScope();
+  grantOnlyEvalMcpReadScope();
+}
+
+function nameNewScopeEachTime() {
+  let named = 0;
+  challengeEvalMcpScope(({ method }) =>
+    method === "tools/call" ? `mcp:extra-${(named += 1)}` : undefined,
+  );
+}
+
 const links = () => slackApiOutbox.authorizationLinks(TEST_USER_ID);
 
 describe("MCP step-up sign-in", { timeout: 60_000 }, () => {
@@ -87,5 +147,92 @@ describe("MCP step-up sign-in", { timeout: 60_000 }, () => {
       await fixture.drain();
       expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
     });
+  });
+
+  describe("tools-guardian:mcp-step-up-ends", () => {
+    it("sends a link for another scope that one script needs after a refused call", async () => {
+      issueNoEvalMcpRefreshTokens();
+      const needed = [EVAL_MCP_WRITE_SCOPE, EVAL_MCP_WRITE_SCOPE, "mcp:admin"];
+      challengeEvalMcpScope(({ method }) =>
+        method === "tools/call" ? needed.shift() : undefined,
+      );
+      const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
+      mockGuardianModel(Array<"allow">(4).fill("allow"));
+      fixture.model.reply(
+        searchBudget,
+        searchBudget,
+        callBudget,
+        callBudgetTwice,
+        callBudget,
+        DONE,
+      );
+      await fixture.mention({ text: ASK, ts: THREAD_TS });
+      await fixture.drain();
+      await fixture.approve(links().at(-1)!);
+      await fixture.drain();
+      await fixture.approve(links().at(-1)!);
+      await fixture.drain();
+
+      expect(links()).toHaveLength(3);
+      const opened = await fixture.openLink(links()[2]!);
+      expect(
+        new URL(opened.providerUrl).searchParams.get("scope")?.split(" "),
+      ).toContain("mcp:admin");
+      await fixture.finishSignIn(opened);
+      await fixture.drain();
+      expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+    });
+
+    it.each([
+      {
+        server: "never grants the scope",
+        challenge: neverGrantWriteScope,
+        plugin: budgetPlugin,
+        sent: 2,
+      },
+      {
+        server: "names one scope at a time",
+        challenge: nameOneScopeAtATime,
+        plugin: budgetPlugin,
+        sent: 2,
+      },
+      {
+        server: "needs more than the plugin's configured scope",
+        challenge: requireWriteScopeOfConfiguredClient,
+        plugin: configuredScopePlugin,
+        sent: 1,
+      },
+      {
+        server: "names a new scope each time",
+        challenge: nameNewScopeEachTime,
+        plugin: budgetPlugin,
+        sent: 5,
+      },
+    ])(
+      "stops sending links and replies when the server $server",
+      async ({ challenge, plugin, sent }) => {
+        issueNoEvalMcpRefreshTokens();
+        challenge();
+        const fixture = await createEngineFixture({ plugins: [plugin] });
+        mockGuardianModel(Array<"allow">(10).fill("allow"));
+        fixture.model.reply(
+          searchBudget,
+          searchBudget,
+          ...Array<typeof callBudget>(sent + 1).fill(callBudget),
+          DONE,
+        );
+        await fixture.mention({ text: ASK, ts: THREAD_TS });
+        await fixture.drain();
+
+        for (let approved = 0; approved < sent; approved += 1) {
+          expect(links()).toHaveLength(approved + 1);
+          await fixture.approve(links().at(-1)!);
+          await fixture.drain();
+        }
+
+        expect(links()).toHaveLength(sent);
+        expect(fixture.slackPosts(THREAD_TS).at(-1)).toBe(DONE);
+      },
+    );
   });
 });

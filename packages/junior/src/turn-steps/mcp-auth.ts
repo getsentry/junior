@@ -5,6 +5,7 @@ import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.
 import type { Destination, Source } from "@sentry/junior-plugin-api";
 import { chooseMcpServiceAccount } from "@/chat/mcp/account-choice";
 import { createJwtBearerMcpClientProvider } from "@/chat/mcp/jwt-bearer-provider";
+import { McpToolError } from "@/chat/mcp/errors";
 import { createMcpOAuthClientProvider } from "@/chat/mcp/oauth";
 import {
   deleteMcpAuthSession,
@@ -22,10 +23,15 @@ import {
   type CoreTurnLink,
 } from "@/chat/oauth-flow";
 import { AuthorizationFlowDisabledError } from "@/chat/credentials/auth-pause";
-import { recordAuthorizationRequested } from "@/threads/projection";
+import {
+  loadCompletedAuthorizationScopes,
+  recordAuthorizationRequested,
+} from "@/threads/projection";
 import type { PluginDefinition } from "@/chat/plugins/types";
 import type { McpAuthorizationContext } from "@/chat/mcp/tool-manager";
 import { describeAuthorizationReason } from "@/turn-steps/auth-pause-response";
+
+const MAX_SIGN_INS_FOR_MORE_SCOPE = 5;
 
 export type McpSignInPause = {
   provider: string;
@@ -67,9 +73,21 @@ export interface McpAuthOrchestration {
   onAuthorizationRequired: (
     provider: string,
     context?: McpAuthorizationContext,
+    insufficientScope?: boolean,
   ) => Promise<boolean>;
   discardSignIn: (provider: string) => Promise<void>;
   getPendingPause: (provider: string) => McpSignInPause | undefined;
+}
+
+function signInCanAddScope(
+  completedScopes: string[],
+  scope: string | undefined,
+): boolean {
+  const asked = completedScopes.flatMap((completed) => completed.split(" "));
+  return (
+    completedScopes.length < MAX_SIGN_INS_FOR_MORE_SCOPE &&
+    (scope ?? "").split(" ").some((item) => !asked.includes(item))
+  );
 }
 
 export function createMcpAuthOrchestration(
@@ -131,6 +149,7 @@ export function createMcpAuthOrchestration(
   const requestSignIn = async (
     provider: string,
     context?: McpAuthorizationContext,
+    insufficientScope = false,
   ): Promise<boolean> => {
     const authSessionId = authSessionIdsByProvider.get(provider);
     const { threadId, sessionId, actorId, coreTurn } = input;
@@ -148,6 +167,25 @@ export function createMcpAuthOrchestration(
       URL.parse(authSession?.authorizationUrl ?? "")?.searchParams.get(
         "scope",
       ) ?? undefined;
+    const providerLabel = formatProviderLabel(app, provider);
+    const requestId = authorizationId({ kind: "mcp", provider, sessionId });
+    if (
+      insufficientScope &&
+      !signInCanAddScope(
+        await loadCompletedAuthorizationScopes(app, {
+          threadId,
+          actorId,
+          authorizationId: requestId,
+        }),
+        scope,
+      )
+    ) {
+      await deleteMcpAuthSession(app, authSessionId);
+      signIns.delete(provider);
+      throw new McpToolError(
+        `${providerLabel} still refuses this request for missing access, and the person already signed in during this Turn. The runtime sent no new sign-in link. Do not repeat the request. Tell the person that their ${providerLabel} sign-in does not give the access that it needs.`,
+      );
+    }
     const link = await coreTurn.reusableLink(provider, scope);
     const reused =
       link && (await getMcpAuthSession(app, link.authSessionId))
@@ -158,7 +196,6 @@ export function createMcpAuthOrchestration(
       configuration: { ...input.getConfiguration() },
       toolChannelId: input.toolChannelId ?? input.channelId,
     });
-    const providerLabel = formatProviderLabel(app, provider);
     if (reused) {
       await deleteMcpAuthSession(app, authSessionId);
     } else {
@@ -200,7 +237,7 @@ export function createMcpAuthOrchestration(
       kind: "mcp",
       provider,
       actorId,
-      authorizationId: authorizationId({ kind: "mcp", provider, sessionId }),
+      authorizationId: requestId,
       delivery: reused ? "private_link_reused" : "private_link_sent",
       link: {
         turnId: sessionId,
@@ -222,13 +259,14 @@ export function createMcpAuthOrchestration(
   const onAuthorizationRequired = async (
     provider: string,
     context?: McpAuthorizationContext,
+    insufficientScope = false,
   ): Promise<boolean> => {
     if (botAuthProviders.has(provider)) {
       return false;
     }
     let signIn = signIns.get(provider);
     if (!signIn) {
-      signIn = requestSignIn(provider, context);
+      signIn = requestSignIn(provider, context, insufficientScope);
       signIns.set(provider, signIn);
     }
     return await signIn;

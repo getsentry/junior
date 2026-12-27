@@ -16,11 +16,16 @@ const EVAL_MCP_RESOURCE_METADATA_URL = `${EVAL_MCP_AUTH_ORIGIN}/.well-known/oaut
 export const EVAL_MCP_AUTHORIZATION_ENDPOINT = `${EVAL_MCP_AUTH_ORIGIN}/oauth/authorize`;
 const EVAL_MCP_TOKEN_ENDPOINT = `${EVAL_MCP_AUTH_ORIGIN}/oauth/token`;
 const EVAL_MCP_REGISTRATION_ENDPOINT = `${EVAL_MCP_AUTH_ORIGIN}/oauth/register`;
-const EVAL_MCP_READ_SCOPE = "mcp:read";
-const EVAL_MCP_WRITE_SCOPE = "mcp:write";
+export const EVAL_MCP_READ_SCOPE = "mcp:read";
+export const EVAL_MCP_WRITE_SCOPE = "mcp:write";
 const EVAL_MCP_SESSION_ID = "eval-auth-session";
 const EVAL_MCP_CLIENT_ID = "eval-auth-client-id";
 const EVAL_MCP_CALLBACK_PATH = "/api/oauth/callback/mcp/eval-auth";
+
+type ScopeChallenge = (request: {
+  granted: string[];
+  method: string | undefined;
+}) => string | undefined;
 
 interface AuthorizationGrant {
   clientId: string;
@@ -43,7 +48,8 @@ let grant: ProviderGrant | undefined;
 let issuedTokens = 0;
 let issuesRefreshTokens = true;
 let codeExchangeError: CodeExchangeError | undefined;
-let requiresWriteScope = false;
+let scopeChallenge: ScopeChallenge | undefined;
+let grantsOnlyReadScope = false;
 let metadataDocumentClientId: string | undefined;
 let releasePushCalls = 0;
 
@@ -56,8 +62,20 @@ export function expireEvalMcpAccessToken(): void {
   grant.accessToken = issueToken("access");
 }
 
+export function challengeEvalMcpScope(challenge: ScopeChallenge): void {
+  scopeChallenge = challenge;
+}
+
 export function requireEvalMcpWriteScope(): void {
-  requiresWriteScope = true;
+  challengeEvalMcpScope(({ granted }) =>
+    granted.includes(EVAL_MCP_WRITE_SCOPE)
+      ? undefined
+      : `${EVAL_MCP_READ_SCOPE} ${EVAL_MCP_WRITE_SCOPE}`,
+  );
+}
+
+export function grantOnlyEvalMcpReadScope(): void {
+  grantsOnlyReadScope = true;
 }
 
 export function failEvalMcpCodeExchange(error: CodeExchangeError): void {
@@ -75,10 +93,6 @@ export function useEvalMcpClientMetadataDocument(clientId: string): void {
 function issueToken(kind: "access" | "refresh"): string {
   issuedTokens += 1;
   return `eval-auth-${kind}-token-${issuedTokens}`;
-}
-
-function hasScope(granted: string, scope: string): boolean {
-  return granted.split(" ").includes(scope);
 }
 
 export const EVAL_RELEASE_PUSH_STALL_MS = 45_000;
@@ -118,11 +132,11 @@ function unauthorizedResponse(hasToken: boolean) {
   });
 }
 
-function insufficientScopeResponse() {
+function insufficientScopeResponse(scope: string) {
   return new HttpResponse(null, {
     status: 403,
     headers: {
-      "WWW-Authenticate": `Bearer error="insufficient_scope", resource_metadata="${EVAL_MCP_RESOURCE_METADATA_URL}", scope="${EVAL_MCP_READ_SCOPE} ${EVAL_MCP_WRITE_SCOPE}"`,
+      "WWW-Authenticate": `Bearer error="insufficient_scope", resource_metadata="${EVAL_MCP_RESOURCE_METADATA_URL}", scope="${scope}"`,
     },
   });
 }
@@ -147,7 +161,8 @@ export function resetEvalMcpAuthMockState(): void {
   issuedTokens = 0;
   issuesRefreshTokens = true;
   codeExchangeError = undefined;
-  requiresWriteScope = false;
+  scopeChallenge = undefined;
+  grantsOnlyReadScope = false;
   metadataDocumentClientId = undefined;
   releasePushCalls = 0;
   resetEvalDocs();
@@ -573,10 +588,6 @@ export const evalMcpAuthHandlers = [
     if (!grant || authorization !== `Bearer ${grant.accessToken}`) {
       return unauthorizedResponse(authorization !== null);
     }
-    if (requiresWriteScope && !hasScope(grant.scope, EVAL_MCP_WRITE_SCOPE)) {
-      return insufficientScopeResponse();
-    }
-
     const payload = (await request.json()) as
       | { id?: unknown; method?: unknown; params?: Record<string, unknown> }
       | Array<{
@@ -589,6 +600,11 @@ export const evalMcpAuthHandlers = [
       message && typeof message.method === "string"
         ? message.method
         : undefined;
+    const missingScope = scopeChallenge?.({
+      granted: grant.scope.split(" "),
+      method,
+    });
+    if (missingScope) return insufficientScopeResponse(missingScope);
 
     switch (method) {
       case "initialize":
@@ -826,7 +842,9 @@ export const evalMcpAuthHandlers = [
       ...(issuesRefreshTokens
         ? { refreshToken: issueToken("refresh") }
         : undefined),
-      scope: authorizationGrant.scope ?? EVAL_MCP_READ_SCOPE,
+      scope: grantsOnlyReadScope
+        ? EVAL_MCP_READ_SCOPE
+        : (authorizationGrant.scope ?? EVAL_MCP_READ_SCOPE),
     };
     authorizationGrant = undefined;
 

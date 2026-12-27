@@ -2,6 +2,7 @@ import type { BaseContext } from "@/base-context";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Client } from "@modelcontextprotocol/sdk/client";
 import {
+  extractWWWAuthenticateParams,
   UnauthorizedError,
   type OAuthClientProvider,
 } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -55,11 +56,13 @@ function getMcpNetworkAttributes(url: URL): Record<string, string | number> {
 
 export class McpAuthorizationRequiredError extends Error {
   readonly provider: string;
+  readonly insufficientScope: boolean;
 
-  constructor(provider: string, message: string) {
+  constructor(provider: string, message: string, insufficientScope = false) {
     super(message);
     this.name = "McpAuthorizationRequiredError";
     this.provider = provider;
+    this.insufficientScope = insufficientScope;
   }
 }
 
@@ -74,6 +77,18 @@ export interface PluginMcpClientOptions {
   fetch?: typeof fetch;
 }
 
+interface ErrorResponseFacts {
+  status?: number;
+  insufficientScope?: boolean;
+}
+
+function isInsufficientScope(response: Response): boolean {
+  return (
+    response.status === 403 &&
+    extractWWWAuthenticateParams(response).error === "insufficient_scope"
+  );
+}
+
 function isMissingSessionError(error: unknown): boolean {
   return (
     error instanceof StreamableHTTPError &&
@@ -85,9 +100,8 @@ export class PluginMcpClient {
   private client?: Client | undefined;
   private clientPromise?: Promise<Client> | undefined;
   private lastAttemptedTransportSessionId?: string | undefined;
-  private readonly providerStatusStore = new AsyncLocalStorage<{
-    status?: number;
-  }>();
+  private readonly errorResponseStore =
+    new AsyncLocalStorage<ErrorResponseFacts>();
   private transport?: StreamableHTTPClientTransport | undefined;
   private listedTools?: ListedTool[] | undefined;
   private readonly resourceHost?: string | undefined;
@@ -249,12 +263,16 @@ export class PluginMcpClient {
       : this.options.fetch;
     const transport = new StreamableHTTPClientTransport(new URL(mcp.url), {
       ...(headers ? { requestInit: { headers } } : undefined),
-      fetch: fetchWithBoundedOAuthErrorBodies(providerFetch, (status) => {
-        const store = this.providerStatusStore.getStore();
-        if (store) {
-          store.status = status;
-        }
-      }),
+      fetch: fetchWithBoundedOAuthErrorBodies(
+        providerFetch,
+        (status, response) => {
+          const store = this.errorResponseStore.getStore();
+          if (store) {
+            store.status = status;
+            store.insufficientScope ||= isInsufficientScope(response);
+          }
+        },
+      ),
       ...(this.options.authProvider
         ? { authProvider: this.options.authProvider }
         : undefined),
@@ -282,8 +300,8 @@ export class PluginMcpClient {
     operation: () => Promise<T>,
     phase: McpProviderErrorPhase,
   ): Promise<T> {
-    const store: { status?: number } = {};
-    return await this.providerStatusStore.run(store, async () => {
+    const store: ErrorResponseFacts = {};
+    return await this.errorResponseStore.run(store, async () => {
       try {
         return await operation();
       } catch (error) {
@@ -294,6 +312,7 @@ export class PluginMcpClient {
           throw new McpAuthorizationRequiredError(
             this.plugin.manifest.name,
             `MCP authorization required for plugin "${this.plugin.manifest.name}"`,
+            store.insufficientScope,
           );
         }
         throw toMcpProviderError(error, {

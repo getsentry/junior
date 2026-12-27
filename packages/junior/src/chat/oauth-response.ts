@@ -117,7 +117,7 @@ export async function readBoundedOAuthErrorBody(
 
 export function fetchWithBoundedOAuthErrorBodies(
   fetchFn: typeof fetch = globalThis.fetch,
-  onErrorResponseStatus?: (status: number) => void,
+  onErrorResponse?: (status: number, response: Response) => void,
 ): typeof fetch {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const response = await fetchFn(input, init);
@@ -125,7 +125,7 @@ export function fetchWithBoundedOAuthErrorBodies(
       return response;
     }
 
-    onErrorResponseStatus?.(response.status);
+    onErrorResponse?.(response.status, response);
     if (!response.body) {
       return response;
     }
