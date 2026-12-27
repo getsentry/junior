@@ -1,16 +1,15 @@
-import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stopThreadTree } from "@/threads/actions/session-stop";
 import { buildSlackInboundMessage } from "@/chat/ingress/slack-inbound-message";
 import type { InboundMessage } from "@/turn-inputs/inbound-message";
 import { ThreadImpl as SlackThreadImpl } from "chat";
 import { createSlackAdapterFixture } from "../fixtures/thread-work";
+import { MCP_AUTH_SESSION_TTL_MS } from "@/chat/mcp/auth-store";
 import { getWebAuthorization } from "@/threads/web-authorization";
 import { authorizationCompletedText } from "@/threads/pi-messages";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { clearWait } from "@/core/turn/wait";
 import { publishWake } from "@/core/turn/wake";
-import { juniorTurns } from "@/db/schema";
 import { appendSlackMessage } from "@/chat/ingress/slack-append";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
@@ -342,11 +341,7 @@ describe("the sign-in gate of a core Turn", () => {
     await setModelReplies([bashCallReply(), bashCallReply("call-2")]);
     const older = await sendFromWeb("List my issues.");
     await harness.runUntilIdle();
-    await harness.engineCtx.executor
-      .db()
-      .update(juniorTurns)
-      .set({ waitUntil: sql`now() - make_interval(mins => 1)` })
-      .where(eq(juniorTurns.id, older.turnId));
+    await harness.advanceTime(MCP_AUTH_SESSION_TTL_MS / 1000 + 60);
     await publishWake(harness.engineCtx, harness.threadId);
     await harness.runUntilIdle();
     await expect(harness.turn(older.turnId)).resolves.toMatchObject({

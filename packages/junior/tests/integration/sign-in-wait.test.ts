@@ -93,7 +93,7 @@ describe("Sign-in waits", { timeout: 60_000 }, () => {
     vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
   });
 
-  describe("turn-lifecycle:sign-in-wait-never-expires", () => {
+  describe("turn-lifecycle:sign-in-wait-deadline", () => {
     type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
     const status = async (fixture: Fixture) => {
       const id = encodeURIComponent(fixture.threadId(THREAD_TS));
@@ -103,8 +103,13 @@ describe("Sign-in waits", { timeout: 60_000 }, () => {
       );
       return ((await response.json()) as { status: unknown }).status;
     };
+    const passTime = async (fixture: Fixture, ms: number) => {
+      await fixture.advanceTime(ms / 1000);
+      await fixture.heartbeat();
+      await fixture.drain();
+    };
 
-    it("keeps waiting for an MCP sign-in after its link expires", async () => {
+    it("waits for an MCP sign-in while its link works, then ends", async () => {
       const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
       fixture.model.reply(
         batch([
@@ -119,14 +124,14 @@ describe("Sign-in waits", { timeout: 60_000 }, () => {
       await fixture.drain();
       expect(await status(fixture)).toBe("needs_input");
 
-      await fixture.advanceTime(MCP_AUTH_SESSION_TTL_MS / 1000 + 60);
-      await fixture.heartbeat();
-      await fixture.drain();
-
+      await passTime(fixture, MCP_AUTH_SESSION_TTL_MS - 60_000);
       expect(await status(fixture)).toBe("needs_input");
+
+      await passTime(fixture, 120_000);
+      expect(await status(fixture)).toBe("idle");
     });
 
-    it("keeps waiting for a plugin sign-in after its link expires", async () => {
+    it("keeps waiting for a plugin sign-in after its link expires, then ends", async () => {
       vi.stubEnv("EVAL_OAUTH_CLIENT_ID", "eval-oauth-client");
       vi.stubEnv("EVAL_OAUTH_CLIENT_SECRET", "eval-oauth-secret");
       const fixture = await createEngineFixture({ plugins: [evalOAuthPlugin] });
@@ -135,11 +140,11 @@ describe("Sign-in waits", { timeout: 60_000 }, () => {
       await fixture.drain();
       expect(await status(fixture)).toBe("needs_input");
 
-      await fixture.advanceTime(OAUTH_STATE_TTL_MS / 1000 + 60);
-      await fixture.heartbeat();
-      await fixture.drain();
-
+      await passTime(fixture, OAUTH_STATE_TTL_MS + 60_000);
       expect(await status(fixture)).toBe("needs_input");
+
+      await passTime(fixture, MCP_AUTH_SESSION_TTL_MS);
+      expect(await status(fixture)).toBe("idle");
     });
   });
 
