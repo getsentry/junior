@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
 import {
   prepareWorkspaceRepositories,
-  workspaceSetupCommand,
   workspaceSetupFailureDetail,
   workspaceSnapshotSetupCommand,
 } from "@/chat/sandbox/prepare-workspace";
@@ -101,18 +100,5 @@ describe("Workspace snapshot setup command", () => {
     expect(command.args.join("\n")).toContain(
       "/tmp/junior-snapshot-build-build-one/exit",
     );
-  });
-
-  it("gives regular Workspace setup commands more Node heap", () => {
-    const command = workspaceSetupCommand({
-      id: "workspace-one",
-      name: "one",
-      setupScript: "printf ready",
-      vcpus: null,
-      repos: [],
-      snapshot: null,
-    });
-
-    expect(command.env["NODE_OPTIONS"]).toBe("--max-old-space-size=4096");
   });
 });

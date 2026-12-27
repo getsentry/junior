@@ -69,15 +69,6 @@ function workspaceSetupEnv(): Record<string, string> {
   };
 }
 
-export function workspaceSetupCommand(workspace: Workspace) {
-  return {
-    cmd: "bash",
-    args: ["-euo", "pipefail", "-c", workspace.setupScript],
-    cwd: SANDBOX_WORKSPACE_ROOT,
-    env: workspaceSetupEnv(),
-  };
-}
-
 export function workspaceSnapshotSetupCommand(
   workspace: Workspace,
   buildId: string,

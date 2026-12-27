@@ -5,7 +5,6 @@ export interface SkillMetadata {
   description: string;
   skillPath: string;
   pluginProvider?: string | undefined;
-  allowedTools?: string[] | undefined;
   tools?: string[] | undefined;
   mcpGateway?: boolean | undefined;
   exposure?: SkillExposure | undefined;

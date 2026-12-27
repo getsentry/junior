@@ -115,16 +115,6 @@ function isThreadMessage(
   return message.parts.length > 0;
 }
 
-export type ToolCallSummaryItem = {
-  count: number;
-  name: string;
-};
-
-export type ToolCallSummary = {
-  items: ToolCallSummaryItem[];
-  total: number;
-};
-
 export type MessageSummaryItem = {
   author: string;
   bytes: number;

@@ -25,7 +25,6 @@ export interface ParsedSkillFile {
   metadata?: Record<string, unknown>;
   compatibility?: string;
   license?: string;
-  allowedTools?: string[];
   tools?: string[];
   mcpGateway?: boolean;
   exposure?: SkillExposure;
@@ -193,7 +192,6 @@ export function parseSkillFile(
     };
   }
 
-  const allowedTools = parseTokenList(result.data["allowed-tools"]);
   const listedTools = result.data.metadata?.["tools"];
   if (listedTools !== undefined && typeof listedTools !== "string") {
     return {
@@ -247,7 +245,6 @@ export function parseSkillFile(
       ...(result.data.license !== undefined
         ? { license: result.data.license }
         : undefined),
-      ...(allowedTools ? { allowedTools } : undefined),
       ...(tools ? { tools } : undefined),
       ...(mcpGateway ? { mcpGateway } : undefined),
       ...(exposure ? { exposure } : undefined),
@@ -417,8 +414,7 @@ async function readSkillDirectory(
       return null;
     }
 
-    const { name, description, allowedTools, tools, mcpGateway, exposure } =
-      parsed.skill;
+    const { name, description, tools, mcpGateway, exposure } = parsed.skill;
     const disableModelInvocation =
       parsed.skill.disableModelInvocation === true ||
       (await openAiImplicitInvocationDisabled(skillDir));
@@ -430,7 +426,6 @@ async function readSkillDirectory(
       description,
       skillPath: skillDir,
       ...(plugin ? { pluginProvider: plugin.manifest.name } : undefined),
-      ...(allowedTools ? { allowedTools } : undefined),
       ...(tools ? { tools } : undefined),
       ...(mcpGateway ? { mcpGateway } : undefined),
       ...(exposure ? { exposure } : undefined),
@@ -539,9 +534,6 @@ export async function loadSkillsByName(
       description: parsed.skill.description,
       skillPath: meta.skillPath,
       ...(plugin ? { pluginProvider: plugin.manifest.name } : undefined),
-      ...(parsed.skill.allowedTools
-        ? { allowedTools: parsed.skill.allowedTools }
-        : undefined),
       ...(parsed.skill.disableModelInvocation || meta.disableModelInvocation
         ? { disableModelInvocation: true }
         : undefined),
