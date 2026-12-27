@@ -105,6 +105,7 @@ export function waitForSettingsReads(page: Page) {
       "/api/user-customization",
       "/api/personal-tokens",
       "/api/connections",
+      "/api/sign-in-requests",
     ].map((path) =>
       page.waitForResponse(
         (response) => new URL(response.url()).pathname === path,
@@ -437,6 +438,9 @@ export async function mockDashboardApis(
         versions: [],
       },
     });
+  });
+  await page.route("**/api/sign-in-requests", async (route) => {
+    await route.fulfill({ json: { signInRequests: [] } });
   });
   await page.route("**/api/user-pages", async (route) => {
     await route.fulfill({

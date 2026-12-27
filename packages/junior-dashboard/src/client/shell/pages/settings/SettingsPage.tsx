@@ -49,6 +49,7 @@ import { McpSettings } from "../../../pages/settings/McpSettings";
 import { PersonalTokensSettings } from "../../../pages/settings/PersonalTokensSettings";
 import { SettingFrame } from "../../../pages/settings/SettingFrame";
 import { TranscriptScrollerSetting } from "../../../pages/settings/TranscriptScrollerSetting";
+import { WaitingSignInsSettings } from "../../../pages/settings/WaitingSignInsSettings";
 import { SettingsPageLayout, SettingsSection } from "./SettingsPageLayout";
 import { getDashboardAgentName } from "../../../agentName";
 
@@ -66,6 +67,7 @@ export function SettingsPage({ identity }: SettingsPageProps) {
       <GeneralSettings identity={identity} />
       <InterfaceSettings />
       <PersonalTokensSettings />
+      <WaitingSignInsSettings />
       <ConnectionsSettings />
       <McpSettings />
     </SettingsPageLayout>
