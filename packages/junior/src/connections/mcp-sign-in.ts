@@ -56,20 +56,30 @@ export async function startMcpSignIn(
   } finally {
     await client.close();
   }
-  const session = await getMcpAuthSession(app, authProvider.authSessionId);
-  if (!session?.authorizationUrl) {
-    throw new Error(`${provider} did not return an authorization URL`);
-  }
   return {
     ok: true,
-    authorizationUrl: await createOAuthGatewayLink(app, {
-      authorizationUrl: session.authorizationUrl,
-      credentialUserId: userId,
-      expiresInMs: MCP_AUTH_SESSION_TTL_MS,
-      provider,
-      state: session.authSessionId,
-    }),
+    authorizationUrl: await createMcpSignInLink(
+      app,
+      authProvider.authSessionId,
+    ),
   };
+}
+
+export async function createMcpSignInLink(
+  app: Pick<BaseContext, "config" | "state">,
+  authSessionId: string,
+): Promise<string> {
+  const session = await getMcpAuthSession(app, authSessionId);
+  if (!session?.authorizationUrl) {
+    throw new Error("The MCP server did not return an authorization URL");
+  }
+  return await createOAuthGatewayLink(app, {
+    authorizationUrl: session.authorizationUrl,
+    credentialUserId: session.userId,
+    expiresInMs: MCP_AUTH_SESSION_TTL_MS,
+    provider: session.provider,
+    state: authSessionId,
+  });
 }
 
 export async function finishMcpSignIn(
