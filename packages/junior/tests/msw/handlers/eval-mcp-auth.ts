@@ -35,11 +35,14 @@ interface ProviderGrant {
   scope: string;
 }
 
+type CodeExchangeError = "invalid_client" | "invalid_grant";
+
 let authorizationGrant: AuthorizationGrant | undefined;
 let clientRegistered = false;
 let grant: ProviderGrant | undefined;
 let issuedTokens = 0;
 let issuesRefreshTokens = true;
+let codeExchangeError: CodeExchangeError | undefined;
 let requiresWriteScope = false;
 let metadataDocumentClientId: string | undefined;
 let releasePushCalls = 0;
@@ -55,6 +58,10 @@ export function expireEvalMcpAccessToken(): void {
 
 export function requireEvalMcpWriteScope(): void {
   requiresWriteScope = true;
+}
+
+export function failEvalMcpCodeExchange(error: CodeExchangeError): void {
+  codeExchangeError = error;
 }
 
 export function issueNoEvalMcpRefreshTokens(): void {
@@ -139,6 +146,7 @@ export function resetEvalMcpAuthMockState(): void {
   grant = undefined;
   issuedTokens = 0;
   issuesRefreshTokens = true;
+  codeExchangeError = undefined;
   requiresWriteScope = false;
   metadataDocumentClientId = undefined;
   releasePushCalls = 0;
@@ -785,6 +793,13 @@ export const evalMcpAuthHandlers = [
         refresh_token: grant.refreshToken,
         scope: grant.scope,
       });
+    }
+    if (codeExchangeError) {
+      const error = codeExchangeError;
+      codeExchangeError = undefined;
+      authorizationGrant = undefined;
+      if (error === "invalid_client") clientRegistered = false;
+      return HttpResponse.json({ error }, { status: 400 });
     }
     const code = params.get("code");
     const verifier = params.get("code_verifier");

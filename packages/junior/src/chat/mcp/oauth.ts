@@ -140,6 +140,16 @@ export async function finalizeMcpAuthorization(
     guardedMutation,
     mcp.oauthClient,
   );
+  const invalidate = authProvider.invalidateCredentials.bind(authProvider);
+  authProvider.invalidateCredentials = async (scope) => {
+    if (scope === "tokens") return;
+    if (scope !== "all") {
+      await invalidate(scope);
+      return;
+    }
+    await invalidate("client");
+    await invalidate("discovery");
+  };
   const headers = mcp.headers
     ? resolvePluginHeaderEnvRefs(app, provider, mcp.headers, "MCP header")
     : undefined;
