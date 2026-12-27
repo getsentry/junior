@@ -10,6 +10,7 @@ process.env["JUNIOR_BASE_URL"] = evalContext.baseUrl;
 process.env["JUNIOR_STATE_ADAPTER"] = "redis";
 process.env["JUNIOR_STATE_KEY_PREFIX"] = evalContext.stateKeyPrefix;
 process.env["REDIS_URL"] = evalContext.redisUrl;
+process.env["VERCEL_SANDBOX_KEEPALIVE_MS"] = "120000";
 
 beforeEach(async () => {
   const response = await fetch(evalContext.controlUrl, {
