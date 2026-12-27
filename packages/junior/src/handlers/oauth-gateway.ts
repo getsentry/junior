@@ -14,7 +14,7 @@ import {
 import { parseSlackUserId } from "@/chat/slack-format/ids";
 import { juniorIdentities } from "@/db/schema";
 import { htmlCallbackResponse } from "@/callback-page";
-import { webActorUserIds } from "@/chat/credentials/legacy-web-actor-id";
+import { credentialUserIds } from "@/chat/credentials/owner";
 
 function page(
   botName: string,
@@ -32,14 +32,7 @@ async function belongsToSomeoneElse(
   signedInUser: User,
   credentialUserId: string,
 ): Promise<boolean> {
-  const ownsCredentials =
-    webActorUserIds(signedInUser).includes(credentialUserId) ||
-    signedInUser.identities.some(
-      (identity) =>
-        identity.provider === "slack" &&
-        identity.providerSubjectId === credentialUserId,
-    );
-  if (ownsCredentials) return false;
+  if (credentialUserIds(signedInUser).includes(credentialUserId)) return false;
   const slackUserId = parseSlackUserId(credentialUserId);
   if (!slackUserId) return true;
   const rows = await app.sql
