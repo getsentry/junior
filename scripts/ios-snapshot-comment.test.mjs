@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
+  findIosSnapshotBase,
   findIosSnapshotBaseline,
   syncIosSnapshotComment,
 } from "./ios-snapshot-comment.mjs";
@@ -11,6 +12,7 @@ import {
 const context = {
   repo: { owner: "getsentry", repo: "junior" },
   runId: 7,
+  sha: "merge-sha",
   payload: { pull_request: { number: 12, head: { sha: "head-sha" } } },
 };
 const changed = {
@@ -38,7 +40,7 @@ const ownComment = {
   body: "<!-- ios-snapshots -->\nold",
 };
 
-function fakeGithub({ comments = [], runs = [] } = {}) {
+function fakeGithub({ comments = [], runs = {} } = {}) {
   const calls = [];
   const record =
     (name, data = {}) =>
@@ -53,9 +55,15 @@ function fakeGithub({ comments = [], runs = [] } = {}) {
     paginate: async () => comments,
     rest: {
       actions: {
-        listWorkflowRuns: record("listWorkflowRuns", { workflow_runs: runs }),
+        listWorkflowRuns: async ({ head_sha }) => ({
+          data: { workflow_runs: runs[head_sha] ?? [] },
+        }),
+      },
+      repos: {
+        listCommits: record("listCommits", [{ sha: "last-ios-sha" }]),
       },
       git: {
+        getCommit: record("getCommit", { parents: [{ sha: "main-sha" }] }),
         createBlob: record("createBlob", { sha: "blob-sha" }),
         createTree: record("createTree", { sha: "tree-sha" }),
         createCommit: record("createCommit", { sha: "commit-sha" }),
@@ -154,30 +162,64 @@ test("deletes its comment when the difference is gone", async (t) => {
   ]);
 });
 
-test("gives the run that rendered the base commit, or none", async () => {
-  const outputs = {};
-  const notices = [];
-  const core = {
-    setOutput: (name, value) => {
-      outputs[name] = value;
+async function findBase(ref, runs) {
+  const github = fakeGithub({ runs });
+  const base = { ref, sha: "base-head-sha", repo: { default_branch: "main" } };
+  let sha;
+  await findIosSnapshotBase({
+    github,
+    context: { ...context, payload: { pull_request: { base } } },
+    core: {
+      setOutput: (_name, value) => {
+        sha = value;
+      },
     },
-    notice: (text) => notices.push(text),
+  });
+  return { sha, from: github.named("listCommits")[0]?.sha };
+}
+
+test("compares with the last iOS commit of the main that it merged", async () => {
+  assert.deepEqual(await findBase("main", {}), {
+    sha: "last-ios-sha",
+    from: "main-sha",
+  });
+});
+
+test("compares a stacked pull request with the head below it", async () => {
+  const running = { "base-head-sha": [{ id: 1, conclusion: null }] };
+  assert.equal((await findBase("feature", running)).sha, "base-head-sha");
+
+  const failed = { "base-head-sha": [{ id: 1, conclusion: "failure" }] };
+  assert.deepEqual(await findBase("feature", failed), {
+    sha: "last-ios-sha",
+    from: "base-head-sha",
+  });
+});
+
+test("gives the finished run that rendered the base commit, or none", async () => {
+  const find = async (runs) => {
+    const outputs = {};
+    const notices = [];
+    await findIosSnapshotBaseline({
+      github: fakeGithub({ runs: { "base-sha": runs } }),
+      context,
+      core: {
+        setOutput: (name, value) => {
+          outputs[name] = value;
+        },
+        notice: (text) => notices.push(text),
+      },
+      sha: "base-sha",
+    });
+    return { outputs, notices: notices.length };
   };
 
-  await findIosSnapshotBaseline({
-    github: fakeGithub(),
-    context,
-    core,
-    sha: "base-sha",
+  assert.deepEqual(await find([{ id: 98, conclusion: null }]), {
+    outputs: {},
+    notices: 1,
   });
-  assert.deepEqual(outputs, {});
-  assert.equal(notices.length, 1);
-
-  await findIosSnapshotBaseline({
-    github: fakeGithub({ runs: [{ id: 99 }] }),
-    context,
-    core,
-    sha: "base-sha",
+  assert.deepEqual(await find([{ id: 99, conclusion: "success" }]), {
+    outputs: { "run-id": "99" },
+    notices: 0,
   });
-  assert.deepEqual(outputs, { "run-id": "99" });
 });
