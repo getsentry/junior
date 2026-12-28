@@ -2,5 +2,5 @@
 brew "xcodegen"
 brew "xcbeautify"
 brew "jq"
-# The beta lane uploads dSYMs with it.
+# The beta lane uploads dSYMs with it, and ios-snapshots.yml uploads snapshots.
 cask "sentry-cli"

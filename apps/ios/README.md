@@ -15,6 +15,7 @@ at `/api/oauth`.
 | `Modules/`              | Static libraries the app links. `JuniorState` has the app and window state; `JuniorComponents` has shared views and `Theme/`, which mirrors the dashboard tokens; `JuniorInbox`, `JuniorThreads`, `JuniorAutomations`, and `JuniorSettings` each hold one area. `Modules/README.md` tells how CI builds each one once and links the app to it. |
 | `JuniorStickers`, `JuniorShare`, `JuniorWidgets`, `JuniorNotifications` | The extensions that the app embeds: the Messages sticker pack, which has no code, the share sheet's Junior, the Inbox widgets, the Live Activity of a Thread's work, and the notification service that adds answer buttons to questions. |
 | `JuniorUITests`         | Screenshots of the main screens against the mock server.                                                       |
+| `JuniorSnapshotTests`   | Renders each SwiftUI `#Preview` to a PNG with `scripts/sim.sh snapshots <out-dir>`. Needs no mock server.      |
 | `project.yml`           | The XcodeGen project. `Junior.xcodeproj` is generated and not committed.                                       |
 | `Config/`               | Build settings, one xcconfig for the project and one for each target. `Signing.xcconfig` has the signing settings. |
 | `fastlane/`             | The TestFlight betas and the External Testers promotion. `TestFlight.md` tells how they and their notes work. |

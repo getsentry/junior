@@ -328,6 +328,19 @@ public final class Dictation {
   }
 }
 
+#if DEBUG
+  extension Dictation {
+    /// Dictation that heard these words, for previews. It uses no microphone.
+    public static func listening(settled: String, guess: String) -> Dictation {
+      let dictation = Dictation()
+      dictation.phase = .listening
+      dictation.heardSettled = settled
+      dictation.tentative = guess
+      return dictation
+    }
+  }
+#endif
+
 /// The best transcriber for the person's language on this device.
 /// `SpeechTranscriber` needs newer hardware; `DictationTranscriber` is the
 /// system dictation model.

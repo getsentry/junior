@@ -159,3 +159,20 @@ private struct CopyIconButton: View {
     .foregroundStyle(Tokens.textMuted)
   }
 }
+
+#if DEBUG
+  @MainActor private func transcript(_ scheme: ColorScheme) -> some View {
+    let app = AppModel.preview
+    return VStack(alignment: .leading, spacing: 0) {
+      ForEach(MCPMessage.previews) { MessageRow(threadId: "preview", message: $0, answer: { _, _ in true }) }
+    }
+    .padding(16)
+    .background(Tokens.bg)
+    .environment(app)
+    .environment(WindowModel(app: app))
+    .preferredColorScheme(scheme)
+  }
+
+  #Preview("Messages", traits: .sizeThatFitsLayout) { transcript(.dark) }
+  #Preview("Messages, light", traits: .sizeThatFitsLayout) { transcript(.light) }
+#endif
