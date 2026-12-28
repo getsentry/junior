@@ -3,7 +3,7 @@ import * as z from "zod";
 import { MISSING_ANSWER_REMINDER } from "@/chat/turn-answer";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
 import { useAppContext } from "../fixtures/app-context";
-import { heldReply, messageTexts } from "../fixtures/ai-gateway";
+import { heldReply, messageTexts, SMALL_MODEL } from "../fixtures/ai-gateway";
 import { executeTool, toolResults } from "../fixtures/agent-teams";
 import { createEngineFixture } from "../fixtures/engine";
 import { slackApiOutbox } from "../fixtures/slack-api-outbox";
@@ -75,6 +75,36 @@ async function runReplies(fixture: Fixture, automationId: string) {
 }
 
 describe("Automation runs", { timeout: 60_000 }, () => {
+  it("uses the model of the Automation for the run and its child agents", async () => {
+    const fixture = await createEngineFixture();
+    fixture.model.reply(
+      {
+        text: "",
+        toolCalls: [
+          { name: "startAgent", arguments: { task: "Count the issues." } },
+        ],
+      },
+      "Waiting.",
+      "Two issues.",
+      ...Array.from({ length: 3 }, () => NO_REPLY),
+    );
+
+    await fixture.scheduledRunDue("Post the weekly digest.", {
+      modelId: SMALL_MODEL,
+    });
+    await fixture.drain();
+
+    const prompts = fixture.model.agentPrompts();
+    expect(
+      prompts.some((prompt) =>
+        messageTexts(prompt).some((text) => text.includes("Count the issues.")),
+      ),
+    ).toBe(true);
+    expect(new Set(prompts.map((prompt) => prompt.model))).toEqual(
+      new Set([SMALL_MODEL]),
+    );
+  });
+
   describe("product-features:auto-run-reply-completes", () => {
     it("completes a run that answers with `reply`, with its post as the result", async () => {
       const fixture = await createEngineFixture();

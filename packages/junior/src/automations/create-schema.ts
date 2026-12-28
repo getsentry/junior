@@ -3,6 +3,7 @@ import { scheduleIntentSchema } from "@/automations/schedules/schedule-intent";
 import { taskOutcomeInputSchema } from "@/chat/task-outcomes-schema";
 import { automationTitleSchema, eventTriggerInputSchema } from "./edit-schema";
 import { automationTaskSchema } from "@/db/automation-task";
+import { automationModelIdSchema } from "./model-ids";
 
 export const automationCreateSchema = z
   .object({
@@ -39,6 +40,9 @@ export const automationCreateSchema = z
       .describe(
         "system, the default, uses the agent's own access. creator lets runs use your connected accounts.",
       ),
+    modelId: automationModelIdSchema
+      .optional()
+      .describe("Model that does the work. Omit to use the default model."),
     outcomes: z
       .array(taskOutcomeInputSchema)
       .max(5)

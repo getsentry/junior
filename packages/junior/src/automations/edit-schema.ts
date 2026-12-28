@@ -10,6 +10,7 @@ import {
   taskOutcomeSchema,
 } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { automationModelIdSchema } from "@/automations/model-ids";
 import { taskOutcomeInputSchema } from "@/chat/task-outcomes-schema";
 import {
   automationTaskSchema,
@@ -47,6 +48,12 @@ export const automationEditFieldsSchema = z.object({
     .optional()
     .describe(
       "creator lets runs use the creator's connected accounts; only the creator can turn it on. system uses the agent's own access. A change by someone else switches it to system.",
+    ),
+  modelId: automationModelIdSchema
+    .nullable()
+    .optional()
+    .describe(
+      "Model that does the work. null goes back to the default model. Omit to keep it.",
     ),
   outcomes: z
     .array(z.union([taskOutcomeInputSchema, retainedOutcomeSchema]))

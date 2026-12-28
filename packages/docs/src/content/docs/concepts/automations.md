@@ -81,6 +81,8 @@ Each event automation can start at most 10 runs in a rolling minute. Set `limits
 
 Each automation runs a written instruction or an installed skill. A skill automation can add a short context, such as a repo or who to tag. Choose the skill when one already does the work, so changes to the skill reach every automation that runs it.
 
+Each run uses the default model, `AI_MODEL`, unless you choose another one in the dashboard editor. A smaller model costs less and is often enough for a simple, repeated task. Child agents and later replies in the run's Thread use the same model.
+
 The destination and outcomes set where results go, not the instruction. A run ends with one result:
 
 | Result        | What happens                                                                                         |
@@ -98,7 +100,7 @@ So write what to post and when to post nothing, and leave out where to post. A r
 - A new automation uses Junior's credentials. It uses its creator's [connected account](/concepts/security-and-authority/credentials-and-oauth/#user-and-automation-access) only when the creator asks for that when they create or update it.
 - Only the creator can enable creator credential access or change a automation's destination.
 - Anyone in the workspace can find, edit, pause, resume, and delete an automation in a public channel, from the dashboard or from any Slack conversation. An automation in a private channel or DM can be managed only by its creator or from that Thread.
-- When someone other than the creator changes the instruction, schedule, or trigger, the automation switches to Junior's credentials. Someone other than the creator cannot resume or run an automation that uses the creator's connected account. They can switch it to Junior's credentials first.
+- When someone other than the creator changes the instruction, schedule, trigger, model, or outcomes, the automation switches to Junior's credentials. Someone other than the creator cannot resume or run an automation that uses the creator's connected account. They can switch it to Junior's credentials first.
 - Event content is treated as data, not as a user instruction.
 - Action review still applies when required.
 

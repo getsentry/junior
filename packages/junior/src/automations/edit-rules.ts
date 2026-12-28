@@ -107,14 +107,20 @@ export async function editAutomationFields(
   }
   const task = input.task ?? current.task;
   await requireAutomationSkill(app, task, current.task);
+  const modelId =
+    input.modelId === undefined
+      ? current.modelId
+      : (input.modelId ?? undefined);
   const changesOutcomes = !isDeepStrictEqual(outcomes, current.outcomes);
   return {
     title: input.title ?? current.title,
     task,
     credentialMode:
-      (changesExecution || changesOutcomes) && !isCreator
+      (changesExecution || changesOutcomes || modelId !== current.modelId) &&
+      !isCreator
         ? ("system" as const)
         : (input.credentialMode ?? current.credentialMode),
+    modelId,
     outcomes,
   };
 }

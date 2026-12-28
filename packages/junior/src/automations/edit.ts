@@ -40,6 +40,7 @@ import {
 import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import { createAutomation, requireAutomationCreator } from "./create";
 import type { Viewer } from "@/operations/viewer";
+import { automationModelIdSchema } from "./model-ids";
 import { automationRevision, requireAutomationRevision } from "./revision";
 import {
   resolveViewerTaskCandidate,
@@ -104,6 +105,7 @@ function editView(
     title: task.title ?? null,
     task: task.task,
     credentialMode: task.credentialMode,
+    modelId: task.modelId ?? null,
     outcomes: task.outcomes,
     destination: task.destination,
     createdBy: task.createdBy,
@@ -170,6 +172,7 @@ export async function createViewerAutomation(
             ),
           },
     credentialMode: input.credentialMode ?? "system",
+    modelId: input.modelId,
     outcomes: input.outcomes,
     title: input.title,
     titleCost: { owner: "none" },
@@ -286,6 +289,20 @@ function scheduleIntent(
   };
 }
 
+function restorableModelId(
+  modelId: string | undefined,
+): AutomationEditFields["modelId"] {
+  if (modelId === undefined) return null;
+  const offered = automationModelIdSchema.safeParse(modelId);
+  if (!offered.success) {
+    throw new AutomationEditError(
+      `This version uses ${modelId}, which is no longer offered. Choose a model in the editor.`,
+      "modelId",
+    );
+  }
+  return offered.data;
+}
+
 async function restorableOutcomes(
   app: SlackWorkspaceContext,
   current: TaskCandidate,
@@ -349,6 +366,8 @@ export async function activateViewerAutomationVersion(
     fields.task = definition.task;
   if (definition.credentialMode !== current.task.credentialMode)
     fields.credentialMode = definition.credentialMode;
+  if (definition.modelId !== current.task.modelId)
+    fields.modelId = restorableModelId(definition.modelId);
   if (!sameDefinitionValue(definition.outcomes, current.task.outcomes))
     fields.outcomes = await restorableOutcomes(
       app,

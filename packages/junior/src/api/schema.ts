@@ -441,6 +441,7 @@ export type {
 } from "../workspaces/schema/workspace";
 export {
   automationEventCatalogSchema,
+  automationModelsSchema,
   automationScheduleIntentSchema,
   automationSchedulePreviewSchema,
   automationEditSchema,
@@ -476,6 +477,7 @@ export type {
   AutomationListPage,
   AutomationListItem,
   AutomationListQuery,
+  AutomationModels,
   AutomationRun,
   AutomationRunList,
   AutomationRunWindows,

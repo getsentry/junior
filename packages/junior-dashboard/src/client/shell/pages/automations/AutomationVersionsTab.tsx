@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   automationEditSchema,
+  type AutomationModels,
   type AutomationSummary,
   type AutomationTask,
   type AutomationVersionList,
@@ -31,6 +32,10 @@ import { DisplayText } from "../../../display-text/DisplayText";
 import { DashboardApiError, fetchDashboardJson, post } from "../../../http";
 import { cn } from "../../../styles";
 import { formatAutomationRunTime } from "../../../pages/automations/automationFormat";
+import {
+  automationModelName,
+  useAutomationModels,
+} from "../../../pages/automations/automationModels";
 import { automationOutcomeLabel } from "../../../pages/automations/automationOutcomes";
 import { TriggerFilters } from "../../../pages/automations/TriggerFilters";
 import { refreshChangedAutomation } from "../../../inbox/inboxQueries";
@@ -299,6 +304,7 @@ const VERSION_FIELDS = [
   { key: "skill", label: "Skill" },
   { key: "instruction", label: "What to do" },
   { key: "when", label: "When to run" },
+  { key: "modelId", label: "Model" },
   { key: "destination", label: "Destination" },
   { key: "outcomes", label: "Where results go" },
   { key: "credentialMode", label: "Credentials" },
@@ -312,6 +318,7 @@ function VersionCompare(props: {
   version: ListedAutomationVersion;
 }) {
   const { automation, previous, version } = props;
+  const models = useAutomationModels();
   const changed = previous ? changedFields(previous, version) : [];
   return (
     <dl className="m-0 divide-y divide-dashboard-border-subtle">
@@ -344,15 +351,15 @@ function VersionCompare(props: {
                 <div className="grid gap-2">
                   <div className="text-dashboard-text-muted line-through decoration-dashboard-text-muted/50">
                     <span className="sr-only">Before: </span>
-                    {fieldValue(key, automation, previous)}
+                    {fieldValue(key, automation, previous, models)}
                   </div>
                   <div>
                     <span className="sr-only">After: </span>
-                    {fieldValue(key, automation, version)}
+                    {fieldValue(key, automation, version, models)}
                   </div>
                 </div>
               ) : (
-                fieldValue(key, automation, version)
+                fieldValue(key, automation, version, models)
               )}
             </dd>
           </div>
@@ -366,6 +373,7 @@ function fieldValue(
   key: VersionField,
   automation: AutomationSummary,
   version: ListedAutomationVersion,
+  models: AutomationModels | undefined,
 ): ReactNode {
   const { definition } = version;
   const task = taskValues(definition.task);
@@ -397,6 +405,8 @@ function fieldValue(
           <TriggerFilters trigger={version.trigger} />
         </>
       );
+    case "modelId":
+      return automationModelName(models, definition.modelId);
     case "destination":
       return definition.destination.channelId ===
         automation.destination.channelId &&

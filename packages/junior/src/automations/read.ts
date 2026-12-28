@@ -297,6 +297,7 @@ function scheduledAutomationListItem(
     statusReason: task.statusReason,
     timezone: task.schedule.timezone,
     credentialMode: task.credentialMode,
+    modelId: task.modelId,
     outcomes: effectiveTaskOutcomes(task.outcomes, task.destination),
     title: taskDisplayTitle(
       task.title,
@@ -342,6 +343,7 @@ function eventAutomationListItem(
       : task.trigger.label,
     source: task.trigger.namespace,
     credentialMode: task.credentialMode,
+    modelId: task.modelId,
     outcomes: effectiveTaskOutcomes(task.outcomes, task.destination),
     title: taskDisplayTitle(
       task.title,

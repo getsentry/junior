@@ -4,6 +4,7 @@ import { createAutomationOperation } from "./operations/create-automation";
 import { deleteAutomationOperation } from "./operations/delete-automation";
 import { getAutomationEditOperation } from "./operations/get-automation-edit";
 import { getAutomationEventCatalogOperation } from "./operations/get-automation-event-catalog";
+import { getAutomationModelsOperation } from "./operations/get-automation-models";
 import { getAutomationOperation } from "./operations/get-automation";
 import { listAutomationExecutionsOperation } from "./operations/list-automation-executions";
 import { listAutomationRunsOperation } from "./operations/list-automation-runs";
@@ -19,6 +20,7 @@ export const automationOperations: readonly SignedInOperation[] = [
   searchAutomationsOperation,
   createAutomationOperation,
   getAutomationEventCatalogOperation,
+  getAutomationModelsOperation,
   listRecentAutomationRunsOperation,
   getAutomationOperation,
   getAutomationEditOperation,

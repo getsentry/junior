@@ -34,6 +34,10 @@ const agentVersionSchema = z
       .optional()
       .describe("Trigger of an event version"),
     credential_mode: z.enum(["system", "creator"]),
+    model: z
+      .string()
+      .optional()
+      .describe("Model of the version. Absent when it used the default model."),
     outcomes: z.array(
       z.object({
         action: z.string(),
@@ -97,6 +101,7 @@ export const listAutomationVersionsOperation = defineOperation({
                 }
               : { trigger: saved.trigger }),
             credential_mode,
+            model: definition.modelId,
             outcomes,
           };
         }),

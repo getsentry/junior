@@ -1,5 +1,6 @@
 import type { BaseContext } from "@/base-context";
 import type { BotConfig } from "@/chat/config";
+import { readTurnModelId } from "@/turn-records/turn-model";
 import {
   getCurrentThreadPrivacy,
   resolveThreadPrivacy,
@@ -94,17 +95,21 @@ export function stepTelemetry(
   >
 > & { endAgentRun: ReturnType<typeof wakeAgentRuns>["end"] } {
   const agentRuns = wakeAgentRuns(bot.name);
+  let modelId = bot.modelId;
   return {
     withStepContext: async (turn, run) => {
-      const [found, root, visibility, eventTypes] = await Promise.all([
-        findTurnRequester(deps, turn).catch(() => undefined),
-        findRootThreadId(deps.executor, turn.threadId).catch(() => undefined),
-        resolveRootVisibility(deps.executor, turn.threadId).then(
-          (resolved) => resolved.visibility,
-          () => "private" as const,
-        ),
-        findTurnEventTypes(deps.executor, turn.turnId).catch(() => []),
-      ]);
+      const [found, root, visibility, eventTypes, turnModelId] =
+        await Promise.all([
+          findTurnRequester(deps, turn).catch(() => undefined),
+          findRootThreadId(deps.executor, turn.threadId).catch(() => undefined),
+          resolveRootVisibility(deps.executor, turn.threadId).then(
+            (resolved) => resolved.visibility,
+            () => "private" as const,
+          ),
+          findTurnEventTypes(deps.executor, turn.turnId).catch(() => []),
+          readTurnModelId(deps, bot, turn.threadId).catch(() => bot.modelId),
+        ]);
+      modelId = turnModelId;
       const privacy = resolveThreadPrivacy({
         visibility:
           visibility ?? found?.requester.payload.slackChannel?.visibility,
@@ -116,7 +121,7 @@ export function stepTelemetry(
         ...requesterLogContext(found),
         ...turnTriggerLogContext(found?.requester.source?.kind, eventTypes),
         assistantUserName: bot.name,
-        modelId: bot.modelId,
+        modelId,
       };
       return runWithThreadPrivacy(privacy, () =>
         agentRuns.inAgentRun(
@@ -150,7 +155,7 @@ export function stepTelemetry(
       }
       return reportStepFailure(report, bot);
     },
-    reportStep: (facts) => reportStepFacts(facts, bot),
+    reportStep: (facts) => reportStepFacts(facts, { ...bot, modelId }),
     endAgentRun: agentRuns.end,
   };
 }

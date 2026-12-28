@@ -7,6 +7,7 @@ import { skillLabel } from "../../components/SkillLink";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/layout/Card";
 import { cn } from "../../styles";
+import { automationModelName, useAutomationModels } from "./automationModels";
 import { automationOutcomeLabel } from "./automationOutcomes";
 import {
   createAutomationDraft,
@@ -21,6 +22,7 @@ const CHANGE_LABELS: Record<keyof AutomationDraft, string> = {
   task: "Instruction",
   schedule: "Schedule",
   trigger: "Trigger",
+  modelId: "Model",
   outcomes: "Where results go",
   credentialMode: "Credentials",
 };
@@ -35,6 +37,7 @@ export function AutomationDraftChanges(props: {
   const keys = (Object.keys(CHANGE_LABELS) as (keyof AutomationDraft)[]).filter(
     (key) => props.changes[key] !== undefined,
   );
+  const models = useAutomationModels();
   const saved = savedValues(props.original);
   const task = props.changes.task ?? saved.task;
   const changeLabel = (key: keyof AutomationDraft) =>
@@ -42,7 +45,9 @@ export function AutomationDraftChanges(props: {
       ? taskChangeLabel(saved.task, props.changes.task)
       : CHANGE_LABELS[key];
   const label = (values: DraftChanges, key: keyof AutomationDraft) =>
-    draftValueLabel(values, key, props.summary, task.kind === "skill");
+    key === "modelId"
+      ? automationModelName(models, values.modelId)
+      : draftValueLabel(values, key, props.summary, task.kind === "skill");
   return (
     <aside
       aria-label="Your changes"
@@ -119,7 +124,7 @@ function taskLabel(task: AutomationTask): string {
 
 function draftValueLabel(
   draft: DraftChanges,
-  key: keyof AutomationDraft,
+  key: Exclude<keyof AutomationDraft, "modelId">,
   summary: AutomationSummary,
   skillMode: boolean,
 ): string {

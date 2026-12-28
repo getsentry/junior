@@ -22,6 +22,7 @@ import {
   REPLY_REFUSED_FAILURE_REASON,
   turnFailureLabels,
 } from "@/threads/turn-failure-labels";
+import { readTurnModelId } from "@/turn-records/turn-model";
 import { inputSource } from "@/turn-records/input-source";
 import type { HostEngineContext } from "@/turn-records/scheduling";
 
@@ -67,8 +68,14 @@ export async function recordFailureNotice(
   const failedReply = (await loadTurnStepFacts(engineCtx, turn.turnId)).find(
     (fact) => fact.kind === "failed_reply",
   );
-  const text = failureNoticeText(app, turn, eventId, failedReply?.text);
   const { executor } = engineCtx;
+  const text = failureNoticeText(
+    app,
+    turn,
+    await readTurnModelId({ executor }, bot, turn.threadId),
+    eventId,
+    failedReply?.text,
+  );
   const place = await findTurnPlace({ executor }, turn.turnId);
   const eventSeq = await writeFailureNotice(
     { executor, state: engineCtx.state },
@@ -91,6 +98,7 @@ export async function recordFailureNotice(
 function failureNoticeText(
   app: Pick<BaseContext, "config">,
   turn: TurnRecord,
+  modelId: string,
   eventId: string,
   failedText: string | undefined,
 ): string {
@@ -117,7 +125,7 @@ function failureNoticeText(
     kind &&
     buildProviderFailureResponse(
       app,
-      createProviderError(new Error(kind), { kind, modelId: bot.modelId }),
+      createProviderError(new Error(kind), { kind, modelId }),
       eventId,
     );
   if (kind && failedText) {

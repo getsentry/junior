@@ -108,6 +108,34 @@ test("edits an Automation in place, preserves list state, and protects the draft
   ]);
 });
 
+test("picks a cheaper model for future runs", async ({ page, dashboard }) => {
+  const state = await mockAutomationEditor(page, "scheduled");
+  await page.goto(`${dashboard.baseURL}/automations/scheduled-1/edit`);
+  const model = page.getByRole("combobox", { name: "Model", exact: true });
+  await expect(model.getByRole("option")).toHaveText([
+    "Claude Opus 5.6 (default)",
+    "Claude Sonnet 5.5",
+    "Claude Haiku 5.5",
+  ]);
+  await model.selectOption("Claude Haiku 5.5");
+  await expect(
+    page.getByText("From $0.10 input and $0.50 output per million tokens."),
+  ).toBeVisible();
+  const yourChanges = page.getByRole("complementary", { name: "Your changes" });
+  await expect(yourChanges).toContainText("Saved: Claude Opus 5.6 (default)");
+  await expect(yourChanges).toContainText("New: Claude Haiku 5.5");
+  await model.scrollIntoViewIfNeeded();
+  await screenshot(page, "automation-editor-model");
+  await saveChanges(page, "scheduled-1");
+  expect(state.writes).toEqual([
+    {
+      kind: "scheduled",
+      revision: "a".repeat(64),
+      modelId: "anthropic/claude-haiku-5.5",
+    },
+  ]);
+});
+
 test("runs a skill with optional context instead of an instruction", async ({
   page,
   dashboard,

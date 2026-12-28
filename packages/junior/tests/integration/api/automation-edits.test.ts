@@ -6,6 +6,7 @@ import {
   automationEditSchema,
   automationEventCatalogSchema,
   automationListSchema,
+  automationModelsSchema,
   automationVersionListSchema,
 } from "@/automations/schema";
 import {
@@ -189,6 +190,65 @@ describe("Automation edit API", () => {
       await fixture.close();
     }
   });
+
+  test.each(["scheduled", "event"] as const)(
+    "changes, restores, and resets the model of %s Automations",
+    async (kind) => {
+      const { app, fixture, url, read, patch } = await setup(testApp(), kind);
+      try {
+        const initial = await read();
+        expect(initial.modelId).toBeNull();
+        const catalog = automationModelsSchema.parse(
+          await (await app.request("/api/automations/models")).json(),
+        );
+        expect(catalog.models[0]?.id).toBe(catalog.defaultModelId);
+        const modelId = "anthropic/claude-haiku-5.5";
+        expect(catalog.models.map((model) => model.id)).toContain(modelId);
+
+        const refused = await patch({
+          kind,
+          revision: initial.revision,
+          modelId: "unknown/model",
+        });
+        expect(refused.status).toBe(400);
+
+        const edited = await patch({
+          kind,
+          revision: initial.revision,
+          modelId,
+        });
+        expect(edited.status).toBe(200);
+        const saved = automationEditSchema.parse(await edited.json());
+        expect(saved).toMatchObject({ modelId, credentialMode: "creator" });
+        expect(await (await app.request(url)).json()).toMatchObject({
+          modelId,
+        });
+        const { versions } = automationVersionListSchema.parse(
+          await (await app.request(`${url}/versions`)).json(),
+        );
+        expect(versions.map((version) => version.definition.modelId)).toEqual([
+          modelId,
+          undefined,
+        ]);
+
+        const reset = await patch({
+          kind,
+          revision: saved.revision,
+          modelId: null,
+        });
+        const defaulted = automationEditSchema.parse(await reset.json());
+        expect(defaulted.modelId).toBeNull();
+        const restored = await app.request(`${url}/versions/2/activate`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ revision: defaulted.revision }),
+        });
+        expect(await restored.json()).toMatchObject({ modelId });
+      } finally {
+        await fixture.close();
+      }
+    },
+  );
 
   test.each(["scheduled", "event"] as const)(
     "edits %s Automations without losing fields, titles, authority, or history",

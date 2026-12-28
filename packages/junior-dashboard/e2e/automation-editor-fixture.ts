@@ -19,6 +19,7 @@ export async function mockAutomationEditor(
     title: summary.title,
     task: summary.task,
     credentialMode: "creator",
+    modelId: null,
     outcomes: summary.outcomes,
     destination: {
       platform: "slack",

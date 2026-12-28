@@ -26,6 +26,7 @@ import {
   logMissingAnswer,
   logTurnEnded,
 } from "@/turn-records/turn-logs";
+import { readTurnModelId } from "@/turn-records/turn-model";
 
 export function turnEndTelemetry(
   deps: Pick<EngineContext, "executor"> & {
@@ -91,7 +92,11 @@ export function turnEndTelemetry(
         ...requester,
         "messaging.destination.name": channelId,
         "app.run.id": report.turnId,
-        "gen_ai.request.model": bot.modelId,
+        "gen_ai.request.model": await readTurnModelId(
+          deps,
+          bot,
+          report.threadId,
+        ),
         "gen_ai.request.reasoning.level": bot.reasoningLevel,
         ...replyCounts,
         ...(await failureMessage(deps, report, replyCounts)),

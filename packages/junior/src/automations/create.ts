@@ -85,6 +85,7 @@ export interface NewAutomation {
     | { type: "schedule"; schedule: ScheduleIntent }
     | { type: "event"; trigger: EventAutomation["trigger"] };
   credentialMode: "creator" | "system";
+  modelId?: string | undefined;
   outcomes: TaskOutcomeInput[] | undefined;
   title: string | undefined;
   titleCost: ThreadModelCost;
@@ -199,6 +200,7 @@ export async function createAutomation(
     creatorIdentityId: next.creator.identity.id,
     credentialMode: next.credentialMode,
     destination,
+    ...(next.modelId ? { modelId: next.modelId } : undefined),
     outcomes,
     task: next.task,
     ...(title ? { title } : undefined),

@@ -18,6 +18,7 @@ import { AutomationDraftChanges } from "../../../pages/automations/AutomationDra
 import { AutomationFormSection } from "../../../pages/automations/AutomationFormSection";
 import { AutomationScheduleFields } from "../../../pages/automations/AutomationScheduleFields";
 import { AutomationEventFields } from "../../../pages/automations/AutomationEventFields";
+import { AutomationModelField } from "../../../pages/automations/AutomationModelField";
 import { AutomationOutcomeFields } from "../../../pages/automations/AutomationOutcomeFields";
 import { AutomationTaskFields } from "../../../pages/automations/AutomationTaskFields";
 import {
@@ -129,6 +130,7 @@ export function AutomationEditor(props: {
     original.credentialMode === "creator" &&
     (changes.task !== undefined ||
       changes[triggerField] !== undefined ||
+      changes.modelId !== undefined ||
       changes.outcomes !== undefined);
   const triggerError = fieldError(triggerField);
   const inputState = (key: string) => ({
@@ -234,7 +236,11 @@ export function AutomationEditor(props: {
             {Object.entries(changes).map(([key, value]) => (
               <section key={key} className="my-4">
                 <h3 className="text-sm font-semibold capitalize">
-                  {key === "credentialMode" ? "Credentials" : key}
+                  {key === "credentialMode"
+                    ? "Credentials"
+                    : key === "modelId"
+                      ? "Model"
+                      : key}
                 </h3>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
@@ -349,6 +355,17 @@ export function AutomationEditor(props: {
             </div>
           </AutomationFormSection>
           <AutomationFormSection
+            changed={changes.modelId !== undefined}
+            title="Model"
+            detail="Choose what each run uses. A smaller model costs less."
+          >
+            <AutomationModelField
+              value={draft.modelId}
+              error={fieldError("modelId")}
+              onChange={(modelId) => change({ modelId })}
+            />
+          </AutomationFormSection>
+          <AutomationFormSection
             changed={changes.outcomes !== undefined}
             title="Where results go"
             detail="Choose who gets a message after successful work."
@@ -426,8 +443,8 @@ export function AutomationEditor(props: {
             {dropsCreatorCredentials ? (
               <FormNotice title="Saving switches this automation to system credentials.">
                 Only {creator} can let a changed instruction,
-                {original.kind === "event" ? " trigger," : " schedule,"} or
-                result destination use their connected accounts.
+                {original.kind === "event" ? " trigger," : " schedule,"} model,
+                or result destination use their connected accounts.
               </FormNotice>
             ) : null}
             {fieldError("credentialMode") ? (

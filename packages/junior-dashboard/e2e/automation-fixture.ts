@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { AutomationSummary } from "@sentry/junior/api/schema";
 import { mockAutomationCollection } from "../src/mock-reporting/automation-collection";
+import { mockAutomationModels } from "../src/mock-reporting/automation-models";
 
 export const automationReport: { automations: AutomationSummary[] } = {
   automations: [
@@ -166,6 +167,9 @@ export async function mockAutomationApis(page: Page) {
       json: automation ?? { error: "Automation not found." },
     });
   });
+  await page.route("**/api/automations/models", (route) =>
+    route.fulfill({ json: mockAutomationModels }),
+  );
   await page.route(/\/api\/automations\/[^/?]+\/versions$/, (route) =>
     route.fulfill({
       json: { versions: [], activeVersion: null, truncated: false },

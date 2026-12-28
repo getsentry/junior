@@ -94,6 +94,7 @@ export const scheduledAutomationSchema = z
     destination: scheduledAutomationDestinationSchema,
     executionActor: scheduledAutomationExecutionActorSchema.optional(),
     lastRunAtMs: z.number().optional(),
+    modelId: z.string().min(1).optional(),
     nextRunAtMs: z.number().optional(),
     originalRequest: z.string().optional(),
     runNowAtMs: z.number().optional(),

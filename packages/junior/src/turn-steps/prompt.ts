@@ -10,6 +10,7 @@ import {
   steeredInputNamesAuthor,
 } from "@/threads/kind-behavior";
 import { parentTaskText } from "@/turn-records/parent-task";
+import { readTurnModelId } from "@/turn-records/turn-model";
 import { readAgentConfig } from "@/threads/sql/agent-config";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
@@ -317,7 +318,7 @@ export function turnModelSettings({
   bot,
 }: Pick<EngineContext, "executor"> & { bot: BotConfig }) {
   return async (turn: ClaimedTurn): Promise<ModelSettings> => ({
-    id: bot.modelId,
+    id: await readTurnModelId({ executor }, bot, turn.threadId),
     reasoning:
       (await readAgentConfig({ sql: executor }, turn.threadId))
         ?.reasoningLevel ?? bot.reasoningLevel,

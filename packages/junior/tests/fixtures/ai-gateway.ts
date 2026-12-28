@@ -6,6 +6,7 @@ import { startAiEmulator } from "./ai-emulator-server";
 
 export const AGENT_MODEL = "anthropic/claude-opus-5.5";
 export const REFUSAL_FALLBACK_MODEL = "openai/gpt-6-astra";
+export const SMALL_MODEL = "anthropic/claude-haiku-5.5";
 export const TEXT_ONLY_MODEL = "deepseek/deepseek-v4-pro";
 
 export interface TranscriptionRequest {
@@ -426,6 +427,7 @@ export async function installGateway(
       if (
         messages?.model !== AGENT_MODEL &&
         messages?.model !== REFUSAL_FALLBACK_MODEL &&
+        messages?.model !== SMALL_MODEL &&
         messages?.model !== TEXT_ONLY_MODEL
       ) {
         return await forwardDefault(request, body);

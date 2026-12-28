@@ -17,6 +17,7 @@ export function automationDefinition(task: VersionedAutomation) {
     title: task.title?.trim() || null,
     task: task.task,
     credentialMode: task.credentialMode,
+    ...(task.modelId ? { modelId: task.modelId } : undefined),
     destination: task.destination,
     outcomes: task.outcomes,
   };

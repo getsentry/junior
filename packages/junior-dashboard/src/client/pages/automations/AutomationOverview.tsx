@@ -26,6 +26,7 @@ import { pathWithSearch } from "../../searchParams";
 import { dashboardInlineLinkClass } from "../../styles";
 import { AutomationCost } from "./AutomationCost";
 import { AutomationLiveActivity } from "../../live-activities/AutomationLiveActivity";
+import { automationModelName, useAutomationModels } from "./automationModels";
 import { AutomationOutcomeList } from "./AutomationOutcomeFields";
 import {
   AUTOMATION_RUN_PARAM,
@@ -330,6 +331,7 @@ function AutomationInstruction(props: { automation: AutomationSummary }) {
 function AutomationSettings(props: { automation: AutomationSummary }) {
   const { automation } = props;
   const creator = automation.ownedByViewer ? "you" : automation.createdBy;
+  const models = useAutomationModels();
   return (
     <FactSection title="Settings">
       <FactList>
@@ -351,6 +353,9 @@ function AutomationSettings(props: { automation: AutomationSummary }) {
             ))}
           </>
         )}
+        <Fact label="Model">
+          {automationModelName(models, automation.modelId)}
+        </Fact>
         <Fact label="Posts to">
           {automation.outcomes.length ? (
             <AutomationOutcomeList

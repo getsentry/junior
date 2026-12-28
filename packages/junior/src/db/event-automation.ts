@@ -62,6 +62,7 @@ export const eventAutomationSchema = z
     credentialMode: z.enum(["system", "creator"]),
     destination: eventAutomationDestinationSchema,
     destinationVisibility: destinationVisibilitySchema,
+    modelId: z.string().min(1).optional(),
     outcomes: z.array(eventAutomationOutcomeSchema).max(5),
     task: automationTaskSchema,
     trigger: eventAutomationTriggerSchema,

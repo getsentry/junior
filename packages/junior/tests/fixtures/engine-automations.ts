@@ -24,8 +24,9 @@ export function engineAutomations({
       task: string | AutomationTask,
       {
         alsoTo = [],
+        modelId,
         postsNothing = false,
-      }: { alsoTo?: string[]; postsNothing?: boolean } = {},
+      }: { alsoTo?: string[]; modelId?: string; postsNothing?: boolean } = {},
     ): Promise<string> => {
       const creator = await upsertIdentity(app, app.sql, {
         kind: "user",
@@ -48,6 +49,7 @@ export function engineAutomations({
         creatorIdentityId: creator.id,
         credentialMode: "system",
         destination,
+        modelId,
         outcomes: postsNothing
           ? []
           : [

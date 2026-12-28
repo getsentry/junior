@@ -1,4 +1,5 @@
 import { mockAutomationCollection } from "./automation-collection";
+import { mockAutomationModels } from "./automation-models";
 import { Hono } from "hono";
 import { jsonResponse, type JuniorApiVariables } from "@sentry/junior/api";
 import type { User } from "@sentry/junior-plugin-api";
@@ -53,6 +54,7 @@ import {
   versionsSchema,
   automationExecutionListSchema,
   automationListSchema,
+  automationModelsSchema,
   automationParamsSchema,
   automationSummarySchema,
   automationRunListSchema,
@@ -828,6 +830,9 @@ export function createMockReportingApi(): Hono<{
       truncated: false,
     });
   });
+  app.get("/automations/models", () =>
+    jsonResponse(automationModelsSchema, mockAutomationModels),
+  );
   app.get("/automations/:id", (c) => {
     const automation = readMockAutomationList().automations.find(
       (automation) => automation.id === c.req.param("id"),

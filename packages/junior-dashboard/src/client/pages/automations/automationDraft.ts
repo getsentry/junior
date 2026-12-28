@@ -31,6 +31,7 @@ export type AutomationDraft = {
   title: string;
   task: AutomationTaskDraft;
   credentialMode: AutomationEdit["credentialMode"];
+  modelId: AutomationEdit["modelId"];
   outcomes: NonNullable<AutomationUpdate["outcomes"]>;
   schedule?: AutomationScheduleDraft | undefined;
   trigger?: Extract<AutomationEdit, { kind: "event" }>["trigger"] | undefined;
@@ -41,6 +42,7 @@ export function createAutomationDraft(value: AutomationEdit): AutomationDraft {
     title: value.title ?? "",
     task: taskDraft(value.task),
     credentialMode: value.credentialMode,
+    modelId: value.modelId,
     outcomes: value.outcomes,
     trigger: value.kind === "event" ? value.trigger : undefined,
   };
@@ -120,6 +122,7 @@ export function automationDraftChanges(
     changes.task = task;
   if (draft.credentialMode !== original.credentialMode)
     changes.credentialMode = draft.credentialMode;
+  if (draft.modelId !== original.modelId) changes.modelId = draft.modelId;
   if (JSON.stringify(draft.outcomes) !== JSON.stringify(original.outcomes))
     changes.outcomes = draft.outcomes;
   if (original.kind === "scheduled" && draft.schedule)

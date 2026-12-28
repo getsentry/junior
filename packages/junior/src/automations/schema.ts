@@ -64,6 +64,7 @@ const automationSummaryBaseSchema = z.object({
   lastThreadId: z.string().min(1).optional(),
   lastRunAt: z.string().datetime().optional(),
   lastRunStatus: z.enum(["blocked", "completed", "failed"]).optional(),
+  modelId: z.string().min(1).optional(),
   ownedByViewer: z.boolean(),
   recentRuns: z
     .array(
@@ -286,6 +287,7 @@ const scheduledAutomationVersionSchema = z
       .pick({
         credentialMode: true,
         destination: true,
+        modelId: true,
         outcomes: true,
         schedule: true,
       })
@@ -302,6 +304,7 @@ const eventAutomationVersionSchema = z
       .pick({
         credentialMode: true,
         destination: true,
+        modelId: true,
         outcomes: true,
         trigger: true,
       })
@@ -383,6 +386,7 @@ const automationEditBaseSchema = scheduledAutomationSchema
     title: z.string().nullable(),
     task: automationTaskSchema,
     credentialMode: z.enum(["system", "creator"]),
+    modelId: z.string().min(1).nullable(),
     outcomes: z.array(taskOutcomeSchema).max(5),
     ownedByViewer: z.boolean(),
   });
@@ -435,6 +439,22 @@ export const automationEventCatalogSchema = z
     ),
   })
   .strict();
+export const automationModelsSchema = z
+  .object({
+    defaultModelId: z.string().min(1),
+    models: z.array(
+      z
+        .object({
+          id: z.string().min(1),
+          name: z.string().min(1),
+          inputUsdPerMillionTokens: z.number().nonnegative(),
+          outputUsdPerMillionTokens: z.number().nonnegative(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type AutomationModels = z.output<typeof automationModelsSchema>;
 export const automationScheduleIntentSchema = scheduleIntentSchema;
 export const automationSchedulePreviewSchema = scheduledAutomationSchema
   .pick({ schedule: true })
