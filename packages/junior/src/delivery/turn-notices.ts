@@ -40,10 +40,10 @@ const noticePayloadSchema = z
     isNoticeMessage({ id: payload.messageId, noticeKind: payload.noticeKind }),
   );
 
-export async function hasFailureNotice(
+export async function findFailureNoticeSeq(
   { executor }: Pick<EngineContext, "executor">,
   turn: { threadId: string; turnId: string },
-): Promise<boolean> {
+): Promise<number | undefined> {
   const [row] = await executor
     .db()
     .select({ seq: juniorThreadEvents.seq })
@@ -57,7 +57,14 @@ export async function hasFailureNotice(
         ),
       ),
     );
-  return row !== undefined;
+  return row?.seq;
+}
+
+export async function hasFailureNotice(
+  ctx: Pick<EngineContext, "executor">,
+  turn: { threadId: string; turnId: string },
+): Promise<boolean> {
+  return (await findFailureNoticeSeq(ctx, turn)) !== undefined;
 }
 
 export async function writeFailureNotice(

@@ -11,7 +11,7 @@ import { subqueries } from "@/db/subqueries";
 
 export async function readThreadReadPosition(
   db: JuniorDatabase,
-  viewer: User,
+  viewer: Pick<User, "id">,
   threadId: string,
 ): Promise<ThreadReadPosition | undefined> {
   const [row] = await threadReadPositionQuery(db, viewer, threadId);
@@ -20,7 +20,7 @@ export async function readThreadReadPosition(
 
 export function threadReadPositionQuery(
   db: JuniorDatabase,
-  viewer: User,
+  viewer: Pick<User, "id">,
   threadId: string,
 ) {
   return db
@@ -37,7 +37,7 @@ export function threadReadPositionQuery(
     .limit(1);
 }
 
-function latestViewerMessageSeq(viewer: User, threadId: string) {
+function latestViewerMessageSeq(viewer: Pick<User, "id">, threadId: string) {
   const newestOwnMessage = subqueries
     .select({ seq: juniorThreadEvents.seq })
     .from(juniorThreadEvents)

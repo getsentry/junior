@@ -36,13 +36,15 @@ import {
 import { isInboxItemOpen } from "@/inbox-items/store";
 import { isThreadWaitingOnUser } from "@/inbox-items/waiting";
 import type { ThreadMessage } from "@/threads/thread-state";
-import { logException, logInfo, setSpanAttributes } from "@/chat/logging";
+import { logException, setSpanAttributes } from "@/chat/logging";
 import { findUserByEmailFromSql } from "@/chat/identities/viewer";
 import { mapBounded } from "@/fan-out";
+import { notifyFailedTurn } from "./failed-turn-task";
 import { reloadWidgets } from "./widget-push";
 import { readNotificationPause } from "./pause";
 import { notificationPreview } from "./preview";
 import { readNotificationSchedule } from "./store";
+import { recordSentPush, recordSkippedPush } from "./task-outcome";
 import { readThreadTitle } from "./thread-title";
 import {
   readPushConfig,
@@ -87,29 +89,6 @@ async function starterUserId(
   return (await findUserByEmailFromSql(app, db, run.actor.email))?.id;
 }
 
-type SkipReason =
-  | "has_location"
-  | "no_dashboard"
-  | "no_reply"
-  | "no_user"
-  | "not_configured"
-  | "outside_hours"
-  | "provider_event"
-  | "read"
-  | "replies_off"
-  | "slack_paused"
-  | "waiting";
-
-function skip(reason: SkipReason): void {
-  setSpanAttributes({
-    "app.notification.outcome": "skipped",
-    "app.notification.skip_reason": reason,
-  });
-  logInfo("notification.reply.skipped", {
-    "app.notification.skip_reason": reason,
-  });
-}
-
 async function notifyReply(
   app: NotificationsContext &
     Pick<BaseContext, "config" | "state"> &
@@ -119,18 +98,18 @@ async function notifyReply(
   context: PluginTaskContext,
 ): Promise<void> {
   const run = await context.run.load();
-  if (run.locationId) return skip("has_location");
+  if (run.locationId) return recordSkippedPush("reply", "has_location");
   if (
     run.source.kind === "event" &&
     run.source.namespace !== CORE_EVENT_NAMESPACE
   ) {
-    return skip("provider_event");
+    return recordSkippedPush("reply", "provider_event");
   }
   const reply = await readTurnReply(app, run);
-  if (!reply) return skip("no_reply");
+  if (!reply) return recordSkippedPush("reply", "no_reply");
   const db = context.db as JuniorDatabase;
   const userId = await starterUserId(app, db, run);
-  if (!userId) return skip("no_user");
+  if (!userId) return recordSkippedPush("reply", "no_user");
 
   if (await hasReadLatestReply(db, run.threadId, userId)) {
     await closeReadReplyNotice(db, {
@@ -138,7 +117,7 @@ async function notifyReply(
       nowMs: Date.now(),
       userId,
     });
-    return skip("read");
+    return recordSkippedPush("reply", "read");
   }
 
   if (await isThreadWaitingOnUser(db, run.threadId, userId)) {
@@ -147,7 +126,7 @@ async function notifyReply(
       nowMs: Date.now(),
       userId,
     });
-    return skip("waiting");
+    return recordSkippedPush("reply", "waiting");
   }
 
   const title =
@@ -162,11 +141,13 @@ async function notifyReply(
   });
 
   const config = readPushConfig(app);
-  if (!config) return skip("not_configured");
+  if (!config) return recordSkippedPush("reply", "not_configured");
   const url = getDashboardThreadLink(app, run.threadId);
-  if (!url) return skip("no_dashboard");
+  if (!url) return recordSkippedPush("reply", "no_dashboard");
   const schedule = await readNotificationSchedule(db, userId);
-  if (schedule.pushReplies === false) return skip("replies_off");
+  if (schedule.pushReplies === false) {
+    return recordSkippedPush("reply", "replies_off");
+  }
   const nowMs = Date.now();
   const pause = await readNotificationPause(app, db, userId, nowMs);
   await recordRepeatInboxItemPush(db, {
@@ -176,10 +157,10 @@ async function notifyReply(
     skipReason: pause,
     userId,
   });
-  if (pause) return skip(pause);
+  if (pause) return recordSkippedPush("reply", pause);
   if (!(await isInboxItemOpen(db, itemId))) {
     await clearInboxItemDeliveries(db, [itemId], Date.now());
-    return skip("read");
+    return recordSkippedPush("reply", "read");
   }
 
   const payload: PushNotificationPayload = { body, tag: itemId, title, url };
@@ -190,17 +171,13 @@ async function notifyReply(
     payload,
     userId,
   });
+  recordSentPush(result);
   const replyLagMs = Date.now() - run.completedAtMs;
-  setSpanAttributes({
-    "app.notification.outcome": "sent",
-    "app.notification.devices": result.devices,
-    "app.notification.delivered": result.delivered,
-    "app.notification.failed": result.failed,
-    "app.notification.removed": result.removed,
-    ...(replyLagMs >= 0
-      ? { "app.notification.reply_lag_ms": Math.round(replyLagMs) }
-      : undefined),
-  });
+  if (replyLagMs >= 0) {
+    setSpanAttributes({
+      "app.notification.reply_lag_ms": Math.round(replyLagMs),
+    });
+  }
 }
 
 export const NOTIFICATIONS_REGISTRATION_NAME = "notifications";
@@ -217,7 +194,7 @@ export function notificationsRegistration(
     manifest: {
       name: NOTIFICATIONS_REGISTRATION_NAME,
       displayName: "Notifications",
-      description: "Push notifications for dashboard replies",
+      description: "Push notifications for dashboard replies and failed Turns",
     },
     coreHooks: {
       threadDeliveryChanged: async ({ thread }) =>
@@ -258,6 +235,12 @@ export function notificationsRegistration(
             notifyReply: {
               async run(context: PluginTaskContext) {
                 await notifyReply(app, context);
+              },
+            },
+            notifyFailedTurn: {
+              trigger: "turn_ended",
+              async run(context: PluginTaskContext) {
+                await notifyFailedTurn(app, context);
               },
             },
           },

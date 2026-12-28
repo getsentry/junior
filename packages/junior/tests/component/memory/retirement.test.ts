@@ -204,6 +204,7 @@ function taskContext(args: {
         return { acquired: true, value: await callback() };
       },
     },
+    turnId: "slack-turn-retire",
     turnEvents: {
       async list({ eventName }) {
         if (eventName !== "memories_recalled" || !args.recalledIds) return [];
