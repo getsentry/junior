@@ -605,6 +605,7 @@ function processSessionContext(
     state: memoryState,
     threadId: completedRun().threadId,
     turnEvents: overrides.turnEvents ?? recalledTurnEvents([]),
+    turnId: overrides.turnId ?? "slack-turn-1",
     ...overrides,
   };
 }

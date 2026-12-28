@@ -1,9 +1,9 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, max, sql } from "drizzle-orm";
 import * as z from "zod";
 import webPush from "web-push";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NOTIFICATIONS_REGISTRATION_NAME } from "@/chat/notifications/task";
-import { juniorThreadEvents } from "@/db/schema";
+import { juniorInboxItems, juniorThreadEvents } from "@/db/schema";
 import { mswServer } from "../msw/server";
 import { createEngineFixture } from "../fixtures/engine";
 import { useAppContext } from "../fixtures/app-context";
@@ -32,6 +32,10 @@ const ASK = {
       },
     },
   ],
+};
+const MODEL_FAILURE = {
+  text: "",
+  error: { status: 400, message: "Bad request" },
 };
 const NO_REPLY = { text: "", toolCalls: [{ name: "noReply", arguments: {} }] };
 
@@ -94,8 +98,9 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
       fixture.model.reply("The old reply.");
       let threadId = "";
       let legacyReplies = 0;
-      fixture.beforePluginTasks(async ({ plugin }) => {
+      fixture.beforePluginTasks(async ({ name, plugin }) => {
         if (plugin !== NOTIFICATIONS_REGISTRATION_NAME) return;
+        if (name !== "notifyReply") return;
         const stripped = await testApp()
           .sql.db()
           .update(juniorThreadEvents)
@@ -117,6 +122,78 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
       expect(pushes).toEqual([
         expect.objectContaining({ body: "The old reply." }),
       ]);
+    });
+  });
+
+  describe("delivery:failed-turn-push-notification", () => {
+    it("pushes a failed Turn to the person who started it, with no Inbox item", async () => {
+      const fixture = await subscribed();
+      fixture.model.reply("The deploy finished.", MODEL_FAILURE);
+      const threadId = await fixture.webMessage({ text: "check the deploy" });
+      await fixture.drain();
+      const [reply] = pushes.splice(0);
+      await fixture.webMessage({ text: "check it again", threadId });
+      await fixture.drain();
+
+      expect(pushes).toEqual([
+        {
+          body: "I couldn't finish this request.",
+          close: [z.object({ tag: z.string() }).parse(reply).tag],
+          tag: expect.stringMatching(/^failed-turn:/),
+          title: (await fixture.threadMetadata(threadId))?.title,
+          url: `${DASHBOARD_URL}/conversations/${encodeURIComponent(threadId)}`,
+        },
+      ]);
+      const items = await testApp()
+        .sql.db()
+        .select({ body: juniorInboxItems.body })
+        .from(juniorInboxItems);
+      expect(items).toEqual([{ body: "The deploy finished." }]);
+    });
+
+    it("sends no push for a failure that the person already saw", async () => {
+      const fixture = await subscribed();
+      fixture.model.reply(MODEL_FAILURE);
+      let threadId = "";
+      let reads = 0;
+      fixture.beforePluginTasks(async ({ name }) => {
+        if (name !== "notifyFailedTurn") return;
+        const [newest] = await testApp()
+          .sql.db()
+          .select({ seq: max(juniorThreadEvents.seq) })
+          .from(juniorThreadEvents)
+          .where(
+            and(
+              eq(juniorThreadEvents.threadId, threadId),
+              eq(juniorThreadEvents.type, "message"),
+            ),
+          );
+        const read = await fixture.webRequest(
+          `/api/threads/${encodeURIComponent(threadId)}/read-position`,
+          {
+            method: "PUT",
+            body: JSON.stringify({ lastReadSeq: newest!.seq }),
+            headers: { "content-type": "application/json" },
+          },
+        );
+        expect(read.ok).toBe(true);
+        reads += 1;
+      });
+      threadId = await fixture.webMessage({ text: "check the deploy" });
+      await fixture.drain();
+
+      expect(reads).toBe(1);
+      expect(pushes).toEqual([]);
+    });
+
+    it("sends no push for a failed Turn that a Slack message started", async () => {
+      const fixture = await subscribed();
+      await fixture.linkSlackUser();
+      fixture.model.reply(MODEL_FAILURE);
+      await fixture.mention({ text: "check the deploy", ts: "failed" });
+      await fixture.drain();
+
+      expect(pushes).toEqual([]);
     });
   });
 
