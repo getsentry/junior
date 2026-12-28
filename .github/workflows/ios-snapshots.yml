@@ -2,7 +2,8 @@ name: iOS Snapshots
 
 # Renders the SwiftUI previews of apps/ios to PNGs on one iPhone
 # (apps/ios/JuniorSnapshotTests), and uploads them to Sentry Snapshots, which
-# compares a pull request with main.
+# compares a pull request with main. Sentry's comment has no images, so the
+# comment job adds one that has them when a preview differs.
 on:
   push:
     branches: [main]
@@ -12,6 +13,7 @@ on:
     paths:
       - "apps/ios/**"
       - ".github/workflows/ios-snapshots.yml"
+      - "scripts/ios-snapshot-comment*.mjs"
   workflow_dispatch:
 
 permissions:
@@ -38,6 +40,8 @@ jobs:
     name: preview snapshots
     runs-on: xcode-27
     timeout-minutes: 30
+    outputs:
+      base: ${{ steps.base.outputs.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -49,7 +53,9 @@ jobs:
         with:
           path: ${{ env.CAS }}
           key: ios-cas-snapshots-${{ hashFiles(env.SHARED_INPUTS) }}-${{ github.sha }}
-          restore-keys: ios-cas-snapshots-${{ hashFiles(env.SHARED_INPUTS) }}-
+          restore-keys: |
+            ios-cas-snapshots-${{ hashFiles(env.SHARED_INPUTS) }}-
+            ios-cas-snapshots-
       - name: Install the CI tools
         run: brew bundle --file=apps/ios/Brewfile.ci
       - name: Render the previews
@@ -80,3 +86,64 @@ jobs:
           SENTRY_PROJECT: junior-ios
           BASE_SHA: ${{ steps.base.outputs.sha }}
         run: sentry-cli snapshots upload "$RUNNER_TEMP/ios-snapshots" --app-id io.sentry.junior --base-sha "$BASE_SHA"
+
+  comment:
+    name: preview comment
+    needs: snapshots
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      # The images of the comment are in a Git tag.
+      contents: write
+      pull-requests: write
+    env:
+      BASELINE: ${{ github.workspace }}/ios-snapshots/before
+      CANDIDATE: ${{ github.workspace }}/ios-snapshots/after
+      REPORT: ${{ github.workspace }}/ios-snapshots/report
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - run: node --test scripts/ios-snapshot-comment.test.mjs
+      - name: Find the run that rendered the base commit
+        id: baseline
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          BASE_SHA: ${{ needs.snapshots.outputs.base }}
+        with:
+          script: |
+            const { findIosSnapshotBaseline } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/ios-snapshot-comment.mjs`);
+            await findIosSnapshotBaseline({ github, context, core, sha: process.env.BASE_SHA });
+      - name: Download the snapshots of the base commit
+        if: steps.baseline.outputs.run-id
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-snapshots
+          path: ${{ env.BASELINE }}
+          run-id: ${{ steps.baseline.outputs.run-id }}
+          github-token: ${{ github.token }}
+      - name: Download the snapshots of this run
+        if: steps.baseline.outputs.run-id
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-snapshots
+          path: ${{ env.CANDIDATE }}
+      - name: Compare the snapshots
+        if: steps.baseline.outputs.run-id
+        uses: dcramer/frameshift@d4a91aec378eb01520f0f6f0b2ad6866f67600ff # v0.2.1
+        with:
+          baseline: ${{ env.BASELINE }}
+          candidate: ${{ env.CANDIDATE }}
+          output: ${{ env.REPORT }}
+      - name: Update the comment
+        if: steps.baseline.outputs.run-id
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { syncIosSnapshotComment } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/ios-snapshot-comment.mjs`);
+            await syncIosSnapshotComment({ github, context, reportDir: process.env.REPORT });
