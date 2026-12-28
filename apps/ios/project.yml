@@ -63,7 +63,8 @@ packages:
     path: Packages/JuniorKit
   Sentry:
     url: https://github.com/getsentry/sentry-cocoa
-    exactVersion: 9.36.0
+    # TODO: Pin the 10.0.0 release when it ships. This is a commit of main.
+    revision: ae60afd0cb0279fb070f58482068a3c67e1dfcaf
   # Renders the `#Preview`s in JuniorSnapshotTests. The app does not link it.
   SnapshotPreviews:
     url: https://github.com/getsentry/SnapshotPreviews

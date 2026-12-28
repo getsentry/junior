@@ -14,9 +14,6 @@ func startSentry() {
   SentrySDK.start { options in
     options.dsn = dsn
     options.environment = build.channel ?? "development"
-    // No App Hang reports. MetricKit reports hangs from the system's own data.
-    options.enableAppHangTracking = false
-    options.enableMetricKit = true
     options.tracesSampleRate = 1
     // Screens trace as SwiftUI views (`sentryTrace`). View controller
     // transactions named every screen `Controller`.
@@ -60,15 +57,7 @@ private func sendReplyRating(_ rating: ReplyRating) {
     message: [label, rating.comment].compactMap { $0 }.joined(separator: ": "),
     name: rating.reader?.name,
     email: rating.reader?.email,
-    source: .custom
+    source: .custom("ios_reply_rating")
   )
-  // The Swift SDK takes no tags or scope with a feedback, so the tags go on
-  // the scope only for this capture. Each of these calls runs synchronously.
-  SentrySDK.configureScope { scope in
-    for (key, value) in tags { scope.setTag(value: value, key: key) }
-  }
-  SentrySDK.capture(feedback: feedback)
-  SentrySDK.configureScope { scope in
-    for key in tags.keys { scope.removeTag(key: key) }
-  }
+  SentrySDK.capture(feedback: feedback) { scope in scope.setTags(tags) }
 }

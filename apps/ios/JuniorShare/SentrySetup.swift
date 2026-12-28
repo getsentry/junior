@@ -14,7 +14,7 @@ func startSentry() {
   SentrySDK.start { options in
     options.dsn = dsn
     options.environment = build.channel ?? "development"
-    options.enableAppHangTracking = false
+    options.metrickit.enabledDiagnosticReports = []
     options.tracesSampleRate = 1
     // As in the app: `traceInSentry` times Junior calls, and the automatic
     // view controller and tap transactions add only noise.
