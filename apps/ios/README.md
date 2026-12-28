@@ -116,4 +116,4 @@ runs an older Junior rejects the app's client ID.
 The API has Messages but no tool calls. Like tool calls, Event messages
 (`events`) show only in the dashboard: each run of them is one link there. The
 app opens at the latest message. The API has no attachment downloads, no spend, and
-no way to change an Automation; those open on the web.
+no way to change an Automation. Those open on the web.
