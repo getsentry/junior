@@ -41,11 +41,11 @@ on:
 permissions:
   contents: read
 
-# `github.workflow` is CI when CI calls this workflow, so the run that CI
-# calls and the run of its own on a stacked pull request do not cancel each
-# other.
+# `github.workflow` is CI when CI calls this workflow. That call shares a group
+# with this workflow's own run: when a pull request joins a stack just after it
+# opens, its own run has already started, and the later call from CI cancels it.
 concurrency:
-  group: ios-${{ github.workflow }}-${{ github.ref }}
+  group: ios-${{ github.workflow == 'CI' && 'iOS' || github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
