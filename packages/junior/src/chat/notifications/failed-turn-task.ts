@@ -5,7 +5,6 @@ import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 import type { ThreadsContext } from "@/threads/context";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { readCachedUserByIdentityId } from "@/chat/identities/user-cache";
-import { logInfo, setSpanAttributes } from "@/chat/logging";
 import { findTurnActor, findTurnSource } from "@/core/turn/inbox";
 import { findFailureNoticeSeq } from "@/delivery/turn-notices";
 import { readThreadReadPosition } from "@/threads/read-position";
@@ -13,6 +12,7 @@ import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { inputSource } from "@/turn-records/input-source";
 import { readNotificationPause } from "./pause";
 import { readPushConfig, sendPushNotificationToUser } from "./push";
+import { recordSentPush, recordSkippedPush } from "./task-outcome";
 import { readThreadTitle } from "./thread-title";
 
 const FAILED_TURN_BODY = "I couldn't finish this request.";
@@ -31,18 +31,6 @@ async function webStarterUserId(
   }
   return (await readCachedUserByIdentityId(app, app.sql.db(), identityId))?.user
     .id;
-}
-
-function skip(
-  reason: "no_dashboard" | "outside_hours" | "read" | "slack_paused",
-) {
-  setSpanAttributes({
-    "app.notification.outcome": "skipped",
-    "app.notification.skip_reason": reason,
-  });
-  logInfo("notification.failed_turn.skipped", {
-    "app.notification.skip_reason": reason,
-  });
 }
 
 export async function notifyFailedTurn(
@@ -68,13 +56,15 @@ export async function notifyFailedTurn(
     end.seq;
   const db = app.sql.db();
   const position = await readThreadReadPosition(db, { id: userId }, threadId);
-  if (position && position.lastReadSeq >= shownSeq) return skip("read");
+  if (position && position.lastReadSeq >= shownSeq) {
+    return recordSkippedPush("failed_turn", "read");
+  }
   const url = getDashboardThreadLink(app, threadId);
-  if (!url) return skip("no_dashboard");
+  if (!url) return recordSkippedPush("failed_turn", "no_dashboard");
   const pause = await readNotificationPause(app, db, userId, Date.now());
-  if (pause) return skip(pause);
+  if (pause) return recordSkippedPush("failed_turn", pause);
 
-  await sendPushNotificationToUser({
+  const result = await sendPushNotificationToUser({
     config,
     db,
     kind: "failed_turn",
@@ -86,4 +76,5 @@ export async function notifyFailedTurn(
     },
     userId,
   });
+  recordSentPush(result);
 }
