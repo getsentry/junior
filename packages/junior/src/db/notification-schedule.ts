@@ -6,6 +6,7 @@ const clockTimePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const notificationScheduleSchema = z
   .object({
     followSlack: z.boolean().optional(),
+    pushReplies: z.boolean().optional(),
     workingHoursOnly: z.boolean(),
     days: z
       .array(z.number().int().min(0).max(6))

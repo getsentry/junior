@@ -159,10 +159,11 @@ groups and acts on its rows.
 - Slack and the dashboard ask for the same things. The dashboard can show
   more detail, but not more asks.
 - A push goes to each User assigned to an open action, once per item. A
-  reply notice pushes to its starter at each new reply, and replaces the
-  push before it. When a time or an Event wakes their snooze of that item,
-  it pushes to them once more. Everyone items and other notices do not
-  push. When the item closes, its push goes away on every device.
+  reply notice pushes to its starter at each new reply, unless they turned
+  off reply pushes, and replaces the push before it. When a time or an Event
+  wakes their snooze of that item, it pushes to them once more. Everyone
+  items and other notices do not push. When the item closes, its push goes
+  away on every device.
 - When Slack shows the item in a card, Slack asks first. The push goes only
   to a User who is still away in Slack after a short wait, and an answer,
   a dismiss, or a reply in that time stops it.

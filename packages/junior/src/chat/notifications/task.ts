@@ -43,6 +43,7 @@ import { notifyFailedTurn } from "./failed-turn-task";
 import { reloadWidgets } from "./widget-push";
 import { readNotificationPause } from "./pause";
 import { notificationPreview } from "./preview";
+import { readNotificationSchedule } from "./store";
 import { recordSentPush, recordSkippedPush } from "./task-outcome";
 import { readThreadTitle } from "./thread-title";
 import {
@@ -143,6 +144,10 @@ async function notifyReply(
   if (!config) return recordSkippedPush("reply", "not_configured");
   const url = getDashboardThreadLink(app, run.threadId);
   if (!url) return recordSkippedPush("reply", "no_dashboard");
+  const schedule = await readNotificationSchedule(db, userId);
+  if (schedule.pushReplies === false) {
+    return recordSkippedPush("reply", "replies_off");
+  }
   const nowMs = Date.now();
   const pause = await readNotificationPause(app, db, userId, nowMs);
   await recordRepeatInboxItemPush(db, {

@@ -3,7 +3,9 @@ import * as z from "zod";
 import webPush from "web-push";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NOTIFICATIONS_REGISTRATION_NAME } from "@/chat/notifications/task";
+import type { NotificationSchedule } from "@/db/notification-schedule";
 import { juniorInboxItems, juniorThreadEvents } from "@/db/schema";
+import { inboxItemListSchema } from "@/inbox/schema";
 import { mswServer } from "../msw/server";
 import { createEngineFixture } from "../fixtures/engine";
 import { useAppContext } from "../fixtures/app-context";
@@ -52,7 +54,9 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
     mswServer.use(phone.receive((payload) => pushes.push(payload)));
   });
 
-  async function subscribed() {
+  async function subscribed(
+    choices: Pick<NotificationSchedule, "pushReplies"> = {},
+  ) {
     const fixture = await createEngineFixture({ dashboardUrl: DASHBOARD_URL });
     await fixture.webRequest("/api/notifications/schedule", {
       method: "PUT",
@@ -62,6 +66,7 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
         followSlack: false,
         start: "09:00",
         workingHoursOnly: false,
+        ...choices,
       }),
       headers: { "content-type": "application/json" },
     });
@@ -91,6 +96,28 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
           url: `${DASHBOARD_URL}/conversations/${encodeURIComponent(threadId)}`,
         }),
       ]);
+    });
+
+    it("adds only a notice for a reply when the starter turned off reply pushes, and still pushes an ask", async () => {
+      const fixture = await subscribed({ pushReplies: false });
+      fixture.model.reply("The deploy finished.", ASK, NO_REPLY);
+      const threadId = await fixture.webMessage({ text: "check the deploy" });
+      await fixture.drain();
+
+      const response = await fixture.webRequest("/api/inbox-items", {
+        method: "GET",
+      });
+      expect(inboxItemListSchema.parse(await response.json()).items).toEqual([
+        expect.objectContaining({
+          body: "The deploy finished.",
+          kind: "notice",
+        }),
+      ]);
+      expect(pushes).toEqual([]);
+
+      await fixture.webMessage({ text: "can we ship", threadId });
+      await fixture.drain();
+      expect(pushes).toEqual([expect.objectContaining({ body: "Ship it?" })]);
     });
 
     it("pushes a reply stored before replies named their Turn", async () => {

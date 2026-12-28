@@ -220,6 +220,12 @@ On iPhone and iPad, Web Push works only from a Home Screen app. Open the
 dashboard in Safari, select **Share**, then **Add to Home Screen**. Open Junior
 from the Home Screen and turn on notifications there.
 
+Reply notifications are on by default. To turn them off, a person clears **Also
+notify me when Junior replies to a thread I started here** in **Settings**. This
+applies to all of their devices, including the iOS app. Replies still add a
+notice in the Inbox, and a failed Turn still sends a notification. If the person
+snoozes a reply notice, they still get a notification when the snooze ends.
+
 Each person sets working hours in **Settings**: days, a start time, an end
 time, and a timezone. The default is 09:00 to 18:00, Monday to Friday. Outside
 these hours, Junior does not send a notification. The reply still shows in the

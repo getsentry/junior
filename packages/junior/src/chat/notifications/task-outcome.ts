@@ -10,6 +10,7 @@ type SkipReason =
   | "outside_hours"
   | "provider_event"
   | "read"
+  | "replies_off"
   | "slack_paused"
   | "waiting";
 

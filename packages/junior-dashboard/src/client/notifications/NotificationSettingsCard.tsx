@@ -82,8 +82,8 @@ export function NotificationSettingsCard() {
         title="Push notifications"
       />
       <p className="mt-2 mb-0 text-sm text-dashboard-text-muted">
-        Get a notification when {getDashboardAgentName()} replies to a thread
-        you started here. Slack threads keep using Slack notifications.
+        Get a notification when {getDashboardAgentName()} needs you, such as to
+        answer a question or review a pull request.
       </p>
       {settingsQuery.isPending ? (
         <NotificationSettingsSkeleton />
@@ -289,7 +289,18 @@ function ScheduleForm({ settings }: { settings: NotificationSettings }) {
       className="mt-6 border-t border-dashboard-border pt-5"
       onSubmit={submit}
     >
-      <h3 className="m-0 text-base font-bold">Working hours</h3>
+      <Field orientation="horizontal">
+        <Checkbox
+          checked={draft.pushReplies !== false}
+          id="notification-push-replies"
+          onCheckedChange={(checked) => update({ pushReplies: checked })}
+        />
+        <FieldLabel className="font-normal" htmlFor="notification-push-replies">
+          Also notify me when {getDashboardAgentName()} replies to a thread I
+          started here
+        </FieldLabel>
+      </Field>
+      <h3 className="mt-6 mb-0 text-base font-bold">Working hours</h3>
       <Field className="mt-4" orientation="horizontal">
         <Checkbox
           checked={followSlack}
@@ -406,15 +417,17 @@ function ScheduleForm({ settings }: { settings: NotificationSettings }) {
           disabled={!changed || !valid || save.isPending}
           type="submit"
         >
-          <StableLabel labels={["Saving…", "Save hours"]}>
-            {save.isPending ? "Saving…" : "Save hours"}
+          <StableLabel labels={["Saving…", "Save"]}>
+            {save.isPending ? "Saving…" : "Save"}
           </StableLabel>
         </Button>
         {save.isSuccess ? (
-          <p className="m-0 text-sm text-emerald-300">Hours saved.</p>
+          <p className="m-0 text-sm text-emerald-300">Saved.</p>
         ) : null}
         {save.isError ? (
-          <InlineError>Could not save your hours. Try again.</InlineError>
+          <InlineError>
+            Could not save your notification settings. Try again.
+          </InlineError>
         ) : null}
       </div>
     </form>

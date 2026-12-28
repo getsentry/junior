@@ -153,6 +153,8 @@ import Testing
   @Test func savesNotificationHours() async throws {
     let client = demo()
     var schedule = try await client.call(.getNotificationSettings, as: NotificationSettings.self).schedule
+    #expect(schedule.pushesReplies)
+    schedule.pushesReplies = false
     schedule.start = "08:00"
     schedule.timezone = "Europe/Vienna"
     _ = try await client.call(.saveNotificationSchedule, schedule.arguments, as: NotificationSettings.self)

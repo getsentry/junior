@@ -3,8 +3,8 @@ import JuniorKit
 import JuniorState
 import SwiftUI
 
-/// "Working hours": when push notifications arrive, on all of the person's
-/// devices.
+/// Whether replies push, and "Working hours": when push notifications arrive,
+/// on all of the person's devices.
 struct NotificationScheduleForm: View {
   @Environment(AppModel.self) private var app
   let settings: NotificationSettings
@@ -21,6 +21,9 @@ struct NotificationScheduleForm: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
+      Toggle(isOn: $schedule.pushesReplies) {
+        label("Also notify me when \(app.agentName) replies to a thread I started")
+      }
       Text("Working hours").type(.base, .bold).foregroundStyle(Tokens.text).accessibilityAddTraits(.isHeader)
       VStack(alignment: .leading, spacing: 4) {
         Toggle(isOn: $schedule.followsSlack) { label("Follow my Slack notification schedule") }
@@ -54,7 +57,7 @@ struct NotificationScheduleForm: View {
         settings.notifies(at: app.clock.now, with: schedule)
           ? "Notifications are on right now."
           : "Notifications are paused right now. Items still show in the Inbox.")
-      Button(saving ? "Saving…" : "Save hours", action: save)
+      Button(saving ? "Saving…" : "Save", action: save)
         .buttonStyle(.dashboard(.outline))
         .disabled(saving || !schedule.isValid || schedule == settings.schedule)
     }
