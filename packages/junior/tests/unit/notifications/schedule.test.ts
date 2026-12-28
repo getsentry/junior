@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  isWithinNotificationSchedule,
-  notificationScheduleSchema,
-  type NotificationSchedule,
-} from "@/chat/notifications/schedule";
+import { isWithinNotificationSchedule } from "@/chat/notifications/schedule";
+import type { NotificationSchedule } from "@/db/notification-schedule";
+import { notificationScheduleSchema } from "@/db/notification-schedule";
 
 const weekdays: NotificationSchedule = {
   workingHoursOnly: true,

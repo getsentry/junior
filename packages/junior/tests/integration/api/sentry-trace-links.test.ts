@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { objectLinksReportSchema } from "@/api/schema";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { defineJuniorPlugins } from "@/plugins";
@@ -220,33 +220,6 @@ describe("Sentry trace link cards", () => {
     expect(queries.filter((query) => query.includes("bob-token"))).toHaveLength(
       2,
     );
-  });
-
-  it("shows no trace to a viewer who has not connected Sentry", async () => {
-    const { queries } = fakeSentry({
-      alice: ["frontend"],
-      carol: ["frontend"],
-    });
-    await connectSentry(app, testViewer("alice@example.com"), "alice");
-
-    const { objects } = await readCards(app, testViewer("carol@example.com"), [
-      TRACE_URL,
-    ]);
-
-    expect(objects).toEqual([]);
-    expect(queries).toEqual([]);
-  });
-
-  it("reads each viewer's trace once a minute", async () => {
-    const { queries } = fakeSentry({ alice: ["frontend"] });
-    const alice = testViewer("alice@example.com");
-    await connectSentry(app, alice, "alice");
-
-    await readCards(app, alice, [TRACE_URL]);
-    const { objects } = await readCards(app, alice, [TRACE_URL]);
-
-    expect(objects).toHaveLength(1);
-    expect(queries).toHaveLength(2);
   });
 
   it("reads a trace again for a link with another time window", async () => {

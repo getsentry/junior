@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { readAutomationEventCatalog } from "@/automations/editor";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { automationEventCatalogSchema } from "../schema";
 
 export const getAutomationEventCatalogOperation = defineOperation({

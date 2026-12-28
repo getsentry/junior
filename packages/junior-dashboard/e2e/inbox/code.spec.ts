@@ -309,10 +309,6 @@ test.describe("new UI", () => {
     await expect(mine.getByRole("region")).toHaveCount(0);
   });
 
-  test.describe("on a phone", () => {
-    test.use({ viewport: { height: 844, width: 390 } });
-  });
-
   test("counts every open code change past the listed ones", async ({
     page,
     dashboard,
@@ -382,33 +378,6 @@ test.describe("new UI", () => {
       page.getByRole("link", { name: "Closed change 12" }),
     ).toBeVisible();
     await expect(page.getByText("No changes match this state.")).toHaveCount(0);
-  });
-
-  test("opens Linked work toward the larger free space", async ({
-    page,
-    dashboard,
-  }) => {
-    await page.addInitScript(() => {
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync("html { font-size: 14px }");
-      document.adoptedStyleSheets = [sheet];
-    });
-    for (const { height, side } of [
-      { height: 1400, side: "bottom" },
-      { height: 600, side: "top" },
-    ]) {
-      await page.setViewportSize({ height, width: 1600 });
-      await page.goto(
-        `${dashboard.baseURL}/code/00000000-0000-4000-8000-000000000003`,
-      );
-      await page
-        .getByLabel(/^Linked work, newest first/)
-        .first()
-        .hover();
-      const tooltip = page.getByRole("tooltip");
-      await expect(tooltip).toContainText("Linked work");
-      await expect(tooltip).toHaveAttribute("data-side", side);
-    }
   });
 
   test("counts every change in the state tabs and loads each state", async ({

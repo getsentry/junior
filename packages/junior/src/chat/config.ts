@@ -5,7 +5,6 @@ export interface BotModelConfig {
   decisionModelId?: string;
   embeddingModelId?: string;
   fastModelId?: string;
-  rerankingModelId?: string;
   guardianModelId?: string;
   imageGenerationModelId?: string;
   transcriptionModelId?: string;
@@ -16,7 +15,6 @@ export interface BotModelConfig {
 
 export type ChatConfig = JuniorConfig;
 export type BotConfig = ChatConfig["bot"];
-export type SqlDriver = ChatConfig["sql"]["driver"];
 
 export function readChatConfig(
   env: NodeJS.ProcessEnv = process.env,

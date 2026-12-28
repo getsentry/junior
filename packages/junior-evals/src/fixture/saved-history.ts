@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context";
 import {
   type ThreadMessageProvenance,
   threadMessageProvenanceSchema,
-} from "@/threads/provenance";
+} from "@/chat/provenance";
 
 export type SavedHistoryItem =
   | {

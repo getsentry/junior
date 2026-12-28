@@ -15,8 +15,7 @@ import {
 } from "@sentry/junior-plugin-api";
 import { defineJuniorPlugins } from "@/app";
 import type { AppContext } from "@/app/context-types";
-import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/services/turn-limit";
-import { turnToolCallCount } from "@/turn-steps/limits";
+import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/tool-runtime/turn-limit";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { useConfig } from "../fixtures/config";
 import { mockGuardianModel } from "../fixtures/guardian-model";
@@ -145,55 +144,21 @@ describe("Code Mode on a core Turn", () => {
     ]);
   });
 
-  it("shares the tool-call limit between the codemode calls of one batch", async () => {
-    await startHarness([], (app) =>
-      useConfig(app, { limits: { maxToolCallsPerTurn: 4 } }),
-    );
-    const time = 'await tools.systemTime({ timezone: "UTC" });';
-    await setModelReplies([
-      createAssistantMessage({
-        type: "toolCalls",
-        calls: [
-          { name: "codemode", arguments: { code: time }, id: "first" },
-          { name: "codemode", arguments: { code: time + time }, id: "second" },
-        ],
-      }),
-      done,
-    ]);
-    const { turnId } = await harness.send({ text: "What time is it?" });
-
-    await harness.runUntilIdle();
-
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "completed",
-    });
-    await expect(toolResults()).resolves.toMatchObject([
-      { toolCallId: "first", details: { calls: [{ status: "ok" }] } },
-      {
-        toolCallId: "second",
-        details: {
-          calls: [
-            { status: "ok" },
-            { status: "error", error: TURN_LIMIT_WRAP_UP_MESSAGE },
-          ],
-        },
-      },
-    ]);
-  });
-
-  it("does not charge a script's redirects to the Turn's tool-call limit", async () => {
+  it("counts a script as one tool call toward the Turn's limit", async () => {
     await startHarness([], (app) =>
       useConfig(app, { limits: { maxToolCallsPerTurn: 2 } }),
     );
-    const redirect = "try { await tools.noReply({}); } catch {}";
     await setModelReplies([
-      script(redirect + redirect + redirect),
+      script(
+        'for (let i = 0; i < 5; i += 1) await tools.systemTime({ timezone: "UTC" });',
+      ),
       createAssistantMessage({
         type: "toolCalls",
         calls: [
-          { name: "systemTime", arguments: { timezone: "UTC" }, id: "time" },
+          { name: "systemTime", arguments: { timezone: "UTC" }, id: "second" },
         ],
       }),
+      script('await tools.systemTime({ timezone: "UTC" });'),
       done,
     ]);
     const { turnId } = await harness.send({ text: "What time is it?" });
@@ -204,8 +169,16 @@ describe("Code Mode on a core Turn", () => {
       state: "completed",
     });
     await expect(toolResults()).resolves.toMatchObject([
-      { toolName: "codemode", details: { turnToolCalls: 0 } },
-      { toolCallId: "time", isError: false },
+      {
+        toolName: "codemode",
+        details: { calls: Array.from({ length: 5 }, () => ({ status: "ok" })) },
+      },
+      { toolCallId: "second", isError: false },
+      {
+        toolName: "codemode",
+        isError: true,
+        content: [{ type: "text", text: TURN_LIMIT_WRAP_UP_MESSAGE }],
+      },
     ]);
   });
 
@@ -229,7 +202,7 @@ describe("Code Mode on a core Turn", () => {
     });
   });
 
-  it("stops a script whose call needs a sign-in, and the Turn waits with its calls counted", async () => {
+  it("stops a script whose call needs a sign-in, and the Turn waits", async () => {
     resetTestEnv({
       EVAL_OAUTH_CLIENT_ID: "eval-oauth-client",
       EVAL_OAUTH_CLIENT_SECRET: "eval-oauth-secret",
@@ -301,11 +274,7 @@ describe("Code Mode on a core Turn", () => {
             text: "Eval OAuth needs the person to sign in. The runtime sent them a private sign-in link. The Turn waits until they sign in. If the person writes again before they sign in and does not drop the request, call this tool again to keep waiting. After they sign in, call this tool again and answer their newest request.",
           },
         ],
-        details: expect.objectContaining({ turnToolCalls: 2 }),
       }),
     ]);
-    await expect(
-      turnToolCallCount({ executor: harness.engineCtx.executor }, turnId),
-    ).resolves.toBe(3);
   });
 });

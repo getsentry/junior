@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createAuthMiddleware } from "better-auth/api";
 import { getSessionCookie } from "better-auth/cookies";
 import { betterAuth } from "better-auth/minimal";
@@ -6,10 +6,8 @@ import type { GoogleProfile } from "better-auth/social-providers";
 import { decodeJwt } from "jose";
 import * as z from "zod";
 import { parseAvatarUrl } from "@/chat/identities/avatar";
-import {
-  GOOGLE_IDENTITY_PROVIDER,
-  normalizeIdentityEmail,
-} from "@/chat/identities/identity";
+import { GOOGLE_IDENTITY_PROVIDER } from "@/records/identity";
+import { normalizeIdentityEmail } from "@/chat/identity-email";
 import { recordGoogleSignIn } from "@/chat/identities/sql";
 import { getActiveSpan, getRootSpan } from "@/chat/sentry";
 import { isAllowedDomain } from "@/chat/identities/trust";
@@ -91,7 +89,7 @@ function withHttps(host: string): string {
 }
 
 export function resolveSignInAuthConfig(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   agentName: string,
   allowedDomains: string[],
   options: SignInAuthOptions = {},
@@ -130,7 +128,7 @@ function required(value: string | undefined, name: string): string {
 }
 
 function createBetterAuth(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   config: SignInAuthConfig,
 ) {
   const secret = required(
@@ -246,7 +244,7 @@ function createBetterAuth(
 }
 
 export function createSignInAuth(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   config: SignInAuthConfig,
 ): SignInAuth {
   let auth: ReturnType<typeof createBetterAuth> | undefined;

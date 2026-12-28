@@ -8,7 +8,8 @@ useDatabase();
 
 describe("plugin background tasks", () => {
   it("lets task failures bubble to the queue retry boundary", async () => {
-    const { processPluginTask } = await import("@/chat/plugins/task-runner");
+    const { processPluginTask } =
+      await import("@/turn-steps/plugin-task-runner");
     const builtApp = createTestAppContext({
       plugins: [
         defineJuniorPlugin({
@@ -39,7 +40,8 @@ describe("plugin background tasks", () => {
   });
 
   it("rejects task messages for unregistered plugin tasks", async () => {
-    const { processPluginTask } = await import("@/chat/plugins/task-runner");
+    const { processPluginTask } =
+      await import("@/turn-steps/plugin-task-runner");
     const message: PluginTaskQueueMessage = {
       name: "processSession",
       params: { threadId: "local:test:missing", sessionId: "turn-1" },

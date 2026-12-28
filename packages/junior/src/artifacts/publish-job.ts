@@ -1,9 +1,11 @@
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import { eq } from "drizzle-orm";
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { SandboxContext } from "@/chat/sandbox/context";
+import type { BaseContext } from "@/base-context";
 import { credentialContextForActor } from "@/chat/credentials/context";
 import { logException, withSpan } from "@/chat/logging";
-import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
+import { createPluginHookRunner } from "@/chat/plugin-hooks/runner";
 import { queueCallback } from "@/chat/queue/callback";
 import { ARTIFACT_PUBLISH_QUEUE_TOPIC } from "@/chat/queue/topics";
 import { createSandbox } from "@/chat/sandbox/sandbox";
@@ -51,7 +53,7 @@ const artifactPublishJobSign = {
 };
 
 export async function sendArtifactPublishJob(
-  app: Pick<AppContext, "config" | "queue">,
+  app: Pick<BaseContext, "config" | "queue">,
   request: Pick<ArtifactPublishRequest, "id" | "slug">,
 ): Promise<void> {
   const message = { id: request.id, slug: request.slug };
@@ -70,7 +72,7 @@ export async function sendArtifactPublishJob(
 }
 
 export function createVercelArtifactPublishJobCallback(
-  app: AppContext,
+  app: EngineAppContext,
 ): (request: Request) => Promise<Response> {
   return queueCallback<ArtifactPublishJobMessage>(app, {
     maxDeliveries: MAX_DELIVERIES,
@@ -110,7 +112,7 @@ function failureMessage(botName: string, error: unknown): string {
 }
 
 export async function processArtifactPublishJob(
-  app: AppContext,
+  app: EngineAppContext,
   message: ArtifactPublishJobMessage,
   metadata: Pick<QueueMessageMetadata, "createdAt" | "deliveryCount">,
 ): Promise<void> {
@@ -157,7 +159,7 @@ export async function processArtifactPublishJob(
 }
 
 async function publishDraft(
-  app: AppContext,
+  app: EngineAppContext,
   request: ArtifactPublishRequest,
 ): Promise<void> {
   const config = artifactToolConfig(app);
@@ -222,7 +224,7 @@ async function publishDraft(
 }
 
 async function stopSandbox(
-  app: Pick<AppContext, "sandboxProvider">,
+  app: SandboxContext,
   name: string | undefined,
 ): Promise<void> {
   if (!name) return;

@@ -1,5 +1,5 @@
 import { structuredPatch } from "diff";
-import { normalizeToLf } from "@/chat/sandbox/file-utils";
+import { normalizeToLf } from "@/chat/tool-support/line-endings";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 export interface TextReplacement {

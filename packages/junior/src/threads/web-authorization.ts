@@ -11,7 +11,7 @@ import {
   authorizationKindSchema,
   type AuthorizationKind,
 } from "@/threads/history";
-import { readLegacyThreadKeys } from "@/threads/legacy-keys";
+import { readLegacyThreadKeys } from "@/chat/state/legacy-thread-keys";
 
 const WEB_AUTHORIZATION_PREFIX = "junior:web_authorization:v1";
 const MAX_PENDING_PROVIDERS = 20;

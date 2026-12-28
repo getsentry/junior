@@ -1,6 +1,8 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import { and, eq } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
-import type { AgentSandbox } from "@/chat/agent/sandbox";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { TurnStep } from "@/chat/core-hooks/core-registration";
 import { logException } from "@/chat/logging";
 import { juniorArtifactPreviews } from "@/db/schema/artifacts";
 import { saveArtifactDraft } from "./checkout";
@@ -8,9 +10,11 @@ import { recordArtifactDraft } from "./publish-store";
 import { artifactToolConfig } from "./tool-support";
 
 export async function saveArtifactDrafts(
-  app: Pick<AppContext, "config" | "sql">,
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "coreRegistrations">,
   threadId: string,
-  sandbox: Pick<AgentSandbox, "runActorCommand" | "sandboxRef" | "workspace">,
+  sandbox: TurnStep["sandbox"],
 ): Promise<void> {
   const sandboxId = sandbox.sandboxRef()?.id;
   if (!sandboxId || !artifactToolConfig(app)) return;

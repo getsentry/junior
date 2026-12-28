@@ -1,0 +1,56 @@
+import { canReadThread } from "@/threads/access";
+import type { ThreadEvent } from "@/threads/history";
+import { ToolInputError } from "@/chat/tool-support/tool-input-error";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
+
+export async function assertCanReadThreadEvents(
+  context: ToolRuntimeContext,
+  threadId: string,
+): Promise<void> {
+  const notAccessible = new ToolInputError(
+    `Thread events are not accessible: ${threadId}. Check thread_id, or search Threads to find one that you can read.`,
+  );
+  const [readable, target] = await Promise.all([
+    canReadThread(context.app.sql.db(), context.threadId, threadId),
+    context.app.stores.threads.get({ threadId }),
+  ]);
+  if (!readable || !target) {
+    throw notAccessible;
+  }
+  if (target.transcriptPurgedAtMs !== undefined) {
+    throw new ToolInputError(
+      `Thread transcript was purged: ${threadId}. No change to the call can fix this.`,
+    );
+  }
+}
+
+export function stripReplacementHistory(
+  data: ThreadEvent["data"],
+): ThreadEvent["data"] | Record<string, unknown> {
+  if (data.type === "unknown") {
+    return {
+      ...data,
+      payload: stripReplacementHistoryField(data.payload),
+    };
+  }
+  if (data.type === "compaction" || data.type === "handoff") {
+    return stripReplacementHistoryField(data) as Record<string, unknown>;
+  }
+  return data;
+}
+
+function stripReplacementHistoryField(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return value;
+  }
+  const { replacementHistory, ...rest } = value as Record<string, unknown>;
+  if (replacementHistory === undefined) {
+    return value;
+  }
+  return {
+    ...rest,
+    replacement_history_count: Array.isArray(replacementHistory)
+      ? replacementHistory.length
+      : 0,
+  };
+}

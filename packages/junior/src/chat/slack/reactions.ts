@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import { addReactionToMessage } from "@/chat/slack/outbound";
-import type { SlackMessageTs } from "@/chat/slack/timestamp";
+import type { SlackMessageTs } from "@/chat/slack-format/timestamp";
 import type { ReactionRenderer } from "@/chat/tool-support/reactions";
 import { isThreadDeliveryPaused } from "@/threads/delivery-pause";
 

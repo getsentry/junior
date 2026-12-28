@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context";
 import { createHarness, type DescribeEvalOptions } from "vitest-evals";
-import { createPluginDecider } from "@/chat/plugins/model";
+import { createPluginDecider } from "@/chat/plugin-hooks/model";
 import { pullRequestDescriptionFixes } from "../../junior-github/src/tool-support/pull-request-description";
 import {
   type CheckedOutput,

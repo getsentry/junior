@@ -13,6 +13,10 @@ public final class InboxModel {
   var error: JuniorAPIError?
   var moreFailed = false
   var query = ""
+  var filter = InboxFilter.all
+  /// Your pinned Threads, once the Pinned filter read them.
+  private(set) var pinnedThreadIds: Set<ThreadID>?
+  private(set) var pinsFailed = false
 
   private var loadingMore = false
   private var startedLoads = 0
@@ -56,6 +60,19 @@ public final class InboxModel {
     } catch let error as JuniorAPIError {
       self.error = error
     } catch {}
+  }
+
+  /// Read which Threads are pinned, which only the Pinned filter needs. The
+  /// first page of Threads holds every pin.
+  func loadPins(_ app: AppModel) async {
+    guard filter == .pinned else { return }
+    do {
+      let list = try await app.call(.listThreads, as: ThreadList.self)
+      pinnedThreadIds = Set(list.threads.filter { $0.pinnedAt != nil }.map(\.threadId))
+      pinsFailed = false
+    } catch {
+      if !Task.isCancelled { pinsFailed = true }
+    }
   }
 
   /// Keep the badge equal to "To do". A list with more pages can miss
@@ -107,9 +124,16 @@ public final class InboxModel {
     return kept + page.filter { $0.status == .open && seen.insert($0.id).inserted }
   }
 
-  /// "To do" (the items that the badge counts) and "FYI", newest first.
+  /// How many items wait on you for each filter. Empty until they are all read.
+  var counts: [InboxFilter: Int] {
+    appliedLoad == 0 ? [:] : InboxFilter.counts(of: items, hasMore: nextCursor != nil)
+  }
+
+  /// "To do" (the items that the badge counts) and "FYI", newest first, of
+  /// what the filter shows.
   public var groups: [(id: String, title: String, items: [InboxItem])] {
-    let newest = items.sorted { ($0.createdAt.date ?? .distantPast) > ($1.createdAt.date ?? .distantPast) }
+    let shown = items.filter { filter.includes($0, pinned: pinnedThreadIds ?? []) }
+    let newest = shown.sorted { ($0.createdAt.date ?? .distantPast) > ($1.createdAt.date ?? .distantPast) }
     let toDo = newest.filter(\.needsViewer)
     let fyi = newest.filter { !$0.needsViewer }
     return [("to-do", "To do", toDo), ("fyi", "FYI", fyi)].filter { !$0.items.isEmpty }

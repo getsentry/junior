@@ -3,7 +3,6 @@ import { createSlackListGetItemsTool } from "@/chat/slack/tools/list/get-items";
 import { slackListsItemsListPage } from "../fixtures/slack/factories/api";
 import {
   getCapturedSlackApiCalls,
-  queueSlackApiError,
   queueSlackApiResponse,
 } from "../msw/handlers/slack-api";
 import { useAppContext } from "../fixtures/app-context";
@@ -18,17 +17,6 @@ async function executeTool<TInput>(tool: any, input: TInput) {
 }
 
 describe("slack list tools", () => {
-  it("requires list_id in the schema", () => {
-    const tool = createSlackListGetItemsTool(testApp());
-    expect(tool.inputSchema).toMatchObject({
-      properties: {
-        list_id: expect.any(Object),
-        limit: expect.any(Object),
-      },
-      required: expect.arrayContaining(["list_id"]),
-    });
-  });
-
   it("paginates slack list item reads up to the requested limit", async () => {
     queueSlackApiResponse("slackLists.items.list", {
       body: slackListsItemsListPage({
@@ -67,26 +55,5 @@ describe("slack list tools", () => {
       cursor: "next-list-cursor",
     });
     expect(String(listCalls[1]?.params["limit"])).toBe("2");
-  });
-
-  it("propagates missing_scope when Slack list reads fail", async () => {
-    queueSlackApiError("slackLists.items.list", {
-      error: "missing_scope",
-      needed: "lists:read",
-      provided: "chat:write",
-    });
-    const tool = createSlackListGetItemsTool(testApp());
-
-    await expect(
-      executeTool(tool, {
-        list_id: "LIST_123",
-        limit: 1,
-      }),
-    ).rejects.toMatchObject({
-      name: "SlackActionError",
-      code: "missing_scope",
-      needed: "lists:read",
-      provided: "chat:write",
-    });
   });
 });

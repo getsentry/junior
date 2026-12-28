@@ -6,8 +6,8 @@ import {
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAutomationVersions } from "@/db/schema/automation-versions";
 import { juniorAutomations } from "@/db/schema/automations";
-import type { EventAutomation } from "@/automations/events/types";
-import type { ScheduledAutomation } from "@/automations/schedules/types";
+import type { EventAutomation } from "@/db/event-automation";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import { canonicalJson } from "./revision";
 
 type VersionedAutomation = ScheduledAutomation | EventAutomation;

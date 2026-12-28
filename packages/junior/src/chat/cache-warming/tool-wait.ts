@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import { providerCacheTtlMs } from "@/chat/pi/prompt-cache-ttl";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import * as z from "zod";
@@ -70,10 +72,9 @@ interface Waiting {
 }
 
 export function createToolWaitWarmer(
-  app: Pick<
-    AppContext,
-    "config" | "sql" | "state" | "stores" | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext,
   threadId: string,
 ): ToolWaitWarmer {
   let timer: ReturnType<typeof setTimeout> | undefined;

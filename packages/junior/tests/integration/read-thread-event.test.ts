@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { MAX_THREAD_EVENT_SEQ } from "@/threads/history";
 import { turnBehavior } from "@/threads/kind-behavior";
-import { prepareCatalogToolCall } from "@/chat/tool-support/catalog-tool-call";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import { prepareCatalogToolCall } from "@/chat/tool-runtime/catalog-tool-call";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { createReadThreadEventTool } from "@/chat/tools/read-thread-event";
 import { useAppContext } from "../fixtures/app-context";
 

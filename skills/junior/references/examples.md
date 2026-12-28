@@ -99,7 +99,7 @@ uses-config:
 
 # Acme
 
-Run `pnpm add acme-cli`, export `ACME_TOKEN`, configure MCP, then call `callMcpTool`.
+Run `pnpm add acme-cli`, export `ACME_TOKEN`, configure MCP, then call `executeTool`.
 ```
 
 Wrong:

@@ -5,14 +5,18 @@ import { describe, expect, it } from "vitest";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { createAskUserQuestionTool } from "@/inbox/tools/ask-user-question";
 import { createSlackInboxItemToolServices } from "@/chat/slack/inbox-item-tools";
-import { getSpaceRoot } from "@/spaces/root";
+import { getSpaceRoot } from "@/threads/sql/spaces";
 import { createSpace } from "@/spaces/store";
 import { leaveThread } from "@/threads/participation";
 import { juniorIdentities, juniorThreadParticipants } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { sendInboxItemMessages } from "@/inbox/messages";
 import { loadTurnThreadNotes } from "@/threads/notes";
-import { getInboxItem, insertInboxItem, takeInboxItem } from "@/inbox/store";
+import {
+  getInboxItem,
+  insertInboxItem,
+  takeInboxItem,
+} from "@/inbox-items/store";
 import { buildSlackInboxItemCard } from "@/chat/slack/inbox-item-card";
 import { createThreadFixture } from "../../../fixtures/thread";
 import { useAppContext } from "../../../fixtures/app-context";

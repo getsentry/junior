@@ -1,9 +1,11 @@
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { eq } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
 import { isFromStoredParent, isPersonInput } from "@/threads/kind-behavior";
 import { getThreadHolds, resumeThreadTree } from "@/threads/stop-state";
-import { clearSlackReceipts } from "@/chat/providers/slack/turn-receipts";
-import { eventBatchWaitMs } from "@/turn-steps/mailbox-turn";
+import { runTurnHooks } from "@/chat/core-hooks/turn-hooks";
+import { eventBatchWaitMs } from "@/turn-inputs/mailbox-turn";
 import type { EngineContext } from "@/core/engine-context";
 import type {
   PlacementDecision,
@@ -12,9 +14,12 @@ import type {
 } from "@/core/turn/place";
 import { juniorThreads } from "@/db/schema";
 import { endsAutomatedTurnLimit } from "./automated-turn-limit";
-import { writeHeldInputs } from "./held-input";
-import { type HoldReason, writeHeldInputNotes } from "./held-input-notes";
-import { inputSource } from "./input-source";
+import { writeHeldInputs } from "@/turn-inputs/held-input";
+import {
+  type HoldReason,
+  writeHeldInputNotes,
+} from "@/turn-inputs/held-input-notes";
+import { inputSource } from "@/turn-records/input-source";
 
 const PERSON_RANK = 0;
 const AUTOMATED_RANK = 1;
@@ -130,16 +135,9 @@ export function decidePlacement({
 }
 
 export function createTurnPlacementRules(
-  app: Pick<
-    AppContext,
-    | "config"
-    | "queue"
-    | "slackAdapter"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    CoreHooksContext,
 ): PlacementRules {
   return {
     async decide(threadId, inputs, context) {
@@ -163,7 +161,8 @@ export function createTurnPlacementRules(
       return { decisions };
     },
     async committed(_threadId, { dropped }) {
-      if (dropped.length > 0) await clearSlackReceipts(app, dropped);
+      if (dropped.length === 0) return;
+      await runTurnHooks(app, (hooks) => hooks.inputsDropped?.(dropped));
     },
     endsWait: (input, waiting) =>
       MAILBOX_SOURCES.has(input.source.kind) &&

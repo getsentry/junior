@@ -16,21 +16,21 @@
     "./structured-output": "./src/structured-output.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.4.6",
     "drizzle-orm": "catalog:",
-    "pg": "^8.16.3",
+    "pg": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "@types/pg": "^8.15.6",
+    "@types/pg": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   }
 }

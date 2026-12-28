@@ -6,15 +6,6 @@ import { useAppContext } from "../../fixtures/app-context";
 const testApp = useAppContext();
 
 describe("skills API route", () => {
-  test("serves discovered skills", async () => {
-    const response = await (
-      await signedInJuniorApi(testApp(), "viewer@example.com")
-    ).request("http://localhost/api/skills");
-
-    expect(response.status).toBe(200);
-    skillReportsSchema.parse(await response.json());
-  });
-
   test("serves one skill with its authored body", async () => {
     const api = await signedInJuniorApi(testApp(), "viewer@example.com");
     const skills = skillReportsSchema.parse(

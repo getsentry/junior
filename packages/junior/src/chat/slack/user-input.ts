@@ -1,6 +1,6 @@
 import type { AppContext } from "@/app/context-types";
 import type { InputBlock, ModalView, PlainTextOption } from "@slack/types";
-import { escapeSlackMrkdwnText } from "@/chat/slack/mrkdwn";
+import { escapeSlackMrkdwnText } from "@/chat/slack-format/mrkdwn";
 import { normalizeSlackReplyMarkdown } from "@/chat/slack/reply-markdown";
 import {
   buttonUserInputField,
@@ -10,7 +10,7 @@ import {
   USER_INPUT_NOTE,
   type UserInputAnswer,
   type UserInputRequest,
-} from "@/inbox/user-input-request";
+} from "@/questions/user-input-request";
 
 const FIELD_BLOCK_ID_PREFIX = "field:";
 const OTHER_BLOCK_ID = "other";

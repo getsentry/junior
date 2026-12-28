@@ -12,8 +12,9 @@ import {
   calculateContextCompactionTriggerTokens,
   calculateContextInputLimitTokens,
   getAgentBackgroundCompactionMarkTokens,
-} from "@/chat/services/context-budget";
-import { estimateMessagesTokens } from "@/chat/services/token-estimate";
+  getAgentIdleCompactionMarkTokens,
+} from "@/chat/pi/context-budget";
+import { estimateMessagesTokens } from "@/chat/pi/token-estimate";
 import {
   AGENT_MODEL,
   heldReply,
@@ -44,6 +45,7 @@ function limits(contextWindow: number) {
       AGENT_MODEL,
       contextWindow,
     ),
+    idleMark: getAgentIdleCompactionMarkTokens(AGENT_MODEL, contextWindow),
   };
 }
 
@@ -129,7 +131,7 @@ describe("Compaction", { timeout: 60_000 }, () => {
   describe("model-prompt:blocking-compaction-at-turn-start", () => {
     it("summarizes a Turn's oversized history before its first request, and keeps the earlier ask and the current ask once", async () => {
       const { fixture, prompts, compactions } = await secondTurnAt(
-        between(LIMITS.trigger, LIMITS.inputLimit),
+        LIMITS.trigger + 1_000,
         `<summary>${SUMMARY}</summary>`,
         ANSWER,
       );
@@ -259,17 +261,6 @@ describe("Compaction", { timeout: 60_000 }, () => {
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
       expect(await compactions()).toHaveLength(0);
     });
-
-    it("compacts the history just above 0.9 of the context window", async () => {
-      const { prompts, compactions } = await secondTurnAt(
-        LIMITS.trigger + 1_000,
-        `<summary>${SUMMARY}</summary>`,
-        ANSWER,
-      );
-
-      expect(isSummaryRequest(prompts[1]!)).toBe(true);
-      expect(await compactions()).toHaveLength(1);
-    });
   });
 
   describe("model-prompt:summary-failure", () => {
@@ -284,17 +275,6 @@ describe("Compaction", { timeout: 60_000 }, () => {
       expect(isSummaryRequest(prompts[1]!)).toBe(true);
       expect(textsOf(prompts[2]!)).toContain(LOG_LINE);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
-      expect(await compactions()).toHaveLength(0);
-    });
-
-    it("fails the Turn when the summary fails at the input limit", async () => {
-      const { prompts, compactions } = await secondTurnAt(
-        LIMITS.inputLimit + 1_000,
-        { text: "", error: { status: 400, message: "summary failed" } },
-      );
-
-      expect(prompts).toHaveLength(2);
-      expect(isSummaryRequest(prompts[1]!)).toBe(true);
       expect(await compactions()).toHaveLength(0);
     });
   });
@@ -436,6 +416,7 @@ describe("Compaction", { timeout: 60_000 }, () => {
           ),
         },
         ANSWER,
+        `<summary>${SUMMARY}</summary>`,
       );
       await mention(FIRST_ASK, THREAD_TS);
       await fixture.drain();
@@ -444,8 +425,7 @@ describe("Compaction", { timeout: 60_000 }, () => {
       await fixture.drain();
 
       const prompts = fixture.model.agentPrompts();
-      expect(prompts.filter(isSummaryRequest)).toHaveLength(0);
-      expect(prompts).toHaveLength(2);
+      expect(isSummaryRequest(prompts[1]!)).toBe(false);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
       expect(await compactions()).toHaveLength(0);
     });
@@ -496,9 +476,9 @@ describe("Compaction", { timeout: 60_000 }, () => {
           event.type === "compaction_prepared",
       );
 
-    it("prepares a summary after a Turn's last reply at the background mark, with that request's prefix", async () => {
+    it("prepares a summary after a Turn's last reply at the idle mark, with that request's prefix", async () => {
       const { fixture } = await secondTurnAt(
-        between(LIMITS.backgroundMark, LIMITS.trigger),
+        between(LIMITS.idleMark, LIMITS.backgroundMark),
         ANSWER,
         `<summary>${SUMMARY}</summary>`,
       );
@@ -559,10 +539,20 @@ describe("Compaction", { timeout: 60_000 }, () => {
       expect(summary!.tools).toEqual(turn!.tools);
     });
 
-    it("requests nothing after a last reply below the background mark", async () => {
-      const { fixture } = await secondTurnAt(LIMITS.backgroundMark / 2, ANSWER);
+    it("requests nothing after a last reply below the idle mark", async () => {
+      const { fixture } = await secondTurnAt(LIMITS.idleMark * 0.8, ANSWER);
 
       expect(fixture.model.agentPrompts()).toHaveLength(2);
+      expect(await backgroundFacts(fixture)).toEqual([]);
+    });
+
+    it("requests nothing below the background mark while JUNIOR_IDLE_COMPACTION_ENABLED is false", async () => {
+      vi.stubEnv("JUNIOR_IDLE_COMPACTION_ENABLED", "false");
+      const { fixture } = await secondTurnAt(
+        between(LIMITS.idleMark, LIMITS.backgroundMark),
+        ANSWER,
+      );
+
       expect(await backgroundFacts(fixture)).toEqual([]);
     });
 
@@ -617,7 +607,12 @@ describe("Compaction", { timeout: 60_000 }, () => {
 
       const prompts = fixture.model.agentPrompts().slice(before);
       expect(prompts).toHaveLength(1);
-      expect(textsOf(prompts[0]!)).toContain(SUMMARY);
+      const kept = messageTexts(prompts[0]!).flatMap((text) =>
+        [FIRST_ASK, NEXT_ASK, SUMMARY, LAST_ASK].filter((part) =>
+          text.includes(part),
+        ),
+      );
+      expect(kept).toEqual([FIRST_ASK, NEXT_ASK, SUMMARY, LAST_ASK]);
       expect(textsOf(prompts[0]!)).not.toContain(LOG_LINE);
       expect(fixture.slackPosts(THREAD_TS)).toContain(ANSWER);
       expect(await compactions()).toHaveLength(1);

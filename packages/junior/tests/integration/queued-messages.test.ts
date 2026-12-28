@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { acceptedThreadMessageSchema } from "@/api/schema";
-import { juniorInboxItems } from "@/db/schema";
+import { juniorInboxItems, juniorTurnInbox } from "@/db/schema";
 import { stopThreadTurnResponseSchema } from "@/threads/schema/stop";
 import {
   cancelThreadPendingMessagesResponseSchema,
@@ -193,6 +193,49 @@ describe("queued messages", { timeout: 60_000 }, () => {
           text: "[non-text message]",
         }),
       ]);
+    });
+
+    it("lists and runs a message saved with payload keys that no release knows now", async () => {
+      const fixture = await createEngineFixture();
+      const step = heldReply({
+        text: "",
+        toolCalls: [{ name: "systemTime", arguments: {} }],
+      });
+      fixture.model.reply(step, "FIRST-DONE", "NEXT-DONE");
+      await fixture.mention({ text: "SLACK-FIRST", ts: SLACK_THREAD_TS });
+      await step.requested;
+      await fixture.mention({
+        text: "SLACK-QUEUED",
+        ts: "1712345.000400",
+        threadTs: SLACK_THREAD_TS,
+      });
+      const unknownKeys = {
+        compat__slackText: "OLD-TEXT",
+        compat__heldMessageMeta: { explicitMention: true },
+        madeUpKey: "MADE-UP",
+      };
+      await testApp()
+        .sql.db()
+        .update(juniorTurnInbox)
+        .set({
+          payload: sql`${juniorTurnInbox.payload} || ${JSON.stringify(unknownKeys)}::jsonb`,
+        });
+      const path = threadPath(fixture.threadId(SLACK_THREAD_TS));
+      const waiting = await pendingReport(fixture, path);
+      step.release();
+      await fixture.drain();
+      const after = await pendingReport(fixture, path);
+
+      expect(waiting.messages.map(({ text }) => text)).toEqual([
+        "SLACK-QUEUED",
+      ]);
+      expect(after.messages).toEqual([]);
+      expect(
+        fixture.model
+          .agentPrompts()
+          .flatMap((prompt) => messageTexts(prompt))
+          .join("\n"),
+      ).toContain("SLACK-QUEUED");
     });
 
     it("lists a direct message with only a file, redacted for a non-participant", async () => {
@@ -392,40 +435,6 @@ describe("queued messages", { timeout: 60_000 }, () => {
       expect(statusBefore).toBe("working");
       expect((await threadDetail(fixture, path)).status).toBe("idle");
       expect(fixture.model.agentPrompts()).toHaveLength(0);
-    });
-  });
-
-  describe("turn-lifecycle:edit-queued", () => {
-    it("takes an edited message out of the queue unread", async () => {
-      const { fixture, path, release } = await runningThread();
-      const edited = await post(fixture, `${path}/messages`, {
-        idempotencyKey: "edited",
-        message: "WEB-ORIGINAL",
-      });
-      const before = await pendingReport(fixture, path);
-      const cancelled = cancelThreadPendingMessagesResponseSchema.parse(
-        await (
-          await fixture.webRequest(
-            `${path}/queued-messages`,
-            cancelInit({ inboundMessageIds: [edited.messageId] }),
-          )
-        ).json(),
-      );
-      release();
-      await fixture.drain();
-
-      expect(
-        before.messages.map((message) =>
-          "text" in message ? message.text : undefined,
-        ),
-      ).toEqual(["WEB-ORIGINAL"]);
-      expect(cancelled.cancelledInboundMessageIds).toEqual([edited.messageId]);
-      expect(
-        fixture.model
-          .agentPrompts()
-          .flatMap((prompt) => messageTexts(prompt))
-          .join("\n"),
-      ).not.toContain("WEB-ORIGINAL");
     });
   });
 

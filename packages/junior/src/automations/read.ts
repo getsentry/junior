@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import type { SlackDestination, User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 import type { ThreadSourceTask } from "@/threads/schema/thread";
@@ -22,12 +23,15 @@ import {
   viewerAutomationCollection,
   type AutomationActivityPosition,
 } from "./collection";
-import { sumUtcHoursIntoSixHours } from "@/api/reporting-window";
-import { fallbackShortTitle } from "@/chat/services/short-title";
-import { automationTaskDescription, automationTaskSchema } from "./task";
+import { sumUtcHoursIntoSixHours } from "@/reporting/window";
+import { readThreadAutomationRun } from "@/threads/automation-run";
+import {
+  collectionRowTitle,
+  taskDisplayTitle,
+} from "@/threads/automation-title";
+import { automationTaskDescription } from "@/db/automation-task";
 import {
   emptyAutomationRunWindows,
-  readAutomationExecutionByThreadId,
   readAutomationExecutions,
   readAutomationExecutionStatusDays,
   readAutomationExecutionStatusHours,
@@ -39,7 +43,7 @@ import {
   type AutomationRunRecord,
 } from "@/automations/execution-stats";
 import { isAutomationCreator } from "@/automations/creator";
-import type { Viewer } from "@/api/viewer";
+import type { Viewer } from "@/operations/viewer";
 import {
   identityAvatarUrl,
   readUserAvatarUrls,
@@ -48,7 +52,7 @@ import {
   getDispatchIdForThread,
   getDispatchInputMessageId,
   getDispatchRecord,
-} from "@/chat/agent-dispatch/store";
+} from "@/chat/dispatches/store";
 import {
   automationDefinition,
   listAutomationVersions,
@@ -62,7 +66,7 @@ import {
 import { describeEventAutomationTrigger } from "@/automations/events/tool-support";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { parseScheduledAutomationRow } from "@/automations/schedules/tasks";
-import type { ScheduledAutomation } from "@/automations/schedules/types";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import {
   juniorAutomations,
   juniorDestinations,
@@ -105,7 +109,7 @@ function creatorKey(teamId: string, slackUserId: string): string {
 type CreatorProfile = { email?: string; avatarUrl?: string };
 
 async function creatorProfiles(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   candidates: TaskCandidate[],
 ): Promise<Map<string, CreatorProfile>> {
   const selectors = new Map(
@@ -174,30 +178,8 @@ function displayText(value: string, fallback: string): string {
   return value.trim() || fallback;
 }
 
-function taskDisplayTitle(
-  title: string | undefined,
-  instruction: string,
-  fallback: string,
-): string {
-  const stored = title?.trim();
-  if (stored) return stored;
-  return fallbackShortTitle(instruction, fallback);
-}
-
-export function collectionRowTitle(row: {
-  kind: "event" | "scheduled";
-  task: unknown;
-  title: string | null;
-}): string {
-  return taskDisplayTitle(
-    row.title ?? undefined,
-    automationTaskDescription(automationTaskSchema.parse(row.task)),
-    `Untitled ${row.kind} automation`,
-  );
-}
-
 async function destinationDetails(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   destinations: SlackDestination[],
 ): Promise<Map<string, DestinationDetails>> {
   const selectors = new Map(
@@ -325,7 +307,7 @@ function scheduledAutomationListItem(
 }
 
 function eventAutomationListItem(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   task: StoredEventAutomation,
   ownedByViewer: boolean,
   destination: DestinationDetails,
@@ -373,7 +355,7 @@ function eventAutomationListItem(
 }
 
 function automationListItem(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   candidate: TaskCandidate,
   destinations: Map<string, DestinationDetails>,
   creators: Map<string, CreatorProfile>,
@@ -431,7 +413,7 @@ function deliversToViewerLocation(
 }
 
 export async function resolveViewerTaskCandidate(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: Viewer,
   id: string,
 ): Promise<TaskCandidate | undefined> {
@@ -472,7 +454,7 @@ export async function resolveViewerTaskCandidate(
 }
 
 export async function readViewerAutomationSummary(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   user: User,
   id: string,
 ): Promise<AutomationSummary | undefined> {
@@ -482,7 +464,7 @@ export async function readViewerAutomationSummary(
 }
 
 async function automationSummaryForCandidate(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   candidate: TaskCandidate,
 ): Promise<AutomationSummary> {
   const [destinations, creators, stats] = await Promise.all([
@@ -515,7 +497,7 @@ function automationExecutionStatusSixHours(
 }
 
 export async function readTaskCandidates(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: Viewer,
   ids: readonly string[],
 ): Promise<TaskCandidate[]> {
@@ -557,18 +539,18 @@ type ViewerAutomationPage<List> = Omit<List, "nextCursor"> & {
 };
 
 export function readViewerAutomations(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   viewer: Viewer,
   input?: AutomationListQuery,
 ): Promise<ViewerAutomationPage<AutomationList>>;
 export function readViewerAutomations(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   viewer: Viewer,
   input: AutomationListQuery,
   after: AutomationActivityPosition | undefined,
 ): Promise<ViewerAutomationPage<AutomationListPage>>;
 export async function readViewerAutomations(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   viewer: Viewer,
   // oxlint-disable-next-line junior/no-response-schema-parse -- Query input: an empty query takes the schema defaults.
   input: AutomationListQuery = automationListQuerySchema.parse({}),
@@ -613,7 +595,7 @@ export async function readViewerAutomations(
 }
 
 async function readAutomationListItems(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   viewer: Viewer,
   ids: string[],
 ): Promise<AutomationListItem[]> {
@@ -650,7 +632,7 @@ async function readAutomationListItems(
 }
 
 async function readDeletedOwnedScheduledAutomations(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   user: User,
 ): Promise<ScheduledAutomation[]> {
   const identityIds = user.identities.map((identity) => identity.id);
@@ -674,7 +656,7 @@ async function readDeletedOwnedScheduledAutomations(
 }
 
 async function readDeletedOwnedEventAutomations(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   user: User,
 ): Promise<StoredEventAutomation[]> {
   return await listDeletedEventAutomationsCreatedBy(
@@ -711,7 +693,7 @@ function addDeletedAutomationRun(
 }
 
 export async function readViewerAutomationRuns(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   user: User,
 ): Promise<AutomationRunList> {
   const [taskList, deletedScheduled, deletedEvent] = await Promise.all([
@@ -787,7 +769,7 @@ export class ViewerTaskNotFoundError extends Error {
 }
 
 export async function readViewerAutomationExecutions(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   user: User,
   id: string,
 ): Promise<AutomationExecutionList> {
@@ -811,7 +793,7 @@ export async function readViewerAutomationExecutions(
 }
 
 export async function readViewerAutomationVersions(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   user: Viewer,
   id: string,
 ): Promise<AutomationVersionList> {
@@ -852,7 +834,7 @@ function eventActionLabel(eventName: string): string {
 }
 
 async function readRunCredential(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   dispatchId: string | undefined,
   creator: {
     fullName?: string | undefined;
@@ -875,15 +857,13 @@ async function readRunCredential(
 }
 
 export async function readThreadSourceTask(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   args: {
     threadId: string;
-    viewer?: User;
+    viewer?: User | undefined;
   },
 ): Promise<ThreadSourceTask | undefined> {
-  const execution = await readAutomationExecutionByThreadId(app, {
-    threadId: args.threadId,
-  });
+  const execution = await readThreadAutomationRun(app, args.threadId);
   if (!execution) return undefined;
   const dispatchId = getDispatchIdForThread(args.threadId);
   const base = {

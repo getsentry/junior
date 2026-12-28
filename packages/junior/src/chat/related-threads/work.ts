@@ -1,11 +1,14 @@
-import type { AppContext } from "@/app/context-types";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type {
   PluginEmbedder,
   PluginReranker,
   RelatedWorkThread,
 } from "@sentry/junior-plugin-api";
 import { listCodeChanges } from "@/chat/code/store";
-import { codeChangeUrl, linkedCodeProviders } from "@/chat/code/links";
+import { codeChangeUrl, linkedCodeProviders } from "@/chat/plugins/code-links";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import type { ThreadSearchResult } from "@/threads/search";
 import { mapBounded } from "@/fan-out";
@@ -17,10 +20,9 @@ import { rankRelatedWork, type RelatedWorkRanking } from "./rank";
 
 const MAX_SUMMARY_CHARS = 300;
 
-type RelatedWorkApp = Pick<
-  AppContext,
-  "config" | "plugins" | "sql" | "state" | "stores"
->;
+type RelatedWorkApp = Pick<BaseContext, "config" | "sql" | "state"> &
+  Pick<ThreadsContext, "stores"> &
+  Pick<PluginsContext, "plugins" | "coreRegistrations">;
 
 interface RelatedCodeChange {
   threadIds: string[];
@@ -122,7 +124,7 @@ async function toRelatedWorkThread(
 }
 
 export async function findRelatedWork(
-  app: RelatedWorkApp,
+  app: ObjectCardsContext & RelatedWorkApp,
   input: {
     embedder: PluginEmbedder;
     query: string;

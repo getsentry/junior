@@ -1,7 +1,7 @@
 import type { Identity } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   threadDetailReportSchema,
   threadFeedSchema,
@@ -237,9 +237,13 @@ describe("Spaces API", () => {
     );
     expect(space.instructions).toBeNull();
 
-    expect(
-      (await send(bo, "PATCH", `/${space.id}`, { name: "Mine now" })).status,
-    ).toBe(403);
+    const refused = await send(bo, "PATCH", `/${space.id}`, {
+      name: "Mine now",
+    });
+    expect(refused.status).toBe(403);
+    await expect(refused.json()).resolves.toEqual({
+      error: "Join the Space to change it.",
+    });
     expect(
       (await send(bo, "PATCH", `/${space.id}/archive`, { archived: true }))
         .status,

@@ -9,7 +9,6 @@ import { githubApiHandlers } from "./handlers/github-api";
 import { mcpClientMetadataHandlers } from "./handlers/mcp-client-metadata";
 import { setupServer } from "msw/node";
 import { slackApiHandlers } from "./handlers/slack-api";
-import { slackWebhookHandlers } from "./handlers/slack-webhooks";
 import { workloadIdentityHandlers } from "./handlers/workload-identity";
 
 const EVAL_MCP_AUTH_HOSTNAME = new URL(EVAL_MCP_AUTH_ORIGIN).hostname;
@@ -64,7 +63,6 @@ export function enforceUnhandledExternalRequestFailure(
 
 export const mswServer = setupServer(
   ...slackApiHandlers,
-  ...slackWebhookHandlers,
   ...evalMcpAuthHandlers,
   ...evalOAuthHandlers,
   ...githubApiHandlers,

@@ -1,10 +1,10 @@
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { isDeepStrictEqual } from "node:util";
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { PluginManifest } from "@/chat/plugins/types";
 
 export function validatePluginRegistrations(
-  catalog: AppContext["catalog"],
+  catalog: PluginsContext["catalog"],
   registrations: PluginRegistration[],
 ): void {
   const loadedPlugins = new Map(
@@ -33,7 +33,7 @@ export function validatePluginRegistrations(
 }
 
 export function validatePluginEgressCredentialHooks(
-  catalog: AppContext["catalog"],
+  catalog: PluginsContext["catalog"],
   registrations: PluginRegistration[],
 ): void {
   const plugins = new Map(

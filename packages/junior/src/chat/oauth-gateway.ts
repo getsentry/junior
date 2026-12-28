@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { encryptSecret } from "@/chat/encryption/secret";
 import { createEncryptedState } from "@/chat/encryption/state";
 import { OAUTH_GATEWAY_PATH } from "@/chat/oauth-gateway-path";
@@ -73,7 +73,7 @@ function remainingMs(link: OAuthGatewayLink): number {
   return link.expiresAtMs - Date.now();
 }
 
-function requireBaseUrl(app: Pick<AppContext, "config">): string {
+function requireBaseUrl(app: Pick<BaseContext, "config">): string {
   const { baseUrl } = app.config.deployment;
   if (!baseUrl) {
     throw new Error(
@@ -84,7 +84,7 @@ function requireBaseUrl(app: Pick<AppContext, "config">): string {
 }
 
 export async function createOAuthGatewayLink(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: OAuthLinkOwner & {
     authorizationUrl: string;
     expiresInMs: number;
@@ -111,7 +111,7 @@ export async function createOAuthGatewayLink(
 }
 
 export async function readOAuthGatewayLink(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   presented: string,
 ): Promise<OAuthGatewayLink | undefined> {
   const [id, secret, ...rest] = presented.split(".");
@@ -125,7 +125,7 @@ export async function readOAuthGatewayLink(
 }
 
 export async function isOAuthCallbackFromGatewayBrowser(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   request: Request,
   state: string,
 ): Promise<boolean> {
@@ -137,7 +137,7 @@ export async function isOAuthCallbackFromGatewayBrowser(
 }
 
 export async function recordOAuthBrowserRefused(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   owner: OAuthLinkOwner,
 ): Promise<void> {
   await createEncryptedState(app, app.state).set(
@@ -148,7 +148,7 @@ export async function recordOAuthBrowserRefused(
 }
 
 export async function wasOAuthBrowserRefusedSince(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   owner: OAuthLinkOwner,
   sinceMs: number,
 ): Promise<boolean> {
@@ -159,7 +159,7 @@ export async function wasOAuthBrowserRefusedSince(
 }
 
 export async function claimOAuthGatewayBrowser(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   request: Request,
   link: OAuthGatewayLink,
 ): Promise<OAuthGatewayBrowserClaim> {

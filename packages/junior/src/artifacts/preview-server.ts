@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { SANDBOX_SCRATCH_ROOT } from "@/chat/sandbox/paths";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
 import { artifactPreviewSecret, PREVIEW_SECRET_HEADER } from "./preview";
@@ -16,7 +16,7 @@ const START_SCRIPT =
 const POLL_SCRIPT =
   'read -r pid < "$PID_FILE" || exit 3; kill -0 "$pid" 2>/dev/null || exit 3; curl --silent --output /dev/null --max-time 5 --header "$SECRET_HEADER" --write-out "%{http_code}" "http://127.0.0.1:$PORT/" || true';
 
-type ServerApp = Pick<AppContext, "config">;
+type ServerApp = Pick<BaseContext, "config">;
 
 export type PreviewServerPoll = "answers" | "exited" | "starting";
 

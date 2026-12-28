@@ -8,8 +8,8 @@ import {
 import { fragment, loader, skip } from "@/core/prompt/layout";
 import { loadTurnAgentHistory } from "@/core/history/read";
 import type { StepTools } from "@/core/tool";
-import { findTurnRequester } from "./requester";
-import { readTurnThread } from "./turn-behavior";
+import { findTurnRequester } from "@/turn-records/requester";
+import { readTurnThread } from "@/turn-records/turn-behavior";
 import type { TurnContextDeps } from "./turn-context";
 
 const LOAD_TIMEOUT_MS = 5_000;

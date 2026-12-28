@@ -9,7 +9,7 @@ import {
   type MemoryAttachmentStorage,
 } from "@/chat/attachments/memory";
 import { bufferBody, type AttachmentWrite } from "@/chat/attachments/storage";
-import { runRetentionPurge } from "@/threads/retention";
+import { runRetentionPurge } from "@/threads/actions/retention";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { juniorAttachments, juniorThreads } from "@/db/schema";
 import {

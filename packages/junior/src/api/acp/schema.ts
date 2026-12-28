@@ -1,5 +1,6 @@
 import * as acp from "@agentclientprotocol/sdk";
 import * as z from "zod";
+import { threadTitleSchema } from "../../threads/schema/title";
 
 const ACP_SESSION_ID_PATTERN = /^local:acp:[a-f0-9]{32}$/;
 const metaSchema = z.record(z.string(), z.unknown()).nullable();
@@ -13,6 +14,7 @@ export const SESSION_HEADER_METHODS = new Set<string>([
   acp.methods.agent.session.resume,
   acp.methods.agent.session.setConfigOption,
   acp.methods.agent.session.setMode,
+  acp.methods.agent.session.setTitle,
 ]);
 
 export const acpConnectionIdSchema = z.string().uuid();
@@ -57,23 +59,36 @@ export const acpInboundMessageSchema = z.union([
   acpResponseSchema,
 ]);
 
-const implementationSchema = z
-  .object({
-    _meta: metaSchema.optional(),
-    name: z.string().min(1),
-    title: z.string().nullable().optional(),
-    version: z.string(),
-  })
-  .strict();
+export const initializeParamsSchema = z.object({
+  protocolVersion: z.number().int().min(0).max(65_535),
+});
 
-export const initializeParamsSchema = z
-  .object({
-    _meta: metaSchema.optional(),
-    clientCapabilities: z.record(z.string(), z.unknown()).optional(),
-    clientInfo: implementationSchema.nullable().optional(),
-    protocolVersion: z.number().int().min(0).max(65_535),
-  })
-  .strict();
+const urlElicitationSchema = z.object({
+  elicitation: z.object({ url: z.object({}) }),
+});
+const urlElicitationParamsSchema = z.union([
+  z.object({ clientCapabilities: urlElicitationSchema }),
+  z.object({ capabilities: urlElicitationSchema }),
+]);
+
+export function supportsUrlElicitation(initializeParams: unknown): boolean {
+  return urlElicitationParamsSchema.safeParse(initializeParams).success;
+}
+
+const clientNameSchema = z.union([
+  z
+    .object({ clientInfo: z.object({ name: z.string() }) })
+    .transform(({ clientInfo }) => clientInfo.name),
+  z
+    .object({ info: z.object({ name: z.string() }) })
+    .transform(({ info }) => info.name),
+]);
+
+export function initializeClientName(
+  initializeParams: unknown,
+): string | undefined {
+  return clientNameSchema.safeParse(initializeParams).data?.slice(0, 100);
+}
 
 export const authenticateParamsSchema = z
   .object({
@@ -93,6 +108,25 @@ export const newSessionParamsSchema = z
 
 export const loadSessionParamsSchema = newSessionParamsSchema.extend({
   sessionId: acpSessionIdSchema,
+});
+
+export const resumeSessionParamsSchema = loadSessionParamsSchema.partial({
+  mcpServers: true,
+});
+
+export const listSessionsParamsSchema = z.strictObject({
+  _meta: metaSchema.optional(),
+  cursor: z.string().nullable().optional(),
+  cwd: z.string().min(1).nullable().optional(),
+});
+
+export const setTitleParamsSchema = z.strictObject({
+  _meta: metaSchema.optional(),
+  sessionId: acpSessionIdSchema,
+  title: z
+    .string()
+    .transform((title) => title.replace(/\s+/g, " "))
+    .pipe(threadTitleSchema),
 });
 
 export const ACP_MODEL_ID = "junior";

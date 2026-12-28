@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 interface VercelSandboxCredentials {
   teamId: string;
@@ -7,7 +7,7 @@ interface VercelSandboxCredentials {
 }
 
 export function getVercelSandboxCredentials(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
 ): VercelSandboxCredentials | undefined {
   const { token, teamId, projectId } = app.config.sandbox.vercel;
 

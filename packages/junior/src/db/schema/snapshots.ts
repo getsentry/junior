@@ -8,10 +8,8 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type {
-  WorkspaceSnapshotBuildPhase,
-  WorkspaceSnapshotStatus,
-} from "@/workspaces/types";
+import type { WorkspaceSnapshotBuildPhase } from "@/db/workspace-snapshot";
+import type { WorkspaceSnapshotStatus } from "@/db/workspace-snapshot";
 import { timestamptz } from "./timestamps";
 import { juniorWorkspaces } from "./workspaces";
 

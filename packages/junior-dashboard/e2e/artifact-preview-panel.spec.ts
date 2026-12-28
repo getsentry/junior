@@ -33,7 +33,11 @@ function artifactVersion(sha: string, message: string, published: boolean) {
 
 test.use({ controlTimers: true });
 
-async function openWithLiveReply(page: Page, baseURL: string, withCard = true) {
+async function openWithLiveReply(
+  page: Page,
+  baseURL: string,
+  cardKey: string | null = PREVIEW_KEY,
+) {
   let version = 1;
   let replied = false;
   let versionReads = 0;
@@ -63,8 +67,8 @@ async function openWithLiveReply(page: Page, baseURL: string, withCard = true) {
             messageId: "preview-reply",
             role: "assistant",
             text: "The dev server is up.",
-            cards: withCard
-              ? [{ kind: "object", plugin: "junior", key: PREVIEW_KEY }]
+            cards: cardKey
+              ? [{ kind: "object", plugin: "junior", key: cardKey }]
               : [],
           },
         });
@@ -104,6 +108,25 @@ test("a dev preview that a reply posts opens beside the transcript", async ({
   await reply();
   await expect(panel.getByTitle(PREVIEW_TITLE)).toBeVisible();
   await expect(page).toHaveURL(/[?&]edit=1/);
+});
+
+test("a published artifact that a reply posts opens live beside the transcript", async ({
+  page,
+  dashboard,
+}) => {
+  await page.setViewportSize(desktop);
+  const reply = await openWithLiveReply(
+    page,
+    dashboard.baseURL,
+    "artifact:crash-free-sessions-c3d4",
+  );
+  await reply();
+  await expect(
+    page
+      .getByRole("complementary", { name: "Artifact" })
+      .getByTitle("Crash-free sessions"),
+  ).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]edit=1/);
 });
 
 test("a dev preview that a reply posts stays closed on a phone", async ({
@@ -540,7 +563,7 @@ test("edit swaps to a newer draft build in place, at the same scroll", async ({
     },
   );
   await page.setViewportSize(desktop);
-  const reply = await openWithLiveReply(page, dashboard.baseURL, false);
+  const reply = await openWithLiveReply(page, dashboard.baseURL, null);
   await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
   const panel = page.getByRole("complementary", { name: "Dev preview" });
   const frame = panel.getByTitle(PREVIEW_TITLE);
@@ -599,7 +622,7 @@ test("a version that Junior publishes loads in the open panel", async ({
     });
   });
   await page.setViewportSize(desktop);
-  const reply = await openWithLiveReply(page, dashboard.baseURL, false);
+  const reply = await openWithLiveReply(page, dashboard.baseURL, null);
   await page.getByRole("button", { name: PREVIEW_TITLE }).first().click();
   const panel = page.getByRole("complementary", { name: "Dev preview" });
   const frame = panel.getByTitle(PREVIEW_TITLE);

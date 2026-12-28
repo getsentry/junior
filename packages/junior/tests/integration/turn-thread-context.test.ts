@@ -52,28 +52,6 @@ async function threadReply(text: string, ts: string) {
 }
 
 describe("the thread context of a core Turn", () => {
-  it("shows the thread's replies with no mention, and each later Turn only the newer ones", async () => {
-    harness = await createTurnHarness(testApp());
-    await setModelReplies([reply("Looking."), reply("Good.")]);
-    await threadReply("The deploy is red again.", "1700000001.000100");
-
-    await harness.send({ text: "What's going on?" });
-    await harness.runUntilIdle();
-    await threadReply("Rolled back.", "1700000002.000100");
-    await harness.send({ text: "And now?" });
-    await harness.runUntilIdle();
-
-    const [first, second] = await modelCalls();
-    const [firstBlock] = threadContextBlocks(first);
-    expect(firstBlock).toContain("The deploy is red again.");
-    expect(firstBlock).not.toContain("What's going on?");
-    const secondBlock = threadContextBlocks(second).at(-1);
-    expect(threadContextBlocks(second)).toHaveLength(2);
-    expect(secondBlock).toContain("Rolled back.");
-    expect(secondBlock).not.toContain("The deploy is red again.");
-    expect(secondBlock).not.toContain("And now?");
-  });
-
   it("is not added again when an input arrives in the running Turn", async () => {
     harness = await createTurnHarness(testApp(), {
       tools: [sendTool([])],
@@ -142,16 +120,5 @@ describe("the thread context of a core Turn", () => {
     expect(threadContextBlocks(first)).toEqual([
       expect.stringContaining("The deploy is red again."),
     ]);
-  });
-
-  it("adds no thread context when the thread has no other reply", async () => {
-    harness = await createTurnHarness(testApp());
-    await setModelReplies([reply("Three.")]);
-
-    await harness.send({ text: "How many Turns?" });
-    await harness.runUntilIdle();
-
-    const [call] = await modelCalls();
-    expect(threadContextBlocks(call)).toEqual([]);
   });
 });

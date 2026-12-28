@@ -1,6 +1,6 @@
 import type { Identity } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
+import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
 
 export function ask(text: string, header = "Decision") {
   return [

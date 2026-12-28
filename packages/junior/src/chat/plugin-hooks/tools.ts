@@ -1,0 +1,370 @@
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
+import {
+  missingToolAnnotationKeys,
+  type PluginSandbox,
+  type PluginRegistration,
+  type PluginToolDefinition,
+  type SlackToolRegistrationHookContext,
+  type ToolRegistrationHookContext,
+} from "@sentry/junior-plugin-api";
+import {
+  actionFromGuardian,
+  guardianContext,
+} from "@/chat/guardian/call-facts";
+import { readAncestorAndDescendantIds } from "@/threads/sql/thread-tree";
+import { resolveWorkOwner } from "@/threads/work-owner";
+import { isCoreRegistrationName } from "@/chat/plugins/core-registration-names";
+import { replaceSlackMentions } from "@/chat/identities/slack-mention-text";
+import { userLookupIdentityProviders } from "@/chat/identities/lookup-providers";
+import { findLinkedHandle } from "@/chat/identities/user-lookup";
+import { parseSlackTeamId } from "@/chat/slack-format/ids";
+import { resolveUserTimezone } from "@/chat/identities/timezone";
+import { createPluginAnnotations } from "@/threads/annotations";
+import { annotateToolResult } from "@/threads/annotation-results";
+import { recordToolReply } from "@/threads/tool-replies";
+import { logWarn } from "@/chat/logging";
+import { createPluginModelCostRecorder } from "@/chat/plugin-hooks/model-cost";
+import {
+  createPluginWorkspaces,
+  createSandboxCapability,
+} from "@/chat/plugin-hooks/hook-context";
+import { basePluginContext } from "@/chat/plugins/base-plugin-context";
+import {
+  createPluginDecider,
+  createPluginEmbedder,
+  createPluginReranker,
+  createPluginModel,
+} from "@/chat/plugin-hooks/model";
+import { createPluginState } from "@/chat/plugin-hooks/state";
+import { readIdentityById } from "@/chat/identities/viewer";
+import type {
+  AnyToolDefinition,
+  ToolExecuteOptions,
+} from "@/chat/tool-support/definition";
+import { getDashboardThreadLink } from "@/chat/dashboard-link";
+import { createPluginWatches } from "@/chat/plugin-hooks/watches";
+import { getSlackToolContext } from "@/chat/tool-runtime/slack-context";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
+import { createSlackDirectCredentialSubject } from "@/chat/credentials/subject";
+import { resolveChannelCapabilities } from "@/chat/slack-format/channel-capabilities";
+import { createPluginPublicImages } from "@/chat/plugin-hooks/public-images";
+import { pluginMcpContext } from "@/chat/plugin-hooks/context";
+import { getRegistrations } from "@/chat/plugins/registrations";
+
+function pluginToolNamespace(pluginName: string): string {
+  const parts = pluginName.split("-").filter(Boolean);
+  const [first = "plugin", ...rest] = parts;
+  return `${first}${rest
+    .map((part) => `${part[0]?.toUpperCase() ?? ""}${part.slice(1)}`)
+    .join("")}`;
+}
+
+function pluginToolDefinitions(
+  plugin: PluginRegistration,
+  pluginTools = plugin.hooks?.tools?.(),
+): Record<string, AnyToolDefinition> {
+  if (!pluginTools) return {};
+  const pluginName = plugin.manifest.name;
+  const namespace = pluginToolNamespace(pluginName);
+  const definitions: Record<string, AnyToolDefinition> = {};
+  for (const [localName, definition] of Object.entries(pluginTools)) {
+    const execute = definition.execute;
+    const { guardian: _guardian, approvalMode, ...rest } = definition;
+    definitions[`${namespace}_${localName}`] = {
+      ...(rest as AnyToolDefinition),
+      ...(execute
+        ? {
+            execute: execute.bind(definition) as AnyToolDefinition["execute"],
+          }
+        : undefined),
+      approvalMode:
+        approvalMode && isCoreRegistrationName(pluginName)
+          ? approvalMode
+          : "auto",
+      identity: {
+        id: `${pluginName}.${localName}`,
+        name: localName,
+        plugin: pluginName,
+      },
+      source: { id: pluginName, description: plugin.manifest.description },
+      exposure: definition.exposure ?? "deferred",
+    };
+  }
+  return definitions;
+}
+
+export function getStaticPluginToolDefinitions(
+  app: Pick<PluginsContext, "plugins"> & CoreHooksContext,
+): Record<string, AnyToolDefinition> {
+  const definitions: Record<string, AnyToolDefinition> = {};
+  for (const plugin of getRegistrations(app)) {
+    Object.assign(definitions, pluginToolDefinitions(plugin));
+  }
+  return definitions;
+}
+
+export function getPluginTools(
+  context: ToolRuntimeContext,
+  sandbox: PluginSandbox = createSandboxCapability(context.workspace),
+): Record<string, AnyToolDefinition> {
+  const tools: Record<string, AnyToolDefinition> = {};
+  const publicImages = createPluginPublicImages(
+    context.app,
+    context.attachmentStorage,
+    context.threadId,
+  );
+  for (const plugin of getRegistrations(context.app)) {
+    const pluginName = plugin.manifest.name;
+    const hook = plugin.hooks?.tools;
+    if (!hook) {
+      continue;
+    }
+    const slackToolContext = getSlackToolContext(context);
+    const credentialSubject = slackToolContext
+      ? createSlackDirectCredentialSubject({
+          channelId: slackToolContext.locationChannelId,
+          teamId: slackToolContext.teamId,
+          userId: slackToolContext.actor?.userId,
+        })
+      : undefined;
+    const dashboardThreadUrl = getDashboardThreadLink(
+      context.app,
+      context.threadId,
+    );
+    const slackContext: SlackToolRegistrationHookContext | undefined =
+      slackToolContext
+        ? {
+            channelCapabilities: resolveChannelCapabilities(
+              slackToolContext.locationChannelId,
+            ),
+            ...(credentialSubject ? { credentialSubject } : undefined),
+          }
+        : undefined;
+    const db = context.app.sql.db();
+    const annotations = createPluginAnnotations({
+      threadId: context.threadId,
+      db,
+      plugin: pluginName,
+    });
+    const mcp = pluginMcpContext(plugin, context);
+    const events = createPluginWatches(context.app, plugin, context.threadId, {
+      creator: context.watchCreator,
+      requesterIdentityId: context.requesterIdentityId,
+    });
+    const resolveActor =
+      context.resolveActorIdentity ?? (async () => undefined);
+    const onCost = createPluginModelCostRecorder(context.app, {
+      threadId: context.threadId,
+      pluginName,
+      source: "tool",
+      ...(context.turnId ? { turnId: context.turnId } : undefined),
+    });
+    const embedder = createPluginEmbedder(context.app.config, pluginName, {
+      onCost,
+    });
+    const common = {
+      ...basePluginContext(context.app, plugin),
+      annotations,
+      codeChanges: context.app.pluginServices.codeChanges(pluginName),
+      resolveWorkOwner: async () =>
+        await resolveWorkOwner(context.app, {
+          actor: context.actor,
+          requesterIdentityId: context.requesterIdentityId,
+          threadId: context.threadId,
+        }),
+      ...(publicImages ? { publicImages } : undefined),
+      ...(dashboardThreadUrl
+        ? { threadLink: { url: dashboardThreadUrl } }
+        : undefined),
+      threadId: context.threadId,
+      threads: context.app.pluginServices.threads(
+        pluginName,
+        context.threadId,
+        {
+          embedder,
+          reranker: createPluginReranker(context.app.config, pluginName, {
+            onCost,
+          }),
+          requesterUserId: async () => (await resolveActor())?.user?.id,
+        },
+      ),
+      locationId: context.locationId,
+      ...(slackContext ? { slack: slackContext } : undefined),
+      userText: context.userText,
+      decider: createPluginDecider(context.app.config, pluginName, {
+        onCost,
+      }),
+      embedder,
+      egress: context.egress,
+      ...(mcp ? { mcp } : undefined),
+      model: createPluginModel(context.app.config, pluginName, plugin.model, {
+        onCost,
+      }),
+      events,
+      sandbox,
+      state: createPluginState(context.app, pluginName),
+      users: {
+        resolveActor,
+        readIdentity: async (identityId: string) =>
+          await readIdentityById(context.app, identityId),
+        async resolveTimezone() {
+          const actor = context.actor;
+          const resolved = await resolveActor();
+          return await resolveUserTimezone(context.app, {
+            db,
+            nowMs: Date.now(),
+            ...(actor?.platform === "slack"
+              ? { slack: { teamId: actor.teamId, userId: actor.userId } }
+              : undefined),
+            ...(resolved?.user ? { userId: resolved.user.id } : undefined),
+          });
+        },
+        replaceSlackMentions: async <T>(value: T, provider: string) =>
+          await replaceSlackMentions(context.app, value, provider),
+        async findLinkedHandle(query: string, provider: string) {
+          const teamId =
+            slackToolContext?.teamId ??
+            (context.actor?.platform === "slack"
+              ? parseSlackTeamId(context.actor.teamId)
+              : undefined);
+          if (!teamId) return { status: "not_found" } as const;
+          return await findLinkedHandle(context.app, {
+            egress: context.egress,
+            provider,
+            providers: userLookupIdentityProviders(context.app),
+            query,
+            teamId,
+          });
+        },
+      },
+      workspaces: createPluginWorkspaces(context.app, db, () =>
+        context.workspaces?.activeWorkspaceId(),
+      ),
+    };
+    const threadIds = async () =>
+      await readAncestorAndDescendantIds(db, context.threadId);
+    let pluginContext: ToolRegistrationHookContext;
+    switch (context.source.kind) {
+      case "slack":
+        if (context.destination.platform !== "slack") {
+          throw new TypeError(
+            "Slack plugin context requires Slack destination",
+          );
+        }
+        pluginContext = {
+          ...common,
+          actor:
+            context.actor?.platform === "slack" ? context.actor : undefined,
+          destination: context.destination,
+          source: context.source,
+        };
+        break;
+      case "local":
+        if (context.destination.platform !== "local") {
+          throw new TypeError(
+            "Local plugin context requires local destination",
+          );
+        }
+        pluginContext = {
+          ...common,
+          actor:
+            context.actor?.platform === "local" ? context.actor : undefined,
+          destination: context.destination,
+          source: context.source,
+        };
+        break;
+      case "web":
+        pluginContext = {
+          ...common,
+          actor: context.actor?.platform === "web" ? context.actor : undefined,
+          destination: context.destination,
+          source: context.source,
+        };
+        break;
+      case "event":
+      case "scheduled_automation":
+      case "event_automation":
+      case "plugin_dispatch":
+      case "parent_message":
+        pluginContext = {
+          ...common,
+          actor: context.actor,
+          destination: context.destination,
+          source: context.source,
+        };
+        break;
+    }
+    const pluginTools = hook();
+    const definitions = pluginToolDefinitions(plugin, pluginTools);
+    const namespace = pluginToolNamespace(pluginName);
+    const disabled = plugin.hooks?.disabledTools?.(pluginContext) ?? {};
+    for (const localName of Object.keys(disabled)) {
+      if (!definitions[`${namespace}_${localName}`]) {
+        throw new Error(
+          `Plugin "${pluginName}" disabled unknown tool "${localName}"`,
+        );
+      }
+    }
+    for (const [name, definition] of Object.entries(definitions)) {
+      const localName = definition.identity!.name;
+      if (tools[name]) {
+        throw new Error(
+          `Duplicate plugin tool "${name}" from plugin "${pluginName}"`,
+        );
+      }
+      const missingAnnotationKeys = missingToolAnnotationKeys(
+        definition.annotations,
+      );
+      if (missingAnnotationKeys.length > 0) {
+        logWarn("plugin.tool_annotations.missing", {
+          "app.plugin.name": pluginName,
+          "gen_ai.tool.name": localName,
+          "app.tool.missing_annotations": missingAnnotationKeys.join(","),
+        });
+      }
+      const execute = definition.execute as
+        | PluginToolDefinition["execute"]
+        | undefined;
+      const source = pluginTools[localName];
+      const guardian = source?.guardian?.bind(source);
+      const disabledReason = disabled[localName];
+      tools[name] = {
+        ...definition,
+        ...(disabledReason ? { disabledReason } : undefined),
+        ...(guardian
+          ? {
+              guardian: async (input: unknown) =>
+                actionFromGuardian(
+                  await guardian(
+                    input,
+                    guardianContext(context.app, {
+                      plugin: pluginName,
+                      threadIds,
+                    }),
+                  ),
+                ),
+            }
+          : undefined),
+        ...(execute
+          ? {
+              execute: async (input: unknown, options: ToolExecuteOptions) =>
+                annotateToolResult(
+                  context.app,
+                  context.threadId,
+                  pluginName,
+                  await recordToolReply(context.app, {
+                    threadId: context.threadId,
+                    plugin: pluginName,
+                    result: await execute(input, options, pluginContext),
+                    toolCallId: options.toolCallId,
+                  }),
+                  { readOnly: definition.annotations?.readOnlyHint === true },
+                ),
+            }
+          : undefined),
+      };
+    }
+  }
+  return tools;
+}

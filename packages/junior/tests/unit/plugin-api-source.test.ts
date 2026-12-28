@@ -23,30 +23,6 @@ describe("plugin source helpers", () => {
     ).toMatchObject({ visibility: "private" });
   });
 
-  it("constructs private Slack sources from caller-provided visibility", () => {
-    expect(
-      createSlackSource({
-        teamId: "T123",
-        channelId: "C123",
-        visibility: "private",
-      }),
-    ).toMatchObject({ visibility: "private" });
-    expect(
-      createSlackSource({
-        teamId: "T123",
-        channelId: "G123",
-        visibility: "private",
-      }),
-    ).toMatchObject({ visibility: "private" });
-    expect(
-      createSlackSource({
-        teamId: "T123",
-        channelId: "D123",
-        visibility: "private",
-      }),
-    ).toMatchObject({ visibility: "private" });
-  });
-
   it("removes Location from a stored legacy Source", () => {
     expect(
       sourceSchema.parse({

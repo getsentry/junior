@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { randomUUID } from "node:crypto";
 import type {
   PluginAuthorization,
@@ -8,9 +9,9 @@ import type { CredentialAuditSource } from "@/chat/credentials/audit";
 import type { CredentialContext } from "@/chat/credentials/context";
 import { executeCredentialedEgressRequest } from "@/chat/egress/credentialed";
 import { readThroughHttpCache } from "@/chat/egress/http-cache";
-import { resolveSandboxEgressProviderForHost } from "@/chat/sandbox/egress/policy";
-import type { SandboxEgressCredentialContext } from "@/chat/sandbox/egress/session";
-import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
+import { resolveSandboxEgressProviderForHost } from "@/chat/egress/policy";
+import type { SandboxEgressCredentialContext } from "@/chat/egress/session";
+import { PluginCredentialFailureError } from "@/chat/credentials/plugin-credential-failure";
 
 export interface PluginEgressAuthRequired {
   authorization?: PluginAuthorization;
@@ -71,7 +72,8 @@ function credentialContextForPluginEgress(
 }
 
 export function createPluginEgress(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   deps: PluginEgressDeps,
 ): PluginEgress {
   const credentialContext = deps.credentialContext

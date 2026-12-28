@@ -7,17 +7,17 @@ import {
   parseSlackTeamId,
   type SlackChannelId,
   type SlackTeamId,
-} from "@/chat/slack/ids";
+} from "@/chat/slack-format/ids";
 import {
   parseSlackMessageTs,
   type SlackMessageTs,
-} from "@/chat/slack/timestamp";
+} from "@/chat/slack-format/timestamp";
 import {
   claimProviderThread,
   WHOLE_CHANNEL_THREAD_ID,
 } from "@/threads/sql/bindings";
 import { getThreadInfo, isPublicSlackChannel } from "@/chat/slack/channel";
-import { SlackActionError } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import { isExperimentalFeatureEnabled } from "@/chat/experimental";
 import { createCodeChannel } from "./api";
 

@@ -7,17 +7,14 @@ import { initializeParamsSchema } from "../../api/acp/schema";
 import { JUNIOR_VERSION } from "../../version";
 import type { AcpSignIn } from "./sign-in";
 
-const setupInitializeSchema = initializeParamsSchema
-  .pick({ protocolVersion: true })
-  .strip()
-  .extend({
-    clientCapabilities: z
-      .object({
-        auth: z.object({ terminal: z.boolean().optional() }).optional(),
-        _meta: z.record(z.string(), z.unknown()).nullish(),
-      })
-      .optional(),
-  });
+const setupInitializeSchema = initializeParamsSchema.extend({
+  clientCapabilities: z
+    .object({
+      auth: z.object({ terminal: z.boolean().optional() }).optional(),
+      _meta: z.record(z.string(), z.unknown()).nullish(),
+    })
+    .optional(),
+});
 
 export function parseEndpoint(input: string): URL | undefined {
   const url = URL.parse(input.trim());

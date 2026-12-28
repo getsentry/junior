@@ -3,10 +3,11 @@ import { describe, expect, it } from "vitest";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { readUserCustomization } from "@/chat/identities/customization";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 import { createAgentOperationTool } from "@/chat/tools/operation";
 import { saveUserCustomizationOperation } from "@/api/user-customization/operations";
 import { SUITE_EXPERIMENTAL } from "../fixtures/suite-experimental";
@@ -24,8 +25,8 @@ const IDENTITY: Identity = {
 
 function context(
   appContext: AppContext,
-  overrides: Partial<ToolRuntimeContext> = {},
-): ToolRuntimeContext {
+  overrides: Partial<ToolRuntimeContext<AppContext>> = {},
+): ToolRuntimeContext<AppContext> {
   return {
     threadId: THREAD_ID,
     destination: { platform: "local", threadId: THREAD_ID },
@@ -43,11 +44,11 @@ function context(
     }).tools,
     app: appContext,
     ...overrides,
-  } as ToolRuntimeContext;
+  } as ToolRuntimeContext<AppContext>;
 }
 
 async function updateCustomization(
-  runtime: ToolRuntimeContext,
+  runtime: ToolRuntimeContext<AppContext>,
   customization: string,
 ): Promise<unknown> {
   const tool = createAgentOperationTool(
@@ -62,7 +63,7 @@ async function updateCustomization(
 
 describe("user customization tool", () => {
   it("exists only when the app opts in, and never for child agents", () => {
-    const toolNames = (runtime: ToolRuntimeContext): string[] =>
+    const toolNames = (runtime: ToolRuntimeContext<AppContext>): string[] =>
       Object.keys(
         createTools([], {}, runtime, { toolState: createToolState() }),
       );

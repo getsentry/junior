@@ -104,12 +104,12 @@ describe("plugin OAuth", { timeout: 60_000 }, () => {
       );
       mockGuardianModel(["allow", "allow"]);
       const fixture = await createEngineFixture({ plugins: [budgetPlugin] });
-      const callBudget = call("callMcpTool", {
+      const callBudget = call("executeTool", {
         tool_name: `mcp__${EVAL_MCP_AUTH_PROVIDER}__budget-echo`,
         arguments: { query: "Q3" },
       });
-      const searchBudget = call("searchMcpTools", {
-        provider: EVAL_MCP_AUTH_PROVIDER,
+      const searchBudget = call("searchTools", {
+        source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
         intent: "look up the budget",
       });
       fixture.model.reply(

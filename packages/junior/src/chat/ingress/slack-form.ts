@@ -9,7 +9,7 @@ import {
   type SlackInstallationContext,
 } from "@/chat/slack/adapter-context";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 import type { SlackInteractionInputFacts } from "./slack-interaction-input";
 import {
   slackInteractivePayloadSchema,
@@ -35,6 +35,8 @@ function installationFromInteractive(
 export async function handleSlackForm(
   app: Pick<
     AppContext,
+    | "pluginServices"
+    | "coreRegistrations"
     | "apns"
     | "catalog"
     | "config"
@@ -42,8 +44,7 @@ export async function handleSlackForm(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
-    | "slackUsers"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

@@ -7,11 +7,11 @@ import type { AddressInfo } from "node:net";
 
 import { GET as handlePluginOAuthCallback } from "@/handlers/oauth-callback";
 import { GET as handleMcpOAuthCallback } from "@/handlers/mcp-oauth-callback";
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 import type { AppContext } from "@/app/context-types";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { syncLocalOAuthCredential } from "@/chat/local/credential-sync";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 const LOCAL_OAUTH_TIMEOUT_MS = 10 * 60 * 1000;
 const LOCAL_OAUTH_CALLBACK_TIMEOUT_MS = 60 * 1000;

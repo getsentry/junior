@@ -1,8 +1,12 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { TurnStepsContext } from "@/chat/core-hooks/engine-app-context";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { logWarn } from "@/chat/logging";
 import type { AgentRequestStreamFn } from "@/chat/pi/agent-history";
-import type { ToolDefinitionsKey } from "@/chat/tool-support/registry";
+import type { ToolDefinitionsSource } from "./definitions";
 import { CACHE_RETENTION, type ModelRequest } from "./request";
 import { createToolWaitWarmer } from "./tool-wait";
 import {
@@ -22,23 +26,14 @@ export interface CacheWarmingRecorder {
 }
 
 export function createCacheWarmingRecorder(
-  app: Pick<
-    AppContext,
-    | "coreRegistrations"
-    | "builtSystemPrompts"
-    | "catalog"
-    | "config"
-    | "gatewayProviderCopies"
-    | "paths"
-    | "plugins"
-    | "queue"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue" | "paths"> &
+    Pick<ThreadsContext, "stores"> &
+    PluginsContext &
+    GatewayProvidersContext &
+    Pick<TurnStepsContext, "builtSystemPrompts">,
   threadId: string,
   turn: CacheWarmingTurn,
-  definitionsKey: ToolDefinitionsKey,
+  definitionsSource: ToolDefinitionsSource,
 ): CacheWarmingRecorder {
   let lastRequest: ModelRequest | undefined;
   let lastCall:
@@ -98,7 +93,7 @@ export function createCacheWarmingRecorder(
           app,
           threadId,
           turn,
-          definitionsKey,
+          definitionsSource,
           request,
           message,
           message.stopReason === "stop" ? "reply" : undefined,
@@ -129,7 +124,7 @@ export function createCacheWarmingRecorder(
           app,
           threadId,
           turn,
-          definitionsKey,
+          definitionsSource,
           lastCall.request,
           lastCall.message,
           answerToolEnding,

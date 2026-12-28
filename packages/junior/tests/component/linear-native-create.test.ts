@@ -7,14 +7,14 @@ import { http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import { linearPlugin } from "../../../junior-linear/src/index.js";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
-import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
-import { listThreadAnnotations } from "@/chat/plugins/annotations";
+import { createPluginHookRunner } from "@/chat/plugin-hooks/runner";
+import { listThreadAnnotations } from "@/threads/annotations";
 import { parseInlinePluginManifest } from "@/chat/plugins/manifest";
 import { mswServer } from "../msw/server";
 import * as z from "zod";
 import { createTestAppContext } from "../fixtures/app-context";
 import { useDatabase } from "../fixtures/sql";
-import { createToolState } from "@/chat/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 import { toolActionNeedsReview, undescribedAction } from "@/chat/guardian/gate";
 
 useDatabase();

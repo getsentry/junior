@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { BotConfig } from "@/chat/config";
 import {
   getCurrentThreadPrivacy,
@@ -17,13 +17,13 @@ import {
 } from "@/chat/logging";
 import { logContextToAttributes } from "@/chat/log-context";
 import { GEN_AI_PROVIDER_NAME } from "@/chat/pi/client";
-import { PluginCredentialFailureError } from "@/chat/services/plugin-auth-orchestration";
+import { PluginCredentialFailureError } from "@/chat/credentials/plugin-credential-failure";
 import {
   getToolErrorAttributes,
   isExpectedToolFailure,
   toolErrorSpanAttributes,
-} from "@/chat/tool-support/tool-error-handler";
-import { toolResultModelChars } from "@/chat/tool-support/result-cap";
+} from "@/chat/tool-runtime/tool-error-handler";
+import { toolResultModelChars } from "@/chat/tool-runtime/result-cap";
 import type { EngineContext } from "@/core/engine-context";
 import type { SpanAttributes } from "@/core/telemetry";
 import type { ToolExecutionHooks } from "@/core/tool";
@@ -36,18 +36,18 @@ import { isStopCancelled } from "@/core/turn/cancel";
 import type { FailureReport } from "@/core/turn/failure";
 import type { StepFacts } from "@/core/turn/step";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
-import { turnTriggerLogContext } from "@/turn-steps/turn-telemetry";
+import { turnTriggerLogContext } from "@/turn-records/turn-telemetry";
 import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import { modelFailureAttributes } from "./model-telemetry";
-import { findTurnRequester } from "./requester";
-import { runMessageAttributes } from "./run-diagnostics";
+import { findTurnRequester } from "@/turn-records/requester";
+import { runMessageAttributes } from "@/turn-records/run-diagnostics";
 import { wakeAgentRuns } from "./agent-run-span";
 import {
   findRootThreadId,
   findTurnEventTypes,
   requesterLogContext,
-} from "./turn-log-context";
-import { logTurnStarted } from "./turn-logs";
+} from "@/turn-records/turn-log-context";
+import { logTurnStarted } from "@/turn-records/turn-logs";
 
 const SECTION_SPANS: Record<StepSection, string> = {
   prompt_assembly: "agent.step.prepare",
@@ -84,7 +84,7 @@ const FAILED_RUN_REPORTS = new Set<FailureReport["kind"]>([
 
 export function stepTelemetry(
   deps: Pick<EngineContext, "executor"> & {
-    app: Pick<AppContext, "config" | "sql">;
+    app: Pick<BaseContext, "config" | "sql">;
   },
   bot: Pick<BotConfig, "name" | "modelId" | "reasoningLevel">,
 ): Required<

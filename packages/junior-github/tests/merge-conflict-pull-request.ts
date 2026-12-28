@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { http, HttpResponse } from "msw";
 import { vi } from "vitest";
-import { mswServer } from "./msw";
+import { installationTokenResponse, mswServer } from "./msw";
 import { signedRequest } from "./plugin-harness";
 
 export function pullRequestResponse(input: {
@@ -129,11 +129,7 @@ export function mockConflictGitHub(): ConflictGitHub {
   mswServer.use(
     http.post(
       "https://api.github.com/app/installations/456/access_tokens",
-      () =>
-        HttpResponse.json({
-          expires_at: "2027-01-01T00:00:00.000Z",
-          token: "installation-token",
-        }),
+      installationTokenResponse,
     ),
     http.get(
       "https://api.github.com/repos/getsentry/junior/pulls/946",

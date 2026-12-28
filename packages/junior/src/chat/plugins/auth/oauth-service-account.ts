@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { randomBytes } from "node:crypto";
 import * as z from "zod";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
@@ -56,7 +56,7 @@ function parseCredentials(
 }
 
 export async function getOAuthServiceAccountCredentials(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   provider: string,
 ): Promise<OAuthServiceAccountCredentials | undefined> {
   const state = app.state;
@@ -88,7 +88,7 @@ export async function getOAuthServiceAccountCredentials(
 }
 
 export async function putOAuthServiceAccountCredentials(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   provider: string,
   credentials: OAuthServiceAccountCredentials,
 ): Promise<void> {
@@ -99,7 +99,7 @@ export async function putOAuthServiceAccountCredentials(
 }
 
 export async function deleteOAuthServiceAccountCredentials(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   provider: string,
 ): Promise<void> {
   await app.state.delete(serviceAccountKey(provider));
@@ -110,7 +110,7 @@ function updateLockKey(provider: string): string {
 }
 
 export async function withOAuthServiceAccountLock<T>(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   provider: string,
   run: (fence: () => Promise<void>) => Promise<T>,
 ): Promise<T> {
@@ -160,7 +160,7 @@ function requireEnv(app: PluginEnvSource, name: string): string {
 }
 
 export async function startOAuthServiceAccountSignIn(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: {
     plugin: PluginDefinition;
     redirectUrl: string;
@@ -194,7 +194,7 @@ export async function startOAuthServiceAccountSignIn(
 }
 
 export async function finishOAuthServiceAccountSignIn(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   input: {
     callback: URLSearchParams;
     connectedBy?: string;

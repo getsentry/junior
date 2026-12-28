@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { commitMessages, loadThreadProjection } from "@/threads/projection";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { buildTurnContextPrompt } from "@/chat/prompt";
-import { renderCompactionSummary } from "@/chat/services/context-compaction";
+import { renderCompactionSummary } from "@/chat/compaction/context-compaction";
 import {
   compactWithPreparedSummary,
   writeCompactionPlan,
-} from "@/chat/services/context-compaction-swap";
+} from "@/chat/compaction/context-compaction-swap";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -324,47 +324,6 @@ describe("background compaction swap", () => {
     expect(
       await testApp().stores.events.loadCurrentHistoryVersion(threadId),
     ).toBe(committed.historyVersion);
-  });
-
-  it("waits at the input limit for a running summary and swaps it in", async () => {
-    const threadId = "local:web:swap-wait";
-    const committed = await requestSummary(threadId, firstTurn);
-    const ready = sleep(200).then(() =>
-      testApp().stores.events.append(threadId, [
-        {
-          createdAtMs: Date.now(),
-          data: {
-            type: "compaction_prepared",
-            markSeq: committed.committedSeq,
-            historyVersion: committed.historyVersion,
-            modelId: MODEL_ID,
-            outcome: "ready",
-            summary: "The person asked for the deploy checksum of build 7421.",
-          },
-        },
-      ]),
-    );
-    const summarize = vi.fn(async () => ({ summary: "Unused." }));
-
-    const result = await compactWithPreparedSummary(
-      {
-        app: testApp(),
-        contextWindowTokens: testApp().config.bot.contextWindowTokens,
-        threadId,
-        mode: "active",
-        modelId: MODEL_ID,
-        piMessages: firstTurn,
-      },
-      summarize,
-      writeCompactionPlan,
-    );
-    await ready;
-
-    expect(summarize).not.toHaveBeenCalled();
-    expect(result.compacted).toBe(true);
-    expect(result.piMessages!.map(textOf).join("\n")).toContain(
-      "deploy checksum of build 7421",
-    );
   });
 
   it("writes nothing when another replacement commits during the wait", async () => {

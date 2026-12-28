@@ -4,7 +4,7 @@ import { migrateSchema } from "@/threads/sql/migrations";
 import {
   resolveViewerUserFromSql,
   updateViewerDisplayNameFromSql,
-} from "@/chat/plugins/viewer";
+} from "@/chat/identities/viewer";
 import { juniorIdentities, juniorUsers } from "@/db/schema";
 import { createJuniorSqlFixture, useDatabase } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";

@@ -8,7 +8,10 @@ import { createTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
-import { watchDestination, watchDestinationKey } from "@/delivery/destination";
+import {
+  watchDestination,
+  watchDestinationKey,
+} from "@/chat/child-agents/update-destination";
 import {
   juniorThreadBindings,
   juniorThreads,
@@ -29,7 +32,6 @@ import {
 } from "../fixtures/delivery-locks";
 import { messageTurnId, storedReply } from "../fixtures/turn-engine";
 import {
-  capabilitySections,
   createTurnHarness,
   instructionText,
   personText,
@@ -315,41 +317,6 @@ describe("Turn delivery", () => {
     ]);
   });
 
-  it("keeps one row per reply and Destination for inserts of this release and the one before", async () => {
-    const { threadId } = harness;
-    await sendForReply("Three.");
-    await harness.runUntilIdle();
-    const [row] = await readOutbox(harness.engineCtx, threadId);
-    const db = harness.engineCtx.executor.db();
-    const copy = {
-      threadId,
-      turnId: row!.turnId,
-      eventSeq: row!.eventSeq,
-      destination: row!.destination,
-      destinationKey: row!.destinationKey,
-      state: "pending" as const,
-    };
-
-    await db
-      .insert(juniorTurnOutbox)
-      .values({ ...copy, id: randomUUID() })
-      .onConflictDoNothing();
-    await db
-      .insert(juniorTurnOutbox)
-      .values({ ...copy, id: randomUUID() })
-      .onConflictDoNothing({
-        target: [
-          juniorTurnOutbox.threadId,
-          juniorTurnOutbox.eventSeq,
-          juniorTurnOutbox.destinationKey,
-        ],
-      });
-
-    await expect(readOutbox(harness.engineCtx, threadId)).resolves.toEqual([
-      expect.objectContaining({ id: row!.id, state: "sent" }),
-    ]);
-  });
-
   it("claims the thread that a reply with no thread starts", async () => {
     const { engineCtx, threadId, location } = harness;
     await setModelReplies([reply("Three.")]);
@@ -525,7 +492,6 @@ describe("Turn delivery", () => {
       { text: "None failed.", destination },
     ]);
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(first),

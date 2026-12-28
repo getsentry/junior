@@ -1,9 +1,10 @@
 import type { AppContext } from "@/app/context-types";
+import type { PluginMarkdownFormat } from "@/chat/plugins/format-markdown";
+import { applyPluginFormatMarkdown } from "@/chat/plugins/format-markdown";
 import {
-  applyPluginFormatMarkdown,
-  type PluginMarkdownFormat,
-} from "@/chat/plugins/hooks/prompt";
-import { wrapBareReferences, wrapBareSlackUserIds } from "@/chat/slack/mrkdwn";
+  wrapBareReferences,
+  wrapBareSlackUserIds,
+} from "@/chat/slack-format/mrkdwn";
 
 const LIST_ITEM_PATTERN = /^[-*•]\s|^\d+\.\s/;
 

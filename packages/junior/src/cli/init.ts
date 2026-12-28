@@ -170,7 +170,7 @@ export async function runInit(
     dependencies: {
       "@sentry/junior": "latest",
       "@sentry/junior-maintenance": "latest",
-      hono: "^4.13.11",
+      hono: "^4.13.28",
     },
     devDependencies: {
       "@types/node": "^24.19.2",
@@ -230,7 +230,6 @@ AI_FAST_MODEL=
 AI_GUARDIAN_MODEL=
 AI_MEMORY_MODEL=
 AI_EMBEDDING_MODEL=
-AI_RERANKING_MODEL=
 AI_VISION_MODEL=
 AI_WEB_SEARCH_MODEL=
 DATABASE_URL=

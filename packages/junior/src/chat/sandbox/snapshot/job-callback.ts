@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
 import type { QueueMessageMetadata } from "@/queue/contract";
@@ -21,7 +21,7 @@ function logWorkspaceSnapshotJobRejected(
 }
 
 export function createVercelWorkspaceSnapshotJobCallback(
-  app: Pick<AppContext, "config" | "queue">,
+  app: Pick<BaseContext, "config" | "queue">,
   run: (message: WorkspaceSnapshotJobMessage) => Promise<void>,
 ): (request: Request) => Promise<Response> {
   return queueCallback<WorkspaceSnapshotJobMessage>(app, {

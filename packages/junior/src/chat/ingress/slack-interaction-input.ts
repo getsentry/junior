@@ -1,12 +1,13 @@
 import type { SlackAdapter } from "@chat-adapter/slack";
 import { Message } from "chat";
-import type { InboxItemChangeRecord } from "@/inbox/change-record";
-import type { SlackMessageTs } from "@/chat/slack/timestamp";
+import type { AgentInput } from "@/turn-inputs/inbound-message";
+import type { SlackMessageTs } from "@/chat/slack-format/timestamp";
 import type { SlackInteractivePayload } from "./slack-payload";
 
-export interface SlackInteractionInputFacts {
-  reviewItemChange?: InboxItemChangeRecord | undefined;
-}
+export type SlackInteractionInputFacts = Pick<
+  AgentInput,
+  "reviewItemChange" | "runtimeInput"
+>;
 
 export function buildSlackInteractionInput(args: {
   adapter: SlackAdapter;

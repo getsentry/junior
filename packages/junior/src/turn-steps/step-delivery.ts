@@ -8,7 +8,7 @@ import { deliverThread, type Delivery } from "@/delivery/deliver";
 import { findReplyFailure } from "@/delivery/reply-failed";
 import { REPLY_REFUSED_FAILURE_REASON } from "@/threads/turn-failure-labels";
 import { publishDeliveryRetry } from "@/delivery/retry";
-import type { HostEngineContext } from "./engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 type WithStepContext = NonNullable<AdvanceTurnOptions["withStepContext"]>;
 

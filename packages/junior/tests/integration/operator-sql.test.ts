@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { AgentPrompt } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
 import { mockGuardianModel } from "../fixtures/guardian-model";
+import { useAppContext } from "../fixtures/app-context";
+
+const testApp = useAppContext();
 
 const THREAD_TS = "1712345.000100";
 const OPERATOR_TOOLS = { "operator-tools": true } as const;
@@ -57,7 +60,7 @@ describe("operator SQL", { timeout: 60_000 }, () => {
     });
 
     it("reads and writes the deployment database and gives SQL mistakes as tool errors", async () => {
-      const reviews = mockGuardianModel(["allow", "allow", "allow"]);
+      const reviews = mockGuardianModel(Array(5).fill("allow"));
       const fixture = await createEngineFixture({
         experimental: OPERATOR_TOOLS,
       });
@@ -70,6 +73,10 @@ describe("operator SQL", { timeout: 60_000 }, () => {
         }),
         call({ statement: "SELECT generate_series(1, 5) AS n", row_limit: 2 }),
         call({ statement: "SELECT * FROM missing_table" }),
+        call({
+          statement: "UPDATE junior_threads SET title = 'Twice'; SELECT 1",
+        }),
+        call({ statement: "SET application_name = 'operator_leak'" }),
         "Done.",
       );
 
@@ -80,7 +87,7 @@ describe("operator SQL", { timeout: 60_000 }, () => {
       await fixture.drain();
 
       const results = fixture.model.agentPrompts().slice(1).map(firstResult);
-      expect(reviews).toHaveLength(3);
+      expect(reviews).toHaveLength(5);
       expect(JSON.parse(String(results[0]?.content))).toMatchObject({
         row_count: 1,
         rows: [{ title: "Operator title" }],
@@ -93,6 +100,12 @@ describe("operator SQL", { timeout: 60_000 }, () => {
       });
       expect(results[2]).toMatchObject({ isError: true });
       expect(String(results[2]?.content)).toContain("SQL error 42P01");
+      expect(String(results[3]?.content)).toContain("SQL error 42601");
+      expect(results[4]).toMatchObject({ isError: false });
+      const [session] = await testApp().sql.query<{ name: string }>(
+        "SELECT current_setting('application_name') AS name",
+      );
+      expect(session?.name).not.toBe("operator_leak");
       expect((await fixture.threadMetadata(threadId))?.title).toBe(
         "Operator title",
       );

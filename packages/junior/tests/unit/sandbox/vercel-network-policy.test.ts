@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toVercelNetworkPolicy } from "@/chat/sandbox/egress/vercel";
+import { toVercelNetworkPolicy } from "@/chat/egress/vercel";
 import { useConfig } from "../../fixtures/config";
 import { useAppContext } from "../../fixtures/app-context";
 

@@ -8,7 +8,7 @@ import {
 } from "@/api/oauth/grants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@sentry/junior";
-import { findUserByEmail, setUserAdminFromSql } from "@/chat/plugins/viewer";
+import { findUserByEmail, setUserAdminFromSql } from "@/chat/identities/viewer";
 import {
   createPersonalToken,
   listPersonalTokens,

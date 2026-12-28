@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GITHUB_PULL_REQUEST_PATCH_TASK } from "../src/pull-request-patches";
 import { recordJuniorPullRequest } from "./code-index";
 import { createGitHubFixture, type GitHubFixture } from "./github-db";
-import { mswServer } from "./msw";
+import { installationTokenResponse, mswServer } from "./msw";
 import {
   createPluginHarness,
   signedRequest,
@@ -81,11 +81,7 @@ describe("merge conflict check after Junior's push", () => {
     mswServer.use(
       http.post(
         "https://api.github.com/app/installations/456/access_tokens",
-        () =>
-          HttpResponse.json({
-            expires_at: "2027-01-01T00:00:00.000Z",
-            token: "installation-token",
-          }),
+        installationTokenResponse,
       ),
       http.get(
         "https://api.github.com/repos/getsentry/junior/pulls/946/commits",

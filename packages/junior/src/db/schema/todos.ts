@@ -10,7 +10,7 @@ import {
   text,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import type { TodoStatus } from "@/chat/todos/types";
+import type { TodoStatus } from "@/db/schema/todo-status";
 import { juniorThreads } from "./threads";
 import { timestamptz } from "./timestamps";
 import { juniorUsers } from "./users";

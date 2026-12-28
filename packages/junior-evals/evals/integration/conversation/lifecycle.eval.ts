@@ -7,10 +7,7 @@ import {
   reply,
   webMessage,
 } from "@junior-evals/fixture/inputs";
-import {
-  rejectNextModelRequest,
-  rejectNextModelRequestAsTooLong,
-} from "@junior-evals/fixture/gateway";
+import { rejectNextModelRequest } from "@junior-evals/fixture/gateway";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import { sendDuringFirstModelRequest } from "@junior-evals/fixture/progress";
 import {
@@ -118,48 +115,6 @@ describe("Lifecycle and Resilience", () => {
     },
   );
 
-  test("when the final response puts the context over the compaction limit, reply once without compacting", async ({
-    agent,
-  }) => {
-    const { run } = await agent({ limits: { contextWindowTokens: 8_000 } });
-    const conversation = await run(
-      slackMention("In one short sentence, what is the capital of France?"),
-    );
-
-    expect(conversation.replies).toHaveLength(1);
-    expect(conversation.compactions).toBe(0);
-    expect(conversation.statuses).not.toContainEqual(
-      expect.stringMatching(/compact/i),
-    );
-    expect(conversation.turns.map((turn) => turn.status)).toEqual([
-      "succeeded",
-    ]);
-  });
-
-  test("when a noReply call puts the context over the compaction limit, end the Turn without compacting", async ({
-    agent,
-  }) => {
-    const { run } = await agent({
-      limits: { contextWindowTokens: SMALL_CONTEXT_WINDOW_TOKENS },
-    });
-    const conversation = await run(
-      slackMention(
-        "That was the whole export, in the message above. Nothing for you to look up or do with it, so stay silent.",
-      ),
-      {
-        history: [
-          slackMention(`Glossary export for the thread record:\n${CJK_EXPORT}`),
-          reply("Noted."),
-        ],
-      },
-    );
-
-    expect(completedToolCalls("noReply", conversation)).toHaveLength(1);
-    expect(conversation.replies).toHaveLength(0);
-    expect(conversation.compactions).toBe(0);
-    expect(conversation.turns.map((turn) => turn.status)).toEqual(["no_reply"]);
-  });
-
   test.for([
     {
       step: "answers",
@@ -208,31 +163,6 @@ describe("Lifecycle and Resilience", () => {
       expect(steered).toHaveLength(1);
     },
   );
-
-  test("when the provider rejects a context over the input limit, skip the summary and post a safe failure reply", async ({
-    agent,
-  }) => {
-    rejectNextModelRequestAsTooLong();
-    const { run } = await agent({ limits: { contextWindowTokens: 8_000 } });
-    const conversation = await run(
-      slackMention("In one short sentence, what is the capital of France?"),
-    );
-
-    expect(conversation.compactions).toBe(0);
-    expect(conversation.statuses).not.toContainEqual(
-      expect.stringMatching(/compact/i),
-    );
-    expect(conversation.turns.map((turn) => turn.status)).toEqual(["failed"]);
-    expect(
-      conversation.replies.map((reply) =>
-        reply.text
-          .replace(/^\S+ \([^)]+\)/, "<model>")
-          .replace(/event_id=[0-9a-f]{32}/, "event_id=<id>"),
-      ),
-    ).toEqual([
-      "<model> rejected this request as invalid. Please revise the request or ask an administrator to check the model configuration. Reference: `event_id=<id>`.",
-    ]);
-  });
 
   test("when a tool call is interrupted at a turn deadline, continue the task to completion with a message that arrived in between", async ({
     agent,

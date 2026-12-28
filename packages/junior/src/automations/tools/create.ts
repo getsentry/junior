@@ -1,4 +1,11 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { SkillsContext } from "@/chat/skills-context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { declaredEventKeys } from "@sentry/junior-plugin-api";
 import {
   taskOutcomeInputSchema,
@@ -11,7 +18,7 @@ import {
 } from "@/automations/edit-schema";
 import { requireAutomationSkill } from "@/automations/edit-rules";
 import { createAutomation } from "@/automations/create";
-import type { SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import {
   requireToolCaller,
   requireToolCreator,
@@ -33,8 +40,8 @@ import {
 import { requireEventAutomationTrigger } from "@/automations/events/tool-support";
 import type { EventCatalog } from "@/chat/events/catalog";
 import { scheduleIntentFromTool } from "@/automations/schedules/schedule-intent";
-import { slackChannelMessageTrigger } from "@/chat/slack/channel-message-events";
-import { SHORT_TITLE_MAX_LENGTH } from "@/chat/services/short-title";
+import { slackChannelMessageTrigger } from "@/chat/events/slack-channel-messages";
+import { SHORT_TITLE_MAX_LENGTH } from "@/threads/short-title";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 import { AUTOMATIONS_TOOL_SOURCE } from "@/automations/tool-source";
 
@@ -53,20 +60,14 @@ function describeDelivery(input: {
 
 /** @runBuilt createAutomation */
 export function createAutomationTool(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "paths"
-    | "plugins"
-    | "skillDiscovery"
-    | "slackBotTeamIds"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-    | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "paths" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    ObjectCardsContext &
+    GatewayProvidersContext &
+    SkillsContext &
+    SlackWorkspaceContext &
+    CoreHooksContext,
   context: AutomationToolContext,
   catalog: EventCatalog,
   skills: readonly SkillMetadata[] = [],

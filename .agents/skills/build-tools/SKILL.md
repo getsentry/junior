@@ -39,9 +39,13 @@ Give each rule one home. Use the first one that works:
   otherwise.
 - Code that only tools use goes in a `tool-support/` directory next to
   `tools/`, or in a `tool-support.ts` file for a small feature. Code for one
-  collection goes in `tool-support/<collection>/`. The host registry, tool
-  creation, execution, and tool errors are in
-  `packages/junior/src/chat/tool-support/`.
+  collection goes in `tool-support/<collection>/`. Shared tool code and tool
+  errors are in `packages/junior/src/chat/tool-support/`.
+- Give a core tool one entry in the `tool-table.ts` of its feature, such as
+  `packages/junior/src/inbox/tool-table.ts`. The entry says what the tool is,
+  when the agent sees it, why a Turn cannot use it, and how to build it. Tools
+  with no feature have their tables in `packages/junior/src/app/tool-support/`.
+  `registry.ts` there sets the order of the tables.
 - Author core tools with `zodTool(...)` and plugin tools with
   `definePluginTool(...)`. The `no-raw-tool-definitions` rule fails on a raw
   object.

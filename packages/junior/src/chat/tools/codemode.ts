@@ -8,9 +8,9 @@ import {
   CODE_MODE_CALL_STATUS_TEXT,
   type CodeModeCall,
   type CodeModeResult,
-} from "@/chat/codemode/result";
+} from "@/chat/tool-runtime/codemode-result";
 import { MAX_TOOL_ACTION_BATCH } from "@/chat/guardian/gate";
-import { renderToolResultNudge } from "@/chat/plugins/after-tool-hooks";
+import { renderToolResultNudge } from "@/chat/plugin-hooks/after-tool-hooks";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
 
@@ -74,13 +74,7 @@ function renderResult(result: CodeModeResult): string {
 
 /** @runBuilt codemode */
 export function createCodeModeTool(options: CodeModeToolOptions) {
-  const {
-    countToolCall,
-    maxToolCallsPerTurn,
-    modelOnlyTools,
-    pipeline,
-    scriptTools,
-  } = options;
+  const { modelOnlyTools, pipeline, scriptTools } = options;
   return zodTool({
     annotations: {
       destructiveHint: true,
@@ -107,8 +101,6 @@ export function createCodeModeTool(options: CodeModeToolOptions) {
         throw new Error("codemode requires a tool call id.");
       }
       const result = await runCodeModeScript({
-        countToolCall,
-        maxToolCallsPerTurn,
         modelOnlyTools,
         pipeline,
         signal,

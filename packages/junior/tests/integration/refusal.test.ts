@@ -58,21 +58,6 @@ describe("Model refusals", { timeout: 60_000 }, () => {
     });
   });
 
-  describe("model-prompt:refusal-without-fallback", () => {
-    it("ends the Turn with a content policy note and no second request", async () => {
-      const fixture = await createEngineFixture();
-      fixture.model.reply({ text: REFUSED, refusal: true });
-
-      await fixture.mention({ text: "Plan the launch.", ts: THREAD_TS });
-      await fixture.drain();
-
-      const posts = fixture.slackPosts(THREAD_TS);
-      expect(posts).toHaveLength(1);
-      expect(posts[0]).toContain("content policy");
-      expect(fixture.model.agentPrompts()).toHaveLength(1);
-    });
-  });
-
   describe("model-prompt:provider-error-partial-text", () => {
     it("posts the refused text, marked as cut off, before the content policy note", async () => {
       const fixture = await createEngineFixture();
@@ -81,11 +66,14 @@ describe("Model refusals", { timeout: 60_000 }, () => {
       await fixture.mention({ text: "Plan the launch.", ts: THREAD_TS });
       await fixture.drain();
 
-      const [post] = fixture.slackPosts(THREAD_TS);
+      const posts = fixture.slackPosts(THREAD_TS);
+      expect(posts).toHaveLength(1);
+      const [post] = posts;
       expect(post).toBe(
         `${REFUSED}\n\n[Response interrupted before completion]\n\n${post!.split("\n\n").at(-1)}`,
       );
       expect(post!.split("\n\n").at(-1)).toContain("content policy");
+      expect(fixture.model.agentPrompts()).toHaveLength(1);
     });
   });
 });

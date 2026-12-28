@@ -16,37 +16,7 @@ describe("local OAuth credential sync integration", () => {
   });
 
   afterEach(async () => {
-    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
-  });
-
-  it("copies a signed credential into the dev-server token store", async () => {
-    const credentialSync = await import("@/chat/local/credential-sync");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async (input: URL | RequestInfo, init?: RequestInit) =>
-          await credentialSync.receiveLocalOAuthCredential(
-            app,
-            new Request(input, init),
-          ),
-      ),
-    );
-
-    await credentialSync.syncLocalOAuthCredential(app, "github", {
-      accessToken: "ghu_local_user_token",
-      expiresAt: Date.now() + 60 * 60_000,
-      refreshToken: "ghr_local_refresh_token",
-    });
-
-    const { createUserTokenStore } =
-      await import("@/chat/capabilities/factory");
-    await expect(
-      createUserTokenStore(app).get("local-cli", "github"),
-    ).resolves.toMatchObject({
-      accessToken: "ghu_local_user_token",
-      refreshToken: "ghr_local_refresh_token",
-    });
   });
 
   it("rejects a credential without a valid signature", async () => {

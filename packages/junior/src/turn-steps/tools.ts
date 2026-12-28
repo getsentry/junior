@@ -1,3 +1,4 @@
+import { mapBounded } from "@/fan-out";
 import type { JsonValue, ToolCall } from "@earendil-works/pi-ai";
 import type { FileUpload } from "chat";
 import * as z from "zod";
@@ -8,16 +9,14 @@ import {
   createPluginToolSandbox,
 } from "@/chat/agent/sandbox";
 import { withSpan } from "@/chat/logging";
-import { saveArtifactDrafts } from "@/artifacts/drafts";
-import { createArtifactDraftBuilds } from "@/artifacts/draft-builds";
-import { instructionActors } from "@/threads/provenance";
-import { withToolResultNudges } from "@/chat/plugins/after-tool-hooks";
+import { instructionActors } from "@/chat/provenance";
+import { withToolResultNudges } from "@/chat/plugin-hooks/after-tool-hooks";
 import {
   createPluginHookRunner,
   toolExecutionInput,
   type PluginHookRunner,
   type ToolHookResult,
-} from "@/chat/plugins/hooks/runner";
+} from "@/chat/plugin-hooks/runner";
 import { recordLoadedSkill } from "@/chat/agent/skills";
 import { DEFAULT_BASH_COMMAND_TIMEOUT_MS } from "@/chat/sandbox/tool-executors";
 import {
@@ -26,49 +25,47 @@ import {
   persistThreadRuntimeState,
 } from "@/chat/runtime/thread-state";
 import { buildSandboxInput } from "@/chat/tool-support/build-sandbox-input";
-import { createTools } from "@/chat/tool-support/create-tools";
+import { CALL_MCP_TOOL_NAME } from "@/chat/mcp/tool-name";
 import { loadTurnToolState } from "@/turn-steps/operation-results";
 import {
   EXECUTE_TOOL_NAME,
   prepareCatalogToolCall,
   resolveCatalogToolCall,
-} from "@/chat/tool-support/catalog-tool-call";
-import { SEARCH_TOOLS_NAME } from "@/chat/tool-support/catalog-search";
+} from "@/chat/tool-runtime/catalog-tool-call";
+import { capabilityPool } from "@/chat/tool-runtime/capability-pool";
+import { SEARCH_TOOLS_NAME } from "@/chat/tool-runtime/catalog-search";
+import type { PiMessage } from "@/core/model/pi-messages";
 import {
   disabledToolMessage,
   type AnyToolDefinition,
 } from "@/chat/tool-support/definition";
 import { normalizeToolResult } from "@/chat/tool-support/normalize-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
+import { CODEMODE_TOOL_NAME } from "@/chat/tool-runtime/codemode-result";
 import { createCodeModeTool } from "@/chat/tools/codemode";
 import { createExecuteToolTool } from "@/chat/tools/execute-tool";
 import { createSearchToolsTool } from "@/chat/tools/search-tools";
-import { getWorkspace } from "@/workspaces/store";
+import { getWorkspace } from "@/chat/sandbox/workspaces/store";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type {
   StepTools,
   ToolDefinition,
   ToolExecutionContext,
+  ToolsWake,
 } from "@/core/tool";
 import { TurnFailedError } from "@/core/turn/failure";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import type { ModelClient } from "@/core/model/client";
-import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
-import type { ToolsWake } from "@/core/tool";
-import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
+import { readIdentityByIdFromSql } from "@/chat/identities/viewer";
+import { renewPreviewOrigins } from "@/chat/sandbox/preview-origins";
 import type { TurnToolsBuilder } from "./consumer";
 import type { WakeSandboxes } from "./wake-sandboxes";
 import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { createAuthGate } from "./auth-gate";
 import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
-import {
-  turnToolCallCount,
-  withScriptToolCalls,
-  type TurnLimits,
-} from "./limits";
-import { findTurnRequester, inputProvenance } from "./requester";
+import type { TurnLimits } from "./limits";
+import { findTurnRequester, inputProvenance } from "@/turn-records/requester";
 import {
   ScriptCallWait,
   scriptPipeline,
@@ -112,6 +109,7 @@ type PreparedStepCall = PreparedCall & { before: ToolHookResult };
 function stepPluginHooks(
   pluginHooks: PluginHookRunner,
   catalogTools: Record<string, AnyToolDefinition>,
+  callMcpTool: AnyToolDefinition | undefined,
 ) {
   const prepared = new Map<string, PreparedStepCall>();
   const runs = new Map<string, StepToolRun>();
@@ -123,7 +121,7 @@ function stepPluginHooks(
       const target =
         call.name === EXECUTE_TOOL_NAME
           ? prepareCatalogToolCall(
-              resolveCatalogToolCall(call.arguments, catalogTools),
+              resolveCatalogToolCall(call.arguments, catalogTools, callMcpTool),
             )
           : {
               toolName: call.name,
@@ -411,7 +409,7 @@ async function turnTools(
   });
   const writeGeneratedFiles = (files: FileUpload[]) =>
     sandbox.writeGeneratedFiles(files);
-  const tools = createTools(
+  const tools = deps.createTools(
     skills.loadable,
     {
       onSkillLoaded: (loaded) =>
@@ -451,19 +449,20 @@ async function turnTools(
       `${SEARCH_TOOLS_NAME} and ${EXECUTE_TOOL_NAME} are reserved for tool catalog discovery`,
     );
   }
-  const pluginHooks = stepPluginHooks(pluginHookRunner, plan.catalogTools);
-  const draftBuilds = deps.attachmentStorage
-    ? createArtifactDraftBuilds(deps.app, {
-        sandbox,
-        storage: deps.attachmentStorage,
-        threadId: turn.threadId,
-      })
-    : undefined;
-  const thenBuildDrafts = async <T>(name: string, run: Promise<T>) => {
+  const pluginHooks = stepPluginHooks(
+    pluginHookRunner,
+    plan.catalogTools,
+    tools[CALL_MCP_TOOL_NAME],
+  );
+  const stepHooks = deps.app.coreRegistrations.flatMap(
+    ({ coreHooks }) =>
+      coreHooks?.turnStep?.({ sandbox, threadId: turn.threadId }) ?? [],
+  );
+  const withStepHooks = async <T>(name: string, run: Promise<T>) => {
     try {
       return await run;
     } finally {
-      draftBuilds?.afterToolCall(name);
+      for (const hook of stepHooks) hook.afterToolCall(name);
     }
   };
   const gate = createAuthGate(deps, turn, requester, mcp);
@@ -477,7 +476,7 @@ async function turnTools(
               name,
               tool,
               (input, context) =>
-                thenBuildDrafts(
+                withStepHooks(
                   name,
                   sandbox.tools.execute({
                     toolName: name,
@@ -499,7 +498,7 @@ async function turnTools(
               name,
               tool,
               (input, { callId, signal }) =>
-                thenBuildDrafts(
+                withStepHooks(
                   name,
                   Promise.resolve(
                     tool.execute!(input, {
@@ -518,70 +517,77 @@ async function turnTools(
       ];
     }),
   );
-  const searchTools = createSearchToolsTool(deps.app, plan.catalogTools, {
-    cost: { threadId: turn.threadId, turnId: turn.turnId },
-    modelId: deps.app.config.bot.fastModelId,
+  const searchPool = capabilityPool({
+    skills: skills.loadable,
+    catalogTools: plan.catalogTools,
+    mcpProviders: mcp.manager.getAvailableProviderCatalog(),
   });
+  const searchToolsWith = (history: readonly PiMessage[]) =>
+    createSearchToolsTool(
+      deps.app,
+      searchPool,
+      { threadId: turn.threadId, turnId: turn.turnId },
+      { history, mcp: { manager: mcp.manager, state: toolState } },
+    );
+  const runnableSearch = (tool: ReturnType<typeof searchToolsWith>) =>
+    gate(
+      withAuthSignalResult(
+        coreTool(
+          SEARCH_TOOLS_NAME,
+          tool,
+          (input, { callId, signal }) =>
+            Promise.resolve(
+              tool.execute!(input, { signal, toolCallId: callId }),
+            ),
+          pluginHooks,
+        ),
+      ),
+      "call",
+    );
+  const searchTools = searchToolsWith(wake.history);
+  runnable.set(SEARCH_TOOLS_NAME, runnableSearch(searchTools));
+  const scriptSearchTools = searchToolsWith([]);
+  const scriptRunnable = new Map(runnable).set(
+    SEARCH_TOOLS_NAME,
+    runnableSearch(scriptSearchTools),
+  );
+  const scriptTools = {
+    ...plan.scriptTools,
+    [SEARCH_TOOLS_NAME]: scriptSearchTools,
+  };
   const executeTool = createExecuteToolTool();
   const catalogModelTools = new Map<string, AnyToolDefinition>([
     ...Object.entries(plan.directTools),
     [SEARCH_TOOLS_NAME, searchTools],
     [EXECUTE_TOOL_NAME, executeTool],
   ]);
-  const codeModeTool = (deadlineAtMs: number, countToolCall: () => number) =>
+  const codeModeTool = (deadlineAtMs: number) =>
     createCodeModeTool({
-      countToolCall,
-      maxToolCallsPerTurn: limits.maxToolCallsPerTurn,
       modelOnlyTools: [
         ...[...catalogModelTools.keys()].filter(
-          (name) => !Object.hasOwn(plan.scriptTools, name),
+          (name) => !Object.hasOwn(scriptTools, name),
         ),
         CODEMODE_TOOL_NAME,
       ],
       pipeline: scriptPipeline({
         review,
-        runnable,
+        runnable: scriptRunnable,
         prepareCall: pluginHooks.prepareCall,
         takeRun: pluginHooks.takeRun,
         deadlineAtMs,
         afterScriptCall,
       }),
-      scriptTools: plan.scriptTools,
+      scriptTools,
     });
-  let stepToolCalls: Promise<{ count: number }> | undefined;
-  const listedCodeMode = codeModeTool(0, () => 0);
+  const listedCodeMode = codeModeTool(0);
   const codeMode = coreTool(
     CODEMODE_TOOL_NAME,
     listedCodeMode,
-    async (input, { callId, signal, deadlineAtMs }) => {
-      stepToolCalls ??= turnToolCallCount(deps, turn.turnId).then((count) => ({
-        count,
-      }));
-      const toolCalls = await stepToolCalls;
-      let charged = 0;
-      const tool = codeModeTool(deadlineAtMs, () => {
-        charged += 1;
-        return ++toolCalls.count;
-      });
-      try {
-        const result = await tool.execute!(input, {
-          signal,
-          toolCallId: callId,
-        });
-        return {
-          ...result,
-          details: withScriptToolCalls(
-            storedDetails(result["details"]),
-            charged,
-          ),
-        };
-      } catch (error) {
-        if (error instanceof ScriptCallWait) {
-          throw new ScriptCallWait(error.result, charged);
-        }
-        throw error;
-      }
-    },
+    async (input, { callId, signal, deadlineAtMs }) =>
+      await codeModeTool(deadlineAtMs).execute!(input, {
+        signal,
+        toolCallId: callId,
+      }),
     pluginHooks,
   );
   const modelTools = new Map<string, AnyToolDefinition>([
@@ -600,7 +606,7 @@ async function turnTools(
     routes: {
       catalogTools: plan.catalogTools,
       modelToolNames: new Set(modelTools.keys()),
-      scriptTools: plan.scriptTools,
+      scriptTools,
     },
     workspace: sandbox.workspace,
     recordStart: (call) => recordToolStart(deps.app, turn, call),
@@ -609,15 +615,7 @@ async function turnTools(
     client,
     definitions: [
       ...Object.keys(plan.directTools).map((name) => runnable.get(name)!),
-      coreTool(
-        SEARCH_TOOLS_NAME,
-        searchTools,
-        (input, { callId, signal }) =>
-          Promise.resolve(
-            searchTools.execute!(input, { signal, toolCallId: callId }),
-          ),
-        pluginHooks,
-      ),
+      runnable.get(SEARCH_TOOLS_NAME)!,
       {
         name: EXECUTE_TOOL_NAME,
         description: executeTool.description,
@@ -636,13 +634,7 @@ async function turnTools(
             return await codeMode.execute(args, context);
           } catch (error) {
             if (error instanceof ScriptCallWait) {
-              return {
-                ...error.result,
-                details: withScriptToolCalls(
-                  error.result.details,
-                  error.charged,
-                ),
-              };
+              return error.result;
             }
             if (error instanceof TurnFailedError) {
               failedScripts.set(context.callId, error);
@@ -671,7 +663,7 @@ async function turnTools(
     beforeRequest: (signal) => pendingSwitches.beforeRequest(signal),
     afterReply: async (messages) => {
       if (messages.at(-1)?.role === "assistant") {
-        await saveArtifactDrafts(deps.app, turn.threadId, sandbox);
+        await mapBounded(stepHooks, async (hook) => await hook.afterReply());
       }
       return await agentsInstructionsAfterReply(
         deps.app,
@@ -682,7 +674,7 @@ async function turnTools(
     },
     close: async () => {
       forgetStepTools(deps.app, turn);
-      await draftBuilds?.settle();
+      await mapBounded(stepHooks, async (hook) => await hook.close());
       await mcp.close();
     },
   };

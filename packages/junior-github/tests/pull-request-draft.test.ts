@@ -1,4 +1,4 @@
-import { http, HttpResponse } from "msw";
+import { http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   readGitHubDraftChoice,
@@ -6,7 +6,7 @@ import {
   type GitHubDraftChoice,
 } from "../src/pull-request-requesters/draft-choices";
 import { createGitHubFixture } from "./github-db";
-import { mswServer } from "./msw";
+import { installationTokenResponse, mswServer } from "./msw";
 import { memoryState } from "./plugin-harness";
 import {
   mockGitHub,
@@ -90,10 +90,7 @@ describe("Junior draft step", () => {
           if (permissions && !Object.values(permissions).includes("write")) {
             readScopes.add(JSON.stringify(permissions));
           }
-          return HttpResponse.json({
-            expires_at: "2027-01-01T00:00:00.000Z",
-            token: "installation-token",
-          });
+          return installationTokenResponse();
         },
       ),
     );

@@ -11,7 +11,7 @@ for dir in "$1"/repos/*/; do
   repos=$((repos + 1))
   [ -n "$(git -C "$dir" status --porcelain 2>/dev/null | head -n 1)" ] && dirty=$((dirty + 1))
   if git -C "$dir" rev-parse --verify --quiet HEAD >/dev/null; then
-    [ -z "$(git -C "$dir" branch -r --contains HEAD 2>/dev/null | head -n 1)" ] && unpushed=$((unpushed + 1))
+    [ -n "$(git -C "$dir" rev-list -n 1 HEAD --not --remotes 2>/dev/null)" ] && unpushed=$((unpushed + 1))
   fi
 done
 echo "$repos $dirty $unpushed"

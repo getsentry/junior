@@ -57,8 +57,8 @@ const searchBudget = {
   text: "",
   toolCalls: [
     {
-      name: "searchMcpTools",
-      arguments: { provider: EVAL_MCP_AUTH_PROVIDER, intent: "budget" },
+      name: "searchTools",
+      arguments: { source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`, intent: "budget" },
     },
   ],
 };

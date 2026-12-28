@@ -2,13 +2,13 @@ import type { AppContext } from "@/app/context-types";
 import type { MessageCard } from "@/threads/cards";
 import { renderSlackCard, type SlackCard } from "./cards";
 import type { ReplyAttribution, Source } from "@sentry/junior-plugin-api";
-import type { Location } from "@/threads/location";
+import type { Location } from "@/records/location";
 import {
   buildSlackReplyBlocks,
   buildSlackReplyFooter,
   formatReplyAttribution,
 } from "@/chat/slack/footer";
-import { escapeSlackMrkdwnText } from "@/chat/slack/mrkdwn";
+import { escapeSlackMrkdwnText } from "@/chat/slack-format/mrkdwn";
 import { resolveHandleMentions } from "@/chat/events/people";
 import { logWarn } from "@/chat/logging";
 import { postSlackMessage } from "@/chat/slack/outbound";

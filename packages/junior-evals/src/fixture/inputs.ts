@@ -26,14 +26,11 @@ export interface FileInput {
 
 export interface MentionInput {
   kind: "mention";
-  afterMs?: number;
-  assistantThread?: boolean;
   author?: SlackAuthor;
   channel?: MentionChannel;
   channelType?: "channel" | "im";
   files?: FileInput[];
   forwarded?: string;
-  fromApp?: boolean;
   text: string;
 }
 
@@ -53,6 +50,7 @@ export interface AppHomeUnlinkInput {
 
 export interface WebMessageInput {
   kind: "web_message";
+  acp?: boolean;
   files?: FileInput[];
   lead?: boolean;
   spaceInstructions?: string;
@@ -97,7 +95,6 @@ export interface GitHubWebhookInput {
 export interface CompleteAuthInput {
   kind: "complete_auth";
   author?: SlackAuthor;
-  link?: "first";
   provider: string;
 }
 
@@ -134,14 +131,11 @@ export type HistoryItem = MessageInput | HistoryReply | AppMessage;
 export function slackMention(
   text: string,
   options: {
-    afterMs?: number;
-    assistantThread?: boolean;
     author?: SlackAuthor;
     channel?: MentionChannel;
     channelType?: "channel" | "im";
     files?: FileInput[];
     forwarded?: string;
-    fromApp?: boolean;
   } = {},
 ): MentionInput {
   return { kind: "mention", text, ...options };
@@ -167,7 +161,10 @@ export function appHomeUnlink(
 
 export function webMessage(
   text: string,
-  options: Pick<WebMessageInput, "files" | "lead" | "spaceInstructions"> = {},
+  options: Pick<
+    WebMessageInput,
+    "acp" | "files" | "lead" | "spaceInstructions"
+  > = {},
 ): WebMessageInput {
   return { kind: "web_message", text, ...options };
 }
@@ -208,7 +205,7 @@ export function githubWebhook(
 
 export function completeAuth(
   provider: string,
-  options: { author?: SlackAuthor; link?: "first" } = {},
+  options: { author?: SlackAuthor } = {},
 ): CompleteAuthInput {
   return { kind: "complete_auth", provider, ...options };
 }

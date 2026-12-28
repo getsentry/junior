@@ -84,6 +84,15 @@ func testerNotes(releases: [ChangelogRelease], since: String, commit: String?) -
   return notes(keeping: count)
 }
 
+/// The notes for a tester who updates from a build of version `previous` to
+/// one of `release` that bundles `markdown`. An empty `previous` lists the
+/// Upcoming section only.
+func updateNotes(_ markdown: String, from previous: String, to release: String, commit: String?) -> String {
+  let since = previous.isEmpty ? release : previous
+  let releases = ChangelogParser.whatsNew(in: ChangelogParser.parse(from: markdown), since: since, upTo: release)
+  return testerNotes(releases: releases, since: since, commit: commit)
+}
+
 /// Changelog text without Markdown links or emoji: `Rename (#4044)` for
 /// `Rename ([#4044](…))`, and `Bug Fixes` for `Bug Fixes 🐛`. TestFlight
 /// shows plain text and rejects "What to Test" notes with emoji.

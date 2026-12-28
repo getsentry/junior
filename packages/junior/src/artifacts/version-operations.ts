@@ -1,13 +1,13 @@
 import * as z from "zod";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import {
   defineOperation,
   readAnnotations,
   type SignedInOperation,
   writeAnnotations,
-} from "@/api/operation";
+} from "@/operations/operation";
 import type { User } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   canAddThreadMessages,
   readThreadAccessFromSql,
@@ -42,7 +42,7 @@ import {
 const slugSchema = z.string().min(1);
 
 async function requireVisibleArtifact(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewerId: string,
   slug: string,
 ) {
@@ -55,7 +55,7 @@ async function requireVisibleArtifact(
 }
 
 async function canPublishIn(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: User,
   threadId: string,
 ): Promise<boolean> {

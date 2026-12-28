@@ -1,12 +1,12 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { performance } from "node:perf_hooks";
 import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { storedMessageJson } from "@/threads/sql/message-json";
 import { isTopLevel, turnBehavior } from "@/threads/kind-behavior";
 import { threadKindOf } from "@/threads/sql/thread-row";
-import type { ThreadKind } from "@/threads/store";
-import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/threads/structured-events";
+import type { ThreadKind } from "@/records/thread-values";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
 import { logInfo, withSpan } from "@/chat/logging";
 import { isPostgresErrorCode } from "@/db/postgres-error";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";
@@ -104,7 +104,7 @@ const threadColumns = {
 };
 
 async function loadThreads(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   windowStartMs: number,
 ): Promise<ThreadRow[]> {
   return await app.sql
@@ -122,7 +122,7 @@ const isWarmupEvent = and(
 );
 
 async function loadEvents(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadIds: string[],
 ): Promise<EventRow[]> {
   const events = juniorThreadEvents;
@@ -204,7 +204,7 @@ interface ChildAgentRow {
 }
 
 async function loadChildAgents(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadIds: string[],
 ): Promise<ChildAgentRow[]> {
   const events = juniorThreadEvents;
@@ -400,7 +400,7 @@ export interface HistoryScan {
 }
 
 async function replayThreads(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threads: readonly ThreadRow[],
   args: { windowStartMs: number; nowMs: number; budgetMs: number },
 ): Promise<HistoryScan> {
@@ -463,7 +463,7 @@ async function replayThreads(
 }
 
 export async function scanIdlePeriods(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   args: {
     windowStartMs: number;
     nowMs: number;
@@ -491,7 +491,7 @@ function gapsBySegment(
 }
 
 export async function backfillCacheWarmingGaps(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   args: {
     nowMs: number;
     budgetMs?: number;

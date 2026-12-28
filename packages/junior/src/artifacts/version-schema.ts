@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { ARTIFACT_PUBLISH_STATUSES } from "./types";
+import { ARTIFACT_PUBLISH_STATUSES } from "@/db/artifact";
 
 export const artifactDraftPublishSchema = z.object({
   error: z.string().nullable(),

@@ -9,10 +9,8 @@ import {
 } from "@/db/embeddings";
 import { and, eq, sql, type Column, type SQL } from "drizzle-orm";
 import { juniorMemoryEmbeddings } from "@/db/schema/memory";
-import {
-  MEMORY_EMBEDDING_DIMENSIONS,
-  type MemoryEmbeddingMetric,
-} from "./types";
+import type { MemoryEmbeddingMetric } from "@/db/memory";
+import { MEMORY_EMBEDDING_DIMENSIONS } from "@/db/memory";
 
 export const EMBEDDING_METRIC: MemoryEmbeddingMetric = "cosine";
 

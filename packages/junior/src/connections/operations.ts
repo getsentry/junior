@@ -1,4 +1,4 @@
-import type { SignedInOperation } from "@/api/operation";
+import type { SignedInOperation } from "@/operations/operation";
 import { disconnectConnectionOperation } from "./operations/disconnect-connection";
 import { listConnectionsOperation } from "./operations/list-connections";
 import { startConnectionOperation } from "./operations/start-connection";

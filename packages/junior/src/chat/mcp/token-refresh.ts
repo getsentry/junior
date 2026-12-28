@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { fenceLock, withLock } from "@/chat/state/locks";
 import {
   getMcpStoredOAuthCredentials,
@@ -26,7 +26,7 @@ function refreshTokenOf(body: unknown): string | undefined {
 }
 
 export function serializeMcpTokenRefresh(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   owner: () => Promise<McpLoginOwner>,
   fetchFn: typeof fetch = globalThis.fetch,
 ): typeof fetch {

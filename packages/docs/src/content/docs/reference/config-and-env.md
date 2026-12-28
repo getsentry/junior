@@ -33,15 +33,14 @@ related:
 | `AI_REASONING_LEVEL`                        | No          | Main-agent reasoning level: `none`, `low`, `medium`, `high`, or `xhigh`. Defaults to `high`.                                                                                |
 | `AI_FAST_MODEL`                             | No          | Faster model for lightweight tasks and classification passes. Defaults to `openai/gpt-6-luna`.                                                                              |
 | `AI_GUARDIAN_MODEL`                         | No          | Model for Guardian action review. Defaults to `openai/gpt-6-luna`.                                                                                                          |
-| `AI_DECISION_MODEL`                         | No          | Decision model for passive reply routing in subscribed threads. Uses the AI SDK decision API. Defaults to `typesafe-ai/jev`.                                                |
+| `AI_DECISION_MODEL`                         | No          | Decision model for passive reply routing in subscribed threads, `searchTools`, memory recall, related work, and `ctx.reranker`. Uses the AI SDK decision API. Defaults to `typesafe-ai/jev`. |
 | `AI_EMBEDDING_MODEL`                        | No          | Embedding model for vector retrieval, such as memory recall. Defaults to `openai/text-embedding-3-small`; memory stores 1024- or 1536-dimensional vectors.                  |
-| `AI_RERANKING_MODEL`                        | No          | Reranking model that scores retrieval candidates, such as memory recall. Defaults to `voyage/rerank-2.5-lite`.                                                              |
 | `AI_VISION_MODEL`                           | No          | Describes images sent to Junior when `AI_MODEL` is text-only. Defaults to `openai/gpt-5.6-sol` when absent; an explicitly empty value disables it.                          |
 | `AI_WEB_SEARCH_MODEL`                       | No          | Override for the `webSearch` tool model. Defaults to `openai/gpt-6-luna`; does not fall through to `AI_MODEL`.                                                              |
 | `AI_TRANSCRIPTION_MODEL`                    | No          | Model for the `transcribeAudio` tool. Defaults to `elevenlabs/scribe-v2`. It must accept an ElevenLabs `sourceUrl`, and the storage must be internet-reachable.             |
 | `AI_REFUSAL_FALLBACK_MODEL`                 | No          | Model that continues an agent Turn when `AI_MODEL` refuses it, for example after a provider safety block. Unset by default: a refusal ends the Turn.                        |
 | `SANDBOX_VCPUS`                             | No          | Legacy fallback for sandbox vCPUs and the build-time snapshot command. Prefer `createApp({ sandbox: { vcpus } })` for runtime sandboxes. Each vCPU provides 2 GB of memory. |
-| `VERCEL_SANDBOX_KEEPALIVE_MS`               | No          | Extends an active sandbox by this duration on each tool acquire. Disabled when unset or `0`; `900000` (15 minutes) is recommended for production Vercel deployments.        |
+| `VERCEL_SANDBOX_KEEPALIVE_MS`               | No          | Stops a sandbox this long after its last activity, and extends it by this duration on each tool acquire. Disabled when unset or `0`; `600000` (10 minutes) is recommended for production Vercel deployments.        |
 | `JUNIOR_BASE_URL`                           | No          | Main base URL for callback and authorization URLs.                                                                                                                          |
 | `JUNIOR_STATE_KEY_PREFIX`                   | No          | Optional namespace prepended to all state-adapter keys, locks, and queues. Use separate prefixes when sharing one Redis database across environments.                       |
 | `CRON_SECRET` or `JUNIOR_SCHEDULER_SECRET`  | Conditional | Bearer token for the internal heartbeat route; use `CRON_SECRET` with Vercel Cron, or `JUNIOR_SCHEDULER_SECRET` for a non-Vercel heartbeat caller.                          |
@@ -333,7 +332,8 @@ together share one turn. Set `limits.eventWaitMs` to change the wait, in ms.
 `0` wakes the agent at once.
 
 Each turn can spend at most $100 of model cost and make at most 1,000 tool
-calls, including later execution slices of the turn. Set
+calls, including later execution slices of the turn. A Code Mode script counts
+as one tool call, however many tools it calls. Set
 `limits.maxTurnCostUsd` (whole USD) or `limits.maxToolCallsPerTurn` to change
 these numbers. When a turn reaches a limit, Junior blocks its next tool call
 and tells the model to reply with what it finished and what is left. A child
@@ -534,7 +534,6 @@ const { app } = await createApp({
   fastModelId: "openai/gpt-6-luna",
   guardianModelId: "openai/gpt-6-luna",
   embeddingModelId: "openai/text-embedding-3-small",
-  rerankingModelId: "voyage/rerank-2.5-lite",
   webSearchModelId: "openai/gpt-6-luna",
   imageGenerationModelId: "openai/gpt-image-2",
   transcriptionModelId: "elevenlabs/scribe-v2",
@@ -595,8 +594,8 @@ likely to cost less than that write.
 - `JUNIOR_CACHE_WARMING_ENABLED=false` turns warming off. Junior stores no
   requests and drops warmups that are already in the queue. The default is
   `true`.
-- Compaction on idle: when the cached prefix is at or above the background
-  compaction mark (85% of the compaction threshold), a warmup first looks
+- Compaction on idle: when the cached prefix is at or above the idle
+  compaction mark (50% of the context window), a warmup first looks
   for a background summary that is ready. When it finds one, it takes the
   cheapest of three options: warm the full prefix, swap the summary in, or
   stop. A swap replaces the history and warming stops for that idle period.

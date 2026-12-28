@@ -14,17 +14,17 @@ import { juniorIdentities } from "./identities";
 import { juniorSpaces } from "./spaces";
 import { timestamptz } from "./timestamps";
 import type { Destination } from "@sentry/junior-plugin-api";
-import type { StoredSlackActor } from "@/chat/actor";
-import type { Location } from "@/threads/location";
-import type { SessionSource } from "@/chat/source";
+import type { StoredSlackActor } from "@/records/slack-actor";
+import type { Location } from "@/records/location";
+import type { SessionSource } from "@/records/session-source";
 import type { AgentTurnUsage } from "@/usage";
-import type { AgentConfig } from "@/threads/agent-config";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { AgentConfig } from "@/records/agent-config";
+import type { ThreadPrivacy } from "@/records/thread-values";
 import type {
   StoredThreadStatus,
   ThreadKind,
   ThreadSource,
-} from "@/threads/store";
+} from "@/records/thread-values";
 
 export const juniorThreads = pgTable(
   "junior_threads",

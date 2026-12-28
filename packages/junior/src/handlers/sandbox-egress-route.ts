@@ -1,8 +1,10 @@
 import type { AppContext } from "@/app/context-types";
-import { ALL as sandboxEgressProxyALL } from "@/handlers/sandbox-egress-proxy";
-import { isSandboxEgressRequest } from "@/handlers/sandbox-egress-proxy";
+import {
+  ALL as sandboxEgressProxyALL,
+  isSandboxEgressRequest,
+} from "@/handlers/sandbox-egress-proxy";
 import { nameRequestRoute } from "@/chat/sentry-route-name";
-import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/sandbox/egress/proxy-path";
+import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/egress/proxy-path";
 
 const SANDBOX_EGRESS_ROUTE = `${SANDBOX_EGRESS_PROXY_PATH}/<token>`;
 

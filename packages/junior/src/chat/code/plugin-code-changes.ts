@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { PluginCodeChanges } from "@sentry/junior-plugin-api";
 import {
   associateCodeChangeThreads,
@@ -10,7 +10,7 @@ import {
 } from "./store";
 
 export function createPluginCodeChanges(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   provider: string,
 ): PluginCodeChanges {
   return {

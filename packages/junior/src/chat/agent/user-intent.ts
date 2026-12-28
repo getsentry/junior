@@ -2,7 +2,7 @@ import type { Actor } from "@/chat/actor";
 import {
   sameActorIdentity,
   type ThreadMessageProvenance,
-} from "@/threads/provenance";
+} from "@/chat/provenance";
 import { readParentAgentTask } from "@/chat/input-tags";
 
 export const EMPTY_USER_INTENT = "[empty]";

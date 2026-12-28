@@ -13,7 +13,7 @@ import { githubPlugin } from "../src/index";
 import { recordGitHubPullRequestRequester } from "../src/pull-request-requesters/store";
 import { recordJuniorPullRequest } from "./code-index";
 import { createGitHubFixture, type GitHubFixture } from "./github-db";
-import { mswServer } from "./msw";
+import { installationTokenResponse, mswServer } from "./msw";
 import { passThroughHttpCache } from "./plugin-harness";
 
 const CONVERSATION_ID = "slack:C123:1712345.0001";
@@ -258,11 +258,7 @@ describe("review request when a draft is ready", () => {
     mswServer.use(
       http.post(
         "https://api.github.com/app/installations/456/access_tokens",
-        () =>
-          HttpResponse.json({
-            expires_at: "2027-01-01T00:00:00.000Z",
-            token: "installation-token",
-          }),
+        installationTokenResponse,
       ),
       http.get("https://api.github.com/repos/getsentry/junior/pulls/946", () =>
         HttpResponse.json({

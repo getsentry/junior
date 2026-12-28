@@ -31,7 +31,6 @@ export interface GuardianDesignRequest {
   actions: ToolActionProposal[];
   facts?: GuardianDesignFacts;
   destinationFacts?: GuardianDestinationFact[];
-  reviewUnavailable?: boolean;
 }
 
 export interface GuardianDesignResult {

@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { readThreadFeed } from "@/threads/list";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { juniorThreadParticipants, juniorThreads } from "@/db/schema";
 import { useAppContext } from "../../../fixtures/app-context";
 

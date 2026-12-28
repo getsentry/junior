@@ -1,6 +1,6 @@
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { requireSpace } from "../access";
-import { listSpaceConfiguration } from "../configuration";
+import { listSpaceConfiguration } from "@/chat/configuration/space";
 import { spaceParamsSchema } from "../schema/space";
 import { spaceConfigurationSchema } from "../schema/space-configuration";
 

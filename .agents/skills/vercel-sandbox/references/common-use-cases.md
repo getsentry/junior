@@ -54,7 +54,7 @@ Use this reference when the question is about how to apply Vercel Sandbox to a r
 
 | First checks                                                     | Local files                                                                                                                                                                                                   | Likely conclusion                                                                                           |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Did the consumer persist sandbox identity as soon as it changed? | `packages/junior/src/chat/sandbox/session.ts`, `packages/junior/src/chat/providers/slack/turn.ts`, `packages/junior/src/chat/runtime/thread-state.ts`, `packages/junior/src/chat/runtime/turn-preparation.ts` | This is a consumer integration bug layered on top of Vercel Sandbox, not the Vercel product contract itself |
+| Did the consumer persist sandbox identity as soon as it changed? | `packages/junior/src/chat/sandbox/session.ts`, `packages/junior/src/chat/providers/slack/turn.ts`, `packages/junior/src/chat/runtime/thread-state.ts` | This is a consumer integration bug layered on top of Vercel Sandbox, not the Vercel product contract itself |
 
 ## 10. Verify whether a consumer implements timeout continuation at all
 

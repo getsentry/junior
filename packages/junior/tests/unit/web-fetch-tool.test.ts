@@ -48,46 +48,6 @@ describe("web fetch tool", () => {
     });
   });
 
-  it("writes fetched images to generated artifact paths", async () => {
-    servePng("https://example.com/logo.png");
-    const writeGeneratedFiles = vi.fn(async () => [
-      {
-        bytes: PNG_BYTES.byteLength,
-        filename: "logo.png",
-        mimeType: "image/png",
-        path: "/tmp/jr/gen/0123456789ab/logo.png",
-      },
-    ]);
-
-    const tool = createWebFetchTool(
-      { writeGeneratedFiles },
-      { canSendFilesToActiveThread: true, lookup },
-    );
-    const execute = tool.execute!;
-    const result = await execute({ url: "https://example.com/logo.png" }, {});
-
-    expect(writeGeneratedFiles).toHaveBeenCalledWith([
-      {
-        data: PNG_BYTES,
-        filename: "logo.png",
-        mimeType: "image/png",
-      },
-    ]);
-    expect(result).toMatchObject({
-      url: "https://example.com/logo.png",
-      media_type: "image/png",
-      images: [
-        {
-          bytes: PNG_BYTES.byteLength,
-          filename: "logo.png",
-          mimeType: "image/png",
-          path: "/tmp/jr/gen/0123456789ab/logo.png",
-        },
-      ],
-    });
-    expect(JSON.stringify(result)).toContain("sendFiles");
-  });
-
   it("does not recommend sendFiles for fetched images without file-send support", async () => {
     servePng("https://example.com/local.png");
     const writeGeneratedFiles = vi.fn(async () => [

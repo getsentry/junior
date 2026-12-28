@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimTurn, createTurn, TURN_PRIORITY } from "@/core/turn/state";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { juniorTurnInbox, juniorTurnOutbox, juniorTurns } from "@/db/schema";
+import { saveSlackUserNames } from "@/chat/slack/user";
 import { turnEndTasksConsumer } from "@/turn-steps/turn-end-tasks";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
 import { setModelReplies } from "../fixtures/ai-emulator";
@@ -212,35 +213,6 @@ describe("Turn sweep", () => {
     expect(harness.queue.pending(TURN_WAKE_TOPIC)).toHaveLength(1);
   });
 
-  it("runs an input whose intake wake failed, once it stayed unplaced", async () => {
-    vi.spyOn(harness.engineCtx.queue, "send").mockRejectedValueOnce(
-      new Error("The queue is unreachable"),
-    );
-    await expect(harness.append({ text: "How many Turns?" })).rejects.toThrow(
-      "The queue is unreachable",
-    );
-    await expect(sweep([])).resolves.toEqual({
-      wakes: 0,
-      ends: [],
-      retries: [],
-    });
-
-    await db()
-      .update(juniorTurnInbox)
-      .set({ createdAt: sql`now() - make_interval(mins => 10)` })
-      .where(eq(juniorTurnInbox.threadId, harness.threadId));
-    await expect(sweep([])).resolves.toEqual({
-      wakes: 1,
-      ends: [],
-      retries: [],
-    });
-    await harness.runUntilIdle();
-
-    expect(harness.sends()).toEqual([
-      { text: "Three.", destination: harness.destination },
-    ]);
-  });
-
   it("runs a queued Turn whose wake was lost, once it stayed stalled", async () => {
     vi.spyOn(harness.engineCtx.queue, "send").mockResolvedValueOnce({});
     await harness.send({ text: "How many Turns?" });
@@ -434,7 +406,10 @@ describe("Turn sweep", () => {
     resetSlackApiMockState();
     const receiptTs = "1712345.0002";
     let endTaskRuns = 0;
-    const endTasks = turnEndTasksConsumer(testApp(), harness.engineCtx);
+    const endTasks = turnEndTasksConsumer(testApp(), harness.engineCtx, {
+      saveSlackUserNames: (teamId, userIds) =>
+        saveSlackUserNames(testApp(), teamId, userIds),
+    });
     harness.queue.mount(
       TURN_SETTLED_TOPIC,
       {

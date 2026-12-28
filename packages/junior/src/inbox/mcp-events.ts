@@ -1,3 +1,4 @@
+import type { EngineAppContext } from "@/chat/core-hooks/engine-app-context";
 import {
   EventsError,
   type EventResult,
@@ -8,16 +9,19 @@ import {
   eventLimit,
   POLL_ONLY,
   reportedEventCheck,
-} from "@/api/mcp/event-check";
-import type { McpToolContext } from "@/api/mcp/tool-context";
-import { encodePageCursor } from "@/api/page-cursor";
-import { inboxItemReaderForUser, type InboxItemReader } from "@/inbox/access";
+} from "@/operations/mcp-event-check";
+import type { McpToolContext } from "@/operations/mcp-tool-context";
+import { encodePageCursor } from "@/operations/page-cursor";
+import {
+  inboxItemReaderForUser,
+  type InboxItemReader,
+} from "@/inbox-items/access";
 import {
   mcpInboxItem,
   mcpInboxItemSchema,
 } from "@/inbox/operations/mcp-inbox-item";
 import { inboxItemPayloads } from "@/inbox/payload";
-import { searchInboxItems, type InboxItem } from "@/inbox/store";
+import { searchInboxItems, type InboxItem } from "@/inbox-items/store";
 
 const LATE_COMMIT_WINDOW_MS = 5 * 60_000;
 const MAX_TIME_MS = 8_640_000_000_000_000;
@@ -62,7 +66,7 @@ function seenEntry(item: InboxItem): Cursor["seen"][number] {
 }
 
 function readOpenItemsSince(
-  { app, user }: McpToolContext,
+  { app, user }: McpToolContext<EngineAppContext>,
   reader: InboxItemReader,
   sinceMs: number,
   limit: number,
@@ -77,7 +81,7 @@ function readOpenItemsSince(
 }
 
 async function readAddedItems(
-  context: McpToolContext,
+  context: McpToolContext<EngineAppContext>,
   cursor: string | null,
   maxEvents: number,
 ): Promise<EventResult<InboxItemAdded>> {
@@ -125,7 +129,7 @@ async function readAddedItems(
 
 export function registerInboxItemAddedEvent(
   events: EventsExtension,
-  context: McpToolContext,
+  context: McpToolContext<EngineAppContext>,
 ): void {
   events.registerEvent("inbox_item.added", {
     description:

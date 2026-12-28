@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { AppContext } from "@/app/context-types";
-import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner";
+import { ingestEvent } from "@/chat/events/delivery/ingest";
+import { SYSTEM_AUTHOR } from "@/chat/identities/trust";
+import { processWorkspaceSnapshotJob } from "@/workspaces/snapshot-job-runner";
 import * as snapshotProfile from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import {
@@ -8,7 +10,7 @@ import {
   setWorkspaceSnapshot,
   setWorkspaceSnapshotBuild,
 } from "@/chat/sandbox/snapshot/store";
-import { getWorkspaceByName } from "@/workspaces/store";
+import { getWorkspaceByName } from "@/chat/sandbox/workspaces/store";
 
 export function engineWorkspaceSnapshots({ app }: { app: AppContext }) {
   const profileOf = async (name: string) => {
@@ -52,7 +54,10 @@ export function engineWorkspaceSnapshots({ app }: { app: AppContext }) {
         { buildId },
       );
       snapshots.set(name, snapshotId);
-      await processWorkspaceSnapshotJob(app, profile);
+      await processWorkspaceSnapshotJob(app, profile, {
+        publishEvent: (event) =>
+          ingestEvent(app, event, { author: SYSTEM_AUTHOR }),
+      });
     },
     snapshotLost: async (name: string) => {
       await invalidateReadySnapshot(app, {

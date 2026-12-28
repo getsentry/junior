@@ -8,7 +8,7 @@ import { PARENT_AGENT_TARGET } from "@/chat/child-agents/types";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 
 const MESSAGE_AGENT_TEXT_MAX_LENGTH = 8_000;
 

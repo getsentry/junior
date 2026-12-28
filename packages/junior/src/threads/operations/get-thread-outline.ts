@@ -1,6 +1,6 @@
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { threadOutlineSchema } from "../schema/outline";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import { readThreadOutline } from "../outline";
 import { threadIdOnly } from "./inputs";
 

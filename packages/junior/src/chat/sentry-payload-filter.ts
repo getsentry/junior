@@ -1,10 +1,9 @@
 import { getCurrentThreadPrivacy } from "@/chat/thread-privacy";
-import { isPushServiceHost } from "@/chat/notifications/push-endpoint";
+import { isPushServiceHost } from "@/net/push-service";
 import { redactOAuthGatewayPath } from "@/chat/oauth-gateway-path";
-import { redactSandboxEgressProxyPath } from "@/chat/sandbox/egress/proxy-path";
+import { redactSandboxEgressProxyPath } from "@/chat/egress/proxy-path";
 import { redactPayloadSecrets } from "@/chat/secret-redaction";
 import { promoteHttpRouteName } from "@/chat/sentry-route-name";
-import { consumePrivateTraceResultMarker } from "@/chat/tool-support/private-trace-result";
 import type * as Sentry from "@/chat/sentry";
 
 type AttributeMap = Record<string, unknown>;
@@ -209,13 +208,8 @@ function scrubPayloadAttributes(attributes: AttributeMap | undefined): void {
     return;
   }
 
-  const preserveProjectedToolResult =
-    consumePrivateTraceResultMarker(attributes);
   let redacted = false;
   for (const key of PAYLOAD_ATTRIBUTE_KEYS) {
-    if (key === "gen_ai.tool.call.result" && preserveProjectedToolResult) {
-      continue;
-    }
     if (key in attributes) {
       redacted = true;
     }

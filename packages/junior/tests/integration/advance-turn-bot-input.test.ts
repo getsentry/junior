@@ -5,13 +5,13 @@ import { createSlackActor } from "@/chat/actor";
 import { readRootThread } from "@/chat/child-agents/root-thread";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { buildSlackInboundMessage } from "@/chat/ingress/slack-inbound-message";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
+import type { InboundMessage } from "@/turn-inputs/inbound-message";
 import { and, eq, sql } from "drizzle-orm";
 import { juniorThreadEvents, juniorTurnInbox } from "@/db/schema";
 import {
-  appendCoreInboundMessage,
-  appendCoreInboundMessages,
-} from "@/turn-steps/ingress";
+  appendSlackMessage,
+  appendSlackMessages,
+} from "@/chat/ingress/slack-append";
 import { setModelReplies } from "../fixtures/ai-emulator";
 import { createSlackAdapterFixture } from "../fixtures/thread-work";
 import { createAssistantMessage } from "../fixtures/model-stream";
@@ -110,9 +110,7 @@ describe("advanceTurn with a Slack bot's input", () => {
       },
     };
 
-    await appendCoreInboundMessage(harness.withAppQueue(testApp()), inbound, {
-      threadStore: testApp().stores.threads,
-    });
+    await appendSlackMessage(harness.withAppQueue(testApp()), inbound, {});
     await harness.runUntilIdle();
 
     const events = await harness.events();
@@ -166,10 +164,10 @@ describe("advanceTurn with a Slack bot's input", () => {
     if (!threadTs) throw new Error("The harness thread has no ts");
     const later = `${Number(threadTs) + 1}.000100`;
 
-    await appendCoreInboundMessages(
+    await appendSlackMessages(
       harness.withAppQueue(testApp()),
       [botMention(threadTs, "Run the check."), botMention(later, "And this.")],
-      { threadStore: testApp().stores.threads },
+      {},
     );
     await harness.runUntilIdle();
 

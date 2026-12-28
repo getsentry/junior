@@ -531,29 +531,6 @@ describe("completeText", () => {
     ]);
   });
 
-  it("returns rerank scores in input order with the gateway cost", async () => {
-    answerGateway("reranking-model", () =>
-      HttpResponse.json({
-        providerMetadata: { gateway: { cost: "0.0000074" } },
-        ranking: [
-          { index: 1, relevanceScore: 0.9 },
-          { index: 0, relevanceScore: 0.2 },
-        ],
-      }),
-    );
-
-    const { rerankTexts } = await import("@/chat/pi/client");
-    const result = await rerankTexts({
-      gatewayApiKey,
-      documents: ["one", "two"],
-      modelId: "voyage/rerank-2.5-lite",
-      query: "which one",
-    });
-
-    expect(result).toEqual({ costUsd: 0.0000074, scores: [0.2, 0.9] });
-    expect(spanAttributes()["gen_ai.cost.total_tokens"]).toBe(0.0000074);
-  });
-
   it("records decision content only in public Conversations", async () => {
     answerGateway("decision-model", () =>
       HttpResponse.json({

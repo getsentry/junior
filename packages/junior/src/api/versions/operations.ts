@@ -2,7 +2,7 @@ import {
   defineOperation,
   type SignedInOperation,
   readAnnotations,
-} from "../operation";
+} from "@/operations/operation";
 import { versionsQuerySchema, versionsSchema } from "../schema/versions";
 import { readVersions } from "./read";
 

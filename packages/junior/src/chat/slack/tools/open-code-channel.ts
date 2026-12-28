@@ -5,11 +5,11 @@ import {
   type CodeChannelOrigin,
 } from "@/chat/slack/code-channel/open";
 import { readThreadCodeChannel } from "@/chat/slack/code-channel/thread";
-import { SHORT_TITLE_MAX_LENGTH } from "@/chat/services/short-title";
+import { SHORT_TITLE_MAX_LENGTH } from "@/threads/short-title";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { MessageAgent } from "@/chat/agent/types";
+import type { MessageAgent } from "@/chat/tool-runtime/agent-tools";
 
 export const openCodeChannelToolDefinition = zodToolDefinition({
   description:

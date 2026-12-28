@@ -1,5 +1,5 @@
 import type { StateAdapter } from "chat";
-import type { AppStores } from "@/app/context-types";
+import type { AppStores } from "@/threads/context";
 import type { ChatConfig } from "@/chat/config";
 import { createSqlStore } from "@/threads/sql/store";
 import { createSqlThreadEventStore } from "@/threads/sql/history";

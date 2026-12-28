@@ -48,6 +48,11 @@ test.describe("new UI", () => {
       primary.getByRole("link", { name: /^(Pull requests|Decisions)/ }),
     ).toHaveCount(0);
 
+    await expect(page.getByRole("button", { name: /^Search/ })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "Meta+K Control+K",
+    );
+
     expect(automationsChunkLoads).toEqual([]);
     await primary.getByRole("link", { name: /^Automations/ }).click();
     await expect(page).toHaveURL(`${dashboard.baseURL}/automations`);
@@ -82,41 +87,6 @@ test.describe("new UI", () => {
     await expect.poll(paneWidth).toBe(startWidth + 32);
     await page.reload();
     await expect.poll(paneWidth).toBe(startWidth + 32);
-  });
-
-  test("the pane's search bar fits its label, and drops the shortcut chip when narrow", async ({
-    page,
-    dashboard,
-  }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    const search = page.getByRole("button", { name: /^Search/ });
-    const label = search.getByText("Search", { exact: true });
-    const chip = search.locator("kbd");
-    const shortcut = /^Search \((Ctrl K|⌘K)\)$/;
-    await expect(chip).toBeVisible();
-    await expect
-      .poll(() => label.evaluate((el) => el.scrollWidth <= el.clientWidth))
-      .toBe(true);
-    await expect(search).toHaveAttribute("title", shortcut);
-    await expect(search).toHaveAttribute(
-      "aria-keyshortcuts",
-      "Meta+K Control+K",
-    );
-
-    await page.evaluate(() =>
-      localStorage.setItem("junior:pane-width-rem", "13"),
-    );
-    await page.reload();
-    const resize = page.getByRole("separator", { name: "Resize sidebar" });
-    await expect(resize).toHaveAttribute("aria-valuenow", "208");
-    await expect(search).toBeVisible();
-    await expect(chip).toBeHidden();
-    await expect(search).toHaveAttribute("title", shortcut);
-    await expect(search).toHaveAttribute(
-      "aria-keyshortcuts",
-      "Meta+K Control+K",
-    );
   });
 
   test("an area pane's header keeps the way back and the count at the pane's minimum width", async ({

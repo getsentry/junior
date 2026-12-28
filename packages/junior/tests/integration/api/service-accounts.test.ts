@@ -14,7 +14,10 @@ import {
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { serviceAccountListSchema } from "@/api/schema";
 import { createPluginEgress } from "@/chat/egress/plugin";
-import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
+import {
+  resolveViewerUser,
+  setUserAdminFromSql,
+} from "@/chat/identities/viewer";
 import {
   SERVICE_ACCOUNT_MCP_CODE,
   SERVICE_ACCOUNT_MCP_URL,

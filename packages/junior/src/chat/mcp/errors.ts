@@ -1,4 +1,4 @@
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
+import type { ThreadPrivacy } from "@/records/thread-values";
 
 export type McpProviderErrorPhase =
   | "connect"

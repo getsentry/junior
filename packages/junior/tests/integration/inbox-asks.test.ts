@@ -4,7 +4,7 @@ import * as z from "zod";
 import { pauseThreadDelivery } from "@/threads/delivery-pause";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { juniorInboxItems } from "@/db/schema/inbox-items";
-import { insertInboxItem } from "@/inbox/store";
+import { insertInboxItem } from "@/inbox-items/store";
 import { messageTexts, type AgentStep } from "../fixtures/ai-gateway";
 import { executeTool, toolResults } from "../fixtures/agent-teams";
 import { useAppContext } from "../fixtures/app-context";

@@ -4,7 +4,7 @@ import Foundation
 /// The Live Activity of one Thread's work, on the Lock Screen and in the
 /// Dynamic Island. The app and the JuniorWidgets extension both compile
 /// this file. Junior pushes `ContentState` while a Turn runs and when it ends
-/// (`packages/junior/src/live-activities/push.ts`), so its keys are the keys
+/// (`packages/junior/src/chat/notifications/live-activities/push.ts`), so its keys are the keys
 /// of that push.
 public struct ThreadActivityAttributes: ActivityAttributes {
   public struct ContentState: Codable, Hashable, Sendable {

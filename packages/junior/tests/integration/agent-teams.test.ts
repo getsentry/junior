@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { FORK_INSTRUCTIONS } from "@/chat/child-agents/fork-history";
+import { FORK_INSTRUCTIONS } from "@/turn-records/parent-task";
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { threadDetailReportSchema } from "@/api/schema";
-import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/turn-steps/mailbox-turn";
+import { EVENT_WAIT_PER_EXTRA_MESSAGE_MS } from "@/turn-inputs/mailbox-turn";
 import {
   THREAD_TS,
   PERSON_TEXT,

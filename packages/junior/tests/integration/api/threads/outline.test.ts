@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { threadOutlineSchema } from "@/api/schema";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { signedInJuniorApi } from "../../../fixtures/viewer-api";
 import { useAppContext } from "../../../fixtures/app-context";

@@ -58,7 +58,7 @@ The plugin uses `allowed-tools` to expose only documented search, retrieval, lis
 
 This allowlist is a client-side exposure boundary. Amplitude authorization remains the provider-side permission boundary. For defense in depth, grant connected users or service accounts `USE_MCP_READ` only and remove `USE_MCP_WRITE` from their project role. Amplitude's Member, Manager, and Admin roles include MCP write access by default until an administrator adjusts the role.
 
-The plugin does not use Amplitude's progressive-discovery URL. Junior already loads provider catalogs on demand through `searchMcpTools`, while the standard endpoint supplies the complete catalog that Junior can filter before exposure.
+The plugin does not use Amplitude's progressive-discovery URL. Junior already loads provider catalogs on demand through `searchTools`, while the standard endpoint supplies the complete catalog that Junior can filter before exposure.
 
 ### Allowed tools
 

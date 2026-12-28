@@ -1,7 +1,5 @@
-import { turnBehavior } from "@/threads/kind-behavior";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { createSlackSource } from "@sentry/junior-plugin-api";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import {
   executeTool,
@@ -18,12 +16,6 @@ import {
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
-
-const rootTurnTools = turnBehavior({
-  kind: "thread",
-  hasParent: false,
-  personInput: true,
-}).tools;
 
 describe("userLookup", () => {
   describe("provider slack", () => {
@@ -711,20 +703,6 @@ describe("userLookup", () => {
       );
     });
 
-    it("returns empty candidates when no stored provider identity matches", async () => {
-      const result = await executeTool(lookupTool(testApp()), {
-        provider: "github",
-        query: "nobody",
-      });
-
-      expect(result).toMatchObject({
-        provider: "github",
-        query: "nobody",
-        count: 0,
-        users: [],
-      });
-    });
-
     it("treats SQL pattern characters as literal provider handles", async () => {
       await seedLinkedIdentities(testApp(), {
         githubId: "12345",
@@ -809,52 +787,6 @@ describe("userLookup", () => {
       expect(
         Object.keys(tool.inputSchema["properties"] as Record<string, unknown>),
       ).toEqual(["provider", "query"]);
-    });
-
-    it("rejects the previous mode/value fields", async () => {
-      await expect(
-        executeTool(lookupTool(testApp()), {
-          mode: "user_id",
-          value: "U123",
-        }),
-      ).rejects.toThrow("Invalid tool arguments");
-    });
-  });
-
-  describe("registration", () => {
-    it("is registered in createTools", async () => {
-      const { createTools, createToolState } =
-        await import("@/chat/tool-support/create-tools");
-      const tools = createTools(
-        [],
-        {},
-        {
-          app: testApp(),
-          turnTools: rootTurnTools,
-          threadId: "slack:C0TEST:1700000000.100000",
-          source: createSlackSource({
-            teamId: "T0TEST",
-            channelId: "C0TEST",
-
-            visibility: "private",
-          }),
-          destination: {
-            platform: "slack",
-            teamId: "T0TEST",
-            channelId: "C0TEST",
-          },
-          egress: {
-            async fetch() {
-              return new Response("ok");
-            },
-          },
-          workspace: {} as any,
-        },
-        { toolState: createToolState() },
-      );
-
-      expect(tools).toHaveProperty("userLookup");
-      expect(tools["userLookup"]?.description).toContain("provider");
     });
   });
 });

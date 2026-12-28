@@ -11,14 +11,14 @@ import type { Thread } from "@/threads/store";
 import { parseDashboardThreadLink } from "@/chat/dashboard-link";
 import { isSlackWorkspaceMember } from "@/chat/ingress/workspace-membership";
 import { withSpan } from "@/chat/logging";
-import { readActorIdentity } from "@/chat/plugins/viewer";
+import { readActorIdentity } from "@/chat/identities/viewer";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   alreadyContinuesInSlackMessage,
   BUSY,
   continueThreadInSlack,
-  isMovableToSlack,
 } from "@/chat/slack/continue-in-slack";
+import { isMovableToSlack } from "@/threads/kind-behavior";
 import {
   parseSlackChannelId,
   parseSlackTeamId,
@@ -28,13 +28,16 @@ import {
   slackUserIdSchema,
   type SlackChannelId,
   type SlackTeamId,
-} from "@/chat/slack/ids";
-import { escapeSlackMrkdwnText, formatSlackLink } from "@/chat/slack/mrkdwn";
+} from "@/chat/slack-format/ids";
+import {
+  escapeSlackMrkdwnText,
+  formatSlackLink,
+} from "@/chat/slack-format/mrkdwn";
 import {
   postSlackEphemeralMessage,
   unfurlSlackLinks,
 } from "@/chat/slack/outbound";
-import { slackMessageTsSchema } from "@/chat/slack/timestamp";
+import { slackMessageTsSchema } from "@/chat/slack-format/timestamp";
 import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-access";
 import { deferThreadMove } from "@/chat/slack/deferred-thread-move";
 import { mapBounded } from "@/fan-out";
@@ -43,7 +46,7 @@ import type {
   SlackChannelScope,
   SlackInteractivePayload,
 } from "./slack-payload";
-import { readLegacyThreadKeys } from "@/threads/legacy-keys";
+import { readLegacyThreadKeys } from "@/chat/state/legacy-thread-keys";
 
 export const SLACK_CONTINUE_HERE_ACTION_ID = "junior_continue_here";
 

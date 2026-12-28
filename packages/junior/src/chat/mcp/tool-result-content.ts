@@ -3,7 +3,7 @@ import type { PluginMcpToolCallResult } from "./client";
 import {
   estimateTextTokens,
   textCharsForTokens,
-} from "@/chat/services/token-estimate";
+} from "@/chat/pi/token-estimate";
 
 const MAX_TOOL_RESULT_TOKENS = 10_000;
 const MAX_TOOL_RESULT_BYTES = 32 * 1024;

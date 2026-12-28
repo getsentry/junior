@@ -1,10 +1,10 @@
-import { defineOperation } from "@/api/operation";
-import { throwApiError } from "@/api/http";
+import { defineOperation } from "@/operations/operation";
+import { throwApiError } from "@/operations/http";
 import {
   deleteWorkspaceResponseSchema,
   workspaceParamsSchema,
 } from "../schema/workspace";
-import { deleteWorkspace } from "../store";
+import { deleteWorkspace } from "@/chat/sandbox/workspaces/store";
 
 export const deleteWorkspaceOperation = defineOperation({
   name: "deleteWorkspace",

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   instructionActors,
   type ThreadMessageProvenance,
-} from "@/threads/provenance";
+} from "@/chat/provenance";
 
 describe("instructionActors", () => {
   it("deduplicates actor identities while preserving the first representation", () => {

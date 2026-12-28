@@ -1,12 +1,13 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { User } from "@sentry/junior-plugin-api";
 import type { JuniorDatabase } from "@/db/db";
-import { findUserByEmail } from "@/chat/plugins/viewer";
-import { readPersonCodeOverview } from "@/api/code/overview";
-import type { CodePersonReport } from "@/api/schema/code";
+import { findUserByEmail } from "@/chat/identities/viewer";
+import { readPersonCodeOverview } from "@/chat/code/overview";
+import type { CodePersonReport } from "@/chat/code/schema";
 
 export async function readPeopleCode(
-  app: Pick<AppContext, "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state"> & Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   email: string,
   cursor: string | undefined,

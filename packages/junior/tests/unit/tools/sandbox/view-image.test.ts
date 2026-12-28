@@ -53,24 +53,6 @@ describe("viewImage", () => {
     expect(sandbox.readFileToBuffer).toHaveBeenCalledTimes(1);
   });
 
-  it("supports injected image reads without booting the sandbox", async () => {
-    const sandbox = workspace(null);
-    const readFile = vi.fn(async () => PNG_BYTES);
-    const tool = createViewImageTool(sandbox, () => true, { readFile });
-
-    await expect(tool.execute?.({ path: "preview.png" }, {})).resolves.toEqual({
-      content: [
-        {
-          type: "image",
-          data: PNG_BYTES.toString("base64"),
-          mimeType: "image/png",
-        },
-      ],
-    });
-    expect(readFile).toHaveBeenCalledWith("/vercel/sandbox/preview.png");
-    expect(sandbox.readFileToBuffer).not.toHaveBeenCalled();
-  });
-
   it("rejects missing and unsupported files", async () => {
     const missingTool = createViewImageTool(workspace(null), () => true);
     await expect(

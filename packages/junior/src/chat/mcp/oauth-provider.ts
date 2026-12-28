@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type {
   AuthorizationServerMetadata,
   OAuthClientInformationMixed,
@@ -28,7 +28,7 @@ import {
 } from "@/chat/plugins/plugin-env";
 
 export function createClientMetadata(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   callbackUrl: string,
 ): OAuthClientMetadata {
   return {
@@ -61,7 +61,7 @@ function requireEnv(app: PluginEnvSource, name: string): string {
 }
 
 export async function readMcpClientInformation(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   input: {
     callbackUrl: string;
     oauthClient: PluginMcpOAuthClientConfig | undefined;
@@ -109,10 +109,10 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
   private readonly oauthClient: PluginMcpOAuthClientConfig | undefined;
   private readonly metadataDocumentUrl: string | undefined;
   private authorizationServerMetadata: AuthorizationServerMetadata | undefined;
-  private readonly app: Pick<AppContext, "config" | "sql" | "state">;
+  private readonly app: Pick<BaseContext, "config" | "sql" | "state">;
 
   constructor(
-    app: Pick<AppContext, "config" | "sql" | "state">,
+    app: Pick<BaseContext, "config" | "sql" | "state">,
     authSessionId: string,
     callbackUrl: string,
     sessionContext?: Omit<

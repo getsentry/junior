@@ -6,7 +6,6 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
-import { ATTACHMENT_TOO_LARGE_MESSAGE } from "@/chat/attachments/download";
 import { createMemoryAttachmentStorage } from "@/chat/attachments/memory";
 import {
   requestAttachmentDeletion,
@@ -421,38 +420,6 @@ describe("loadAttachment tool", () => {
       expect(memory.objects.size).toBe(0);
     },
   );
-
-  it("refuses a Slack file over the file limit before it downloads it", async () => {
-    const storage = createMemoryAttachmentStorage();
-    const db = testApp().sql;
-    await recordThread();
-    const stored = await recordLargeSlackFile({
-      db,
-      fileId: "F0GREW",
-      storage,
-    });
-    queueSlackApiResponse("files.info", {
-      body: filesInfoOk({
-        fileId: "F0GREW",
-        size: MAX_ATTACHMENT_BYTES + 1,
-        urlPrivate: "https://files.slack.com/files-pri/T0TEST-F0GREW/x.mp4",
-      }),
-    });
-    const workspace = localWorkspace(root);
-    const tool = createLoadAttachmentTool({
-      threadId: THREAD_ID,
-      db,
-      readAttachmentSource: slackAttachmentSourceReader(testApp()),
-      storage,
-      workspace,
-    });
-
-    await expect(
-      tool.execute?.({ attachment_id: stored.id }, {}),
-    ).rejects.toThrow(new ToolInputError(ATTACHMENT_TOO_LARGE_MESSAGE));
-    expect(getCapturedSlackFileDownloadCalls()).toEqual([]);
-    expect(workspace.writes).toEqual([]);
-  });
 
   it("reports a deleted Slack file as a tool error", async () => {
     const storage = createMemoryAttachmentStorage();

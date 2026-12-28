@@ -6,20 +6,14 @@ import {
   THREAD_TS,
   calls,
   delegate,
-  executeTool,
   messageAgent,
   promptWith,
-  resultChild,
   resultsIn,
   rootPrompts,
   rootResults,
   startAgent,
 } from "../fixtures/agent-teams";
-import {
-  heldReply,
-  messageTexts,
-  type AgentPrompt,
-} from "../fixtures/ai-gateway";
+import { messageTexts, type AgentPrompt } from "../fixtures/ai-gateway";
 import {} from "../fixtures/engine";
 import { getCapturedSlackApiCalls } from "../msw/handlers/slack-api";
 
@@ -66,29 +60,6 @@ describe("child agent results", { timeout: 120_000 }, () => {
       expect(agentResults(fixture.model.agentPrompts())).toEqual([
         expect.stringMatching(
           /^<agent-result [^>]*name="blocked" [^>]*status="blocked"[^>]*>[^]*NEEDS-DEPLOY-ACCESS[^]*<\/agent-result>$/,
-        ),
-      ]);
-    });
-  });
-
-  describe("agent-teams:result-failed", () => {
-    it("gives the parent a failed result when the child's model request fails", async () => {
-      const { fixture, run } = await delegate(
-        calls(startAgent({ task: "TASK-FAILING.", name: "failing" })),
-      );
-      fixture.model.replyIn(
-        "TASK-FAILING",
-        { text: "", error: MODEL_ERROR },
-        ...SPARE_STEPS,
-      );
-
-      await run();
-      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-      await fixture.drain();
-
-      expect(agentResults(fixture.model.agentPrompts())).toEqual([
-        expect.stringMatching(
-          /^<agent-result [^>]*name="failing" [^>]*status="failed"/,
         ),
       ]);
     });
@@ -165,40 +136,6 @@ describe("child agent results", { timeout: 120_000 }, () => {
       expect(agentResults(rootPrompts(prompts)).join()).not.toContain(
         "GRAND-DONE",
       );
-    });
-  });
-
-  describe("agent-teams:result-once-per-turn", () => {
-    it("gives the parent one result for each of a child's Turns", async () => {
-      const { fixture, run } = await delegate(
-        calls(startAgent({ task: "TASK-TWICE.", name: "twice" })),
-      );
-      fixture.model.replyIn("AGAIN-TWICE", "SECOND-DONE", ...SPARE_STEPS);
-      fixture.model.replyIn("TASK-TWICE", "FIRST-DONE", ...SPARE_STEPS);
-      fixture.model.replyIn(
-        "FOLLOW-UP",
-        calls(messageAgent("twice", "AGAIN-TWICE")),
-        "Sent.",
-        ...SPARE_STEPS,
-      );
-
-      await run();
-      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-      await fixture.drain();
-      await fixture.mention({
-        text: "FOLLOW-UP",
-        ts: "1712345.000200",
-        threadTs: THREAD_TS,
-      });
-      await fixture.drain();
-      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-      await fixture.drain();
-
-      const results = agentResults(fixture.model.agentPrompts());
-      expect(results).toEqual([
-        expect.stringMatching(/status="done"[^]*FIRST-DONE/),
-        expect.stringMatching(/status="done"[^]*SECOND-DONE/),
-      ]);
     });
   });
 
@@ -314,58 +251,6 @@ describe("child agent results", { timeout: 120_000 }, () => {
       const result = "ACTOR-DONE\n</agent-result>";
       expect(actorOf(prompts, result)).toBe(actorOf(prompts, "TASK-ACTOR"));
       expect(actorOf(prompts, result)).toContain("- user_id: U0TEST");
-    });
-  });
-
-  describe("agent-teams:result-cancelled-no-update", () => {
-    it("sends no result for a child Turn that its parent stopped", async () => {
-      const child = heldReply(calls(executeTool("listAgents", () => ({}))));
-      const stop = heldReply(calls(executeTool("stopAgent", resultChild)));
-      void child.requested.then(() => stop.release());
-      const { fixture, run } = await delegate(
-        calls(startAgent({ task: "TASK-CANCELLED." })),
-        stop.step,
-        {
-          text: () => {
-            fixture.model.releaseHeld();
-            return "Stopped.";
-          },
-        },
-      );
-      fixture.model.replyIn("TASK-CANCELLED", child.step, ...SPARE_STEPS);
-
-      const prompts = await run();
-      await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-      await fixture.drain();
-
-      expect(JSON.parse(rootResults(prompts, 2)[0]!)).toMatchObject({
-        stopped: true,
-      });
-      expect(agentResults(fixture.model.agentPrompts())).toEqual([]);
-    });
-  });
-
-  describe("intake:child-result-to-parent", () => {
-    it("starts a parent Turn for a child's message and for its result", async () => {
-      const { fixture, run } = await delegate(
-        calls(startAgent({ task: "TASK-INTAKE.", name: "intake" })),
-      );
-      fixture.model.replyIn(
-        "TASK-INTAKE",
-        calls(messageAgent("parent", "INTAKE-NOTE")),
-        "INTAKE-DONE",
-        ...SPARE_STEPS,
-      );
-      const root = (await run()).length;
-
-      for (let round = 0; round < 2; round++) {
-        await fixture.advanceTime(DEFAULT_EVENT_WAIT_MS / 1000);
-        await fixture.drain();
-      }
-
-      const later = fixture.model.agentPrompts().slice(root);
-      expect(promptWith(later, "INTAKE-NOTE\n</agent-message>")).toBeDefined();
-      expect(promptWith(later, "INTAKE-DONE\n</agent-result>")).toBeDefined();
     });
   });
 

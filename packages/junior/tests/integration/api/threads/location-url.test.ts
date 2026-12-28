@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
+import { saveSlackTeamDomain } from "@/chat/slack/team-domain";
 import { readThreadFeedFromSql } from "@/threads/list";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";
@@ -41,6 +42,11 @@ describe("conversation Location URL", () => {
         .update(juniorThreads)
         .set({ sessionSource: null })
         .where(eq(juniorThreads.threadId, threadId));
+
+      const [unsaved] = (await readThreadFeedFromSql(testApp())).threads;
+      expect(unsaved).toMatchObject({ threadId });
+      expect(unsaved).not.toHaveProperty("locationUrl");
+      await saveSlackTeamDomain(testApp(), "T123");
 
       await expect(readThreadFeedFromSql(testApp())).resolves.toMatchObject({
         threads: [
@@ -110,9 +116,6 @@ describe("conversation Location URL", () => {
         displayTitle: "Direct Message",
       });
 
-      await expect(testApp().state.get("slack-team-domain:T123")).resolves.toBe(
-        "example",
-      );
       await testApp().state.set("slack-team-domain:T456", "shared", 60_000);
       await store.recordActivity({
         threadId: "slack:C456:1700000000.000300",

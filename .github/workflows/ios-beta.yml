@@ -69,8 +69,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # The beta's version is the latest release tag, and its notes list
-          # the commits since it.
+          # The beta's version is the latest release tag, and its notes come
+          # from the history.
           fetch-depth: 0
           persist-credentials: false
 

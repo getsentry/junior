@@ -1,9 +1,9 @@
-import { matchesSandboxEgressDomain } from "@/chat/sandbox/egress/policy";
-import type { SandboxEgressCredentialLease } from "@/chat/sandbox/egress/session";
+import { matchesSandboxEgressDomain } from "@/chat/egress/policy";
+import type { SandboxEgressCredentialLease } from "@/chat/egress/session";
 import {
   shouldPropagateSandboxEgressTrace,
   type SandboxEgressTracePropagationConfig,
-} from "@/chat/sandbox/egress/tracing";
+} from "@/chat/egress/tracing";
 
 const HOP_BY_HOP_HEADERS = new Set([
   "connection",

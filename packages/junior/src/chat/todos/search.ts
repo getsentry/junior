@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -14,7 +14,8 @@ import {
   SEARCH_RANK_WINDOW,
 } from "@/search/text-match";
 import type { TypedQuery } from "@/search/typed-query";
-import { isOpenTodoStatus, type TodoStatus } from "./types";
+import { isOpenTodoStatus } from "@/db/schema/todo-status";
+import type { TodoStatus } from "@/db/schema/todo-status";
 
 export interface TodoSearchMatch {
   threadId: string;
@@ -24,7 +25,7 @@ export interface TodoSearchMatch {
 }
 
 export async function searchTodosForViewer(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   viewer: User,
   query: TypedQuery,
   limit: number,

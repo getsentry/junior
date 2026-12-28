@@ -10,9 +10,13 @@
   },
   "include": [
     "package.json",
-    "**/*.ts",
-    "**/*.tsx",
+    "src/virtual-modules.d.ts",
+    "*.ts",
+    "scripts/**/*.ts",
+    "tests/**/*.ts",
+    "tests/**/*.tsx",
     "../junior-linear/src/**/*.ts",
     "../junior-testing/src/**/*.ts"
-  ]
+  ],
+  "references": [{ "path": "./tsconfig.src.json" }]
 }

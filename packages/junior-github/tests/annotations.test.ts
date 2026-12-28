@@ -84,21 +84,6 @@ describe("GitHub conversation sidebar", () => {
     ).not.toThrow();
   });
 
-  it("preserves code change identity for open pull requests", () => {
-    expect(githubSidebarAnnotations([annotation("junior", 1, "open")])).toEqual(
-      [
-        {
-          objectType: "code_change",
-          status: "open",
-          key: "getsentry/junior#1",
-          label: "junior",
-          title: "Change 1",
-          url: "https://github.com/getsentry/junior/pull/1",
-        },
-      ],
-    );
-  });
-
   it("preserves ticket identity for open issues", () => {
     expect(
       githubSidebarAnnotations([

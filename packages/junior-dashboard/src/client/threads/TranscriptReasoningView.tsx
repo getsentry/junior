@@ -49,7 +49,7 @@ export function TranscriptReasoningView(props: {
                   Reasoning
                 </span>
               ) : (
-                <span className="block min-w-0 truncate italic text-dashboard-text-muted">
+                <span className="block min-w-0 truncate pr-1 italic text-dashboard-text-muted">
                   <DisplayText inline links={false} text={rendered} />
                 </span>
               )

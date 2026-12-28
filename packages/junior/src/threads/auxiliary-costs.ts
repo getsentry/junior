@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, inArray, sql, type SQL } from "drizzle-orm";
 import * as z from "zod";
 import {
@@ -15,7 +15,7 @@ import {
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreadEvents } from "@/db/schema";
 import type { ThreadAuxiliaryCosts } from "./schema/thread";
-import { legacyNotCopiedByFork } from "@/threads/fork";
+import { legacyNotCopiedByFork } from "@/threads/sql/fork-note";
 
 const CORE_COST_EVENT_TYPES = [
   "compaction",
@@ -137,7 +137,7 @@ async function sumOperationCosts(
 }
 
 async function readOperationsByThread(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   db: JuniorDatabase,
   watermarks: readonly ThreadEventWatermark[],
 ): Promise<Map<string, OperationSums[]>> {
@@ -196,7 +196,7 @@ async function readOperationsByThread(
 }
 
 export async function readThreadAuxiliaryCostsFromSql(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   db: JuniorDatabase,
   scope: ThreadSubtreeScope,
 ): Promise<Map<string, ThreadTreeAuxiliaryCosts>> {

@@ -1,10 +1,10 @@
-import type { AppContext } from "@/app/context-types";
+import type { TurnStepsContext } from "@/chat/core-hooks/engine-app-context";
 import { planTools } from "@/chat/agent/tools";
 import type { ToolPlan } from "@/chat/tool-exposure";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type { ClaimedTurn } from "@/core/turn/state";
 
-export type StepToolPlans = Pick<AppContext, "stepToolPlans">;
+export type StepToolPlans = Pick<TurnStepsContext, "stepToolPlans">;
 
 type StepToolPlan = NonNullable<
   ReturnType<StepToolPlans["stepToolPlans"]["get"]>

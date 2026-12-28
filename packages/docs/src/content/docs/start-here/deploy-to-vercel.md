@@ -99,7 +99,7 @@ Set the core runtime variables in Vercel:
 | `AI_GATEWAY_API_KEY`                        | Optional    | Fallback AI Gateway auth when OIDC is unavailable. Prefer project OIDC on Vercel.                        |
 | `BLOB_STORE_ID`                             | Conditional | Blob store used for durable Thread attachments. Vercel sets this for an OIDC-connected store.            |
 | `BLOB_READ_WRITE_TOKEN`                     | Conditional | Static fallback for Blob when OIDC is unavailable. Vercel sets this for a token-connected store.         |
-| `VERCEL_SANDBOX_KEEPALIVE_MS`               | Recommended | Extends an active sandbox on each tool acquire. Set to `900000` (15 minutes).                            |
+| `VERCEL_SANDBOX_KEEPALIVE_MS`               | Recommended | Stops an idle sandbox and extends an active one. Set to `600000` (10 minutes).                           |
 
 ### Configure attachment storage
 
@@ -139,18 +139,18 @@ projects breakdown.
 
 ### Keep active sandboxes alive
 
-Set `VERCEL_SANDBOX_KEEPALIVE_MS=900000` in the Vercel project's **Production** environment. This enables Junior's activity-based keepalive and gives active sandboxes another 15 minutes whenever a sandbox tool is acquired.
+Set `VERCEL_SANDBOX_KEEPALIVE_MS=600000` in the Vercel project's **Production** environment. This enables Junior's activity-based keepalive. Active sandboxes get another 10 minutes whenever a sandbox tool is acquired, and a sandbox stops 10 minutes after its last activity.
 
-Without this variable, keepalive is disabled. Long agent runs that cross model or queue-continuation gaps can then outlive their sandbox session, and Junior may have to create a new sandbox without the previous workspace files.
+Without this variable, keepalive is disabled and each sandbox stops 30 minutes after it starts. Long agent runs that cross model or queue-continuation gaps can then outlive their sandbox session, and Junior may have to create a new sandbox. Only a sandbox with uncommitted or unpushed work keeps its files after it stops.
 
 Configure this through Vercel Project Settings or `vercel env`, not a top-level `env` property in `vercel.json`:
 
 ```bash
 pnpm dlx vercel@latest env add VERCEL_SANDBOX_KEEPALIVE_MS production
-# Enter 900000 when prompted, then redeploy production.
+# Enter 600000 when prompted, then redeploy production.
 ```
 
-Fifteen minutes is the recommended operational default: it covers normal model gaps and tool runtimes without trying to keep pathological long-running commands alive indefinitely. The keepalive runs when Junior acquires a sandbox for tool use; it is not a background timer and cannot revive a sandbox that has already stopped.
+Ten minutes is the recommended operational default: it covers normal model gaps and tool runtimes without trying to keep pathological long-running commands alive indefinitely. The keepalive runs when Junior acquires a sandbox for tool use; it is not a background timer and cannot revive a sandbox that has already stopped.
 
 Use one stable `JUNIOR_SECRET` per deployment:
 

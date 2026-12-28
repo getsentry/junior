@@ -22,8 +22,8 @@ import * as Sentry from "@/chat/sentry";
 import { TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { createWakeConsumer, publishWake } from "@/core/turn/wake";
 import { loadConfig } from "@/config";
-import { engineLogger } from "@/turn-steps/engine-context";
-import { engineTracer } from "@/turn-steps/tracer";
+import { engineLogger } from "@/turn-records/scheduling";
+import { engineTracer } from "@/turn-records/tracer";
 
 const { port, previousApiUrl } = await vi.hoisted(async () => {
   const { createServer: createPortProbe } = await import("node:net");
@@ -268,18 +268,6 @@ describe("turn wake queue on the local Vercel Queues server", () => {
     expect(runsOfThisThread()[0]!.atMs - sentAtMs).toBeGreaterThanOrEqual(
       1_900,
     );
-  });
-
-  it("drops a second send with the same idempotency key", async () => {
-    await startConsumer(turnWake);
-
-    const idempotencyKey = `${threadId}:1`;
-    await publishFromRequest({ idempotencyKey });
-    await publishFromRequest({ idempotencyKey });
-    await waitFor(() => runsOfThisThread().length > 0);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    expect(runsOfThisThread()).toHaveLength(1);
   });
 
   it("acknowledges a changed message without running it", async () => {

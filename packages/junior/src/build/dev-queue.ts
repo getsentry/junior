@@ -1,5 +1,5 @@
 import type { Nitro } from "nitro/types";
-import { toOptionalTrimmed } from "@/chat/optional-string";
+import { toOptionalTrimmed } from "@/config/optional-string";
 import { startLocalVercelQueueServer } from "@/chat/queue/local-server";
 import { queueCallbackRoutes } from "@/build/queue-routes";
 import type { Env } from "@/config/fields";

@@ -48,7 +48,7 @@ packages/junior/src/chat/tools/c.ts\tthrow new Error("gone");
   it("scans tools and the tool-support code next to them", () => {
     for (const path of [
       "packages/junior/src/chat/tools/demo.ts",
-      "packages/junior/src/chat/tool-support/registry.ts",
+      "packages/junior/src/app/tool-support/registry.ts",
       "packages/junior-vercel/src/tool-support/vercel-api.ts",
       "packages/junior/src/automations/tool-support.ts",
     ]) {

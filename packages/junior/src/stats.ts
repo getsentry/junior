@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, asc, gte, lte, sql } from "drizzle-orm";
 import { juniorStats } from "@/db/schema";
 
@@ -25,7 +25,7 @@ function utcDate(nowMs: number): string {
  * usage.
  */
 export async function incrementStat(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   key: StatKey,
   options: { nowMs?: number } = {},
 ): Promise<void> {
@@ -33,7 +33,7 @@ export async function incrementStat(
 }
 
 export async function addStats(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   amounts: Array<StatKey & { count: number; date?: string }>,
   options: { nowMs?: number } = {},
 ): Promise<void> {
@@ -60,7 +60,7 @@ export async function addStats(
 }
 
 export async function readStats(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   start: string,
   end: string,
 ): Promise<Stat[]> {

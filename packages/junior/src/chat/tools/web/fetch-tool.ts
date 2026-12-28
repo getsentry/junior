@@ -14,7 +14,7 @@ import {
   withTimeout,
   type HostnameLookup,
 } from "@/chat/tool-support/web/network";
-import type { ToolHooks } from "@/chat/tool-support/types";
+import type { ToolHooks } from "@/chat/tool-runtime/types";
 import { extractWebFetchResponse } from "@/chat/tool-support/web/fetch-content";
 
 function extensionForMediaType(mediaType: string): string {

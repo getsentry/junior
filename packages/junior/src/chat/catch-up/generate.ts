@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import type { TranscriptEntry } from "@/threads/transcript-entries";
 import type { completeText, ThreadModelCost } from "@/chat/core-model";
 
@@ -77,10 +79,9 @@ function parseCatchUp(reply: string): CatchUp | undefined {
 }
 
 export async function generateCatchUp(
-  app: Pick<
-    AppContext,
-    "config" | "state" | "stores" | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    GatewayProvidersContext,
   args: {
     completeText: typeof completeText;
     threadId: string;

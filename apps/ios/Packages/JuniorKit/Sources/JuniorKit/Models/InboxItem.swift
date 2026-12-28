@@ -48,7 +48,13 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
   /// snooze. The Inbox badge and "To do" count these, as the dashboard
   /// does.
   public var needsViewer: Bool
+  /// It asks about a pull request, such as for a review.
+  public var isCodeChange: Bool
+  /// It is one of your To-dos.
+  public var isTodo: Bool
   public var threadIds: [ThreadID]
+  /// The Thread at the top of its owner's tree, which holds the tree's pin.
+  public var rootThreadId: ThreadID?
   public var subject: Subject?
   public var createdAt: CreatedAt
   public var updatedAt: UpdatedAt
@@ -56,7 +62,7 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
 
   private enum CodingKeys: String, CodingKey {
     case id, kind, status, title, body, question, assignees, assignedToEveryone, canAct, canAnswer, needsViewer
-    case threadIds, subject, createdAt, updatedAt, url, request, answer, answeredBy
+    case threadIds, rootThreadId, todoId, subject, createdAt, updatedAt, url, request, answer, answeredBy
   }
 
   /// A person that a REST item names.
@@ -89,9 +95,15 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
   private struct WireSubject: Decodable {
     struct Card: Decodable { var title: String? }
     var id: InboxSubjectID
+    var kind: String?
+    var objectType: LinkedWork.ObjectType?
     var title: String?
     var url: String?
     var object: Card?
+
+    /// A plugin's subject kind has a colon. A question that only cites a
+    /// pull request does not.
+    var isCodeChange: Bool { objectType == .codeChange && kind?.contains(":") == true }
   }
 
   /// Reads an MCP item, or a REST item, which names people and asks its
@@ -129,7 +141,11 @@ public struct InboxItem: Decodable, Sendable, Hashable, Identifiable {
     canAnswer = try container.decodeIfPresent(Bool.self, forKey: .canAnswer) ?? canAct
     needsViewer = try container.decode(Bool.self, forKey: .needsViewer)
     threadIds = try container.decode([ThreadID].self, forKey: .threadIds)
-    subject = try container.decodeIfPresent(WireSubject.self, forKey: .subject).flatMap { wire in
+    rootThreadId = try container.decodeIfPresent(ThreadID.self, forKey: .rootThreadId)
+    isTodo = container.contains(.todoId)
+    let wire = try container.decodeIfPresent(WireSubject.self, forKey: .subject)
+    isCodeChange = wire?.isCodeChange ?? false
+    subject = wire.flatMap { wire in
       wire.url.map { Subject(id: wire.id, title: wire.title ?? wire.object?.title, url: $0) }
     }
     createdAt = try container.decode(CreatedAt.self, forKey: .createdAt)

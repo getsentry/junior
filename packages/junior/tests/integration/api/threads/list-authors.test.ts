@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import { testViewer } from "../../../fixtures/user";
 import { readThreadFeedFromSql } from "@/threads/list";
-import { legacyWebActorUserId } from "@/threads/legacy-web-actor-id";
+import { legacyWebActorUserId } from "@/chat/credentials/legacy-web-actor-id";
 import { setArchivedAt } from "@/threads/sql/thread-tree";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { migrateSchema } from "@/threads/sql/migrations";

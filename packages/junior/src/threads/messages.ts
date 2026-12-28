@@ -1,7 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import { createHash } from "node:crypto";
 import { projectThreadMessages } from "./message-projection";
-import type { ThreadMessage, ThreadState } from "@/chat/state/thread";
+import type { ThreadMessage, ThreadState } from "@/threads/thread-state";
 import type { NewThreadEvent, ThreadEventStore } from "./history";
 import type { StoredMessageMeta } from "./message-meta";
 
@@ -61,7 +61,7 @@ function messageUpdateKey(message: NewThreadMessage): string {
 }
 
 export async function hydrateThreadMessages(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     conversation: ThreadState;
     threadId: string | undefined;
@@ -78,7 +78,7 @@ export async function hydrateThreadMessages(
 }
 
 export async function persistThreadMessageWindow(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     historyFromSeq: number;

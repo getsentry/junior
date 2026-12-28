@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSlackThreadMessageSearchTool } from "@/chat/slack/tools/thread-message-search";
-import { parseSlackTeamId } from "@/chat/slack/ids";
+import { parseSlackTeamId } from "@/chat/slack-format/ids";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { chatGetPermalinkOk } from "../fixtures/slack/factories/api";
 import { queueSlackApiResponse } from "../msw/handlers/slack-api";

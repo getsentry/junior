@@ -7,7 +7,7 @@ import {
   deleteProviderIdentityForUser,
   upsertLinkedIdentity,
 } from "@/chat/identities/sql";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
+import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
 import { juniorIdentities } from "@/db/schema";
 import { storeThreadMetadataFixture } from "../../fixtures/thread-metadata";
 import {

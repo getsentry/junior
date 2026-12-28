@@ -30,21 +30,6 @@ describe("renderVirtualConfig", () => {
     expect(code).toContain('export const botSlackName = "jr";');
   });
 
-  it("supports default runtime plugin exports", () => {
-    const code = renderVirtualConfig({
-      botName: "junior",
-      botSlackName: "jr",
-      pluginModule: {
-        exportName: "default",
-        specifier: "@acme/junior-plugins",
-      },
-    });
-
-    expect(code).toContain(
-      'import juniorRuntimePluginSet from "@acme/junior-plugins";',
-    );
-  });
-
   it("imports the dashboard app factory when dashboard config is present", () => {
     const code = renderVirtualConfig({
       botName: "junior",

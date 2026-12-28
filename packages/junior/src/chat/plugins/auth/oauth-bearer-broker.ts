@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { randomUUID } from "node:crypto";
 import type {
   CredentialBroker,
@@ -10,9 +10,9 @@ import {
 } from "@/chat/credentials/broker";
 import { credentialUserSubjectId } from "@/chat/credentials/context";
 import {
-  serviceAccountAllows,
   serviceAccountOnly,
-} from "@/chat/credentials/service-account";
+  serviceAccountAllows,
+} from "@/chat/plugins/service-account-rules";
 import { logWarn } from "@/chat/logging";
 import { mergeHeaderTransforms } from "@/chat/credentials/header-transforms";
 import { hasRequiredOAuthScope } from "@/chat/credentials/oauth-scope";
@@ -176,7 +176,7 @@ function shouldRefreshStoredToken(
 }
 
 async function serviceAccountToken(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   provider: string,
   oauth: NonNullable<PluginManifest["oauth"]>,
 ): Promise<OAuthServiceAccountCredentials | undefined> {
@@ -217,7 +217,7 @@ async function serviceAccountToken(
 }
 
 export function createOAuthBearerBroker(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   manifest: PluginManifest,
   credentials: OAuthBearerCredentials,
   deps: { userTokenStore: UserTokenStore },

@@ -32,7 +32,7 @@ export function failedDocReadHistory(): HistoryItem[] {
       {
         toolHistory: [
           {
-            name: "callMcpTool",
+            name: "executeTool",
             arguments: {
               tool_name: "mcp__eval-docs__search-docs",
               arguments: { query: "onboarding checklist" },
@@ -42,7 +42,7 @@ export function failedDocReadHistory(): HistoryItem[] {
             },
           },
           {
-            name: "callMcpTool",
+            name: "executeTool",
             arguments: {
               tool_name: "mcp__eval-docs__fetch-doc",
               arguments: { id: "pg_7f3a9c" },
@@ -50,7 +50,7 @@ export function failedDocReadHistory(): HistoryItem[] {
             result: notFound,
           },
           {
-            name: "callMcpTool",
+            name: "executeTool",
             arguments: {
               tool_name: "mcp__eval-docs__fetch-doc",
               arguments: { id: "pg_7f3a9c" },

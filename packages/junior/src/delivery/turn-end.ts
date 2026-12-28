@@ -10,7 +10,7 @@ import { hasTurnStarted, turnTerminalKey } from "@/threads/turn-lifecycle";
 import { listWatches } from "@/chat/events/store";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import { loadTurnAgentHistory } from "@/core/history/read";
-import { asksPerson } from "@/chat/services/turn-result";
+import { asksPerson } from "@/turn-records/turn-result";
 import type { TurnEndedMessage } from "@/core/turn/ended";
 import { findTurnReplies } from "@/core/turn/replies";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
@@ -18,13 +18,13 @@ import { juniorTurnOutbox } from "@/db/schema";
 import {
   threadDestinationSchema,
   watchDestinationSchema,
-} from "@/delivery/destination";
+} from "@/chat/child-agents/update-destination";
 import { undeliveredReplyMessageEvents } from "@/delivery/reply-messages";
 import { findReplyFailure, type ReplyFailure } from "@/delivery/reply-failed";
 import { TurnRepliesPendingError } from "@/delivery/turn-replies";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
-import { findTurnRequesterSource } from "@/turn-steps/requester";
-import { readTurnThread } from "@/turn-steps/turn-behavior";
+import type { HostEngineContext } from "@/turn-records/scheduling";
+import { findTurnRequesterSource } from "@/turn-records/requester";
+import { readTurnThread } from "@/turn-records/turn-behavior";
 
 const SENTRY_EVENT_ID = /^[a-f0-9]{32}$/i;
 

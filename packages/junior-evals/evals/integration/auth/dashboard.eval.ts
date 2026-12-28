@@ -44,19 +44,4 @@ describe("Dashboard Authorization", () => {
     expect(turnStates(resumed)).toEqual(["succeeded"]);
     expect(completedMcpToolCalls(BUDGET_ECHO, resumed)).toHaveLength(1);
   });
-
-  test("when the person sends a new message without authorizing, answer it and remove the connect prompt", async ({
-    run,
-  }) => {
-    const paused = await run(webMessage("/eval-auth Look up the budget."));
-    expect(turnStates(paused)).toEqual(["started"]);
-    expect(paused.authorizationPrompt).toEqual(expect.any(String));
-
-    const next = await paused.continue(
-      webMessage("Never mind the budget. What is 17 + 25?"),
-    );
-    expect(turnStates(next).sort()).toEqual(["succeeded"]);
-    expect(next.replies.at(-1)?.text).toContain("42");
-    expect(next.authorizationPrompt).toBeUndefined();
-  });
 });

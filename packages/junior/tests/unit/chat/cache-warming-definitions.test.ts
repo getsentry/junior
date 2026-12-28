@@ -1,3 +1,4 @@
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import {
   defineJuniorPlugin,
   definePluginTool,
@@ -60,7 +61,10 @@ const finalReply: AssistantMessage = {
   timestamp: 1,
 };
 
-const definitionsKey = { platform: "local" } as const;
+const definitionsKey = {
+  platform: "local" as const,
+  list: staticToolDefinitions,
+};
 
 function lookupPlugin(description: string) {
   return defineJuniorPlugin({

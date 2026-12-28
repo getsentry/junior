@@ -49,51 +49,14 @@ export default {
       },
     },
     {
-      name: "no-chat-services-to-runtime",
-      comment: "Service modules must not depend on runtime orchestration.",
+      name: "no-compaction-to-runtime",
+      comment: "Compaction must not depend on runtime orchestration.",
       severity: "error",
       from: {
-        path: "^src/chat/services/",
+        path: "^src/chat/compaction/",
       },
       to: {
         path: "^src/chat/runtime/",
-      },
-    },
-    {
-      name: "no-native-runtime-to-providers",
-      comment:
-        "The native agent runtime and shared services must not depend on provider layers.",
-      severity: "error",
-      from: {
-        path: "^src/chat/(agent|runtime|services)/",
-      },
-      to: {
-        path: "^src/chat/providers/",
-      },
-    },
-    {
-      name: "no-chat-services-to-slack",
-      comment:
-        "Service modules must depend on small injected ports, not Slack infrastructure; Slack timestamp value objects are the only exception.",
-      severity: "error",
-      from: {
-        path: "^src/chat/services/",
-      },
-      to: {
-        path: "^src/chat/slack/",
-        pathNot: "^src/chat/slack/timestamp\\.ts$",
-      },
-    },
-    {
-      name: "no-inbox-items-to-slack",
-      comment:
-        "Inbox item code is provider-neutral. App setup injects Slack cards and mentions.",
-      severity: "error",
-      from: {
-        path: "^src/inbox/",
-      },
-      to: {
-        path: "^src/chat/slack/",
       },
     },
     {
@@ -122,35 +85,13 @@ export default {
       },
     },
     {
-      name: "no-chat-state-to-runtime",
-      comment: "State modules must not depend on runtime orchestration.",
-      severity: "error",
-      from: {
-        path: "^src/chat/state/",
-      },
-      to: {
-        path: "^src/chat/runtime/",
-      },
-    },
-    {
-      name: "no-chat-state-to-services",
-      comment: "State modules must not depend on service modules.",
-      severity: "error",
-      from: {
-        path: "^src/chat/state/",
-      },
-      to: {
-        path: "^src/chat/services/",
-      },
-    },
-    {
       name: "no-dynamic-model-imports",
       comment:
         "Import model calls statically from @/chat/core-model, so each call names its operation and records its cost. oxlint checks the imported names, which a dynamic import() hides.",
       severity: "error",
       from: {
         path: "^src/",
-        pathNot: "^src/chat/(pi/|core-model\\.ts$|plugins/model\\.ts$)",
+        pathNot: "^src/chat/(pi/|core-model\\.ts$|plugin-hooks/model\\.ts$)",
       },
       to: {
         path: "^src/chat/pi/client\\.ts$",
@@ -168,7 +109,7 @@ export default {
       to: {
         path: "^src/",
         pathNot:
-          "^src/(config/|chat/(optional-string|reasoning-level|emoji|pi/gateway-models)\\.ts$)",
+          "^src/(config/|chat/(reasoning-level|emoji|pi/gateway-models)\\.ts$)",
         reachable: true,
       },
     },

@@ -1,4 +1,4 @@
-import { toOptionalTrimmed } from "@/chat/optional-string";
+import { toOptionalTrimmed } from "@/config/optional-string";
 
 function resolveName(
   option: "botName" | "botSlackName",

@@ -2,12 +2,12 @@ import type { AppContext } from "@/app/context-types";
 import { Hono } from "hono";
 import { decodeImageId } from "@/chat/images/ids";
 import { readImage } from "@/chat/images/read";
-import { throwApiError } from "../http";
-import { imageResponse } from "./response";
-import type { JuniorApiEnv } from "../route";
+import { throwApiError } from "@/operations/http";
+import { imageResponse } from "@/chat/images/response";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { imageParamsSchema, imageQuerySchema } from "../schema/image";
-import { validateRequest } from "../validation";
-import { requireViewer } from "../viewer";
+import { validateRequest } from "@/operations/validation";
+import { requireViewer } from "@/operations/viewer";
 
 export function createImageRoutes(options: {
   app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">;

@@ -6,8 +6,8 @@ import {
   UnreadableSecretError,
 } from "@/chat/encryption/secret";
 import { logWarn } from "@/chat/logging";
-import type { AppContext } from "@/app/context-types";
-import { readLegacyThreadKeys } from "@/threads/legacy-keys";
+import type { BaseContext } from "@/base-context";
+import { readLegacyThreadKeys } from "@/chat/state/legacy-thread-keys";
 
 export interface EncryptedState {
   get(key: string): Promise<unknown>;
@@ -20,7 +20,7 @@ export interface EncryptedStateRead {
 }
 
 function decode(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   key: string,
   envelope: string,
 ): EncryptedStateRead | undefined {
@@ -39,7 +39,7 @@ function decode(
 }
 
 export function createEncryptedState(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   state: StateAdapter,
 ): EncryptedState {
   return {
@@ -59,7 +59,7 @@ export function createEncryptedState(
 }
 
 export async function readEncryptedState(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   state: StateAdapter,
   key: string,
 ): Promise<EncryptedStateRead | undefined> {

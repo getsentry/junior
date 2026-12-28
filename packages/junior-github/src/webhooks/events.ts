@@ -41,7 +41,6 @@ export {
 } from "./check-suite-pull-requests.js";
 export {
   buildCheckSuiteEvent,
-  buildCheckSuiteUrl,
   loadCheckSuiteFacts,
   parseCheckSuiteFactsTarget,
   parseCheckSuitePublishTargets,

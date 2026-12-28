@@ -114,6 +114,9 @@ describe("Intake", { timeout: 30_000 }, () => {
       const events = await fixture.events(fixture.threadId(THREAD_TS));
       expect(personMessages(events)).toHaveLength(1);
       expect(completedTurns(events)).toHaveLength(1);
+      expect(fixture.slackMessages()).toEqual([
+        { channel: TEST_CHANNEL_ID, text: REPLY },
+      ]);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
     });
 
@@ -134,6 +137,7 @@ describe("Intake", { timeout: 30_000 }, () => {
       expect(completedTurns(events)).toHaveLength(1);
       expect(await fixture.events(fixture.threadId(mentionTs))).toEqual([]);
       expect(fixture.slackPosts(THREAD_TS)).toEqual([REPLY]);
+      expect(fixture.slackPosts(mentionTs)).toEqual([]);
     });
   });
 
@@ -381,6 +385,28 @@ describe("Intake", { timeout: 30_000 }, () => {
 
       expect(fixture.model.agentRequests()).toBe(2);
       expect(memoryWritesDisabled(fixture)).toBe(true);
+    });
+  });
+
+  describe("intake:slack-timezone", () => {
+    it("tells the model the timezone from a person's Slack profile", async () => {
+      const fixture = await createEngineFixture();
+      fixture.model.reply(REPLY);
+      mswServer.use(
+        http.get("https://slack.com/api/users.info", () =>
+          HttpResponse.json(
+            usersInfoOk({ userId: "UTRAVELER", tz: "Asia/Kuala_Lumpur" }),
+          ),
+        ),
+      );
+
+      await mentionFrom(fixture, { user: "UTRAVELER", ts: THREAD_TS });
+
+      await fixture.drain();
+
+      expect(JSON.stringify(fixture.model.agentPrompts())).toContain(
+        "Asia/Kuala_Lumpur",
+      );
     });
   });
 

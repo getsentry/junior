@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { threadJoinResponseSchema } from "../schema/participation";
 import { joinThread } from "../participation";
 import { agentParticipation } from "./agent-tool";

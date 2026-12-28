@@ -1,8 +1,11 @@
-import { parseSlackChannelId, type SlackChannelId } from "@/chat/slack/ids";
+import {
+  parseSlackChannelId,
+  type SlackChannelId,
+} from "@/chat/slack-format/ids";
 import {
   parseSlackMessageTs,
   type SlackMessageTs,
-} from "@/chat/slack/timestamp";
+} from "@/chat/slack-format/timestamp";
 
 export interface SlackMessageReference {
   channelId: SlackChannelId;

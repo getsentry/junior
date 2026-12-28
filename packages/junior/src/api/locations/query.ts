@@ -4,7 +4,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import { and, asc, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { topLevelThread } from "@/threads/sql/listed";
 import { alias } from "drizzle-orm/pg-core";
-import { readAutomationTitlesByThreadId } from "@/automations/execution-stats";
+import { readAutomationTitlesByThreadId } from "@/threads/automation-titles";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorThreads,
@@ -25,12 +25,12 @@ import {
   sumUtcHoursIntoSixHours,
   trailingUtcDayWindow,
   trailingUtcHourWindow,
-} from "../reporting-window";
+} from "@/reporting/window";
 import {
   threadAggregateColumns,
   threadRangeColumns,
 } from "@/threads/aggregate";
-import type { ActorIdentity } from "@/threads/schema/thread";
+import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 import { readThreadAccessFromSql } from "@/threads/access";
 import { readFirstHumanMessageTexts } from "@/threads/first-message";
 import { threadStatusColumn } from "@/threads/sql/stored-status";

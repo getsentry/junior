@@ -1,6 +1,7 @@
-import { escapeHtml } from "@/api/html";
-import type { AppContext } from "@/app/context-types";
-import { serviceAccountOnly } from "@/chat/credentials/service-account";
+import { escapeHtml } from "@/html-page";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import { serviceAccountOnly } from "@/chat/plugins/service-account-rules";
 import { getDashboardSettingsLink } from "@/chat/dashboard-link";
 import { logAudit, logException } from "@/chat/logging";
 import {
@@ -22,9 +23,10 @@ import {
 import { formatProviderLabel } from "@/chat/oauth-flow";
 import { createOAuthGatewayLink } from "@/chat/oauth-gateway";
 import type { PluginDefinition } from "@/chat/plugins/types";
-import { htmlCallbackResponse } from "@/handlers/oauth-html";
+import { htmlCallbackResponse } from "@/callback-page";
 
-type SignInApp = Pick<AppContext, "catalog" | "config" | "sql" | "state">;
+type SignInApp = Pick<BaseContext, "config" | "sql" | "state"> &
+  Pick<PluginsContext, "catalog">;
 
 export function hasMcpSignIn({ manifest }: PluginDefinition): boolean {
   const { mcp, oauth } = manifest;

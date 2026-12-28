@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
 import * as z from "zod";
 import type { completeObject } from "@/chat/core-model";
 import { mapBounded } from "@/fan-out";
@@ -17,7 +18,7 @@ import type { GuardianBatch } from "@/chat/guardian/gate";
 import type { Action, Guardian, Review, Rule } from "@/chat/guardian/guardian";
 import type { GuardianDestinationFact } from "@/chat/guardian/policy";
 import { logWarn } from "@/chat/logging";
-import { ProviderError } from "@/chat/services/provider-error";
+import { ProviderError } from "@/chat/pi/provider-error";
 
 const assessmentSchema = z
   .object({
@@ -78,7 +79,7 @@ export function decide(
 }
 
 export function createAgentGuardian(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   options: {
     completeObject: typeof completeObject;
     destinationFacts?: readonly GuardianDestinationFact[];

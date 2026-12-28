@@ -2,7 +2,10 @@ import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { RecordInputsTaken } from "@/core/engine-context";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";
-import { nextDetailVersion, touchThreadDetail } from "./detail-version";
+import {
+  nextDetailVersion,
+  touchThreadDetail,
+} from "@/db/thread-detail-version";
 import { recordInputParticipants } from "./history";
 import { refreshLastMessageAt } from "./last-message";
 import { writeMessageLinks } from "./message-links";

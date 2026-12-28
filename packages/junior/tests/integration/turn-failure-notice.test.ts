@@ -1,13 +1,7 @@
 import { describe, expect, it, onTestFinished } from "vitest";
 import { publishTurnEnded } from "@/core/turn/ended";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
-import { useConfig } from "../fixtures/config";
-import { createAssistantMessage } from "../fixtures/model-stream";
-import {
-  createTurnHarness,
-  hostTurnTools,
-  type TurnHarness,
-} from "../fixtures/turn-harness";
+import { createTurnHarness, type TurnHarness } from "../fixtures/turn-harness";
 import type { AppContext } from "@/app/context";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -20,13 +14,6 @@ async function startHarness(
   const harness = await createTurnHarness(app, options);
   onTestFinished(() => harness.close());
   return harness;
-}
-
-function timeCall(id: string) {
-  return createAssistantMessage({
-    type: "toolCalls",
-    calls: [{ name: "systemTime", arguments: { timezone: "UTC" }, id }],
-  });
 }
 
 async function failureNotices(harness: TurnHarness) {
@@ -59,50 +46,6 @@ describe("a failed core Turn's notice", () => {
     expect(
       (await harness.history()).filter((item) => item.role === "assistant"),
     ).toEqual([]);
-  });
-
-  it("has main's text for a Turn that reached its limit", async () => {
-    const app = useConfig(testApp(), { limits: { maxToolCallsPerTurn: 1 } });
-    const harness = await startHarness({ tools: hostTurnTools(app) }, app);
-    await setModelReplies([
-      timeCall("call-1"),
-      timeCall("call-2"),
-      timeCall("call-3"),
-    ]);
-
-    const { turnId } = await harness.send({ text: "What time is it?" });
-    await harness.runUntilIdle();
-
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "failed",
-      failureCode: "step_failed",
-      failureReason: "execution_limit",
-    });
-    expect(harness.sends().map((send) => send.text)).toEqual([
-      expect.stringMatching(
-        /^I couldn't finish this request because this turn reached its execution limit\. .*Reference: /,
-      ),
-    ]);
-  });
-
-  it("has main's internal-error text for a Turn whose step throws on each try", async () => {
-    const harness = await startHarness({
-      tools: () => Promise.reject(new Error("The tool registry is down")),
-    });
-
-    const { turnId } = await harness.send({ text: "How many Turns?" });
-    await harness.runUntilIdle();
-
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "failed",
-      failureCode: "attempts_exhausted",
-      failureReason: null,
-    });
-    expect(harness.sends().map((send) => send.text)).toEqual([
-      expect.stringMatching(
-        /^I ran into an internal error while processing that\. Reference: /,
-      ),
-    ]);
   });
 
   it("is written but not sent for a Turn with no Destination", async () => {

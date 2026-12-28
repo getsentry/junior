@@ -1,9 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { IDLE_HORIZON_MS } from "./model";
 import { sendCacheWarmup } from "./queue";
 
 export async function sendCacheWarmingHorizon(
-  app: Pick<AppContext, "config" | "queue">,
+  app: Pick<BaseContext, "config" | "queue">,
   input: {
     threadId: string;
     generation: string;

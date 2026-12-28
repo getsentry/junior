@@ -1,14 +1,14 @@
 import { eq, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { JuniorSqlDatabase } from "@/db/db";
-import type { ThreadKind } from "@/threads/store";
+import type { ThreadKind } from "@/records/thread-values";
 import { juniorThreads } from "@/db/schema";
 import {
   lastSearchableSeq,
   searchWatermarkSet,
   type WrittenEvents,
 } from "@/thread-events/search-watermark";
-import { nextDetailVersion } from "./detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 
 export async function ensureThreadRow(
   executor: JuniorSqlDatabase,

@@ -27,7 +27,6 @@ export interface Thread extends HarnessRun {
   reactions: string[];
   files: string[];
   statuses: string[];
-  threadTitles: string[];
   title: string;
   archived: boolean;
   status: ThreadReportStatus;

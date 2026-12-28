@@ -2,11 +2,14 @@ import { eq } from "drizzle-orm";
 import { createEngineContext } from "@/turn-steps/engine-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { webActorFromUser } from "@/chat/actor";
-import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
-import { legacyWebActorUserId } from "@/threads/legacy-web-actor-id";
+import {
+  createThreadId,
+  recordWebThreadActivity,
+} from "@/threads/actions/web-input";
+import { legacyWebActorUserId } from "@/chat/credentials/legacy-web-actor-id";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { runLegacyUnlinkedOAuthTokenExpiry } from "@/chat/identities/legacy-unlinked-oauth-tokens";
-import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
+import { readActorIdentity, resolveViewerUser } from "@/chat/identities/viewer";
 import {
   juniorThreadEvents,
   juniorThreads,

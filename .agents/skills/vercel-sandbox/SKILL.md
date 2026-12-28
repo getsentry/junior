@@ -61,7 +61,6 @@ For repo-local debugging in Junior, inspect:
    - `packages/junior/src/chat/app/production.ts`
 2. sandbox identity persistence and reuse:
    - `packages/junior/src/chat/runtime/thread-state.ts`
-   - `packages/junior/src/chat/runtime/turn-preparation.ts`
    - `packages/junior/src/chat/sandbox/session.ts`
 3. whether timeout paths actually resume:
    - `packages/junior/src/chat/agent/index.ts`

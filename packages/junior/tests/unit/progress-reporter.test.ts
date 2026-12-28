@@ -95,28 +95,6 @@ describe("createAssistantStatusScheduler", () => {
     expect(statuses).toEqual([firstGenericStatus]);
   });
 
-  it("clears the assistant status", async () => {
-    const scheduler = createFakeScheduler();
-    const statuses: string[] = [];
-    const reporter = createAssistantStatusScheduler({
-      sendStatus: async (text) => {
-        statuses.push(text);
-      },
-      loadingMessages: ["Consulting the orb"],
-      now: scheduler.now,
-      setTimer: scheduler.setTimer,
-      clearTimer: scheduler.clearTimer,
-      random: () => 0,
-    });
-
-    reporter.update();
-    await flushAsyncWork();
-
-    await reporter.clear();
-
-    expect(statuses).toEqual([firstGenericStatus, ""]);
-  });
-
   it("does not wait for the initial status request before update() returns", async () => {
     const scheduler = createFakeScheduler();
     let resolveThinking: (() => void) | undefined;

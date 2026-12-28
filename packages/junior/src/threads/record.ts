@@ -2,7 +2,7 @@ import { eq, inArray } from "drizzle-orm";
 import type { Thread } from "@/threads/store";
 import { threadKindOf } from "@/threads/sql/thread-row";
 import { locationFromRow } from "@/threads/sql/location";
-import { parseSessionSource } from "@/chat/source";
+import { parseSessionSource } from "@/records/session-source";
 import type { JuniorDatabase } from "@/db/db";
 import {
   juniorThreads,
@@ -10,7 +10,7 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import { rootSpaceIdSql } from "@/spaces/tree-space";
+import { rootSpaceIdSql } from "@/threads/sql/space-root";
 import { threadStatusColumn } from "@/threads/sql/stored-status";
 import { threadIsActiveSql } from "@/threads/sql/status";
 

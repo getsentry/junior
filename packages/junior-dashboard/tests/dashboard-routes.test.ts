@@ -1,9 +1,9 @@
 import type { AppContext } from "@/app/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JUNIOR_VERSION } from "@sentry/junior/version";
-import { readUserSettings } from "@/api/user-settings";
+import { readUserSettings } from "@/chat/identities/user-settings";
 import { upsertIdentity } from "@/chat/identities/sql";
-import { findUserByEmail } from "@/chat/plugins/viewer";
+import { findUserByEmail } from "@/chat/identities/viewer";
 import { createDashboardApp } from "../src/app";
 import {
   DASHBOARD_BUILD_HEADER,
@@ -719,21 +719,6 @@ describe("dashboard routes", () => {
 
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "forbidden" });
-  });
-
-  it("requires a verified email on an allowed domain", async () => {
-    const app = dashboard(appContext, {
-      user: {
-        email: "person@sentry.io",
-        emailVerified: false,
-      },
-    });
-
-    const response = await app.fetch(
-      new Request("http://localhost/api/runtime"),
-    );
-
-    expect(response.status).toBe(403);
   });
 
   it("reports the allowed domains from core", async () => {

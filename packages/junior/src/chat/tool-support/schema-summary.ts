@@ -55,3 +55,26 @@ export function summarizeInputSchema(schema: Record<string, unknown>): string {
   }
   return propertyList(schema) || "No arguments.";
 }
+
+function asList(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function allowedValues(value: unknown): string[] {
+  const schema = asSchema(value);
+  return [
+    schema["const"],
+    ...asList(schema["enum"]),
+    ...(schema["items"] ? allowedValues(schema["items"]) : []),
+    ...asList(schema["anyOf"] ?? schema["oneOf"]).flatMap(allowedValues),
+  ].filter((allowed) => typeof allowed === "string");
+}
+
+export function parameterNames(schema: JsonSchema): string {
+  return Object.entries(asSchema(schema["properties"]))
+    .map(([name, property]) => {
+      const values = allowedValues(property);
+      return values.length > 0 ? `${name} (${values.join(", ")})` : name;
+    })
+    .join(", ");
+}

@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { type HarnessRun } from "vitest-evals/harness";
 import { createApp, type JuniorAppOptions } from "@/app";
 import { startQuickQuestionResponseSchema } from "@/api/schema";
-import { createThreadId } from "@/threads/web-input";
-import { findUserByEmail } from "@/chat/plugins/viewer";
+import { ACP_THREAD_PREFIX, isAcpThreadId } from "@/threads/acp-thread-id";
+import { createThreadId } from "@/threads/actions/web-input";
+import { findUserByEmail } from "@/chat/identities/viewer";
 import { slackAvatarSavedKey } from "@/chat/slack/avatar";
 import { readCapturedSlackApiCalls } from "@junior-tests/msw/captured-slack-api-calls";
 import { runEvalWork } from "../eval-work";
@@ -15,6 +16,7 @@ import {
   createSpace,
   createViewerApi,
   jsonRequest,
+  postAcpMessage,
   postWebMessage,
   readThreadSpace,
   createLeadThread,
@@ -64,12 +66,9 @@ import {
   forwardedMessage,
   installSlackMock,
   isAppMention,
-  postSlackAssistantThreadStarted,
   postSlackAppHomeUnlink,
   postSlackMessageEvent,
   slackAuthorEmail,
-  SLACK_APP,
-  SLACK_APP_BOT_ID,
   SLACK_BOT_USER_ID,
   SLACK_TEAM_ID,
 } from "./slack";
@@ -263,14 +262,13 @@ export async function createFixtureAgent(
       return;
     }
     if (input.kind === "complete_auth") {
-      const prompt =
-        input.author || input.link
-          ? undefined
-          : await readAuthorizationPrompt(
-              api,
-              record.threadId,
-              record.viewerEmail,
-            );
+      const prompt = input.author
+        ? undefined
+        : await readAuthorizationPrompt(
+            api,
+            record.threadId,
+            record.viewerEmail,
+          );
       if (prompt) {
         await completeAuthorization({
           app,
@@ -293,7 +291,7 @@ export async function createFixtureAgent(
                 : undefined,
             userId,
           })
-          .at(input.link === "first" ? 0 : -1),
+          .at(-1),
         provider: input.provider,
         userId,
       });
@@ -321,6 +319,18 @@ export async function createFixtureAgent(
     }
     const started = record.started;
     record.started = true;
+    if (isAcpThreadId(record.threadId) && input.kind === "web_message") {
+      if (input.files?.length) {
+        throw new Error("An ACP message takes no files");
+      }
+      await postAcpMessage(appContext, {
+        threadId: record.threadId,
+        idempotencyKey: fixtureId("acp-message", 32),
+        text: input.text,
+        viewerEmail: record.viewerEmail,
+      });
+      return;
+    }
     if (input.kind === "web_message") {
       await postWebMessage(api, {
         threadId: started || input.lead ? record.threadId : undefined,
@@ -338,24 +348,8 @@ export async function createFixtureAgent(
     if (!started && input.kind !== "mention") {
       throw new Error("A Slack Conversation starts with slackMention()");
     }
-    const fromApp = input.kind === "mention" && input.fromApp;
-    const author = slack.registerAuthor(
-      fromApp ? SLACK_APP : (input.author ?? DEFAULT_SLACK_AUTHOR),
-    );
-    const inAssistantThread =
-      !started && input.kind === "mention" && input.assistantThread === true;
-    if (inAssistantThread) {
-      await postSlackAssistantThreadStarted(appContext, app, {
-        channel: record.channelId,
-        threadTs: record.threadTs,
-        user: author.userId,
-      });
-      await waitForIdle();
-    }
-    const inThread = started || inAssistantThread;
-    const ts = inThread
-      ? slack.nextTs(input.kind === "mention" ? input.afterMs : undefined)
-      : record.threadTs;
+    const author = slack.registerAuthor(input.author ?? DEFAULT_SLACK_AUTHOR);
+    const ts = started ? slack.nextTs() : record.threadTs;
     const mention = isAppMention(input, record.channelType);
     const text = mention ? `<@${SLACK_BOT_USER_ID}> ${input.text}` : input.text;
     const files = input.files?.length
@@ -365,7 +359,6 @@ export async function createFixtureAgent(
       ? { attachments: [forwardedMessage(input.forwarded)] }
       : undefined;
     slack.addThreadMessage(record.channelId, {
-      ...(fromApp ? { bot_id: SLACK_APP_BOT_ID } : undefined),
       ...forwarded,
       ...files,
       text,
@@ -376,12 +369,11 @@ export async function createFixtureAgent(
     await postSlackMessageEvent(appContext, app, {
       channel: record.channelId,
       channelType: record.channelType,
-      ...(fromApp ? { botId: SLACK_APP_BOT_ID } : undefined),
       ...forwarded,
       ...files,
       mention,
       text,
-      ...(inThread ? { threadTs: record.threadTs } : undefined),
+      ...(started ? { threadTs: record.threadTs } : undefined),
       ts,
       user: author.userId,
     });
@@ -405,10 +397,13 @@ export async function createFixtureAgent(
     if (first.kind === "web_message" || first.kind === "inbox_item_action") {
       const idempotencyKey = fixtureId("web-conversation", 32);
       return newRecord({
-        threadId: createThreadId({
-          actorEmail: WEB_VIEWER_EMAIL,
-          idempotencyKey,
-        }),
+        threadId:
+          first.kind === "web_message" && first.acp
+            ? `${ACP_THREAD_PREFIX}${fixtureId("acp-session", 32)}`
+            : createThreadId({
+                actorEmail: WEB_VIEWER_EMAIL,
+                idempotencyKey,
+              }),
         idempotencyKey,
         surface: "web",
       });
@@ -417,12 +412,7 @@ export async function createFixtureAgent(
       throw new Error("run() needs slackMention() or webMessage() first");
     }
     const mention = first.kind === "mention" ? first : undefined;
-    if (mention?.assistantThread && mention.channelType === "channel") {
-      throw new Error("An assistant thread is a direct message");
-    }
-    const channelType = mention?.assistantThread
-      ? "im"
-      : (mention?.channelType ?? "channel");
+    const channelType = mention?.channelType ?? "channel";
     const channelId =
       mention?.channel?.channelId ?? slack.newChannelId(channelType);
     const threadTs = slack.nextTs();
@@ -579,7 +569,7 @@ export async function createFixtureAgent(
           });
     record.visibleMessages.push(...visibleMessages);
     const thread = record.surface === "slack" ? record : undefined;
-    const { files, reactions, statuses, threadTitles } = slackThreadEffects(
+    const { files, reactions, statuses } = slackThreadEffects(
       thread ? readCapturedSlackApiCalls().slice(slackCallIndex) : [],
       thread,
     );
@@ -618,7 +608,6 @@ export async function createFixtureAgent(
       replies,
       statuses,
       participantSlackUserIds: participantSlackUserIds(detail),
-      threadTitles,
       title: detail.displayTitle,
       archived: Boolean(detail.archivedAt),
       status: detail.status,
@@ -737,7 +726,6 @@ export async function createFixtureAgent(
       replies: [],
       statuses: [],
       participantSlackUserIds: participantSlackUserIds(detail),
-      threadTitles: [],
       title: detail.displayTitle,
       archived: Boolean(detail.archivedAt),
       status: detail.status,

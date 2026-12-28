@@ -7,6 +7,7 @@ import type { AcpErrorContext, ReportAcpError } from "./errors";
 import type { AcpThreads } from "./threads";
 import { acpInboundMessageSchema } from "./schema";
 import { signInUpdates } from "./sign-in-elicitations";
+import { sendSessionTitle, sendSessionTitleWhenWritten } from "./session-title";
 import { sleep } from "./sleep";
 import * as Sentry from "@/chat/sentry";
 import { fenceLock, withLock } from "@/chat/state/locks";
@@ -72,6 +73,7 @@ const acpStreamCursorSchema = z
     itemId: z.string().min(1),
     openSignIns: z.array(z.string().min(1)).optional(),
     promptAfterSeq: z.number().int().nonnegative().optional(),
+    replayAfterMessageId: z.string().min(1).nullable().optional(),
   })
   .strict();
 
@@ -270,13 +272,17 @@ class AcpStreamFullError extends Error {
 type EmitAcpMessage = (message: acp.AnyMessage) => Promise<boolean>;
 
 async function streamSessionReplay(args: {
+  afterMessageId: string | null;
   conversations: AcpThreads;
   emit: EmitAcpMessage;
+  saveProgress: (afterMessageId: string) => Promise<void>;
   sessionId: string;
   signal: AbortSignal;
 }): Promise<boolean> {
   const messages = await args.conversations.readMessages(args.sessionId);
-  for (const message of messages) {
+  await sendSessionTitle(args);
+  const sentIndex = messages.findIndex(({ id }) => id === args.afterMessageId);
+  for (const message of messages.slice(sentIndex + 1)) {
     if (args.signal.aborted) return false;
     // oxlint-disable-next-line no-await-in-loop -- Stream messages in order.
     const emitted = await args.emit({
@@ -295,6 +301,8 @@ async function streamSessionReplay(args: {
       },
     });
     if (!emitted) return false;
+    // oxlint-disable-next-line no-await-in-loop -- Save progress before the next message.
+    await args.saveProgress(message.id);
   }
   return true;
 }
@@ -717,14 +725,13 @@ function createSseBody(args: {
 
   return new ReadableStream<Uint8Array>({
     start(controller) {
-      let failureCaptured = false;
       closeBody = () => {
         try {
           controller.close();
         } catch {}
       };
       const fail = (error: unknown): void => {
-        if (cleaned) return;
+        if (abort.signal.aborted) return;
         if (error instanceof AcpStreamReplacedError) {
           void cleanup();
           return;
@@ -733,10 +740,7 @@ function createSseBody(args: {
           error instanceof Error
             ? error
             : new Error("ACP SSE stream failed", { cause: error });
-        if (!failureCaptured) {
-          failureCaptured = true;
-          args.onError?.(failure, "acp.sse.exception", correlation);
-        }
+        args.onError?.(failure, "acp.sse.exception", correlation);
         abort.abort(failure);
         try {
           controller.error(failure);
@@ -767,13 +771,17 @@ function createSseBody(args: {
       }, ACP_SSE_LEASE_RENEW_INTERVAL_MS);
       heartbeat.unref?.();
 
-      const emit: EmitAcpMessage = async (message) => {
+      const waitUntilTaken = async (): Promise<boolean> => {
         while (!abort.signal.aborted && (controller.desiredSize ?? 0) <= 0) {
-          // oxlint-disable-next-line no-await-in-loop -- Wait until the stream has room for the next message.
+          // oxlint-disable-next-line no-await-in-loop -- Wait until the client takes the queued message.
           await sleep(EVENT_POLL_INTERVAL_MS, abort.signal);
         }
+        return !abort.signal.aborted;
+      };
+
+      const emit: EmitAcpMessage = async (message) => {
         if (
-          abort.signal.aborted ||
+          !(await waitUntilTaken()) ||
           !(await connectionIsLive(
             args.state,
             args.route.connectionId,
@@ -824,7 +832,9 @@ function createSseBody(args: {
           const cursorIndex = cursor
             ? items.findIndex((item) => item.id === cursor?.itemId)
             : -1;
-          const resuming = cursor?.promptAfterSeq !== undefined;
+          const resuming =
+            cursor?.promptAfterSeq !== undefined ||
+            cursor?.replayAfterMessageId !== undefined;
           const pending = items.slice(
             cursorIndex < 0 ? 0 : resuming ? cursorIndex : cursorIndex + 1,
           );
@@ -849,6 +859,10 @@ function createSseBody(args: {
               cursor.promptAfterSeq = promptAfterSeq;
               cursor.openSignIns = openSignIns;
             }
+            const replayAfterMessageId = resumed?.replayAfterMessageId ?? null;
+            if (item.output.kind === "replay") {
+              cursor.replayAfterMessageId = replayAfterMessageId;
+            }
             await writeStreamCursor(args.state, args.route, cursor);
             let delivered: boolean;
             if (item.output.kind === "message") {
@@ -860,11 +874,24 @@ function createSseBody(args: {
                   `ACP ${item.output.kind} output requires a session stream`,
                 );
               }
+              const awaitsTitle =
+                item.output.kind === "prompt" &&
+                (resumed !== undefined ||
+                  !(await args.conversations.readTitle(sessionId)));
               delivered =
                 item.output.kind === "replay"
                   ? await streamSessionReplay({
+                      afterMessageId: replayAfterMessageId,
                       conversations: args.conversations,
                       emit,
+                      saveProgress: async (afterMessageId) => {
+                        if (!(await waitUntilTaken())) return;
+                        await retainLease();
+                        await writeStreamCursor(args.state, args.route, {
+                          itemId: item.id,
+                          replayAfterMessageId: afterMessageId,
+                        });
+                      },
                       sessionId,
                       signal: abort.signal,
                     })
@@ -877,6 +904,7 @@ function createSseBody(args: {
                       openSignIns,
                       output: item.output,
                       saveProgress: async (afterSeq, signInIds) => {
+                        if (!(await waitUntilTaken())) return;
                         await retainLease();
                         await writeStreamCursor(args.state, args.route, {
                           itemId: item.id,
@@ -889,6 +917,14 @@ function createSseBody(args: {
                       state: args.state,
                       user: args.user,
                     });
+              if (delivered && awaitsTitle) {
+                void sendSessionTitleWhenWritten({
+                  conversations: args.conversations,
+                  emit,
+                  sessionId,
+                  signal: abort.signal,
+                }).catch(fail);
+              }
             }
             if (!delivered || abort.signal.aborted) return;
             cursor = { itemId: item.id };
@@ -898,9 +934,7 @@ function createSseBody(args: {
       };
 
       void pump()
-        .catch((error: unknown) => {
-          if (!cleaned && !args.requestSignal.aborted) fail(error);
-        })
+        .catch(fail)
         // oxlint-disable-next-line typescript/no-misused-promises -- finally waits for the returned promise.
         .finally(cleanup);
     },

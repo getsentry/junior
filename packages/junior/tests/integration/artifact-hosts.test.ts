@@ -432,7 +432,7 @@ describe("artifact hosts", () => {
     expect((await get(draftHost, "/")).status).toBe(404);
   });
 
-  it("proxies a dev host to the dev server of a preview whose Conversation the viewer can read", async () => {
+  it("serves a dev host from the draft build, or else the dev server, to viewers who can read the Thread", async () => {
     const sandbox = createLocalSandboxProvider();
     onTestFinished(() => sandbox.close());
     const session = await sandbox.createSession({
@@ -536,6 +536,42 @@ describe("artifact hosts", () => {
       `frame-ancestors 'self' ${BASE_URL}`,
     );
     expect(stopped.headers.get("x-frame-options")).toBeNull();
+
+    const draftBuildManifest = await uploadArtifactFiles({
+      files: Object.entries({
+        "assets/index-1a2b.js": "draft()",
+        "index.html": "<h1>draft</h1>",
+      }).map(([file, text]) => ({
+        body: new TextEncoder().encode(text),
+        path: file,
+      })),
+      slug,
+      storage: context.attachmentStorage,
+    });
+    await db
+      .update(juniorArtifactPreviews)
+      .set({
+        draftBuildManifest,
+        draftBuildStartedAt: new Date(),
+        draftBuildTree: "c".repeat(40),
+      })
+      .where(eq(juniorArtifactPreviews.slug, slug));
+    const open = (pathname: string) =>
+      app.fetch(
+        new Request(`https://${devHost}${pathname}`, { headers: { cookie } }),
+      );
+    const draft = await open("/?step=2");
+    expect(draft.status).toBe(200);
+    expect(await draft.text()).toBe("<h1>draft</h1>");
+    expect(await (await open(`/_a/${slug}/assets/index-1a2b.js`)).text()).toBe(
+      "draft()",
+    );
+    expect((await get()).status).toBe(503);
+    await db
+      .update(juniorArtifactPreviews)
+      .set({ threadId: "c-grace" })
+      .where(eq(juniorArtifactPreviews.slug, slug));
+    expect((await open("/")).status).toBe(404);
     expect(devServer).toHaveBeenCalledTimes(calls);
   });
 

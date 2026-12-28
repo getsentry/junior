@@ -1,8 +1,8 @@
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import { messageAttachmentSchema } from "@/chat/attachments/input";
-import { artifactCommentsSchema } from "@/artifacts/comments";
-import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
+import { artifactCommentsSchema } from "@/threads/artifact-comments";
+import { inboxItemChangeRecordSchema } from "@/threads/inbox-item-change";
 import { messageCardRefSchema } from "@/threads/cards";
 
 const authorFields = {

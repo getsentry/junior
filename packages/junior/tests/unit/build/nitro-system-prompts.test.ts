@@ -4,7 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { PluginRegistration } from "@sentry/junior-plugin-api";
 import { afterEach, describe, expect, it } from "vitest";
-import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt-hook";
+import { getPluginSystemPromptContributions } from "@/chat/plugin-hooks/system-prompt-hook";
 import { buildPluginSystemPromptContributions } from "@/chat/prompt";
 import {
   buildDeploymentSystemPrompt,

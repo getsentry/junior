@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { createHash } from "node:crypto";
 import { type CacheEntry, type CacheStore, fetchWithCache } from "@sentry/http";
 import { createBodyCodec } from "@sentry/http/codec";
@@ -42,7 +42,7 @@ function stateKey(key: string): string {
   return `junior:http-cache:${key}`;
 }
 
-function createStateCacheStore(app: Pick<AppContext, "state">): CacheStore {
+function createStateCacheStore(app: Pick<BaseContext, "state">): CacheStore {
   const state = app.state;
   return {
     async get(key) {
@@ -76,7 +76,7 @@ function createStateCacheStore(app: Pick<AppContext, "state">): CacheStore {
 }
 
 export async function readThroughHttpCache(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   read: HttpCacheRead,
 ): Promise<Response> {
   const accept = read.request.headers.get("accept") ?? "";

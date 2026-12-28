@@ -1,7 +1,7 @@
 import type { Platform } from "@sentry/junior-plugin-api";
 import { promptPlatform } from "@/chat/agent/prompt";
 import type { PromptMode } from "@/chat/system-prompt-rules";
-import type { Location } from "@/threads/location";
+import type { Location } from "@/records/location";
 
 export function turnPromptPlatform(
   location: Location | undefined,

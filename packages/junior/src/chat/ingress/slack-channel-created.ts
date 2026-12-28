@@ -7,7 +7,10 @@ import {
   runWithSlackInstallation,
   type SlackInstallationContext,
 } from "@/chat/slack/adapter-context";
-import { slackChannelIdSchema, type SlackChannelId } from "@/chat/slack/ids";
+import {
+  slackChannelIdSchema,
+  type SlackChannelId,
+} from "@/chat/slack-format/ids";
 import { runWithWorkspaceTeamId } from "@/chat/slack/workspace-context";
 
 export const slackChannelCreatedEnvelopeSchema = z.object({

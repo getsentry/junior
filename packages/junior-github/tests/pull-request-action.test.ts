@@ -2,7 +2,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GITHUB_PULL_REQUEST_ACTION_SYNC_TASK } from "../src/webhooks/pull-request-action";
 import { createGitHubFixture } from "./github-db";
-import { mswServer } from "./msw";
+import { installationTokenResponse, mswServer } from "./msw";
 import { createPluginHarness } from "./plugin-harness";
 import {
   SUBJECT,
@@ -518,10 +518,7 @@ describe("next action item", () => {
         "https://api.github.com/app/installations/456/access_tokens",
         () => {
           minted += 1;
-          return HttpResponse.json({
-            expires_at: "2027-01-01T00:00:00.000Z",
-            token: "installation-token",
-          });
+          return installationTokenResponse();
         },
       ),
     );

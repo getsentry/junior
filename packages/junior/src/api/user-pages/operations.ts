@@ -8,13 +8,13 @@ import {
 import {
   readPluginUserPage,
   readPluginUserPageLinks,
-} from "@/chat/plugins/user-pages";
-import { throwApiError } from "../http";
+} from "@/chat/plugin-hooks/user-pages";
+import { throwApiError } from "@/operations/http";
 import {
   defineOperation,
   type SignedInOperation,
   readAnnotations,
-} from "../operation";
+} from "@/operations/operation";
 import { userPageListSchema } from "../schema/user-page";
 
 const userPageInputSchema = z.object({

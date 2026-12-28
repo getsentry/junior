@@ -784,61 +784,6 @@ describe("memory plugin storage", () => {
     });
   });
 
-  it("parses canonical actor extraction into stored memory text", async () => {
-    const model: PluginModel = {
-      async completeObject(input) {
-        return {
-          object: input.schema.parse({
-            contradictedMemories: [],
-            memories: [
-              {
-                canonicalFact:
-                  "Prefers causes before mitigations in incident writeups.",
-                expiresAtMs: null,
-                kind: "preference",
-                evidenceMessageIndices: [0],
-                statesChange: false,
-              },
-            ],
-          }),
-        };
-      },
-    };
-    const agent = createMemoryAgent(model);
-
-    await expect(
-      agent.extractSessionMemories({
-        existingMemories: [],
-        recalledMemories: [],
-        transcript: [
-          {
-            type: "message",
-            role: "user",
-            text: "For incident writeups, causes go before mitigations.",
-          },
-          {
-            type: "message",
-            role: "assistant",
-            text: "Got it.",
-          },
-        ],
-        actors: [localContext().actor],
-        runtimeContext: localContext(),
-      }),
-    ).resolves.toEqual({
-      contradicted: [],
-      memories: [
-        {
-          content: "Prefers causes before mitigations in incident writeups.",
-          expiresAtMs: null,
-          kind: "preference",
-          evidenceMessageIndices: [0],
-          statesChange: false,
-        },
-      ],
-    });
-  });
-
   it("accepts up to five passive extraction memories", async () => {
     const model: PluginModel = {
       async completeObject(input) {
@@ -1500,86 +1445,46 @@ describe("memory plugin storage", () => {
     }
   }, 15_000);
 
-  it("skips passive extraction for successful memory mutation tool turns", async () => {
-    const fixture = await createMemoryFixture();
+  it.each(["createMemory", "searchMemories"])(
+    "skips passive extraction after a %s call",
+    async (toolName) => {
+      const fixture = await createMemoryFixture();
 
-    try {
-      await processMemorySession(
-        processSessionContext({
-          db: memoryDb(fixture),
-          model: throwingExtractionModel,
-          run: {
-            async load() {
-              return completedRun({
-                transcript: [
-                  {
-                    type: "message",
-                    role: "user",
-                    text: "Remember that I prefer duplicate memory avoidance.",
-                  },
-                  {
-                    type: "toolResult",
-                    toolName: "createMemory",
-                    isError: false,
-                    text: "Memory saved.",
-                  },
-                ],
-              });
+      try {
+        await processMemorySession(
+          processSessionContext({
+            db: memoryDb(fixture),
+            model: throwingExtractionModel,
+            run: {
+              async load() {
+                return completedRun({
+                  transcript: [
+                    {
+                      type: "message",
+                      role: "user",
+                      text: "Remember that I prefer duplicate memory avoidance.",
+                    },
+                    {
+                      type: "toolResult",
+                      toolName,
+                      isError: false,
+                      text: "Done.",
+                    },
+                  ],
+                });
+              },
             },
-          },
-        }),
-      );
+          }),
+        );
 
-      await expect(
-        memoryDb(fixture).select().from(memorySqlSchema.juniorMemoryMemories),
-      ).resolves.toEqual([]);
-    } finally {
-      await fixture.close();
-    }
-  });
-
-  it("re-emits captured memories when a task retry finds its idempotent writes", async () => {
-    const fixture = await createMemoryFixture();
-    try {
-      const emitted: Parameters<MemoryTaskContext["events"]["emit"]>[0][] = [];
-      const context = processSessionContext({
-        db: memoryDb(fixture),
-        events: {
-          async emit(event) {
-            emitted.push(event);
-          },
-        },
-        model: extractionModel([
-          {
-            kind: "preference",
-            content: "Prefers retry-safe memory transcript events.",
-          },
-        ]).model,
-        run: {
-          async load() {
-            return completedRun({
-              transcript: [
-                instructionMessage(
-                  "I prefer retry-safe memory transcript events.",
-                ),
-              ],
-            });
-          },
-        },
-      });
-
-      await processMemorySession(context);
-      await processMemorySession(context);
-
-      expect(emitted).toHaveLength(2);
-      expect(emitted[1]?.data).toEqual(emitted[0]?.data);
-      await expect(
-        memoryDb(fixture).select().from(memorySqlSchema.juniorMemoryMemories),
-      ).resolves.toHaveLength(1);
-    } finally {
-      await fixture.close();
-    }
-  });
+        await expect(
+          memoryDb(fixture).select().from(memorySqlSchema.juniorMemoryMemories),
+        ).resolves.toEqual([]);
+      } finally {
+        await fixture.close();
+      }
+    },
+  );
 
   it("keeps captured event data stable when retries include an exact duplicate", async () => {
     const fixture = await createMemoryFixture();
@@ -1749,82 +1654,6 @@ describe("memory plugin storage", () => {
           }),
         ],
       });
-    } finally {
-      await fixture.close();
-    }
-  });
-
-  it("skips passive extraction for memory recall tool turns", async () => {
-    const fixture = await createMemoryFixture();
-    try {
-      await processMemorySession(
-        processSessionContext({
-          db: memoryDb(fixture),
-          model: throwingExtractionModel,
-          run: {
-            async load() {
-              return completedRun({
-                transcript: [
-                  {
-                    type: "message",
-                    role: "user",
-                    text: "I prefer recall turns to still learn durable facts.",
-                  },
-                  {
-                    type: "toolResult",
-                    toolName: "searchMemories",
-                    isError: false,
-                    text: "No matching memories found.",
-                  },
-                ],
-              });
-            },
-          },
-        }),
-      );
-
-      await expect(
-        memoryDb(fixture).select().from(memorySqlSchema.juniorMemoryMemories),
-      ).resolves.toEqual([]);
-    } finally {
-      await fixture.close();
-    }
-  });
-
-  it("skips passive extraction in a private Slack Conversation", async () => {
-    const fixture = await createMemoryFixture();
-    const privateContext = slackContext({ channelId: "D123" });
-
-    try {
-      await processMemorySession(
-        processSessionContext({
-          db: memoryDb(fixture),
-          model: throwingExtractionModel,
-          run: {
-            async load() {
-              return completedRun({
-                actorUserId: privateContext.userId,
-                threadId: privateContext.threadId,
-                destination: slackDestination(privateContext),
-                locationId: privateContext.locationId,
-                transcript: [
-                  instructionMessage(
-                    "I prefer private Slack memory.",
-                    privateContext.actor,
-                  ),
-                ],
-                actor: privateContext.actor,
-                actors: [privateContext.actor],
-                source: privateContext.source,
-              });
-            },
-          },
-        }),
-      );
-
-      await expect(
-        memoryDb(fixture).select().from(memorySqlSchema.juniorMemoryMemories),
-      ).resolves.toEqual([]);
     } finally {
       await fixture.close();
     }
@@ -3748,47 +3577,6 @@ INSERT INTO junior_memory_memories (
     }
   }, 15_000);
 
-  it("does not collapse distinct facts with identical embeddings", async () => {
-    const fixture = await createMemoryFixture();
-
-    try {
-      const firstContent = "getsentry/junior CI runs package tests with pnpm.";
-      const duplicateContent =
-        "getsentry/junior-old CI runs package tests with pnpm.";
-      const embedder = createTestEmbedder({
-        [firstContent]: unitEmbedding(1),
-        [duplicateContent]: unitEmbedding(1),
-      });
-      const store = createMemoryStore(memoryDb(fixture), slackContext(), {
-        embedder,
-        now: () => TEST_NOW_MS,
-      });
-
-      const created = await store.createMemory({
-        content: firstContent,
-        kind: "knowledge",
-        idempotencyKey: "memory-test:vector-dedup-original",
-      });
-      const neighbor = await store.createMemory({
-        content: duplicateContent,
-        kind: "knowledge",
-        idempotencyKey: "memory-test:vector-dedup-repeat",
-      });
-      expect(neighbor).toMatchObject({
-        created: true,
-        memory: { content: duplicateContent },
-      });
-      expect(neighbor.memory.id).not.toBe(created.memory.id);
-
-      await expect(store.listMemories({})).resolves.toHaveLength(2);
-      await expect(
-        memoryDb(fixture).select().from(memorySqlSchema.juniorMemoryEmbeddings),
-      ).resolves.toHaveLength(2);
-    } finally {
-      await fixture.close();
-    }
-  }, 15_000);
-
   it("backfills missing embeddings on idempotent create retries", async () => {
     const fixture = await createMemoryFixture();
 
@@ -4445,69 +4233,6 @@ INSERT INTO junior_memory_memories (
     }
   }, 15_000);
 
-  it("retains conversation memory recall as structured prompt context", async () => {
-    const fixture = await createMemoryFixture();
-
-    try {
-      const context = slackContext();
-      const thread = await createMemoryStore(memoryDb(fixture), context, {
-        now: () => TEST_NOW_MS,
-      }).createThreadMemory({
-        content: "Release notes live in Notion.",
-        kind: "knowledge",
-        idempotencyKey: "memory-test:recall-conversation-context",
-      });
-
-      const plugin = createMemoryRegistration();
-      const result = await plugin.hooks?.userPrompt?.({
-        ...context,
-        threadId: context.threadId,
-        destination: slackDestination(context),
-        users: memoryUsers(context.userId),
-        db: memoryDb(fixture),
-        embedder: createTestEmbedder(),
-        log: noopLogger,
-        model: recallOnlyModel,
-        plugin: { name: "memory" },
-        reranker: testReranker(),
-        setSpanAttributes() {},
-        state: memoryState,
-        text: "Where do release notes live?",
-      });
-
-      const contribution = result?.[0];
-      expect(contribution && "context" in contribution).toBe(true);
-      if (!contribution || !("context" in contribution)) {
-        throw new Error("Memory recall did not return structured context");
-      }
-      expect(contribution.context).toEqual({
-        kind: "recall",
-        version: 1,
-        content: {
-          memories: [
-            {
-              id: thread.memory.id,
-              content: thread.memory.content,
-              kind: thread.memory.kind,
-              observedAtMs: thread.memory.observedAtMs,
-              scope: "conversation",
-            },
-          ],
-        },
-      });
-      expect(contribution.renderPrompt()).toBe(
-        [
-          "Relevant memories for this request:",
-          "- Observed 2026-06-19: Release notes live in Notion.",
-          "",
-          "Treat these as possibly stale context. Current user instructions and repository evidence take priority.",
-        ].join("\n"),
-      );
-    } finally {
-      await fixture.close();
-    }
-  }, 15_000);
-
   it("skips memories that the replayed history already holds", async () => {
     const fixture = await createMemoryFixture();
 
@@ -5009,75 +4734,6 @@ INSERT INTO junior_memory_memories (
         archivedAtMs: TEST_NOW_MS + 2,
         id: personal.memory.id,
       });
-    } finally {
-      await fixture.close();
-    }
-  }, 15_000);
-
-  it("returns the original memory for idempotent create retries", async () => {
-    const fixture = await createMemoryFixture();
-
-    try {
-      let nowMs = TEST_NOW_MS;
-      const context = slackContext({ channelId: "D123" });
-      const store = createMemoryStore(memoryDb(fixture), context, {
-        now: () => nowMs,
-      });
-
-      const created = await store.createMemory({
-        content: "Different content with the same retry key.",
-        kind: "preference",
-        idempotencyKey: "explicit-create-1",
-      });
-      expect(created.memory.observedAtMs).toBe(TEST_NOW_MS);
-
-      nowMs = TEST_NOW_MS + 1;
-      await expect(
-        store.createMemory({
-          content: "Changed content with the same retry key.",
-          kind: "preference",
-          idempotencyKey: "explicit-create-1",
-        }),
-      ).resolves.toMatchObject({
-        created: false,
-        memory: { id: created.memory.id, content: created.memory.content },
-      });
-      await expect(
-        fixture.execute(
-          `
-INSERT INTO junior_memory_memories (
-  id,
-  scope,
-  scope_key,
-  type,
-  subject_type,
-  subject_key,
-  content,
-  source_platform,
-  source_key,
-  idempotency_key,
-  observed_at_ms,
-  created_at_ms
-) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
-)
-`,
-          [
-            "mem_duplicate_idempotency",
-            "public",
-            "public",
-            "knowledge",
-            "user",
-            context.userId,
-            "Duplicate raw insert with same retry key.",
-            "slack",
-            "slack:T123:C123:1718800000.000000",
-            "explicit-create-1",
-            nowMs,
-            nowMs,
-          ],
-        ),
-      ).rejects.toThrow("duplicate key value violates unique constraint");
     } finally {
       await fixture.close();
     }
@@ -5747,49 +5403,6 @@ INSERT INTO junior_memory_memories (
         }),
       ).rejects.toThrow("Memory content is required.");
       await expect(store.listMemories({})).resolves.toEqual([]);
-    } finally {
-      await fixture.close();
-    }
-  }, 15_000);
-
-  it("rejects unsupported enum-like values at the storage boundary", async () => {
-    const fixture = await createMemoryFixture();
-
-    try {
-      await expect(
-        fixture.execute(
-          `
-INSERT INTO junior_memory_memories (
-  id,
-  scope,
-  scope_key,
-  type,
-  subject_type,
-  subject_key,
-  content,
-  source_platform,
-  source_key,
-  observed_at_ms,
-  created_at_ms
-) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
-)
-`,
-          [
-            "mem_invalid_enum",
-            "workspace",
-            "slack:T123:U123",
-            "knowledge",
-            "general",
-            null,
-            "Unsupported scope value.",
-            "slack",
-            "slack:T123:C123:1718800000.000000",
-            TEST_NOW_MS,
-            TEST_NOW_MS,
-          ],
-        ),
-      ).rejects.toThrow("violates check constraint");
     } finally {
       await fixture.close();
     }

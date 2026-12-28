@@ -13,11 +13,9 @@ import {
   type MemorySupersessionDecision,
   type MemorySupersessionInput,
 } from "./store";
-import {
-  MEMORY_KINDS,
-  memoryRuntimeContextSchema,
-  type MemoryKind,
-} from "./types";
+import { memoryRuntimeContextSchema } from "./types";
+import type { MemoryKind } from "@/db/memory";
+import { MEMORY_KINDS } from "@/db/memory";
 
 const memoryKindSchema = z.enum(MEMORY_KINDS);
 const memoryRejectReasonSchema = z.enum([

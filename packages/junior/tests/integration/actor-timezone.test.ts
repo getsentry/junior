@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/chat/actor";
-import { readUserTimezone, upsertIdentity } from "@/chat/identities/sql";
+import {
+  readUserTimezone,
+  saveSlackTimezone,
+  upsertIdentity,
+} from "@/chat/identities/sql";
 import { findActorTimezone } from "@/chat/identities/timezone";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorUsers } from "@/db/schema";
@@ -9,8 +13,6 @@ import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
 } from "../fixtures/sql";
-import { queueSlackApiResponse } from "../msw/handlers/slack-api";
-import { usersInfoOk } from "../fixtures/slack/factories/api";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -22,8 +24,8 @@ function db(): JuniorDatabase {
   return fixture.sql.db();
 }
 
-function queueSlackTimezone(userId: string, tz: string) {
-  queueSlackApiResponse("users.info", { body: usersInfoOk({ userId, tz }) });
+async function storeSlackTimezone(userId: string, timezone: string) {
+  await saveSlackTimezone(db(), { teamId: TEAM_ID, userId }, timezone);
 }
 
 async function linkedSlackPerson(slackUserId: string): Promise<string> {
@@ -39,7 +41,7 @@ async function linkedSlackPerson(slackUserId: string): Promise<string> {
 }
 
 async function find(actor: Actor, userId?: string) {
-  return await findActorTimezone(testApp(), {
+  return await findActorTimezone({
     actor,
     db: db(),
     nowMs: Date.now(),
@@ -58,7 +60,7 @@ describe("asker timezone", () => {
 
   it("uses a Slack asker's profile and saves it on their user", async () => {
     const userId = await linkedSlackPerson("UTZSLACK");
-    queueSlackTimezone("UTZSLACK", "America/New_York");
+    await storeSlackTimezone("UTZSLACK", "America/New_York");
 
     await expect(
       find({ platform: "slack", teamId: TEAM_ID, userId: "UTZSLACK" }, userId),
@@ -70,7 +72,7 @@ describe("asker timezone", () => {
 
   it("uses the linked Slack profile for a web asker", async () => {
     const userId = await linkedSlackPerson("UTZWEB");
-    queueSlackTimezone("UTZWEB", "Europe/Vienna");
+    await storeSlackTimezone("UTZWEB", "Europe/Vienna");
 
     await expect(
       find({ platform: "web", userId, email: "utzweb@example.com" }),
@@ -84,16 +86,28 @@ describe("asker timezone", () => {
       .update(juniorUsers)
       .set({ timezone: "Asia/Tokyo" })
       .where(eq(juniorUsers.id, userId));
-    queueSlackTimezone("UTZSAVED", "");
 
     await expect(
       find({ platform: "web", userId, email: "utzsaved@example.com" }),
     ).resolves.toBe("Asia/Tokyo");
   });
 
+  it("uses the timezone of a Slack asker who has no user", async () => {
+    await upsertIdentity(testApp(), fixture.sql, {
+      kind: "user",
+      provider: "slack",
+      providerSubjectId: "UTZGUEST",
+      providerTenantId: TEAM_ID,
+    });
+    await storeSlackTimezone("UTZGUEST", "Asia/Kuala_Lumpur");
+
+    await expect(
+      find({ platform: "slack", teamId: TEAM_ID, userId: "UTZGUEST" }),
+    ).resolves.toBe("Asia/Kuala_Lumpur");
+  });
+
   it("returns nothing instead of the install default", async () => {
     const userId = await linkedSlackPerson("UTZNONE");
-    queueSlackTimezone("UTZNONE", "");
 
     await expect(
       find({ platform: "web", userId, email: "utznone@example.com" }),

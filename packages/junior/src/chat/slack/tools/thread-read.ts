@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { SlackActionError } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import { listSlackThreadReplies } from "@/chat/slack/channel";
 import {
   checkSlackChannelReadAccess,
@@ -8,12 +8,12 @@ import {
 import {
   resolveSlackChannelRef,
   slackChannelRefParam,
-} from "@/chat/slack/tool-support/channel-target";
+} from "@/threads/slack-channel-ref";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { parseSlackMessageReference } from "@/chat/slack/tool-support/slack-message-url";
-import type { SlackToolContext } from "@/chat/slack/tool-support/context";
+import type { SlackToolContext } from "@/chat/tool-runtime/slack-context";
 import {
   parseRequiredSlackTimestampParam,
   slackTimestampParam,
@@ -22,9 +22,8 @@ import {
   parseSlackTeamId,
   type SlackChannelId,
   type SlackTeamId,
-} from "@/chat/slack/ids";
-import { resolveBotSlackTeamId } from "@/chat/events/workspace";
-import type { SlackMessageTs } from "@/chat/slack/timestamp";
+} from "@/chat/slack-format/ids";
+import type { SlackMessageTs } from "@/chat/slack-format/timestamp";
 import type { SlackThreadReply } from "@/chat/slack/channel";
 import {
   collectMessageFiles,
@@ -32,9 +31,13 @@ import {
 } from "@/chat/slack/tool-support/message-fields";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { JuniorSqlDatabase } from "@/db/db";
-import { matchSlackAttachments } from "@/chat/slack/attachments";
-import { resolveMentions } from "@/api/mentions";
-import { labelSlackMentions } from "@/chat/slack/mrkdwn";
+import { matchSlackAttachments } from "@/chat/attachments/slack-records";
+import { resolveMentions } from "@/chat/identities/mentions";
+import {
+  labelSlackMentions,
+  slackMentionedUserIds,
+} from "@/chat/slack-format/mention";
+import { saveSlackUserNames } from "@/chat/slack/user";
 
 interface SlackThreadReadAttachmentDeps {
   threadId: string;
@@ -110,9 +113,9 @@ export const slackThreadReadToolDefinition = zodToolDefinition({
 });
 
 async function botTeamId(
-  app: Pick<AppContext, "config" | "slackBotTeamIds">,
+  app: Pick<AppContext, "config" | "slackWorkspace">,
 ): Promise<SlackTeamId> {
-  const teamId = parseSlackTeamId(await resolveBotSlackTeamId(app));
+  const teamId = parseSlackTeamId(await app.slackWorkspace.teamId());
   if (!teamId) {
     throw new ToolInputError(
       "Could not read this Slack thread because this installation has no default Slack workspace. No change to the call can fix this.",
@@ -124,7 +127,7 @@ async function botTeamId(
 export function createSlackThreadReadTool(
   app: Pick<
     AppContext,
-    "config" | "slackBotTeamIds" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "slackWorkspace" | "slackUsers" | "sql" | "state" | "stores"
   >,
   context: SlackToolContext | undefined,
   attachmentDeps?: SlackThreadReadAttachmentDeps,
@@ -270,12 +273,13 @@ export function createSlackThreadReadTool(
             : [],
         ),
       );
-      const [people = []] = await resolveMentions(app, app.sql, [
-        {
-          tenantId: teamId,
-          texts: replies.map((reply) => reply.text),
-          userIds: replies.flatMap((reply) => reply.user ?? []),
-        },
+      const userIds = replies.flatMap((reply) => [
+        ...(reply.user ? [reply.user] : []),
+        ...slackMentionedUserIds(reply.text ?? ""),
+      ]);
+      await saveSlackUserNames(app, teamId, userIds);
+      const [people = []] = await resolveMentions(app.sql, [
+        { tenantId: teamId, texts: [], userIds },
       ]);
       const names = new Map(
         people.flatMap((person) => {

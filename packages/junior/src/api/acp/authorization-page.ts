@@ -1,5 +1,5 @@
 import type { User } from "@sentry/junior-plugin-api";
-import { escapeHtml, renderHtmlPage, requestHasSameOrigin } from "@/api/html";
+import { escapeHtml, renderHtmlPage, requestHasSameOrigin } from "@/html-page";
 import {
   acpSignInMode,
   approveAcpDesktop,

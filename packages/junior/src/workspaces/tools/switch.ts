@@ -1,19 +1,21 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import * as z from "zod";
 import { watchResultSchema, type WatchResult } from "@sentry/junior-plugin-api";
 import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/ensure-build";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import {
   cancelOtherPendingSwitches,
   recordWorkspaceSwitch,
   stopPendingSwitch,
   watchPendingSwitch,
-} from "../pending-switch";
-import { getWorkspaceByName } from "../store";
+} from "@/chat/sandbox/workspaces/pending-switch";
+import { getWorkspaceByName } from "@/chat/sandbox/workspaces/store";
 import { workspaceSchema, workspaceView } from "../tool-support";
 
 function buildingWorkspaceResult(input: {
@@ -61,16 +63,9 @@ export const switchWorkspaceToolDefinition = zodToolDefinition({
 });
 
 export function createSwitchWorkspaceTool(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "sandboxProvider"
-    | "sql"
-    | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   context: {
     threadId: string;
     workspaces: NonNullable<ToolRuntimeContext["workspaces"]>;

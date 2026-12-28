@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { personalSpendReportSchema } from "../schema/person";
 import { readPersonalSpendFromSql } from "../spend.query";
 

@@ -1,10 +1,14 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { logWarn } from "@/chat/logging";
-import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
-import { swapPreparedCompactionOnIdle } from "@/chat/services/context-compaction-swap";
+import { getAgentIdleCompactionMarkTokens } from "@/chat/pi/context-budget";
+import {
+  swapPreparedCompactionOnIdle,
+  writeCompactionPlan,
+} from "@/chat/compaction/context-compaction-swap";
 import { withThreadEventLock } from "@/thread-events/lock";
-import type { CompactionWrite } from "@/chat/services/context-compaction-plan";
-import { writeCompactionPlan } from "@/chat/services/context-compaction-swap";
+import type { CompactionWrite } from "@/chat/compaction/context-compaction-plan";
 import { findOpenTurns } from "@/core/turn/state";
 import type { IdleCompactionChoice, IdleCompactionChoiceResult } from "./model";
 
@@ -17,10 +21,9 @@ type IdleCompactionOutcome =
   | "failed";
 
 interface IdleCompactionInput {
-  app: Pick<
-    AppContext,
-    "coreRegistrations" | "config" | "plugins" | "sql" | "state" | "stores"
-  >;
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">;
   threadId: string;
   modelId: string;
   prefixTokens: number;
@@ -42,7 +45,7 @@ const CHOICE_OUTCOMES: Record<IdleCompactionChoice, IdleCompactionOutcome> = {
 };
 
 export function mayCompactOnIdle(
-  app: Pick<AppContext, "coreRegistrations" | "config">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "coreRegistrations">,
   input: {
     modelId: string;
     prefixTokens: number;
@@ -50,7 +53,7 @@ export function mayCompactOnIdle(
 ): boolean {
   return (
     input.prefixTokens >=
-    getAgentBackgroundCompactionMarkTokens(
+    getAgentIdleCompactionMarkTokens(
       input.modelId,
       app.config.bot.contextWindowTokens,
     )

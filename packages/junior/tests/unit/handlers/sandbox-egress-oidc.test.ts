@@ -1,7 +1,7 @@
 import { exportJWK, generateKeyPair, SignJWT, type JWTPayload } from "jose";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { verifyVercelSandboxOidcToken } from "@/chat/sandbox/egress/oidc";
+import { verifyVercelSandboxOidcToken } from "@/chat/egress/oidc";
 import { mswServer } from "../../msw/server";
 
 const { privateKey, publicKey } = await generateKeyPair("RS256");

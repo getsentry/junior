@@ -2,11 +2,12 @@ import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import {
   artifactCommentsSchema,
   type ArtifactComments,
-} from "@/artifacts/comments";
-import type { AppContext } from "@/app/context-types";
+} from "@/threads/artifact-comments";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { objectTypeSchema } from "@sentry/junior-plugin-api";
-import { legacyIsInheritedForkHistory } from "@/chat/child-agents/fork-history";
-import { isParentMessageAuthor } from "@/chat/child-agents/parent-message";
+import { legacyIsInheritedForkHistory } from "@/threads/legacy-fork-history";
+import { isParentMessageAuthor } from "@/threads/parent-message-author";
 import { readMessageAttachments } from "@/chat/attachments/input";
 import { readMessageCardRefs } from "@/threads/cards";
 import {
@@ -17,10 +18,10 @@ import {
 import type { ThreadEvent } from "@/threads/history";
 import { renderJuniorNativeThreadEvent } from "@/threads/structured-events";
 import { SYSTEM_IDENTITY_ID } from "@/chat/identities/actor";
-import { renderPluginThreadEvent } from "@/chat/plugins/thread-events";
-import { inboxItemChangeRecordSchema } from "@/inbox/change-record";
+import { renderPluginThreadEvent } from "@/threads/plugin-events";
+import { inboxItemChangeRecordSchema } from "@/threads/inbox-item-change";
 import { buildSentryEventUrl } from "@/chat/sentry-links";
-import { compactionDetailsSchema } from "@/chat/services/context-compaction-plan";
+import { compactionDetailsSchema } from "@/threads/compaction-event";
 import * as z from "zod";
 import { threadEventModel, threadEventModelCall } from "./event-model";
 import {
@@ -358,7 +359,8 @@ const TURN_COMPLETED_STATES = {
 >;
 
 function reportEventData(
-  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins">,
+  app: Pick<BaseContext, "config"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   args: {
     canExposePayload: boolean;
     data: ThreadEvent["data"];
@@ -588,7 +590,8 @@ function childKind(
 }
 
 export function projectThreadReportEventPage(args: {
-  app: Pick<AppContext, "coreRegistrations" | "config" | "plugins">;
+  app: Pick<BaseContext, "config"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">;
   canExposePayload: boolean;
   threadIds?: ReadonlySet<string>;
   events: ThreadEvent[];

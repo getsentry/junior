@@ -9,9 +9,9 @@ import { SLACK_PASSIVE_ROUTE_TOPIC } from "@/chat/ingress/slack-passive-route-to
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import type { Env } from "@/config/fields";
 import { DELIVERY_RETRY_TOPIC } from "@/delivery/topic";
-import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/turn-steps/assistant-thread-title-topic";
+import { ASSISTANT_THREAD_TITLE_TOPIC } from "@/chat/slack/assistant-thread/title-topic";
 import { TURN_SETTLED_TOPIC } from "@/turn-steps/turn-settled-topic";
-import { turnWakeTopic } from "@/turn-steps/wake-topic";
+import { turnWakeTopic } from "@/turn-records/wake-topic";
 import {
   JUNIOR_ARTIFACT_PUBLISH_CALLBACK_ROUTE,
   JUNIOR_ASSISTANT_THREAD_TITLE_CALLBACK_ROUTE,

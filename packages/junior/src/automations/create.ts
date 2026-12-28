@@ -1,4 +1,8 @@
-import type { AppContext } from "@/app/context-types";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { BaseContext } from "@/base-context";
 import type { Identity, TaskOutcome } from "@sentry/junior-plugin-api";
 import type { TaskOutcomeInput } from "@/chat/task-outcomes-schema";
 import { completeText, type ThreadModelCost } from "@/chat/core-model";
@@ -7,7 +11,7 @@ import {
   createEventAutomation,
   getEventAutomation,
 } from "@/automations/events/store";
-import type { EventAutomation } from "@/automations/events/types";
+import type { EventAutomation } from "@/db/event-automation";
 import { resolveUserTimezone } from "@/chat/identities/timezone";
 import { logInfo } from "@/chat/logging";
 import {
@@ -25,14 +29,17 @@ import { getThreadAccess } from "@/automations/schedules/tool-support";
 import {
   SCHEDULED_AUTOMATION_SYSTEM_ACTOR,
   type ScheduledAutomationPrincipal,
-} from "@/automations/schedules/types";
-import { resolveTaskTitle } from "@/chat/services/short-title";
-import { requireSlackChannelMessageScope } from "@/chat/slack/channel-message-events";
+} from "@/db/scheduled-automation";
+import { resolveTaskTitle } from "@/threads/short-title";
+import { requireSlackChannelMessageScope } from "@/chat/events/slack-channel-messages";
 import { resolveTaskOutcomes } from "@/chat/task-outcomes";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { AutomationDestination } from "./creator";
 import type { TaskCandidate } from "./read";
-import { automationTaskDescription, type AutomationTask } from "./task";
+import {
+  automationTaskDescription,
+  type AutomationTask,
+} from "@/db/automation-task";
 import { automationIdForToolCall } from "./tool-support";
 
 export interface AutomationCreator {
@@ -89,7 +96,7 @@ export interface NewAutomation {
 }
 
 async function readReplayedAutomation(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   kind: TaskCandidate["kind"],
   id: string,
 ): Promise<TaskCandidate | undefined> {
@@ -110,7 +117,7 @@ async function readReplayedAutomation(
 }
 
 async function compileSchedule(
-  app: Pick<AppContext, "config" | "slackUsers" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   next: NewAutomation,
   schedule: ScheduleIntent,
 ) {
@@ -140,16 +147,11 @@ async function compileSchedule(
 }
 
 export async function createAutomation(
-  app: Pick<
-    AppContext,
-    | "config"
-    | "gatewayProviderCopies"
-    | "plugins"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    GatewayProvidersContext &
+    SlackWorkspaceContext,
   next: NewAutomation,
 ): Promise<TaskCandidate> {
   const kind = next.trigger.type === "schedule" ? "scheduled" : "event";

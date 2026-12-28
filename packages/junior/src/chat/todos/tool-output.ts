@@ -1,5 +1,6 @@
 import * as z from "zod";
-import { TODO_STATUSES, type Todo } from "@/chat/todos/types";
+import type { Todo } from "@/chat/todos/types";
+import { TODO_STATUSES } from "@/db/schema/todo-status";
 
 const TODO_REF_PREFIX = "TODO-";
 

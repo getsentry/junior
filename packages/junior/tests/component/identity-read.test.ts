@@ -9,7 +9,7 @@ import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import {
   readActorIdentityFromSql,
   readIdentityByIdFromSql,
-} from "@/chat/plugins/viewer";
+} from "@/chat/identities/viewer";
 import { juniorUsers } from "@/db/schema";
 import { createJuniorSqlFixture, useDatabase } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";

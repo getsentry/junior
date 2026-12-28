@@ -10,7 +10,7 @@ import {
   slackBotIdSchema,
   type SlackBotId,
   type SlackUserId,
-} from "@/chat/slack/ids";
+} from "@/chat/slack-format/ids";
 import { lookupSlackBot, lookupSlackUserProfile } from "@/chat/slack/users";
 import { createCache } from "@/chat/state/cache";
 import type { AppContext } from "@/app/context-types";

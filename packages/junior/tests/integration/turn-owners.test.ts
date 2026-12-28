@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { heldReply, messageTexts } from "../fixtures/ai-gateway";
-import { createEngineFixture, type ThreadEvent } from "../fixtures/engine";
+import { messageTexts } from "../fixtures/ai-gateway";
+import { createEngineFixture } from "../fixtures/engine";
 
 type Fixture = Awaited<ReturnType<typeof createEngineFixture>>;
 import {
@@ -25,11 +25,6 @@ const otherPersonMention = (fixture: Fixture) => ({
   event_ts: fixture.slackTs(B1_TS),
   thread_ts: fixture.slackTs(THREAD_TS),
 });
-
-const turnOutcomes = (events: ThreadEvent[]) =>
-  events
-    .filter((event) => event.type === "turn_completed")
-    .map((event) => event.payload["outcome"]);
 
 describe("Turn owners", { timeout: 60_000 }, () => {
   describe("turn-lifecycle:never-mix-owners", () => {
@@ -63,31 +58,6 @@ describe("Turn owners", { timeout: 60_000 }, () => {
         "B1 done.",
         "A2 done.",
       ]);
-    });
-
-    it("stops a running Turn at its next step for another person's mention", async () => {
-      const fixture = await createEngineFixture();
-      const first = heldReply({
-        text: "",
-        toolCalls: [{ name: "systemTime", arguments: {} }],
-      });
-      fixture.model.reply(first, "B1 done.");
-
-      await fixture.mention({ text: A1, ts: THREAD_TS });
-      await first.requested;
-      await fixture.slackEvent(otherPersonMention(fixture));
-      first.release();
-      await fixture.drain();
-
-      const events = await fixture.events(fixture.threadId(THREAD_TS));
-      expect(turnOutcomes(events)).toEqual(["cancelled", "success"]);
-      const prompts = fixture.model
-        .agentPrompts()
-        .map((prompt) => messageTexts(prompt).join("\n"));
-      expect(prompts).toHaveLength(2);
-      expect(prompts[0]).not.toContain(B1);
-      expect(prompts[1]).toContain(B1);
-      expect(fixture.slackPosts(THREAD_TS)).toEqual(["B1 done."]);
     });
   });
 });

@@ -5,8 +5,8 @@ import type {
   GenericMessageEvent,
 } from "@slack/types";
 import * as z from "zod";
-import { slackTeamIdSchema } from "@/chat/slack/ids";
-import { slackMessageTsSchema } from "@/chat/slack/timestamp";
+import { slackTeamIdSchema } from "@/chat/slack-format/ids";
+import { slackMessageTsSchema } from "@/chat/slack-format/timestamp";
 
 const eventTimestampSchema = slackMessageTsSchema.refine((value) =>
   Number.isFinite(new Date(Number(value) * 1_000).getTime()),

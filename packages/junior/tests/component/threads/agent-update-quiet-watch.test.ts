@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/child-agents/result-event-type";
+import { AGENT_UPDATE_EVENT_TYPE } from "@/chat/events/agent-event-type";
 import { CORE_EVENT_NAMESPACE } from "@/chat/events/catalog";
 import { createWatch } from "@/chat/events/store";
-import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/threads/structured-events";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
 import { eq } from "drizzle-orm";
-import { juniorTurnInbox } from "@/db/schema";
-import { juniorThreads } from "@/db/schema";
+import { juniorTurnInbox, juniorThreads } from "@/db/schema";
 import { deliverToWatch } from "@/delivery/watch";
 import { useAppContext } from "../../fixtures/app-context";
 import { buildJuniorSqlThread, useDatabase } from "../../fixtures/sql";

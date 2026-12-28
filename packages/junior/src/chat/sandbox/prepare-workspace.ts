@@ -4,7 +4,7 @@ import {
   SANDBOX_WORKSPACE_ROOT,
 } from "@/chat/sandbox/paths";
 import type { SandboxSession } from "@/chat/sandbox/workspace";
-import type { Workspace } from "@/workspaces/types";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 
 const WORKSPACE_SETUP_FAILURE_OUTPUT_MAX_CHARS = 7_000;
 const WORKSPACE_SETUP_FAILURE_TRUNCATION_MARKER =
@@ -107,21 +107,4 @@ export function workspaceSnapshotSetupCommand(
     cwd: SANDBOX_WORKSPACE_ROOT,
     env: workspaceSetupEnv(),
   };
-}
-
-export async function prepareWorkspaceSnapshot(
-  params: PrepareWorkspaceParams,
-): Promise<void> {
-  const { sandbox, workspace, signal } = params;
-  await prepareWorkspaceRepositories(params);
-  if (!workspace.setupScript.trim()) return;
-  const result = await sandbox.runCommand({
-    ...workspaceSetupCommand(workspace),
-    signal,
-  });
-  if (result.exitCode !== 0) {
-    throw new Error(
-      `Workspace setup failed: ${workspaceSetupFailureDetail(result)}`,
-    );
-  }
 }

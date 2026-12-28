@@ -1,17 +1,17 @@
 import { destinationSchema } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { ToolActionReviewUnavailableError } from "@/chat/guardian/errors";
 import { getInterruptionMarker } from "@/chat/interruption-marker";
 import {
   createProviderError,
   isProviderErrorKind,
   type ProviderErrorKind,
-} from "@/chat/services/provider-error";
+} from "@/chat/pi/provider-error";
 import {
   buildProviderFailureResponse,
   buildTurnFailureResponse,
-} from "@/chat/services/turn-failure-response";
-import { buildTurnLimitResponse } from "@/chat/services/turn-limit";
+} from "@/turn-records/turn-failure-response";
+import { buildTurnLimitResponse } from "@/chat/tool-runtime/turn-limit";
 import { TIME_LIMIT_FAILURE_REASON } from "@/core/turn/failure";
 import { findTurnPlace, findTurnSource } from "@/core/turn/inbox";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
@@ -22,8 +22,8 @@ import {
   REPLY_REFUSED_FAILURE_REASON,
   turnFailureLabels,
 } from "@/threads/turn-failure-labels";
-import { inputSource } from "./input-source";
-import type { HostEngineContext } from "./engine-context";
+import { inputSource } from "@/turn-records/input-source";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 export async function getsFailureNotice(
   engineCtx: Pick<HostEngineContext, "executor">,
@@ -51,7 +51,7 @@ export async function getsFailureNotice(
 }
 
 export async function recordFailureNotice(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   engineCtx: Pick<HostEngineContext, "executor" | "state">,
   message: { threadId: string; turnId: string },
 ): Promise<void> {
@@ -89,7 +89,7 @@ export async function recordFailureNotice(
 }
 
 function failureNoticeText(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   turn: TurnRecord,
   eventId: string,
   failedText: string | undefined,

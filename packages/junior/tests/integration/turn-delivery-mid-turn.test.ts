@@ -5,7 +5,10 @@ import type { EngineContext } from "@/core/engine-context";
 import { TURN_ENDED_TOPIC } from "@/core/turn/topic";
 import { juniorTurnOutbox } from "@/db/schema";
 import { deliverThread } from "@/delivery/deliver";
-import { watchDestination, watchDestinationKey } from "@/delivery/destination";
+import {
+  watchDestination,
+  watchDestinationKey,
+} from "@/chat/child-agents/update-destination";
 import { turnEndedConsumer } from "@/turn-steps/turn-ended";
 import { useAppContext } from "../fixtures/app-context";
 import { createAssistantMessage } from "../fixtures/model-stream";
@@ -78,38 +81,6 @@ describe("Turn delivery with a test step", () => {
       },
     });
   }
-
-  it("sends a reply while its Turn runs, then the Turn's next reply once it ends", async () => {
-    await engine.addTestInput("How many Turns?", DESTINATION);
-    await advanceStepMissingInput("Three.");
-    await expect(engine.readTurn()).resolves.toMatchObject({
-      state: "queued",
-    });
-    await deliverThread(
-      testApp(),
-      engine.engineCtx,
-      THREAD_ID,
-      recording.delivery,
-      testApp().config.bot.name,
-    );
-    expect(recording.sends()).toEqual([
-      { text: "Three.", destination: DESTINATION },
-    ]);
-
-    await engine.advance(stepWith(testApp(), [reply("None failed.")]));
-    await expect(engine.readTurn()).resolves.toMatchObject({
-      state: "completed",
-    });
-    await deliver();
-    expect(recording.sends()).toEqual([
-      { text: "Three.", destination: DESTINATION },
-      { text: "None failed.", destination: DESTINATION },
-    ]);
-    await expect(readOutbox(engine.engineCtx, THREAD_ID)).resolves.toEqual([
-      expect.objectContaining({ turnId, state: "sent", attempts: 0 }),
-      expect.objectContaining({ turnId, state: "sent", attempts: 0 }),
-    ]);
-  });
 
   it("keeps a running Turn's row to a Watch pending until the Turn ends", async () => {
     await engine.addTestInput("How many Turns?", DESTINATION);

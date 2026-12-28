@@ -4,8 +4,8 @@ import type {
   SlackDestination,
   TaskOutcome,
 } from "@sentry/junior-plugin-api";
-import { createOrGetDispatch } from "@/chat/agent-dispatch/store";
-import type { BoundDispatchOptions } from "@/chat/agent-dispatch/types";
+import { createOrGetDispatch } from "@/chat/dispatches/store";
+import type { BoundDispatchOptions } from "@/chat/dispatches/types";
 import type { CredentialSubject } from "@/chat/credentials/context";
 
 export const agentDispatchTestDestination = {

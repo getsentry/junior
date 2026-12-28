@@ -4,7 +4,7 @@ import {
   type JuniorApiOptions,
   type JuniorApiVariables,
 } from "@/api";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 
 const FIXTURE_VIEWER_HEADER = "x-fixture-viewer";
 

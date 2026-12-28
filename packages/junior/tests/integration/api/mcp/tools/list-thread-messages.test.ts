@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import type { JuniorApiEnv } from "@/operations/route-env";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { juniorIdentities } from "@/db/schema";
 import {
   callMcpTool,
@@ -173,7 +173,7 @@ describe("listThreadMessages MCP tool", () => {
     api.route("/", createJuniorApi({ app: testApp(), waitUntil: () => {} }));
     const page = (await (
       await api.request(
-        `http://localhost/api/threads/${encodeURIComponent(THREAD_ID)}/messages`,
+        `http://localhost/api/threads/${encodeURIComponent(THREAD_ID)}/messages?limit=5`,
       )
     ).json()) as { messages: { authorAvatarUrl?: string }[] };
     expect(page.messages[0]?.authorAvatarUrl).toMatch(

@@ -1,9 +1,9 @@
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import {
   attachmentUploadSchema,
   createAttachmentUploadBodySchema,
 } from "../schema/attachment-upload";
-import { createAttachmentUploadForViewer } from "../attachment-uploads";
+import { createAttachmentUploadForViewer } from "@/threads/actions/attachment-uploads";
 
 export const createAttachmentUploadOperation = defineOperation({
   name: "createAttachmentUpload",

@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { logWarn } from "@/chat/logging";
 import { metrics } from "@/chat/sentry";
 import { usdToMicroUsd } from "@/db/micro-usd";
@@ -106,7 +106,7 @@ function periodCounts(
 }
 
 async function addSavingsStats(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   modelId: string,
   counts: SavingsCounts,
 ): Promise<void> {
@@ -122,7 +122,7 @@ async function addSavingsStats(
 }
 
 export async function recordIdlePeriodSavings(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   modelId: string,
   savings: IdlePeriodSavings,
   period: {
@@ -144,7 +144,7 @@ export async function recordIdlePeriodSavings(
 }
 
 export async function recordWarmupCost(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   modelId: string,
   costUsd: number,
 ): Promise<void> {

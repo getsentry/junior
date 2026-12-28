@@ -193,6 +193,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
       - run: pnpm skills:check
+      # `junior check` loads the built output of every plugin that the example
+      # app uses, and checks their skills.
+      - run: pnpm --filter "@sentry/junior-example^..." run build
+      - run: pnpm cli -- check
 
   lint:
     name: lint / workspace

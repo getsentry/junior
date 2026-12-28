@@ -1,8 +1,6 @@
 import * as z from "zod";
-import {
-  actorIdentitySchema,
-  threadSummaryReportSchema,
-} from "@/threads/schema/thread";
+import { threadSummaryReportSchema } from "@/threads/schema/thread";
+import { actorIdentitySchema } from "@/chat/identities/schema/actor-identity";
 import { threadStatsItemSchema } from "@/threads/schema/stats";
 import { dailyThreadActivitySchema } from "../activity";
 import { juniorDestinationKindSchema } from "@/db/schema/destination-kind";

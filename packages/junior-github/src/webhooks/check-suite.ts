@@ -202,7 +202,7 @@ export type GitHubCheckSuiteFacts = {
   pullRequestFactsByNumber?: Record<number, GitHubCheckSuitePullRequestFacts>;
 };
 
-export function buildCheckSuiteUrl(args: {
+function buildCheckSuiteUrl(args: {
   checkSuiteId: number;
   headSha: string;
   repo: string;

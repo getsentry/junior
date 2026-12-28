@@ -4,7 +4,7 @@ import { withCliAppContext } from "./context";
 import {
   listAdminUsersFromSql,
   setUserAdminFromSql,
-} from "@/chat/plugins/viewer";
+} from "@/chat/identities/viewer";
 import type { JuniorDatabase } from "@/db/db";
 import { CLI_USAGE } from "./run";
 

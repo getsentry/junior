@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_ATTACHMENT_BYTES } from "@/chat/attachments/input";
-import { MAX_EAGER_SLACK_FILE_BYTES } from "@/chat/slack/vision-context";
+import { MAX_EAGER_SLACK_FILE_BYTES } from "@/turn-steps/vision-context";
 import { messageTexts } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
 import {

@@ -5,16 +5,16 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineJuniorPlugins } from "@/app";
 import { resolveAppContentPaths } from "@/chat/discovery";
-import { buildSandboxEgressNetworkPolicy } from "@/chat/sandbox/egress/policy";
+import { buildSandboxEgressNetworkPolicy } from "@/chat/egress/policy";
 import {
   createSandboxEgressCredentialToken,
   getSandboxEgressCredentialLease,
   parseSandboxEgressCredentialToken,
-} from "@/chat/sandbox/egress/session";
+} from "@/chat/egress/session";
 import {
   proxyVercelSandboxEgressRequest,
   toVercelNetworkPolicy,
-} from "@/chat/sandbox/egress/vercel";
+} from "@/chat/egress/vercel";
 import {
   AZURE_ACCESS_TOKEN,
   failWorkloadIdentityStep,

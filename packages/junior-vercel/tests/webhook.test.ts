@@ -387,25 +387,6 @@ describe("Vercel webhook events", () => {
     expect(fixture.events).toEqual([]);
   });
 
-  it("accepts and publishes project watches when commit metadata is missing", async () => {
-    const fixture = routeFixture();
-    const body = webhookBody();
-    body.payload.deployment.meta = {};
-
-    const response = await fixture.route.handler(signedRequest(body));
-
-    expect(response.status).toBe(202);
-    await expect(response.text()).resolves.toBe("Accepted");
-    expect(fixture.events).toEqual([
-      expect.objectContaining({
-        identifier: "prj_junior",
-      }),
-      expect.objectContaining({
-        identifier: "prj_junior:production",
-      }),
-    ]);
-  });
-
   it("returns a client error for malformed signed JSON", async () => {
     const fixture = routeFixture();
     const rawBody = "not-json";

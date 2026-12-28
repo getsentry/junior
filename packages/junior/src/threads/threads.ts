@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { and, asc, desc, eq, isNotNull, isNull, notInArray } from "drizzle-orm";
 import { isThread } from "@/threads/kind-behavior";
 import type { JuniorDatabase } from "@/db/db";
@@ -37,7 +37,7 @@ function findThreadPlacement(
 type FeedThreadRecords = Awaited<ReturnType<typeof readFeedThreadRecords>>;
 
 export async function readFeedThreadRecords(
-  app: Pick<AppContext, "config" | "state">,
+  app: Pick<BaseContext, "config" | "state">,
   db: JuniorDatabase,
   rootIds: string[],
 ) {

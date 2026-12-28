@@ -1,5 +1,5 @@
 import { instructionAuthor } from "@/threads/kind-behavior";
-import { isVerifiedPerson } from "@/chat/events/author-text";
+import { isVerifiedPerson } from "@/chat/identities/author-text";
 import { readTopLevelAgentMessages } from "@/chat/input-tags";
 import type { Message } from "@/chat/guardian/guardian";
 import type { ToolActionProposal } from "@/chat/guardian/proposal";

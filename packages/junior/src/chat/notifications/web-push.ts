@@ -2,7 +2,7 @@ import { mapBounded } from "@/fan-out";
 import webPush, { WebPushError } from "web-push";
 import { logWarn, setSpanStatus, withSpan } from "@/chat/logging";
 import type { StoredWebPushToken } from "./store";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { PushNotificationPayload, PushOutcome } from "./push";
 
 export interface WebPushConfig {
@@ -15,7 +15,7 @@ const PUSH_TTL_SECONDS = 12 * 60 * 60;
 const PUSH_TIMEOUT_MS = 10_000;
 
 function subjectFromBaseUrl(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
 ): string | undefined {
   const { baseUrl } = app.config.deployment;
   if (!baseUrl) return undefined;
@@ -29,7 +29,7 @@ function isVapidSubject(subject: string): boolean {
 }
 
 export function readWebPushConfig(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
 ): WebPushConfig | undefined {
   const {
     privateKey,

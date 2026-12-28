@@ -6,7 +6,7 @@ import {
   juniorMessageAttachments,
 } from "@/db/schema";
 import { batchMessageLinks, urlAttachmentId } from "../message-links";
-import { threadDetailTouch } from "./detail-version";
+import { threadDetailTouch } from "@/db/thread-detail-version";
 
 type EventRow = {
   threadId: string;

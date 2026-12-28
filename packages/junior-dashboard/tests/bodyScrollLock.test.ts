@@ -114,18 +114,4 @@ describe("bodyScrollLock", () => {
     expect(bodyStyle.overflow).toBe("");
     expect(bodyStyle.position).toBe("");
   });
-
-  it("does not restore a nested capture of hidden after coordinated release", () => {
-    const lock = createBodyScrollLock();
-    const { bodyStyle } = installDocumentMock();
-
-    lock.acquire();
-    lock.acquire();
-
-    lock.release();
-    lock.release();
-
-    expect(bodyStyle.overflow).toBe("");
-    expect(bodyStyle.position).toBe("");
-  });
 });

@@ -1,6 +1,6 @@
 import * as z from "zod";
-import { clearInboxWakeReasons } from "@/inbox/snoozes/store";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { clearInboxWakeReasons } from "@/inbox-items/snoozes";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { inboxSnoozeWakesClearSchema } from "@/inbox/snoozes/schema";
 
 export const clearInboxWakesOperation = defineOperation({

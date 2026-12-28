@@ -9,7 +9,10 @@ const issueWebhookSchema = z
     data: z
       .object({
         assignee: z
-          .object({ name: z.string().optional() })
+          .object({
+            id: z.string().min(1).optional(),
+            name: z.string().optional(),
+          })
           .passthrough()
           .optional()
           .nullable(),
@@ -40,6 +43,10 @@ const issueWebhookSchema = z
       })
       .passthrough(),
     type: z.string(),
+    updatedFrom: z
+      .object({ assigneeId: z.string().nullish() })
+      .passthrough()
+      .nullish(),
     url: z.url().optional(),
     webhookTimestamp: z.number().finite().optional(),
   })
@@ -64,6 +71,7 @@ function issueText(
 
 const issueEventDataSchema = z
   .object({
+    assigneeId: z.string().min(1).toLowerCase().optional(),
     issueIdentifier: z.string().min(1).toUpperCase(),
     teamKey: z.string().min(1).toUpperCase(),
     url: z.url(),
@@ -86,35 +94,52 @@ export function normalizeLinearEvents(input: {
 }): EventInput[] {
   if (input.linearEvent.toLowerCase() !== "issue") return [];
   const parsed = issueWebhookSchema.safeParse(input.body);
-  if (
-    !parsed.success ||
-    parsed.data.action !== "create" ||
-    parsed.data.type.toLowerCase() !== "issue"
-  ) {
+  if (!parsed.success || parsed.data.type.toLowerCase() !== "issue") {
     return [];
   }
 
-  const issue = parsed.data.data;
+  const { action, data: issue, updatedFrom } = parsed.data;
   const teamKey = issue.team?.key ?? issue.teamKey;
   if (!teamKey) return [];
   const issueResource = linearIssueResource({ identifier: issue.identifier });
   const teamResource = linearTeamResource({ teamKey });
-  const eventType = "issue.created";
-  const event = {
-    eventKey: `linear:${issue.id}:${eventType}`,
-    eventType,
-    occurredAtMs: occurredAtMs(parsed.data),
-    trustedSummary: `${issueResource.label} was created.`,
-    data: issueEventDataSchema.parse({
-      issueIdentifier: issue.identifier,
-      teamKey,
-      url: issue.url,
-    }),
-    untrustedText: issueText(issue),
-  } satisfies Omit<EventInput, "identifier">;
+  const occurredAt = occurredAtMs(parsed.data);
+  const data = {
+    issueIdentifier: issue.identifier,
+    teamKey,
+    url: issue.url,
+  };
+  const untrustedText = issueText(issue);
+  const events: Omit<EventInput, "identifier">[] = [];
 
-  return [
+  if (action === "create") {
+    events.push({
+      eventKey: `linear:${issue.id}:issue.created`,
+      eventType: "issue.created",
+      occurredAtMs: occurredAt,
+      trustedSummary: `${issueResource.label} was created.`,
+      data: issueEventDataSchema.parse(data),
+      untrustedText,
+    });
+  }
+
+  const assigneeId = issue.assignee?.id;
+  const assigned =
+    action === "create" ||
+    (action === "update" && updatedFrom?.assigneeId !== undefined);
+  if (assigned && assigneeId) {
+    events.push({
+      eventKey: `linear:${issue.id}:issue.assigned:${assigneeId}:${occurredAt}`,
+      eventType: "issue.assigned",
+      occurredAtMs: occurredAt,
+      trustedSummary: `${issueResource.label} was assigned.`,
+      data: issueEventDataSchema.parse({ ...data, assigneeId }),
+      untrustedText,
+    });
+  }
+
+  return events.flatMap((event) => [
     { ...event, identifier: issueResource.identifier },
     { ...event, identifier: teamResource.identifier },
-  ];
+  ]);
 }

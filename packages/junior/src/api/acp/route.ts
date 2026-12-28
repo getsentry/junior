@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { User } from "@sentry/junior-plugin-api";
 import * as acp from "@agentclientprotocol/sdk";
 import * as z from "zod";
+import { ACP_THREAD_PREFIX } from "@/threads/acp-thread-id";
 import type { AcpErrorContext, ReportAcpError } from "./errors";
 import type { AcpThreads } from "./threads";
 import {
@@ -27,11 +28,16 @@ import {
   acpSessionIdSchema,
   authenticateParamsSchema,
   cancelParamsSchema,
+  initializeClientName,
   initializeParamsSchema,
+  listSessionsParamsSchema,
   loadSessionParamsSchema,
   newSessionParamsSchema,
   promptParamsSchema,
+  resumeSessionParamsSchema,
   setConfigOptionParamsSchema,
+  setTitleParamsSchema,
+  supportsUrlElicitation,
   type AcpCall,
   type AcpResponse,
   type CancelParams,
@@ -59,10 +65,15 @@ import {
 } from "./connection-state";
 import { signInElicitationAnswer } from "./sign-in-elicitations";
 import type { AcpState } from "./state";
+import { logWarn } from "@/chat/logging";
 
 const ACP_CONNECTION_ID_HEADER = "Acp-Connection-Id";
 const ACP_SESSION_ID_HEADER = "Acp-Session-Id";
-const ACP_THREAD_PREFIX = "local:acp:";
+const OPEN_SESSION_PARAMS = new Map<string, z.ZodType<{ sessionId: string }>>([
+  [acp.methods.agent.session.load, loadSessionParamsSchema],
+  [acp.methods.agent.session.resume, resumeSessionParamsSchema],
+  [acp.methods.agent.session.setConfigOption, setConfigOptionParamsSchema],
+]);
 const ACP_EVENT_STREAM_MIME_TYPE = "text/event-stream";
 const ACP_JSON_MIME_TYPE = "application/json";
 const MAX_PROMPT_TEXT_LENGTH = 32_000;
@@ -78,15 +89,6 @@ type AcpHttpHandlerOptions = {
   state: AcpState;
   version: string;
 };
-
-const urlElicitationCapabilitySchema = z.object({ url: z.object({}) });
-
-function supportsUrlElicitation(params: unknown): boolean {
-  const parsed = initializeParamsSchema.safeParse(params);
-  if (!parsed.success) return false;
-  const elicitation = parsed.data.clientCapabilities?.["elicitation"];
-  return urlElicitationCapabilitySchema.safeParse(elicitation).success;
-}
 
 function parseParams<T>(schema: z.ZodType<T>, params: unknown): T {
   const parsed = schema.safeParse(params);
@@ -362,11 +364,55 @@ async function createRequestReceipt(args: {
     };
   }
 
-  const load = args.call.method === acp.methods.agent.session.load;
-  if (load || args.call.method === acp.methods.agent.session.setConfigOption) {
-    const params = load
-      ? parseParams(loadSessionParamsSchema, args.call.params)
-      : parseParams(setConfigOptionParamsSchema, args.call.params);
+  if (args.call.method === acp.methods.agent.session.list) {
+    const params = parseParams(
+      listSessionsParamsSchema,
+      args.call.params ?? {},
+    );
+    const page = await args.conversations.list({
+      cursor: params.cursor ?? undefined,
+      user: args.user,
+    });
+    return {
+      outputs: [
+        {
+          kind: "message",
+          message: resultMessage(args.call.id, {
+            ...page,
+            sessions: page.sessions.map((session) => ({
+              ...session,
+              cwd: params.cwd ?? "/",
+            })),
+          } satisfies acp.ListSessionsResponse),
+        },
+      ],
+    };
+  }
+
+  if (args.call.method === acp.methods.agent.session.setTitle) {
+    const params = parseParams(setTitleParamsSchema, args.call.params);
+    const title = await args.conversations.rename({
+      threadId: params.sessionId,
+      title: params.title,
+      user: args.user,
+    });
+    if (!title) throw acp.RequestError.resourceNotFound(params.sessionId);
+    return {
+      sessionId: params.sessionId,
+      outputs: [
+        {
+          kind: "message",
+          message: resultMessage(args.call.id, {
+            title,
+          } satisfies acp.SetSessionTitleResponse),
+        },
+      ],
+    };
+  }
+
+  const openSessionParams = OPEN_SESSION_PARAMS.get(args.call.method);
+  if (openSessionParams) {
+    const params = parseParams(openSessionParams, args.call.params);
     if (
       !(await args.conversations.hasAccess({
         threadId: params.sessionId,
@@ -378,7 +424,9 @@ async function createRequestReceipt(args: {
     return {
       sessionId: params.sessionId,
       outputs: [
-        ...(load ? [{ kind: "replay" as const }] : []),
+        ...(args.call.method === acp.methods.agent.session.load
+          ? [{ kind: "replay" as const }]
+          : []),
         {
           kind: "message",
           message: resultMessage(
@@ -443,6 +491,28 @@ function isJsonContentType(contentType: string | null): boolean {
   );
 }
 
+function initializeResult(
+  browserAuthAgentName: string | undefined,
+  version: string,
+): acp.InitializeResponse {
+  return {
+    protocolVersion: acp.PROTOCOL_VERSION,
+    agentCapabilities: {
+      loadSession: true,
+      promptCapabilities: {
+        image: false,
+        audio: false,
+        embeddedContext: false,
+      },
+      sessionCapabilities: { list: {}, resume: {}, title: {} },
+    },
+    authMethods: browserAuthAgentName
+      ? [acpAuthMethod(browserAuthAgentName)]
+      : [],
+    agentInfo: { name: "junior", version },
+  };
+}
+
 async function handleInitialize(args: {
   browserAuthAgentName: string | undefined;
   call: AcpCall;
@@ -462,21 +532,7 @@ async function handleInitialize(args: {
         "Remote authentication requires URL elicitation support",
       );
     }
-    const result = {
-      protocolVersion: acp.PROTOCOL_VERSION,
-      agentCapabilities: {
-        loadSession: true,
-        promptCapabilities: {
-          image: false,
-          audio: false,
-          embeddedContext: false,
-        },
-      },
-      authMethods: args.browserAuthAgentName
-        ? [acpAuthMethod(args.browserAuthAgentName)]
-        : [],
-      agentInfo: { name: "junior", version: args.version },
-    } satisfies acp.InitializeResponse;
+    const result = initializeResult(args.browserAuthAgentName, args.version);
     const connection = await createAcpConnection(args.state, args.request);
     return jsonResponse(resultMessage(requestId, result), 200, {
       [ACP_CONNECTION_ID_HEADER]: connection.connectionId,
@@ -485,6 +541,14 @@ async function handleInitialize(args: {
     });
   } catch (error) {
     if (!(error instanceof acp.RequestError)) throw error;
+    logWarn("acp.initialize.rejected", {
+      "app.acp.client_name": initializeClientName(args.call.params),
+      "app.acp.requested_protocol_version": initializeParamsSchema.safeParse(
+        args.call.params,
+      ).data?.protocolVersion,
+      "error.message": error.message,
+      "rpc.response.status_code": String(error.code),
+    });
     return jsonResponse(errorMessage(requestId, error), 200);
   }
 }
@@ -744,12 +808,21 @@ export function createAcpHttpHandler(
         if (message.method === ACP_REFRESH_METHOD) {
           if (message.id !== undefined || sessionId) return emptyResponse(400);
           if (!options.browserAuth) return emptyResponse(401);
-          return await refreshAcpConnection(
+          const refreshed = await refreshAcpConnection(
             state,
             connectionId,
             request,
             options.browserAuth.findUser,
           );
+          return refreshed.ok
+            ? Response.json(
+                initializeResult(
+                  options.browserAuth.agentName,
+                  options.version,
+                ),
+                { headers: refreshed.headers, status: refreshed.status },
+              )
+            : refreshed;
         }
         const connection = await requireConnection({
           connectionId,

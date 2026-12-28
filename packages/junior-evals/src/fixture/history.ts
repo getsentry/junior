@@ -18,28 +18,30 @@ import {
 import {
   contextProvenance,
   type ThreadMessageProvenance,
-} from "@/threads/provenance";
+} from "@/chat/provenance";
 import { turnTerminalKey } from "@/threads/turn-lifecycle";
 import { turnStartedKey } from "@/core/turn/started";
 import { setThreadStatus, turnEndStatus } from "@/threads/sql/stored-status";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { piMessageSchema } from "@/core/model/pi-messages";
 import { webActorFromUser, type WebActor } from "@/chat/actor";
-import { recordWebThreadActivity } from "@/threads/web-input";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import {
+  recordWebThreadActivity,
+  buildWebInboundMessage,
+} from "@/threads/actions/web-input";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { instructionActorFor } from "@/chat/agent/prompt";
 import { renderCurrentInstruction } from "@/chat/current-instruction";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { buildWebInboundMessage } from "@/threads/web-input";
-import { webThreadMessage } from "@/turn-steps/mailbox-input";
-import { webMessageAuthor } from "@/turn-steps/mailbox-turn";
+import { webThreadMessage } from "@/turn-inputs/mailbox-input";
+import { webMessageAuthor } from "@/turn-inputs/mailbox-turn";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { createSlackDestination } from "@/chat/destination";
-import { threadVisibilityFromSlackChannelType } from "@/chat/slack/channel-context";
-import { parseContent } from "@/chat/slack/message/content";
+import { threadVisibilityFromSlackChannelType } from "@/chat/slack-format/channel-context";
+import { parseContent } from "@/chat/slack-format/message/content";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { makeStructuredToolOutput } from "@/chat/tool-support/structured-result";
-import { coerceThreadState, type ThreadMessage } from "@/chat/state/thread";
+import { coerceThreadState, type ThreadMessage } from "@/threads/thread-state";
 import type {
   AppMessage,
   HistoryItem,

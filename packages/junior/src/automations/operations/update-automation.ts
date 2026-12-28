@@ -1,5 +1,5 @@
 import { updateViewerAutomation } from "@/automations/edit";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { automationEditSchema, automationUpdateSchema } from "../schema";
 import { automationIdInput } from "./agent-tool";
 import { mapAutomationErrors } from "./errors";

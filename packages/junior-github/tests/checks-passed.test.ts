@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { githubPlugin } from "../src/index";
 import { GITHUB_COMMIT_CHECKS_TASK } from "../src/webhooks/commit-checks-task";
 import { createGitHubFixture, type GitHubFixture } from "./github-db";
-import { mswServer } from "./msw";
+import { installationTokenResponse, mswServer } from "./msw";
 import { memoryCache, passThroughHttpCache } from "./plugin-harness";
 
 const HEAD_SHA = "abcdef1234567890abcdef1234567890abcdef12";
@@ -297,11 +297,7 @@ describe("commit check events on check suite webhooks", () => {
     mswServer.use(
       http.post(
         "https://api.github.com/app/installations/456/access_tokens",
-        () =>
-          HttpResponse.json({
-            expires_at: "2027-01-01T00:00:00.000Z",
-            token: "installation-token",
-          }),
+        installationTokenResponse,
       ),
       http.get(
         `https://api.github.com/repos/getsentry/junior/commits/${HEAD_SHA}/check-suites`,

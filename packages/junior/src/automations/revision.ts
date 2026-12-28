@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { EventAutomation } from "@/automations/events/types";
-import type { ScheduledAutomation } from "@/automations/schedules/types";
+import type { EventAutomation } from "@/db/event-automation";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
 
 export class AutomationConflictError extends ToolInputError {
   constructor() {

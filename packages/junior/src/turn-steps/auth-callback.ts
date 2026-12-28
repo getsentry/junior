@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { mapBounded } from "@/fan-out";
 import type { AuthorizationKind } from "@/threads/history";
@@ -8,7 +8,7 @@ import type { CoreTurnLink } from "@/chat/oauth-flow";
 import { clearWait } from "@/core/turn/wait";
 import { juniorTurns } from "@/db/schema";
 import { signInWaitReason } from "./auth-gate";
-import type { HostEngineContext } from "./engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 export type SignInTarget = {
   kind: AuthorizationKind;
@@ -28,7 +28,7 @@ export async function readSignInAttempt(
 }
 
 export async function resumeSignInTurn(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   ctx: HostEngineContext,
   link: CoreTurnLink,
   target: SignInTarget,

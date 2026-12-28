@@ -1,14 +1,15 @@
 import { and, eq, like } from "drizzle-orm";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { AttachmentStorage } from "@/chat/attachments/storage";
 import type { JuniorSqlDatabase } from "@/db/db";
+import { isWebSocketUpgrade } from "@/net/websocket-upgrades";
 import {
   juniorArtifactPreviews,
   juniorArtifactVersions,
 } from "@/db/schema/artifacts";
 import { readVisibleArtifactPreview } from "./preview";
 import { readArtifactSession } from "./sign-in";
-import type { ArtifactManifest } from "./types";
+import type { ArtifactManifest } from "@/db/artifact";
 import { artifactFileKey } from "./upload";
 
 function artifactAssetsPath(slug: string): string {
@@ -42,21 +43,43 @@ async function readPublishedManifest(
   return row?.manifest;
 }
 
-async function readVersionManifest(
-  app: Pick<AppContext, "config" | "sql">,
-  args: { commitPrefix: string; request: Request; slug: string },
-): Promise<ArtifactManifest | undefined> {
-  const { slug } = args;
-  const host = new URL(args.request.url).host.toLowerCase();
-  const session = readArtifactSession(app, args.request, host);
+async function readRequestPreview(
+  app: Pick<BaseContext, "config" | "sql">,
+  request: Request,
+  slug: string,
+) {
+  const host = new URL(request.url).host.toLowerCase();
+  const session = readArtifactSession(app, request, host);
   if (!session) {
     throw new Error("Artifact sign-in let a request through without a session");
   }
-  const preview = await readVisibleArtifactPreview(
-    app.sql,
-    slug,
-    session.userId,
-  );
+  return await readVisibleArtifactPreview(app.sql, slug, session.userId);
+}
+
+async function readDraftManifest(
+  db: JuniorSqlDatabase,
+  slug: string,
+  tree: string,
+): Promise<ArtifactManifest | undefined> {
+  const [draft] = await db
+    .db()
+    .select({ manifest: juniorArtifactPreviews.draftBuildManifest })
+    .from(juniorArtifactPreviews)
+    .where(
+      and(
+        eq(juniorArtifactPreviews.slug, slug),
+        eq(juniorArtifactPreviews.draftBuildTree, tree),
+      ),
+    );
+  return draft?.manifest ?? undefined;
+}
+
+async function readVersionManifest(
+  app: Pick<BaseContext, "config" | "sql">,
+  args: { commitPrefix: string; request: Request; slug: string },
+): Promise<ArtifactManifest | undefined> {
+  const { slug } = args;
+  const preview = await readRequestPreview(app, args.request, slug);
   if (!preview) return undefined;
   const rows = await app.sql
     .db()
@@ -72,21 +95,11 @@ async function readVersionManifest(
   if (rows.length > 0) return rows.length === 1 ? rows[0]!.manifest : undefined;
   const tree = preview.draftBuildTree;
   if (!tree?.startsWith(args.commitPrefix)) return undefined;
-  const [draft] = await app.sql
-    .db()
-    .select({ manifest: juniorArtifactPreviews.draftBuildManifest })
-    .from(juniorArtifactPreviews)
-    .where(
-      and(
-        eq(juniorArtifactPreviews.slug, slug),
-        eq(juniorArtifactPreviews.draftBuildTree, tree),
-      ),
-    );
-  return draft?.manifest ?? undefined;
+  return await readDraftManifest(app.sql, slug, tree);
 }
 
 export async function readHostManifest(
-  app: Pick<AppContext, "config" | "sql">,
+  app: Pick<BaseContext, "config" | "sql">,
   host: { request: Request; slug: string; version?: string },
 ): Promise<ArtifactManifest | undefined> {
   return host.version
@@ -150,4 +163,35 @@ export async function serveArtifact(args: {
     );
   }
   return new Response(body, { headers });
+}
+
+export async function serveArtifactDraft(args: {
+  app: Pick<BaseContext, "config" | "sql">;
+  dashboardOrigin: string;
+  request: Request;
+  slug: string;
+  storage: Pick<AttachmentStorage, "get">;
+}): Promise<Response | undefined> {
+  const { app, request, slug } = args;
+  const { pathname } = new URL(request.url);
+  if (
+    request.method !== "GET" ||
+    isWebSocketUpgrade(request) ||
+    (pathname !== "/" && !pathname.startsWith(artifactAssetsPath(slug)))
+  ) {
+    return undefined;
+  }
+  const tree = (await readRequestPreview(app, request, slug))?.draftBuildTree;
+  const manifest = tree
+    ? await readDraftManifest(app.sql, slug, tree)
+    : undefined;
+  if (!manifest) return undefined;
+  return await serveArtifact({
+    cdnCache: false,
+    dashboardOrigin: args.dashboardOrigin,
+    readManifest: async () => manifest,
+    request,
+    slug,
+    storage: args.storage,
+  });
 }

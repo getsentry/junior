@@ -10,7 +10,7 @@ import type {
 import { resolveAppPaths } from "@/chat/discovery";
 import { createPluginLogger } from "@/chat/plugins/logging";
 import { coreCliRegistrations } from "@/chat/plugins/core-registrations";
-import { validatePlugins } from "@/chat/plugins/hooks/registry";
+import { validatePlugins } from "@/chat/plugins/registrations";
 import { createPluginCatalogRuntime } from "@/chat/plugins/registry";
 import {
   validatePluginEgressCredentialHooks,

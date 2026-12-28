@@ -1,8 +1,11 @@
 import type { AppContext } from "@/app/context-types";
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
+import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { parseAvatarUrl } from "@/chat/identities/avatar";
+import { upsertIdentity } from "@/chat/identities/sql";
 import { getStateValues, setStateValues } from "@/chat/state/adapter";
+import { juniorIdentities } from "@/db/schema";
 import { mapBounded } from "@/fan-out";
 
 interface SlackUserLookupResult {
@@ -11,12 +14,14 @@ interface SlackUserLookupResult {
   email?: string | undefined;
   avatarUrl?: string;
   timezone?: string | undefined;
+  isBot?: boolean;
   isGuest?: boolean;
 }
 
 const slackUserInfoSchema = z.object({
   ok: z.literal(true),
   user: z.object({
+    is_bot: z.boolean().nullish(),
     is_restricted: z.boolean().nullish(),
     is_ultra_restricted: z.boolean().nullish(),
     name: z.string().nullish(),
@@ -124,6 +129,7 @@ export async function lookupSlackUser(
       email: payload.user.profile?.email?.trim() || undefined,
       ...(avatarUrl ? { avatarUrl } : undefined),
       timezone: payload.user.tz?.trim() || undefined,
+      ...(payload.user.is_bot ? { isBot: true } : undefined),
     };
     const { is_restricted, is_ultra_restricted } = payload.user;
     if (
@@ -203,4 +209,50 @@ export async function lookupSlackUserNames(
   }
   await setStateValues(state, found, USER_NAMES_SHARED_TTL_MS);
   return names;
+}
+
+export async function saveSlackUserNames(
+  app: Pick<AppContext, "config" | "slackUsers" | "sql" | "state">,
+  teamId: string,
+  userIds: readonly string[],
+): Promise<void> {
+  if (userIds.length === 0) return;
+  const named = await app.sql
+    .db()
+    .select({ userId: juniorIdentities.providerSubjectId })
+    .from(juniorIdentities)
+    .where(
+      and(
+        eq(juniorIdentities.provider, "slack"),
+        eq(juniorIdentities.providerTenantId, teamId),
+        inArray(juniorIdentities.providerSubjectId, [...userIds]),
+        or(
+          isNotNull(juniorIdentities.displayName),
+          isNotNull(juniorIdentities.handle),
+        ),
+      ),
+    );
+  const known = new Set(named.map((row) => row.userId));
+  await mapBounded(
+    [...new Set(userIds)].filter((userId) => !known.has(userId)),
+    async (userId) => {
+      const profile = await lookupSlackUser(app, teamId, userId);
+      if (!profile?.fullName && !profile?.userName) return;
+      await upsertIdentity(
+        app,
+        app.sql,
+        {
+          kind: profile.isBot ? "service" : "user",
+          provider: "slack",
+          providerTenantId: teamId,
+          providerSubjectId: userId,
+          displayName: profile.fullName,
+          handle: profile.userName,
+          metadata: { platform: "slack" },
+        },
+        Date.now(),
+      );
+    },
+    USER_NAMES_LOOKUP_CONCURRENCY,
+  );
 }

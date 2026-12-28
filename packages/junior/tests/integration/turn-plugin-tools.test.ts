@@ -333,7 +333,7 @@ describe("the plugin tools of a core Turn", () => {
       isError: false,
       details: {
         source: "catalog",
-        tools: [
+        results: [
           expect.objectContaining({ tool_name: "catalog_locked" }),
           expect.objectContaining({ tool_name: "catalog_lookup" }),
         ],

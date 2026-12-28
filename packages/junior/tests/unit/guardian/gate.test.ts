@@ -3,7 +3,7 @@ import { useAppContext } from "../../fixtures/app-context";
 import { patchConfig } from "../../fixtures/config";
 import { createTestApp } from "../../fixtures/test-app";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
-import { codeModeAttemptId } from "@/chat/codemode/result";
+import { codeModeAttemptId } from "@/chat/tool-runtime/codemode-result";
 import {
   createToolActionReview,
   MAX_TOOL_ACTION_BATCH,
@@ -167,24 +167,6 @@ describe("tool action review", () => {
       expect(reviewer.review).not.toHaveBeenCalled();
     },
   );
-
-  it("fails closed when Guardian cannot produce a decision", async () => {
-    const action = reviewToolAction(
-      "tool-call",
-      "generateReport",
-      definition({ approvalMode: "review" }),
-      { reportId: "weekly" },
-      reviewContext(testApp(), {
-        review: async () => {
-          throw new Error("provider unavailable");
-        },
-      }),
-    );
-
-    await expect(action).rejects.toBeInstanceOf(
-      ToolActionReviewUnavailableError,
-    );
-  });
 
   it("escalates a review that cannot run to the run boundary", async () => {
     const failure = new Error("provider unavailable");

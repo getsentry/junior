@@ -2,7 +2,7 @@ import * as z from "zod";
 import {
   REPORT_BLOCKED_TOOL_NAME,
   type BlockedReport,
-} from "@/chat/child-agents/blocked-report";
+} from "@/chat/blocked-report";
 import { NO_REPLY_TOOL_NAME, type NoReply } from "@/chat/no-reply";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
@@ -10,7 +10,7 @@ import {
   isToolResultMessage,
   normalizeToolNameFromResult,
 } from "@/chat/pi/transcript";
-import { sanitizeAssistantText } from "@/chat/services/assistant-reply";
+import { sanitizeAssistantText } from "@/chat/assistant-reply";
 
 export const REPLY_TOOL_NAME = "reply";
 

@@ -6,8 +6,8 @@ import { noticeText } from "@/delivery/turn-notices";
 import { recordReplyFailed } from "@/delivery/reply-failed";
 import { deliveryStreamLockKey } from "@/delivery/retry";
 import { juniorThreadEvents, juniorTurnOutbox } from "@/db/schema";
-import { runAnswerReplyText } from "@/turn-steps/run-answer";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
+import { runAnswerReplyText } from "@/turn-records/run-answer";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 const ABANDONED_ERROR = "The Turn's end work gave up";
 

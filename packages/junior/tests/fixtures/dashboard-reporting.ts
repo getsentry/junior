@@ -6,7 +6,7 @@ import { juniorThreadEvents, juniorThreads } from "@/db/schema";
 import { encodeEventPayload } from "@/threads/sql/history";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { readThreadDetail } from "@/threads/detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import { slackIdFromText } from "./slack/factories/ids";
 
 export function replacement(message: PiMessage) {

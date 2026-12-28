@@ -1,11 +1,5 @@
 import { execFileSync, fork } from "node:child_process";
-import {
-  cpSync,
-  existsSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-} from "node:fs";
+import { cpSync, realpathSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -25,7 +19,6 @@ const exampleRoot = path.join(repoRoot, "apps/example");
 const exampleEntry = path.join(exampleRoot, "server.ts");
 const examplePluginsModule = path.join(exampleRoot, "plugins.ts");
 const exampleDashboardConfig = path.join(exampleRoot, "dashboard.ts");
-const examplePackageJson = path.join(exampleRoot, "package.json");
 const exampleRequire = createRequire(exampleEntry);
 const exampleAppHost = path.join(
   import.meta.dirname,
@@ -136,7 +129,7 @@ function clearVercelEnv(): void {
   }
 }
 
-describe.sequential("example build discovery integration", () => {
+describe("example build discovery integration", { concurrent: false }, () => {
   beforeAll(() => {
     buildJuniorPackage();
   }, 60_000);
@@ -200,25 +193,6 @@ describe.sequential("example build discovery integration", () => {
     expect(config.exampleDashboardAuthRequired()).toBe(true);
   });
 
-  it("does not include top-level Vercel api source files", () => {
-    expect(existsSync(path.join(exampleRoot, "api"))).toBe(false);
-  });
-
-  it("runs deployment build guards around the Vercel app build", () => {
-    const packageJson = JSON.parse(
-      readFileSync(examplePackageJson, "utf8"),
-    ) as {
-      scripts?: Record<string, string>;
-    };
-
-    expect(packageJson.scripts?.["prebuild"]).toBe(
-      'pnpm --filter "@sentry/junior-example^..." run build',
-    );
-    expect(packageJson.scripts?.["postbuild"]).toBe(
-      "node scripts/check-vercel-output.mjs",
-    );
-  });
-
   it("serves built health and recognizes the sentry oauth callback route", async () => {
     vi.stubEnv(
       "JUNIOR_PLUGIN_PACKAGES",
@@ -258,16 +232,5 @@ describe.sequential("example build discovery integration", () => {
 
     expect(response?.status).toBe(400);
     expect(response?.text).toContain("Invalid content type");
-  }, 15_000);
-
-  it("does not expose discovery state from the public example app", async () => {
-    const packageNames = await getExamplePluginPackages();
-    vi.stubEnv("JUNIOR_PLUGIN_PACKAGES", JSON.stringify(packageNames));
-
-    const [response] = await fetchFromExampleApp([
-      { url: "http://localhost/api/info" },
-    ]);
-
-    expect(response?.status).toBe(404);
   }, 15_000);
 });

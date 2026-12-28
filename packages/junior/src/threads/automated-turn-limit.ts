@@ -1,8 +1,7 @@
-import type { AppContext } from "@/app/context-types";
-import {
-  automatedTurnLimitNoticeEvent,
-  JUNIOR_NATIVE_EVENT_NAMESPACE,
-} from "@/threads/structured-events";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import { automatedTurnLimitNoticeEvent } from "@/threads/structured-events";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
 
 export interface AutomatedTurnLimitNotice {
   childAgent: boolean;
@@ -10,7 +9,7 @@ export interface AutomatedTurnLimitNotice {
 }
 
 export async function appendAutomatedTurnLimitNotice(
-  app: Pick<AppContext, "config" | "stores">,
+  app: Pick<BaseContext, "config"> & Pick<ThreadsContext, "stores">,
   args: {
     threadId: string;
     nowMs: number;

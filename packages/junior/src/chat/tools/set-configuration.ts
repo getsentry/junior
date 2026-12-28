@@ -1,3 +1,4 @@
+import type { PluginsContext } from "@/chat/plugins/context";
 import * as z from "zod";
 import { isUserActor } from "@/chat/actor";
 import { configValueSchema } from "@/chat/configuration/types";
@@ -7,17 +8,16 @@ import {
 } from "@/chat/configuration/validation";
 import {
   listSpaceConfiguration,
-  readThreadSpace,
   setSpaceConfiguration,
   unsetSpaceConfiguration,
-} from "@/spaces/configuration";
+} from "@/chat/configuration/space";
+import { readThreadSpace } from "@/threads/sql/spaces";
 import { getConfigDefaults } from "@/chat/configuration/defaults";
-import { readSpace } from "@/spaces/store";
+import { readSpace } from "@/threads/sql/spaces";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
-import type { AppContext } from "@/app/context-types";
 
 const CONFIGURATION_TOOL_SOURCE = {
   id: "configuration",
@@ -166,7 +166,7 @@ export function createSetConfigurationTool(
 }
 
 function unknownKeyWarning(
-  app: Pick<AppContext, "catalog">,
+  app: Pick<PluginsContext, "catalog">,
   key: string,
 ): string | undefined {
   const knownKeys = app.catalog

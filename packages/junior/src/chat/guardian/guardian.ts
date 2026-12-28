@@ -1,22 +1,17 @@
-export type Audience = "internal" | "world";
+import type {
+  ActionDescription,
+  Audience,
+} from "@/chat/tool-support/action-description";
 
 export interface Message {
   from: "instruction" | "context";
   text: string;
 }
 
-export interface Target {
-  ref: string;
-  audience: Audience;
-}
-
-export interface Action {
+export interface Action extends ActionDescription {
   tool: string;
   input: unknown;
-  target?: Target;
-  summary?: string;
   context?: string[];
-  toolDecision?: { decision: "allow" | "ask" | "deny"; reason?: string };
 }
 
 export interface ReviewRequest {

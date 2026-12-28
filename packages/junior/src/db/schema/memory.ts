@@ -12,15 +12,13 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import {
-  MEMORY_EMBEDDING_DIMENSIONS,
-  MEMORY_EMBEDDING_METRICS,
-  MEMORY_SCOPES,
-  MEMORY_SIGNALS,
-  MEMORY_SOURCE_PLATFORMS,
-  MEMORY_SUBJECT_TYPES,
-  MEMORY_KINDS,
-} from "@/chat/memory/types";
+import { MEMORY_EMBEDDING_DIMENSIONS } from "@/db/memory";
+import { MEMORY_SIGNALS } from "@/db/memory";
+import { MEMORY_EMBEDDING_METRICS } from "@/db/memory";
+import { MEMORY_SOURCE_PLATFORMS } from "@/db/memory";
+import { MEMORY_SUBJECT_TYPES } from "@/db/memory";
+import { MEMORY_SCOPES } from "@/db/memory";
+import { MEMORY_KINDS } from "@/db/memory";
 
 export function memoryPrefixDocument(table: { content: AnyPgColumn }): SQL {
   return sql`to_tsvector('simple', ${table.content})`;

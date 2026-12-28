@@ -1,7 +1,7 @@
 import type { JuniorDatabase } from "@/db/db";
 import type { User } from "@sentry/junior-plugin-api";
 import { readThreadAccessFromSql } from "@/threads/access";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import type { UserSearchQuery, UserSearchResult } from "./schema/user-search";
 import {
   readUserSearchFromSql,

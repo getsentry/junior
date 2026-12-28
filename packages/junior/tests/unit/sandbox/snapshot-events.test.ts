@@ -11,7 +11,7 @@ import {
   WORKSPACE_SNAPSHOT_RESOURCE_TYPE,
   workspaceSnapshotFinishedEvent,
   workspaceSnapshotEvents,
-} from "@/chat/sandbox/snapshot/events";
+} from "@/chat/events/workspace-snapshot";
 import { useAppContext } from "../../fixtures/app-context";
 
 const testApp = useAppContext();

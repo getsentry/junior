@@ -2,8 +2,8 @@ import type { AppContext } from "@/app/context";
 import {
   createPluginAnnotations,
   listThreadAnnotations,
-} from "@/chat/plugins/annotations";
-import { readThreadDetail } from "@/threads/detail";
+} from "@/threads/annotations";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import { saveAutomationCardResult } from "@/automations/result";
 import { http, HttpResponse } from "msw";
 import { githubPlugin } from "@sentry/junior-github";
@@ -19,7 +19,7 @@ import {
 import { upsertIdentity } from "@/chat/identities/sql";
 import { handleSlackWebhook } from "@/chat/ingress/slack-webhook";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
-import type { ScheduledAutomation } from "@/automations/schedules/types";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import { createJuniorSlackAdapter } from "@/chat/slack/adapter";
 import { renderSlackObjectCard } from "@/chat/slack/object-card";
 import {

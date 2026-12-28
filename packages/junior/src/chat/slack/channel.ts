@@ -4,8 +4,8 @@ import type {
 } from "@slack/web-api";
 import * as z from "zod";
 import { getSlackClient, withSlackRetries } from "@/chat/slack/client";
-import type { SlackChannelId } from "@/chat/slack/ids";
-import type { SlackMessageTs } from "@/chat/slack/timestamp";
+import type { SlackChannelId } from "@/chat/slack-format/ids";
+import type { SlackMessageTs } from "@/chat/slack-format/timestamp";
 import type { AppContext } from "@/app/context-types";
 
 export type SlackChannelMessage = NonNullable<
@@ -18,7 +18,6 @@ export type SlackThreadReply = NonNullable<
   ConversationsRepliesResponse["messages"]
 >[number] &
   z.output<typeof replySubtypeSchema>;
-export type SlackFileRef = NonNullable<SlackThreadReply["files"]>[number];
 
 export async function listChannelMessages(
   app: Pick<AppContext, "config">,

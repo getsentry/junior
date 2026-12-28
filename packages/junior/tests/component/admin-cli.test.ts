@@ -6,7 +6,7 @@ import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
 import {
   listAdminUsersFromSql,
   resolveViewerUserFromSql,
-} from "@/chat/plugins/viewer";
+} from "@/chat/identities/viewer";
 import { createConfiguredJuniorSqlFixture, useDatabase } from "../fixtures/sql";
 import { useAppContext } from "../fixtures/app-context";
 

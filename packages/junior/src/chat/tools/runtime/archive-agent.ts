@@ -1,7 +1,12 @@
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { AttachmentsContext } from "@/chat/attachments/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import * as z from "zod";
-import { setThreadArchive } from "@/threads/archive";
-import type { AppContext } from "@/app/context-types";
-import { stopChildAgent } from "@/chat/child-agents/stop";
+import { setThreadArchive } from "@/threads/actions/archive";
+import { stopChildAgent } from "@/threads/actions/stop-child-agents";
 import { AGENTS_TOOL_SOURCE } from "@/chat/child-agents/tool-source";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -45,21 +50,12 @@ export const archiveAgentToolDefinition = zodToolDefinition({
 });
 
 export function createArchiveAgentTool(
-  app: Pick<
-    AppContext,
-    | "attachmentStorage"
-    | "catalog"
-    | "config"
-    | "threadTitles"
-    | "gatewayProviderCopies"
-    | "plugins"
-    | "queue"
-    | "slackAdapter"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    ThreadsContext &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    Pick<AttachmentsContext, "attachmentStorage"> &
+    GatewayProvidersContext &
+    CoreHooksContext,
   threadId: string,
 ) {
   return zodTool({

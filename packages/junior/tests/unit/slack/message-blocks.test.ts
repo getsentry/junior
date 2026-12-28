@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderBlockText } from "@/chat/slack/message/blocks";
+import { renderBlockText } from "@/chat/slack-format/message/blocks";
 
 describe("renderBlockText", () => {
   it("renders nested Block Kit content", () => {

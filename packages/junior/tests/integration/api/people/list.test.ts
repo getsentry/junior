@@ -2,7 +2,7 @@ import type { User } from "@sentry/junior-plugin-api";
 import { Hono } from "hono";
 import { describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { readPeopleListFromSql } from "@/people/list.query";
 import { readPeopleProfileFromSql } from "@/people/profile.query";
 import { actorDirectoryReportSchema } from "@/api/schema";

@@ -1,3 +1,4 @@
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { createCacheWarmingRecorder } from "@/chat/cache-warming/recorder";
@@ -7,7 +8,7 @@ import { commitMessages, loadThreadProjection } from "@/threads/projection";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
 import type { PiMessage } from "@/core/model/pi-messages";
-import { getAgentBackgroundCompactionMarkTokens } from "@/chat/services/context-budget";
+import { getAgentIdleCompactionMarkTokens } from "@/chat/pi/context-budget";
 import type { ToolDefinition } from "@/core/tool";
 import { findOpenTurns } from "@/core/turn/state";
 import { setModelReplies } from "../fixtures/ai-emulator";
@@ -32,7 +33,7 @@ const testApp = (): QueuedApp => ({ ...baseApp(), queue: queue() });
 const GAPS_KEY = "junior:cache_warming:gaps:user:1:none";
 const model = resolveGatewayModel("anthropic/claude-opus-5.5");
 const markTokens = () =>
-  getAgentBackgroundCompactionMarkTokens(
+  getAgentIdleCompactionMarkTokens(
     model.id,
     testApp().config.bot.contextWindowTokens,
   );
@@ -119,7 +120,7 @@ async function endIdleTurn(threadId: string) {
         personInput: true,
       }).idleNeedsPendingWork,
     },
-    { platform: "local" },
+    { platform: "local", list: staticToolDefinitions },
   );
   const context = {
     systemPrompt: "Answer the person.",
@@ -192,19 +193,6 @@ const historyText = async (threadId: string) =>
 describe.skipIf(!hasJuniorPostgresTestDatabase())(
   "idle compaction beside core Turns",
   () => {
-    it("swaps the summary in when no core Turn is open", async () => {
-      const threadId = await startHarness();
-      await endIdleTurn(threadId);
-
-      const { before, after, requests } = await runWarmup(threadId);
-
-      expect(after).not.toBe(before);
-      const text = await historyText(threadId);
-      expect(text).toContain(SUMMARY);
-      expect(text).not.toContain(OVERSIZED_TEXT.slice(0, 100));
-      expect(requests).toEqual([]);
-    });
-
     it("keeps the History and warms while a queued core Turn is open", async () => {
       const threadId = await startHarness();
       await endIdleTurn(threadId);
@@ -314,11 +302,14 @@ describe.skipIf(!hasJuniorPostgresTestDatabase())(
         });
       await waitForLockWaiter(lockName, () => placed);
       resume();
-      await warming;
+      const { requests } = await warming;
       const { turnId } = await placing;
 
       expect(openAtWrite).toBe(0);
-      expect(await historyText(threadId)).toContain(SUMMARY);
+      const text = await historyText(threadId);
+      expect(text).toContain(SUMMARY);
+      expect(text).not.toContain(OVERSIZED_TEXT.slice(0, 100));
+      expect(requests).toEqual([]);
       await expect(harness.turn(turnId)).resolves.toMatchObject({
         state: "queued",
       });

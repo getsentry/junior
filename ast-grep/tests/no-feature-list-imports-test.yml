@@ -1,7 +1,7 @@
 id: no-feature-list-imports
 valid:
   - 'import type { CoreRegistration } from "@/chat/plugins/core-registrations";'
-  - 'import { getRegistrations } from "@/chat/plugins/hooks/registry";'
+  - 'import { getRegistrations } from "@/chat/plugins/registrations";'
 invalid:
   - 'import { coreRegistrations } from "@/chat/plugins/core-registrations";'
   - 'import { coreRegistrations } from "../core-registrations";'

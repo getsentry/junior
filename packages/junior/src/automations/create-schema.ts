@@ -2,7 +2,7 @@ import * as z from "zod";
 import { scheduleIntentSchema } from "@/automations/schedules/schedule-intent";
 import { taskOutcomeInputSchema } from "@/chat/task-outcomes-schema";
 import { automationTitleSchema, eventTriggerInputSchema } from "./edit-schema";
-import { automationTaskSchema } from "./task";
+import { automationTaskSchema } from "@/db/automation-task";
 
 export const automationCreateSchema = z
   .object({
