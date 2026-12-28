@@ -42,6 +42,7 @@ import { mapBounded } from "@/fan-out";
 import { reloadWidgets } from "./widget-push";
 import { readNotificationPause } from "./pause";
 import { notificationPreview } from "./preview";
+import { readNotificationSchedule } from "./store";
 import { readThreadTitle } from "./thread-title";
 import {
   readPushConfig,
@@ -95,6 +96,7 @@ type SkipReason =
   | "outside_hours"
   | "provider_event"
   | "read"
+  | "replies_off"
   | "slack_paused"
   | "waiting";
 
@@ -163,6 +165,8 @@ async function notifyReply(
   if (!config) return skip("not_configured");
   const url = getDashboardThreadLink(app, run.threadId);
   if (!url) return skip("no_dashboard");
+  const schedule = await readNotificationSchedule(db, userId);
+  if (schedule.pushReplies === false) return skip("replies_off");
   const nowMs = Date.now();
   const pause = await readNotificationPause(app, db, userId, nowMs);
   await recordRepeatInboxItemPush(db, {

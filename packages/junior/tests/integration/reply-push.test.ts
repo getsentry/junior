@@ -1,11 +1,11 @@
-import { generateKeyPairSync } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { http, HttpResponse } from "msw";
 import * as z from "zod";
 import webPush from "web-push";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NOTIFICATIONS_REGISTRATION_NAME } from "@/chat/notifications/task";
+import type { NotificationSchedule } from "@/db/notification-schedule";
 import { juniorThreadEvents } from "@/db/schema";
+import { inboxItemListSchema } from "@/inbox/schema";
 import { mswServer } from "../msw/server";
 import { createEngineFixture } from "../fixtures/engine";
 import { useAppContext } from "../fixtures/app-context";
@@ -15,7 +15,6 @@ import { queueSlackApiResponse } from "../msw/handlers/slack-api";
 
 const testApp = useAppContext();
 const DASHBOARD_URL = "https://junior.example.com";
-const APPLE_TOKEN = "ab".repeat(32);
 const ASK = {
   text: "",
   toolCalls: [
@@ -41,37 +40,19 @@ const NO_REPLY = { text: "", toolCalls: [{ name: "noReply", arguments: {} }] };
 describe("Reply pushes", { timeout: 60_000 }, () => {
   const phone = createWebPushPhone();
   let pushes: unknown[];
-  let applePushes: unknown[];
 
   beforeEach(() => {
     const keys = webPush.generateVAPIDKeys();
     vi.stubEnv("JUNIOR_WEB_PUSH_PUBLIC_KEY", keys.publicKey);
     vi.stubEnv("JUNIOR_WEB_PUSH_PRIVATE_KEY", keys.privateKey);
     vi.stubEnv("JUNIOR_WEB_PUSH_SUBJECT", "mailto:junior@example.com");
-    const { privateKey } = generateKeyPairSync("ec", {
-      namedCurve: "prime256v1",
-    });
-    vi.stubEnv("JUNIOR_APNS_KEY_ID", "KEY1234567");
-    vi.stubEnv("JUNIOR_APNS_TEAM_ID", "TEAM123456");
-    vi.stubEnv(
-      "JUNIOR_APNS_PRIVATE_KEY",
-      privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
-    );
     pushes = [];
-    applePushes = [];
-    mswServer.use(
-      phone.receive((payload) => pushes.push(payload)),
-      http.post(
-        `https://api.sandbox.push.apple.com/3/device/${APPLE_TOKEN}`,
-        async ({ request }) => {
-          applePushes.push(await request.json());
-          return new HttpResponse(null, { status: 200 });
-        },
-      ),
-    );
+    mswServer.use(phone.receive((payload) => pushes.push(payload)));
   });
 
-  async function subscribed() {
+  async function subscribed(
+    choices: Pick<NotificationSchedule, "pushReplies"> = {},
+  ) {
     const fixture = await createEngineFixture({ dashboardUrl: DASHBOARD_URL });
     await fixture.webRequest("/api/notifications/schedule", {
       method: "PUT",
@@ -81,6 +62,7 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
         followSlack: false,
         start: "09:00",
         workingHoursOnly: false,
+        ...choices,
       }),
       headers: { "content-type": "application/json" },
     });
@@ -89,21 +71,11 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
       body: JSON.stringify(phone.subscription),
       headers: { "content-type": "application/json" },
     });
-    const apple = await fixture.webRequest("/api/notifications/apns-tokens", {
-      method: "POST",
-      body: JSON.stringify({
-        bundleId: "io.sentry.junior",
-        environment: "development",
-        token: APPLE_TOKEN,
-      }),
-      headers: { "content-type": "application/json" },
-    });
-    expect(apple.status).toBe(200);
     return fixture;
   }
 
   describe("delivery:reply-push-notification", () => {
-    it("pushes a dashboard reply to the starter's browser, but not to the iOS app", async () => {
+    it("pushes a dashboard reply to the starter's phone", async () => {
       const fixture = await subscribed();
       fixture.model.reply("The deploy finished.");
       const threadId = await fixture.webMessage({
@@ -120,7 +92,28 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
           url: `${DASHBOARD_URL}/conversations/${encodeURIComponent(threadId)}`,
         }),
       ]);
-      expect(applePushes).toEqual([]);
+    });
+
+    it("adds only a notice for a reply when the starter turned off reply pushes, and still pushes an ask", async () => {
+      const fixture = await subscribed({ pushReplies: false });
+      fixture.model.reply("The deploy finished.", ASK, NO_REPLY);
+      const threadId = await fixture.webMessage({ text: "check the deploy" });
+      await fixture.drain();
+
+      const response = await fixture.webRequest("/api/inbox-items", {
+        method: "GET",
+      });
+      expect(inboxItemListSchema.parse(await response.json()).items).toEqual([
+        expect.objectContaining({
+          body: "The deploy finished.",
+          kind: "notice",
+        }),
+      ]);
+      expect(pushes).toEqual([]);
+
+      await fixture.webMessage({ text: "can we ship", threadId });
+      await fixture.drain();
+      expect(pushes).toEqual([expect.objectContaining({ body: "Ship it?" })]);
     });
 
     it("pushes a reply stored before replies named their Turn", async () => {
@@ -177,13 +170,6 @@ describe("Reply pushes", { timeout: 60_000 }, () => {
         expect.objectContaining({
           body: "Again.",
           close: [z.object({ tag: z.string() }).parse(ask).tag],
-        }),
-      ]);
-      expect(applePushes).toEqual([
-        expect.objectContaining({
-          aps: expect.objectContaining({
-            alert: { body: "Ship it?", title: "Ship" },
-          }),
         }),
       ]);
     });

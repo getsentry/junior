@@ -73,7 +73,8 @@ export const getNotificationSettingsOperation = defineOperation({
 
 export const saveNotificationScheduleOperation = defineOperation({
   name: "saveNotificationSchedule",
-  description: "Save the hours when you get push notifications.",
+  description:
+    "Save when you get push notifications: your notification hours, and whether replies push.",
   input: notificationScheduleSchema,
   output: notificationSettingsSchema,
   annotations: writeAnnotations,

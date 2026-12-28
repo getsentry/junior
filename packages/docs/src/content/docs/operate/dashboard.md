@@ -182,8 +182,7 @@ Dashboard callbacks use `dashboard.baseURL`, `JUNIOR_BASE_URL`, Vercel URL envs,
 
 The dashboard can send push notifications through Web Push. When Junior
 replies in a dashboard Thread, the person who started it gets a notice
-in the Inbox and a notification in each browser that they turned on. The iOS app
-gets no notification for a reply, only for an item that needs them. The notice
+in the Inbox and a notification on each device that they turned on. The notice
 holds the latest reply and closes when they read it, or when they answer or
 dismiss an Inbox item of that Thread. A reply adds no notice when an
 open question or request in that Thread already waits on them, or when
@@ -216,6 +215,12 @@ notifications or add a reply notice. Slack notifies people there.
 On iPhone and iPad, Web Push works only from a Home Screen app. Open the
 dashboard in Safari, select **Share**, then **Add to Home Screen**. Open Junior
 from the Home Screen and turn on notifications there.
+
+Reply notifications are on by default. To get only the notifications that need
+an action, a person clears **Also notify me when Junior replies to a thread I
+started here** in **Settings**. This applies to all of their devices, including
+the iOS app. Replies still add a notice in the Inbox. If the person snoozes that
+notice, they still get a notification when the snooze ends.
 
 Each person sets working hours in **Settings**: days, a start time, an end
 time, and a timezone. The default is 09:00 to 18:00, Monday to Friday. Outside

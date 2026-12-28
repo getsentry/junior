@@ -35,6 +35,8 @@ public struct NotificationSettings: Decodable, Sendable, Equatable {
 public struct NotificationSchedule: Decodable, Sendable, Equatable {
   /// Junior follows Slack when this is missing.
   public var followSlack: Bool?
+  /// Replies push when this is missing.
+  public var pushReplies: Bool?
   public var workingHoursOnly: Bool
   /// Sunday is 0.
   public var days: [Int]
@@ -48,6 +50,11 @@ public struct NotificationSchedule: Decodable, Sendable, Equatable {
   public var followsSlack: Bool {
     get { followSlack != false }
     set { followSlack = newValue }
+  }
+
+  public var pushesReplies: Bool {
+    get { pushReplies != false }
+    set { pushReplies = newValue }
   }
 
   /// Junior refuses equal times, and hours with no day never notify.
@@ -69,7 +76,8 @@ public struct NotificationSchedule: Decodable, Sendable, Equatable {
   /// The body of `saveNotificationSchedule`.
   public var arguments: [String: JSONValue] {
     var arguments: [String: JSONValue] = [
-      "followSlack": .bool(followsSlack), "workingHoursOnly": .bool(workingHoursOnly),
+      "followSlack": .bool(followsSlack), "pushReplies": .bool(pushesReplies),
+      "workingHoursOnly": .bool(workingHoursOnly),
       "days": .array(days.map { .number(Double($0)) }), "start": .string(start), "end": .string(end),
     ]
     arguments["timezone"] = timezone.map(JSONValue.string)

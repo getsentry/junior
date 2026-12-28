@@ -59,7 +59,7 @@ test.describe("new UI", () => {
     ).toBeVisible();
   });
 
-  test("saves notification working hours and the Slack schedule choice", async ({
+  test("saves the reply, working hours, and Slack schedule choices", async ({
     page,
     dashboard,
   }) => {
@@ -75,7 +75,7 @@ test.describe("new UI", () => {
     const saturday = page.getByRole("button", { name: "Sat", exact: true });
     await expect(saturday).toHaveAttribute("aria-pressed", "false");
     await saturday.click();
-    await page.getByLabel("Start").fill("08:30");
+    await page.getByLabel("Start", { exact: true }).fill("08:30");
     const followSlack = page.getByRole("checkbox", {
       name: "Follow my Slack notification schedule",
     });
@@ -92,20 +92,27 @@ test.describe("new UI", () => {
     });
     await followSlack.click();
     await expect(followSlack).not.toBeChecked();
+    const pushReplies = page.getByRole("checkbox", {
+      name: "Also notify me when Junior replies to a thread I started here",
+    });
+    await expect(pushReplies).toBeChecked();
+    await pushReplies.click();
+    await expect(pushReplies).not.toBeChecked();
     const saved = page.waitForRequest(
       (request) =>
         request.method() === "PUT" &&
         request.url().endsWith("/api/notifications/schedule"),
     );
-    await page.getByRole("button", { name: "Save hours" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     expect((await saved).postDataJSON()).toEqual({
       followSlack: false,
+      pushReplies: false,
       workingHoursOnly: true,
       days: [1, 2, 3, 4, 5, 6],
       start: "08:30",
       end: "18:00",
     });
-    await expect(page.getByText("Hours saved.")).toBeVisible();
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
     await expect(saturday).toHaveAttribute("aria-pressed", "true");
   });
 
