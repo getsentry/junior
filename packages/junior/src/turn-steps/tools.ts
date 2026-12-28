@@ -64,11 +64,7 @@ import type { TurnInputRecord } from "@/core/turn/inbox";
 import type { ClaimedTurn } from "@/core/turn/state";
 import { createAuthGate } from "./auth-gate";
 import { throwSandboxAuthRequired, withAuthSignalResult } from "./auth-signal";
-import {
-  turnToolCallCount,
-  withScriptToolCalls,
-  type TurnLimits,
-} from "./limits";
+import type { TurnLimits } from "./limits";
 import { findTurnRequester, inputProvenance } from "@/turn-records/requester";
 import {
   ScriptCallWait,
@@ -565,10 +561,8 @@ async function turnTools(
     [SEARCH_TOOLS_NAME, searchTools],
     [EXECUTE_TOOL_NAME, executeTool],
   ]);
-  const codeModeTool = (deadlineAtMs: number, countToolCall: () => number) =>
+  const codeModeTool = (deadlineAtMs: number) =>
     createCodeModeTool({
-      countToolCall,
-      maxToolCallsPerTurn: limits.maxToolCallsPerTurn,
       modelOnlyTools: [
         ...[...catalogModelTools.keys()].filter(
           (name) => !Object.hasOwn(scriptTools, name),
@@ -585,40 +579,15 @@ async function turnTools(
       }),
       scriptTools,
     });
-  let stepToolCalls: Promise<{ count: number }> | undefined;
-  const listedCodeMode = codeModeTool(0, () => 0);
+  const listedCodeMode = codeModeTool(0);
   const codeMode = coreTool(
     CODEMODE_TOOL_NAME,
     listedCodeMode,
-    async (input, { callId, signal, deadlineAtMs }) => {
-      stepToolCalls ??= turnToolCallCount(deps, turn.turnId).then((count) => ({
-        count,
-      }));
-      const toolCalls = await stepToolCalls;
-      let charged = 0;
-      const tool = codeModeTool(deadlineAtMs, () => {
-        charged += 1;
-        return ++toolCalls.count;
-      });
-      try {
-        const result = await tool.execute!(input, {
-          signal,
-          toolCallId: callId,
-        });
-        return {
-          ...result,
-          details: withScriptToolCalls(
-            storedDetails(result["details"]),
-            charged,
-          ),
-        };
-      } catch (error) {
-        if (error instanceof ScriptCallWait) {
-          throw new ScriptCallWait(error.result, charged);
-        }
-        throw error;
-      }
-    },
+    async (input, { callId, signal, deadlineAtMs }) =>
+      await codeModeTool(deadlineAtMs).execute!(input, {
+        signal,
+        toolCallId: callId,
+      }),
     pluginHooks,
   );
   const modelTools = new Map<string, AnyToolDefinition>([
@@ -665,13 +634,7 @@ async function turnTools(
             return await codeMode.execute(args, context);
           } catch (error) {
             if (error instanceof ScriptCallWait) {
-              return {
-                ...error.result,
-                details: withScriptToolCalls(
-                  error.result.details,
-                  error.charged,
-                ),
-              };
+              return error.result;
             }
             if (error instanceof TurnFailedError) {
               failedScripts.set(context.callId, error);

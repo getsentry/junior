@@ -18,7 +18,6 @@ import {
 } from "@/chat/guardian/gate";
 import type { ScriptCallStatus } from "@/chat/guardian/proposal";
 import * as Sentry from "@/chat/sentry";
-import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/tool-runtime/turn-limit";
 import { retiredToolText } from "@/chat/tool-runtime/catalog-tool-call";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
 import type {
@@ -54,8 +53,6 @@ export interface CodeModeScriptRun {
   tools: Record<string, AnyToolDefinition>;
   modelOnlyTools: readonly string[];
   pipeline: ScriptToolPipeline;
-  countToolCall(): number;
-  maxToolCallsPerTurn: number;
   signal?: AbortSignal | undefined;
 }
 
@@ -63,8 +60,6 @@ export interface CodeModeToolOptions {
   scriptTools: Record<string, AnyToolDefinition>;
   modelOnlyTools: CodeModeScriptRun["modelOnlyTools"];
   pipeline: CodeModeScriptRun["pipeline"];
-  countToolCall(): number;
-  maxToolCallsPerTurn: number;
 }
 
 function deferred<T>() {
@@ -358,10 +353,6 @@ export async function runCodeModeScript(
           "error",
           redirectOf(host) ?? `${host.name} is not a script tool.`,
         );
-        continue;
-      }
-      if (run.countToolCall() > run.maxToolCallsPerTurn) {
-        fail(call, host.id, "error", TURN_LIMIT_WRAP_UP_MESSAGE);
         continue;
       }
       accepted.push({ call, host, tool });

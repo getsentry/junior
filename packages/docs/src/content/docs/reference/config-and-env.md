@@ -332,7 +332,8 @@ together share one turn. Set `limits.eventWaitMs` to change the wait, in ms.
 `0` wakes the agent at once.
 
 Each turn can spend at most $100 of model cost and make at most 1,000 tool
-calls, including later execution slices of the turn. Set
+calls, including later execution slices of the turn. A Code Mode script counts
+as one tool call, however many tools it calls. Set
 `limits.maxTurnCostUsd` (whole USD) or `limits.maxToolCallsPerTurn` to change
 these numbers. When a turn reaches a limit, Junior blocks its next tool call
 and tells the model to reply with what it finished and what is left. A child

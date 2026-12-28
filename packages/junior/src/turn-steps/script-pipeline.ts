@@ -33,12 +33,10 @@ export type StepToolRun = {
 
 export class ScriptCallWait extends Error {
   readonly result: ToolResult;
-  readonly charged: number;
 
-  constructor(result: ToolResult, charged = 0) {
+  constructor(result: ToolResult) {
     super("A script call waits for the person to sign in");
     this.result = result;
-    this.charged = charged;
   }
 }
 
