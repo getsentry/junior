@@ -1,8 +1,8 @@
 ---
 title: Linear Plugin
-description: Configure Linear issue workflows and issue-created events.
+description: Configure Linear issue workflows and issue events.
 type: tutorial
-summary: Connect Linear for issue work, then optionally enable webhooks for issue.created event automations.
+summary: Connect Linear for issue work, then optionally enable webhooks for issue event automations.
 prerequisites:
   - /extend/
 related:
@@ -13,7 +13,7 @@ related:
 
 Use the Linear plugin to find, create, update, comment on, and triage Linear issues from Slack. Each user connects their own Linear account through Linear's hosted MCP server.
 
-Optional webhooks let Junior publish `issue.created` events for subscriptions and event automations. User MCP OAuth and webhook ingress stay separate.
+Optional webhooks let Junior publish `issue.created` and `issue.assigned` events for subscriptions and event automations. User MCP OAuth and webhook ingress stay separate.
 
 ## Install
 
@@ -165,7 +165,7 @@ Webhook signing secret used to verify Linear issue webhooks.
 - Create a new Linear issue from Slack thread context.
 - Update issue fields such as state, assignee, title, or description.
 - Add comments that preserve relevant code, Sentry, or reproduction links already present in the Thread.
-- Create temporary watches or durable event automations for new Linear issues when webhooks are enabled.
+- Create temporary watches or durable event automations for new and newly assigned Linear issues when webhooks are enabled.
 
 ## Set up issue webhooks
 
@@ -201,9 +201,16 @@ The issue was created.
 
 </details>
 
+<details class="event">
+<summary><code>issue.assigned</code></summary>
+
+The issue got a new assignee, or was created with one.
+
+</details>
+
 ### `team`
 
-Subscribe to all new issues in a team with the Linear team key, such as `SRE`.
+Subscribe to issues in a team with the Linear team key, such as `SRE`.
 
 <details class="event">
 <summary><code>issue.created</code></summary>
@@ -212,18 +219,29 @@ An issue was created in the team.
 
 </details>
 
+<details class="event">
+<summary><code>issue.assigned</code></summary>
+
+An issue in the team got a new assignee, or was created with one.
+
+</details>
+
 Create the watch or event automation before the issue arrives. Junior does not replay earlier webhooks.
 
 Identifiers are normalized to uppercase. Prefer team-scoped event automations for monitor workflows that create many new issues.
 
 An event automation selects a team or an issue with filters instead of an
-identifier. `issue.created` needs a `team_key` or an
+identifier. Each event needs a `team_key` or an
 `issue_identifier` filter, because an issue carries its title and description
 and a team can be private. Junior saves both in uppercase. The filter does not
 check that the creator can see the team. See
 [Automations](/concepts/automations/).
 
 Optional `match` values come from the resource type. For Linear issue and team events, `team_key` is the uppercase team key such as `SRE`. Junior drops events that do not match before it wakes the agent. For “all new issues in SRE”, a watch uses the team identifier and an event automation uses `match.team_key`.
+
+To start work when someone assigns an issue to Junior, use `issue.assigned`
+with `team_key` and `assignee_id`. `assignee_id` is the Linear user ID of the
+[service account](#optional-service-account), not its name.
 
 ## Verify
 
