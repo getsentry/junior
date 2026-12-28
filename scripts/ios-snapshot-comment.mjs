@@ -5,15 +5,42 @@ const COMMENT_MARKER = "<!-- ios-snapshots -->";
 const MAX_ROWS = 20;
 const IMAGE_KINDS = ["baseline", "candidate", "diff"];
 
-export async function findIosSnapshotBaseline({ github, context, core, sha }) {
+async function listSnapshotRuns({ github, context, sha }) {
   const { data } = await github.rest.actions.listWorkflowRuns({
     ...context.repo,
     workflow_id: "ios-snapshots.yml",
     head_sha: sha,
-    status: "success",
-    per_page: 1,
   });
-  const run = data.workflow_runs[0];
+  return data.workflow_runs;
+}
+
+export async function findIosSnapshotBase({ github, context, core }) {
+  const { repo } = context;
+  const { base } = context.payload.pull_request;
+  let sha = base.sha;
+  if (base.ref === base.repo.default_branch) {
+    const { data: merge } = await github.rest.git.getCommit({
+      ...repo,
+      commit_sha: context.sha,
+    });
+    sha = merge.parents[0].sha;
+  }
+  const runs = await listSnapshotRuns({ github, context, sha });
+  if (!runs.some((run) => [null, "success"].includes(run.conclusion))) {
+    const { data: commits } = await github.rest.repos.listCommits({
+      ...repo,
+      path: "apps/ios",
+      sha,
+      per_page: 1,
+    });
+    sha = commits[0].sha;
+  }
+  core.setOutput("sha", sha);
+}
+
+export async function findIosSnapshotBaseline({ github, context, core, sha }) {
+  const runs = await listSnapshotRuns({ github, context, sha });
+  const run = runs.find(({ conclusion }) => conclusion === "success");
   if (!run) {
     core.notice(
       `${sha} has no iOS snapshots to compare with, so there is no image comment.`,

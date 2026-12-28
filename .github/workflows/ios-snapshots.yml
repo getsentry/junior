@@ -26,58 +26,54 @@ concurrency:
 
 env:
   CAS: ~/Library/Caches/ios-agent-build.noindex/cas
-  # What every target compiles with, as in ios.yml.
-  SHARED_INPUTS: |
-    apps/ios/project.yml
-    apps/ios/Config/**
-    apps/ios/Signing.xcconfig
-    apps/ios/Packages/JuniorKit/Package.swift
-    apps/ios/Packages/JuniorKit/Sources/**
-    apps/ios/scripts/xcbuild.sh
 
 jobs:
   snapshots:
     name: preview snapshots
     runs-on: xcode-27
     timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
     outputs:
       base: ${{ steps.base.outputs.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          fetch-depth: 2
           persist-credentials: false
+      # The cache is addressed by content, so an older one from main still
+      # helps. Main builds without one, so that its cache does not grow.
       - name: Restore the compilation cache
-        id: cache
+        if: github.event_name == 'pull_request'
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.CAS }}
-          key: ios-cas-snapshots-${{ hashFiles(env.SHARED_INPUTS) }}-${{ github.sha }}
-          restore-keys: |
-            ios-cas-snapshots-${{ hashFiles(env.SHARED_INPUTS) }}-
-            ios-cas-snapshots-
+          key: ios-cas-snapshots-${{ github.sha }}
+          restore-keys: ios-cas-snapshots-
       - name: Install the CI tools
         run: brew bundle --file=apps/ios/Brewfile.ci
       - name: Render the previews
         run: apps/ios/scripts/sim.sh snapshots "$RUNNER_TEMP/ios-snapshots"
       - name: Save the compilation cache
+        if: github.event_name == 'push'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ env.CAS }}
-          key: ${{ steps.cache.outputs.cache-primary-key }}
+          key: ios-cas-snapshots-${{ github.sha }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ios-snapshots
           path: ${{ runner.temp }}/ios-snapshots
           if-no-files-found: error
-      # Only commits that change apps/ios have snapshots on main. HEAD is the
-      # merge commit of the pull request, so HEAD^1 is the main that it renders.
-      - name: Find the main commit to compare with
+      # Only commits that change apps/ios have snapshots on main.
+      - name: Find the commit to compare with
         id: base
         if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api "repos/$GITHUB_REPOSITORY/commits?path=apps/ios&per_page=1&sha=$(git rev-parse HEAD^1)" --jq '"sha=" + .[0].sha' >> "$GITHUB_OUTPUT"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { findIosSnapshotBase } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/ios-snapshot-comment.mjs`);
+            await findIosSnapshotBase({ github, context, core });
       - name: Upload to Sentry Snapshots
         if: ${{ !github.event.pull_request.head.repo.fork }}
         env:
