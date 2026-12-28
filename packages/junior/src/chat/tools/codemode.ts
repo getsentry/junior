@@ -74,13 +74,7 @@ function renderResult(result: CodeModeResult): string {
 
 /** @runBuilt codemode */
 export function createCodeModeTool(options: CodeModeToolOptions) {
-  const {
-    countToolCall,
-    maxToolCallsPerTurn,
-    modelOnlyTools,
-    pipeline,
-    scriptTools,
-  } = options;
+  const { modelOnlyTools, pipeline, scriptTools } = options;
   return zodTool({
     annotations: {
       destructiveHint: true,
@@ -107,8 +101,6 @@ export function createCodeModeTool(options: CodeModeToolOptions) {
         throw new Error("codemode requires a tool call id.");
       }
       const result = await runCodeModeScript({
-        countToolCall,
-        maxToolCallsPerTurn,
         modelOnlyTools,
         pipeline,
         signal,

@@ -1,7 +1,5 @@
-import type { JsonObject, JsonValue, ToolCall } from "@earendil-works/pi-ai";
+import type { ToolCall } from "@earendil-works/pi-ai";
 import type { PiMessage } from "@/core/model/pi-messages";
-import * as z from "zod";
-import { CODEMODE_TOOL_NAME } from "@/chat/tool-runtime/codemode-result";
 import type { BotConfig } from "@/chat/config";
 import { logException, logWarn } from "@/chat/logging";
 import {
@@ -23,47 +21,12 @@ import { turnUsage } from "@/turn-steps/usage";
 const WRAPPED_UP = "wrapped_up";
 const FAILED_ANSWER = "failed_answer";
 
-const scriptResultSchema = z.object({
-  calls: z.array(z.object({ error: z.string().optional() })).optional(),
-  turnToolCalls: z.number().int().nonnegative().optional(),
-});
-
-function scriptResult(message: PiMessage): z.output<typeof scriptResultSchema> {
-  if (
-    message.role !== "toolResult" ||
-    message.toolName !== CODEMODE_TOOL_NAME
-  ) {
-    return {};
-  }
-  return scriptResultSchema.safeParse(message.details).data ?? {};
-}
-
-const jsonObjectSchema = z.record(z.string(), z.json());
-
-export function withScriptToolCalls(
-  details: JsonValue | undefined,
-  charged: number,
-): JsonObject {
-  const object = jsonObjectSchema.safeParse(details).data ?? {};
-  return { ...object, turnToolCalls: charged };
-}
-
 function toolCallCount(history: PiMessage[]): number {
-  let count = 0;
-  for (const message of history) {
-    count +=
-      message.role === "assistant"
-        ? message.content.filter((part) => part.type === "toolCall").length
-        : (scriptResult(message).turnToolCalls ?? 0);
-  }
-  return count;
-}
-
-export async function turnToolCallCount(
-  ctx: Pick<EngineContext, "executor">,
-  turnId: string,
-): Promise<number> {
-  return toolCallCount(await loadTurnAgentHistory(ctx, turnId));
+  return history.flatMap((message) =>
+    message.role === "assistant"
+      ? message.content.filter((part) => part.type === "toolCall")
+      : [],
+  ).length;
 }
 
 export type TurnLimits = Pick<
@@ -93,12 +56,8 @@ export async function checkTurnLimits(
     "app.ai.cost.total_usd": costUsd,
     "app.ai.tool_call_count": toolCalls,
   };
-  const wrappedUp = results.some(
-    (result) =>
-      hasTurnLimit(result.details, WRAPPED_UP) ||
-      (scriptResult(result).calls ?? []).some(
-        ({ error }) => error === TURN_LIMIT_WRAP_UP_MESSAGE,
-      ),
+  const wrappedUp = results.some((result) =>
+    hasTurnLimit(result.details, WRAPPED_UP),
   );
   const answerCalls = turn.gated
     ? calls.filter((call) => isAnswerToolName(call.name))

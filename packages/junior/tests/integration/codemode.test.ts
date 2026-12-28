@@ -5,7 +5,6 @@ import {
   definePluginTool,
   pluginToolOutputSchema,
 } from "@sentry/junior-plugin-api";
-import { TURN_LIMIT_WRAP_UP_MESSAGE } from "@/chat/tool-runtime/turn-limit";
 import type { AgentPrompt } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
 import { mockGuardianModel } from "../fixtures/guardian-model";
@@ -278,34 +277,6 @@ describe("Code Mode", { timeout: 60_000 }, () => {
           earlierCalls: ["codemode"],
         }),
       ]);
-    });
-  });
-
-  describe("tools-guardian:codemode-turn-limit-wrap-up", () => {
-    it("gives a script call past the limit the wrap-up message, and the Turn replies", async () => {
-      const fixture = await createEngineFixture({
-        limits: { maxToolCallsPerTurn: 2 },
-      });
-      fixture.model.reply(
-        codemode(
-          'await tools.systemTime({}); await tools.systemTime({}); return "ran";',
-        ),
-        DONE,
-      );
-      await fixture.mention({ text: "What time is it?", ts: THREAD_TS });
-      await fixture.drain();
-
-      const prompts = fixture.model.agentPrompts();
-      expect(prompts).toHaveLength(2);
-      expect(lastToolResult(prompts[1]!)).toContain(
-        [
-          "Tool calls (2):",
-          "1. systemTime: ok",
-          "2. systemTime: failed",
-          `   ${TURN_LIMIT_WRAP_UP_MESSAGE}`,
-        ].join("\n"),
-      );
-      expect(fixture.slackPosts(THREAD_TS)).toContain(DONE);
     });
   });
 
