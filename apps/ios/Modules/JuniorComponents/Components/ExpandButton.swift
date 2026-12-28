@@ -28,29 +28,25 @@ struct ExpandButton: View {
   }
 }
 
-/// The top of the composer's button column: collapse when expanded, else
+/// The buttons beside a long draft: collapse when expanded, else
 /// expand. Grown, it adds collapse once `fieldHeight` has room for it, so
 /// the second button never makes the composer taller.
-public struct ComposerSizeButtons: View {
+struct ComposerSizeButtons: View {
   @Binding var size: ComposerSize
   /// The height of the field beside the column.
   let fieldHeight: CGFloat
 
-  /// Expand, collapse, dictation, and Send, with the column's spacing and
-  /// padding.
-  private static let pairColumnHeight: CGFloat = 4 * 36 + 3 * 8 + 2 * 8
+  /// Expand and collapse, with the column's spacing and padding.
+  private static let pairColumnHeight: CGFloat = 2 * 36 + 8 + 2 * 8
 
-  public init(size: Binding<ComposerSize>, fieldHeight: CGFloat) {
-    self._size = size
-    self.fieldHeight = fieldHeight
-  }
-
-  public var body: some View {
-    if size == .grown, fieldHeight >= Self.pairColumnHeight {
-      ExpandButton(size: $size, target: .expanded)
-      ExpandButton(size: $size, target: .collapsed)
-    } else {
-      ExpandButton(size: $size, target: size == .expanded ? .collapsed : .expanded)
+  var body: some View {
+    VStack(spacing: 8) {
+      if size == .grown, fieldHeight >= Self.pairColumnHeight {
+        ExpandButton(size: $size, target: .expanded)
+        ExpandButton(size: $size, target: .collapsed)
+      } else {
+        ExpandButton(size: $size, target: size == .expanded ? .collapsed : .expanded)
+      }
     }
   }
 }
