@@ -144,12 +144,13 @@ export function tearDownInboxItemCards(): void {
 
 export function inboxItemCardHarness(
   base: AppContext,
-  options: { allowedDomains?: string[] } = {},
+  options: { allowedDomains?: string[]; allowedEmails?: string[] } = {},
 ) {
   const appContext = patchConfig(base, {
     trust: {
       allowedBotUserIds: [],
       allowedDomains: options.allowedDomains ?? [],
+      allowedEmails: options.allowedEmails,
     },
   });
   const state = appContext.state;

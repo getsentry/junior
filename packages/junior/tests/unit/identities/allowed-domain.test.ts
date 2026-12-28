@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isAllowedDomain, parseEmail } from "@/chat/identities/trust";
+import { deriveTrust, trustSchema } from "@/config/trust";
+import {
+  isAllowedDomain,
+  isAllowedEmail,
+  parseEmail,
+} from "@/chat/identities/trust";
 
 describe("parseEmail", () => {
   it("returns the normalized email and its domain", () => {
@@ -33,5 +38,22 @@ describe("isAllowedDomain", () => {
     expect(
       isAllowedDomain("sentry.io", { allowedDomains: [], ifNoDomains: "deny" }),
     ).toBe(false);
+  });
+});
+
+describe("isAllowedEmail", () => {
+  it("allows only listed emails", () => {
+    const { allowedEmails } = deriveTrust(
+      trustSchema.parse({ allowedEmails: [" Ana@Example.com "] }),
+      undefined,
+    );
+    expect(isAllowedEmail(" ANA@example.com ", allowedEmails)).toBe(true);
+    expect(isAllowedEmail("ben@example.com", allowedEmails)).toBe(false);
+    expect(isAllowedEmail(undefined, allowedEmails)).toBe(false);
+  });
+
+  it("allows everyone when unset and nobody when empty", () => {
+    expect(isAllowedEmail(undefined, undefined)).toBe(true);
+    expect(isAllowedEmail("ana@example.com", [])).toBe(false);
   });
 });

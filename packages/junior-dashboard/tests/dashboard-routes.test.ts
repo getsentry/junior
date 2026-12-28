@@ -15,6 +15,7 @@ import {
 } from "../src/public-assets";
 import type { DashboardSession } from "../src/auth";
 import { auth, resetDashboardEnv } from "./dashboard-test-helpers";
+import { patchConfig } from "../../junior/tests/fixtures/config";
 import { createTestAppContext } from "../../junior/tests/fixtures/app-context";
 import { useDatabase } from "../../junior/tests/fixtures/sql";
 
@@ -719,6 +720,21 @@ describe("dashboard routes", () => {
 
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: "forbidden" });
+  });
+
+  it("rejects a session for a person who is not on the allowed emails", async () => {
+    const context = patchConfig(appContext, {
+      trust: { ...appContext.config.trust, allowedEmails: ["ana@sentry.io"] },
+    });
+    const status = async (email: string) =>
+      (
+        await dashboard(context, {
+          user: { email, emailVerified: true },
+        }).fetch(new Request("http://localhost/api/config"))
+      ).status;
+
+    expect(await status("ben@sentry.io")).toBe(403);
+    expect(await status("ana@sentry.io")).toBe(200);
   });
 
   it("reports the allowed domains from core", async () => {

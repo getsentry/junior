@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { createSignInAuth } from "@/chat/sign-in/auth";
 import { juniorIdentities } from "@/db/schema";
 import { useAppContext } from "../fixtures/app-context";
+import { patchConfig } from "../fixtures/config";
 import {
   GOOGLE_RETRY_URL as RETRY_URL,
   GOOGLE_SIGN_IN_BASE_URL as BASE_URL,
@@ -15,8 +16,8 @@ import {
 
 const testApp = useAppContext();
 
-function createAuth(allowedDomains: string[]) {
-  return createSignInAuth(testApp(), {
+function createAuth(allowedDomains: string[], app = testApp()) {
+  return createSignInAuth(app, {
     agentName: "junior",
     allowedDomains,
     authPath: "/api/auth",
@@ -111,5 +112,25 @@ describe("Google sign-in", () => {
       code: "ID_TOKEN_NOT_SUPPORTED",
     });
     expect(direct.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("accepts only listed emails on the allowed domains", async () => {
+    const auth = createAuth(
+      ["example.com"],
+      patchConfig(testApp(), {
+        trust: {
+          ...testApp().config.trust,
+          allowedEmails: ["ana@example.com"],
+        },
+      }),
+    );
+
+    useGoogleAccount({ email: "ben@example.com", hd: "example.com" });
+    expect((await signIn(auth)).location).toBe(
+      `${RETRY_URL}&error=unable_to_get_user_info`,
+    );
+
+    useGoogleAccount({ email: "ana@example.com", hd: "example.com" });
+    expect((await signIn(auth)).location).toBe(`${BASE_URL}/`);
   });
 });

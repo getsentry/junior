@@ -495,12 +495,34 @@ export default app;
   servers under these domains as your own, so the agent can sign in to them. It
   judges other servers by their name.
 
-When the list is empty, every person in the Slack workspace can use Junior. A
-bot still needs its Slack user ID in `slack.allowedBotUserIds`.
+When this list is empty and `allowedEmails` is unset, every person in the Slack
+workspace can use Junior. A bot still needs its Slack user ID in
+`slack.allowedBotUserIds`.
 
 The old `dashboard.allowedGoogleDomains` option and
 `JUNIOR_DASHBOARD_GOOGLE_DOMAINS` variable were removed. Junior fails at
 startup when either is set, so a stale config cannot silently allow everyone.
+
+### Allowed emails
+
+Set `allowedEmails` to limit Junior to specific people. When `allowedDomains`
+is also set, a person must match both lists. The list applies to the Slack and
+dashboard checks above, and to MCP and ACP. It does not change Guardian.
+
+```ts title="server.ts"
+const { app } = await createApp({
+  allowedDomains: ["example.com"],
+  allowedEmails: ["ana@example.com", "ben@example.com"],
+  plugins,
+});
+```
+
+When the option is unset, Junior checks only the domain. An empty list allows
+nobody. Bots in `slack.allowedBotUserIds` do not need an email.
+
+After you remove a person, Slack can use an earlier result for up to 5 minutes.
+An open ACP connection or artifact session works until it expires. The
+dashboard and MCP check each request.
 
 `operator-tools` adds `runOperatorSql` to non-public Threads. The tool
 runs one SQL statement against the app database and returns up to 200 rows.

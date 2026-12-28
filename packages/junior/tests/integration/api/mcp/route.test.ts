@@ -486,7 +486,7 @@ describe("remote MCP HTTP", () => {
     });
   });
 
-  it("rejects a personal token and a token for a domain that is no longer allowed", async () => {
+  it("rejects a personal token and a token for a person who is no longer allowed", async () => {
     const { app } = await createMcpTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
@@ -504,7 +504,18 @@ describe("remote MCP HTTP", () => {
       tokens.access_token,
     );
 
+    const removedEmail = await listTools(
+      (
+        await createMcpTestApp({
+          allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+          allowedEmails: ["other@example.com"],
+        })
+      ).app,
+      tokens.access_token,
+    );
+
     expect(removedDomain.status).toBe(401);
+    expect(removedEmail.status).toBe(401);
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toBe(
       `Bearer error="invalid_token", resource_metadata="${MCP_TEST_ORIGIN}/.well-known/oauth-protected-resource/api/mcp", scope="${ALL_SCOPES}"`,
