@@ -66,6 +66,10 @@ export function artifactDirectory(slug: string): string {
   return `artifacts/${slug}`;
 }
 
+export function artifactPreviewCardKey(slug: string): string {
+  return `artifact-preview:${slug}`;
+}
+
 export function repositoryKey(url: string): string | undefined {
   const scp = /^[^/@\s]+@([^:/\s]+):(.+)$/.exec(url.trim());
   let host: string;
@@ -114,7 +118,7 @@ export async function annotateArtifact(
     [
       {
         action: artifact.action,
-        key: `${preview ? "artifact-preview" : "artifact"}:${slug}`,
+        key: preview ? artifactPreviewCardKey(slug) : `artifact:${slug}`,
         kind: "object",
         objectType: "web_page",
         subject: {

@@ -1,11 +1,14 @@
 import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
+import { CORE_ANNOTATION_PLUGIN } from "@/chat/object-cards/annotation-subject";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool } from "@/chat/tool-support/zod-tool";
+import { removedCardSchema } from "@/threads/cards";
 import { openArtifactCheckout } from "../checkout";
 import { publishArtifactCheckout, type ArtifactPublishArgs } from "../publish";
 import {
   ARTIFACTS_TOOL_SOURCE,
+  artifactPreviewCardKey,
   artifactUrl,
   requireArtifact,
 } from "../tool-support";
@@ -14,6 +17,7 @@ const outputSchema = juniorToolOutputSchema.extend({
   commit_sha: z.string().min(1),
   files: z.number().int().positive(),
   objectCards: z.array(ownedObjectAnnotationSchema),
+  removedCards: z.array(removedCardSchema),
   slug: z.string().min(1),
   url: z.string().url(),
 });
@@ -60,6 +64,9 @@ export function createPublishArtifactTool(args: ArtifactPublishArgs) {
         commit_sha: result.commitSha,
         files: result.files,
         objectCards: result.objectCards,
+        removedCards: [
+          { plugin: CORE_ANNOTATION_PLUGIN, key: artifactPreviewCardKey(slug) },
+        ],
         slug,
         url: artifactUrl(args.domain, slug),
       };
