@@ -3,7 +3,7 @@ import {
   type SubscribableResource,
 } from "@sentry/junior-plugin-api";
 
-export const LINEAR_ISSUE_EVENTS = ["issue.created"] as const;
+export const LINEAR_ISSUE_EVENTS = ["issue.created", "issue.assigned"] as const;
 
 export const LINEAR_ISSUE_MATCH_FIELDS = eventMatchFieldsSchema.parse({
   issueIdentifier: {
@@ -17,6 +17,13 @@ export const LINEAR_ISSUE_MATCH_FIELDS = eventMatchFieldsSchema.parse({
     case: "upper",
     description: "uppercase Linear team key for the issue, such as SRE",
     events: [...LINEAR_ISSUE_EVENTS],
+  },
+  assigneeId: {
+    kind: "string",
+    case: "lower",
+    description:
+      "Linear user ID (UUID) of the new assignee, not a name; look it up with a Linear user tool",
+    events: ["issue.assigned"],
   },
 });
 

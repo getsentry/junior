@@ -134,6 +134,57 @@ describe("Linear webhook events", () => {
     ).toEqual([]);
   });
 
+  it("publishes an assignment when an issue gets a new assignee", () => {
+    const assigned = (previous: Record<string, unknown>, createdAt?: string) =>
+      normalizeLinearEvents({
+        body: {
+          ...issueBody("update"),
+          ...(createdAt ? { createdAt } : undefined),
+          updatedFrom: previous,
+        },
+        linearEvent: "Issue",
+      });
+
+    const events = assigned({ assigneeId: null });
+    expect(events).toEqual([
+      expect.objectContaining({
+        data: {
+          assigneeId: "user-2",
+          issueIdentifier: "SRE-123",
+          teamKey: "SRE",
+          url: "https://linear.app/getsentry/issue/SRE-123/disk-xyz",
+        },
+        eventType: "issue.assigned",
+        identifier: "SRE-123",
+        trustedSummary: "Linear issue SRE-123 was assigned.",
+      }),
+      expect.objectContaining({
+        eventType: "issue.assigned",
+        identifier: "SRE",
+      }),
+    ]);
+    expect(assigned({ assigneeId: "user-3" })[0]?.eventKey).toBe(
+      events[0]?.eventKey,
+    );
+    expect(
+      assigned({ assigneeId: null }, "2026-08-15T15:00:00.000Z")[0]?.eventKey,
+    ).not.toBe(events[0]?.eventKey);
+  });
+
+  it("ignores updates that do not add an assignee", () => {
+    const body = { ...issueBody("update"), updatedFrom: { title: "Old" } };
+    const unassigned = {
+      ...body,
+      data: { ...body.data, assignee: null },
+      updatedFrom: { assigneeId: "user-2" },
+    };
+
+    expect(normalizeLinearEvents({ body, linearEvent: "Issue" })).toEqual([]);
+    expect(
+      normalizeLinearEvents({ body: unassigned, linearEvent: "Issue" }),
+    ).toEqual([]);
+  });
+
   it("normalizes a created issue for the issue and team", () => {
     expect(
       normalizeLinearEvents({
@@ -167,10 +218,18 @@ describe("Linear webhook events", () => {
         identifier: "SRE",
         trustedSummary: "Linear issue SRE-123 was created.",
       }),
+      expect.objectContaining({
+        eventType: "issue.assigned",
+        identifier: "SRE-123",
+      }),
+      expect.objectContaining({
+        eventType: "issue.assigned",
+        identifier: "SRE",
+      }),
     ]);
   });
 
-  it("publishes both events from a valid signed delivery", async () => {
+  it("publishes the events from a valid signed delivery", async () => {
     const fixture = routeFixture();
 
     const response = await fixture.route.handler(signedRequest(issueBody()));
@@ -178,6 +237,8 @@ describe("Linear webhook events", () => {
     expect(response.status).toBe(200);
     await expect(response.text()).resolves.toBe("Accepted");
     expect(fixture.events.map((event) => event.identifier)).toEqual([
+      "SRE-123",
+      "SRE",
       "SRE-123",
       "SRE",
     ]);
@@ -194,7 +255,10 @@ describe("Linear webhook events", () => {
     );
 
     expect(new Set(fixture.events.map((event) => event.eventKey))).toEqual(
-      new Set(["linear:2174add1-f7c8-44e3-bbf3-2d60b5ea8bc9:issue.created"]),
+      new Set([
+        "linear:2174add1-f7c8-44e3-bbf3-2d60b5ea8bc9:issue.created",
+        `linear:2174add1-f7c8-44e3-bbf3-2d60b5ea8bc9:issue.assigned:user-2:${Date.parse("2026-08-14T15:00:00.000Z")}`,
+      ]),
     );
   });
 
@@ -209,7 +273,7 @@ describe("Linear webhook events", () => {
     const response = await route?.handler(signedRequest(issueBody()));
 
     expect(response?.status).toBe(200);
-    expect(publish).toHaveBeenCalledTimes(2);
+    expect(publish).toHaveBeenCalledTimes(4);
     expect(linearPlugin().events?.isEnabled?.()).toBe(true);
   });
 
