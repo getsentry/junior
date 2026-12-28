@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.365.0
+
+### New Features ✨
+
+- (linear) Publish an event when an issue is assigned by @vgrozdanic with @sentry-junior in [#6169](https://github.com/getsentry/junior/pull/6169)
+
+### Bug Fixes 🐛
+
+- (artifacts) Link replies to the published artifact, not its dev server by @thomasjiangcy with @sentry-junior in [#6167](https://github.com/getsentry/junior/pull/6167)
+- (automations) Report a job that cannot run as blocked by @BYK with @sentry-junior in [#6147](https://github.com/getsentry/junior/pull/6147)
+- (codemode) Count a script as one tool call toward the Turn limit by @thomasjiangcy with @sentry-junior in [#6168](https://github.com/getsentry/junior/pull/6168)
+- (sandbox) Check unpushed work fast enough for large repositories by @BYK with @sentry-junior in [#6154](https://github.com/getsentry/junior/pull/6154)
+- (telemetry) Drop Hono middleware spans by @BYK with @sentry-junior in [#6151](https://github.com/getsentry/junior/pull/6151)
+
+### Internal Changes 🔧
+
+#### Evals
+
+- Stop eval sandboxes after two minutes by @BYK with @sentry-junior in [#6153](https://github.com/getsentry/junior/pull/6153)
+- Give the keep-local eval a GitHub remote by @BYK with @sentry-junior in [#6148](https://github.com/getsentry/junior/pull/6148)
+
+#### Junior
+
+- Remove redundant unit tests and the dead code they kept by @thomasjiangcy with @sentry-junior in [#6141](https://github.com/getsentry/junior/pull/6141)
+- Remove redundant component tests by @thomasjiangcy with @sentry-junior in [#6135](https://github.com/getsentry/junior/pull/6135)
+
+#### Other
+
+- (dashboard) Remove redundant component and E2E tests by @thomasjiangcy with @sentry-junior in [#6142](https://github.com/getsentry/junior/pull/6142)
+- (identities) Read a just-changed User without the load lock by @BYK with @sentry-junior in [#6150](https://github.com/getsentry/junior/pull/6150)
+- (skills) Discover skills once per process outside development by @BYK with @sentry-junior in [#6149](https://github.com/getsentry/junior/pull/6149)
+- (tools) Keep the closest-results note when the results are in context by @BYK with @sentry-junior in [#6145](https://github.com/getsentry/junior/pull/6145)
+
 ## 0.364.0
 
 ### New Features ✨
