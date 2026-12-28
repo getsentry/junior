@@ -15,6 +15,7 @@ func startSentry() {
   SentrySDK.start { options in
     options.dsn = dsn
     options.environment = build.channel ?? "development"
+    options.dataCollection = .off
     options.enableAutoSessionTracking = false
     options.metrickit.enabledDiagnosticReports = []
     options.enableUIViewControllerTracing = false

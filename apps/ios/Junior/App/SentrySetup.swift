@@ -14,6 +14,7 @@ func startSentry() {
   SentrySDK.start { options in
     options.dsn = dsn
     options.environment = build.channel ?? "development"
+    options.dataCollection = .off
     options.tracesSampleRate = 1
     // Screens trace as SwiftUI views (`sentryTrace`). View controller
     // transactions named every screen `Controller`.

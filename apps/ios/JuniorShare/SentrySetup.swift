@@ -14,6 +14,7 @@ func startSentry() {
   SentrySDK.start { options in
     options.dsn = dsn
     options.environment = build.channel ?? "development"
+    options.dataCollection = .off
     options.metrickit.enabledDiagnosticReports = []
     options.tracesSampleRate = 1
     // As in the app: `traceInSentry` times Junior calls, and the automatic
