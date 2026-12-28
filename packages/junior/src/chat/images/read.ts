@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import { createHash } from "node:crypto";
 import type { PluginRegistration, User } from "@sentry/junior-plugin-api";
 import { credentialContextForActor } from "@/chat/credentials/context";
@@ -28,7 +29,7 @@ type ImageSource = (
 const IMAGE_SYSTEM_ACTOR = { platform: "system", name: "image" } as const;
 
 function coreSources(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
 ): Record<string, ImageSource> {
   return {
     avatar: (_viewer, identityId) => readAvatarFetch(app.sql.db(), identityId),
@@ -37,7 +38,8 @@ function coreSources(
 }
 
 function pluginSource(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   plugin: PluginRegistration,
 ): ImageSource | undefined {
   const images = plugin.images;
@@ -62,7 +64,8 @@ function pluginSource(
 }
 
 function findSource(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   source: string,
 ): ImageSource | undefined {
   const core = coreSources(app);
@@ -98,7 +101,8 @@ async function scaleImage(
 }
 
 export async function readImage(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog">,
   viewer: User,
   image: ImageRef,
   width: ImageWidth,

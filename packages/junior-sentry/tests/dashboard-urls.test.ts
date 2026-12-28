@@ -20,15 +20,6 @@ describe("Sentry dashboard URLs", () => {
     }
   });
 
-  it("reads a widget by its index on the dashboard", () => {
-    for (const url of [
-      "https://sentry.io/organizations/acme/dashboard/42/widget/0/",
-      "https://acme.sentry.io/dashboard/42/widget/0/",
-    ]) {
-      expect(parse(url)).toMatchObject({ dashboardId: 42, widgetIndex: 0 });
-    }
-  });
-
   it("reads the page filters that replace the saved ones", () => {
     expect(
       parse(

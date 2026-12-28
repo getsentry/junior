@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readRepositoryInstructions } from "@/chat/repository-instructions";
+import { readRepositoryInstructions } from "@/chat/sandbox/repository-instructions";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import type {
   SandboxCommandInput,

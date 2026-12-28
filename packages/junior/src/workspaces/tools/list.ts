@@ -1,9 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
-import { listWorkspaces } from "../store";
+import { listWorkspaces } from "@/chat/sandbox/workspaces/store";
 import { workspaceSchema, workspaceView } from "../tool-support";
 
 export const listWorkspacesToolDefinition = zodToolDefinition({
@@ -23,7 +23,7 @@ export const listWorkspacesToolDefinition = zodToolDefinition({
 });
 
 export function createListWorkspacesTool(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   workspaces: NonNullable<ToolRuntimeContext["workspaces"]>,
 ) {
   return zodTool({

@@ -1,9 +1,7 @@
 import type { EngineContext } from "@/core/engine-context";
 import type { TurnInput } from "@/core/turn/inbox";
 import { type OpenTurn, type Turn, TURN_PRIORITY } from "@/core/turn/state";
-import type { TurnSource } from "@/db/schema/turn-inbox";
-
-export type MailboxDelivery = "interrupt" | "steer" | "defer";
+import type { MailboxDelivery, TurnSource } from "@/db/schema/turn-inbox";
 
 export type WaitingInput = {
   inputId: string;

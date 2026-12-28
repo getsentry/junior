@@ -2,7 +2,7 @@ import type { StateAdapter } from "chat";
 import {
   compactionReplacementSchema,
   type CompactionReplacement,
-} from "@/chat/services/compaction-event";
+} from "@/threads/compaction-event";
 import {
   and,
   asc,
@@ -52,9 +52,12 @@ import {
   unseenEvents,
   type NewEventRow,
 } from "@/thread-events/store";
-import { touchThreadDetail } from "./detail-version";
+import { touchThreadDetail } from "@/db/thread-detail-version";
 import { writeMessageLinks } from "./message-links";
-import { recordThreadParticipant, rootThreadArchivedAt } from "./participants";
+import {
+  recordThreadParticipant,
+  rootThreadArchivedAt,
+} from "@/db/thread-participants";
 
 type ThreadEventRow = typeof juniorThreadEvents.$inferSelect;
 type PersistedThreadEvent = {

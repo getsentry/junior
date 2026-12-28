@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 const IMAGE_ID_CONTEXT = "junior-image-id";
 
@@ -14,7 +14,7 @@ const imageIdPayloadSchema = z
 
 export type ImageRef = z.infer<typeof imageIdPayloadSchema>;
 
-function signature(app: Pick<AppContext, "config">, payload: string): string {
+function signature(app: Pick<BaseContext, "config">, payload: string): string {
   const secret = app.config.secrets.juniorSecret;
   if (!secret) throw new Error("Cannot sign image ids without JUNIOR_SECRET");
   return createHmac("sha256", secret)
@@ -23,7 +23,7 @@ function signature(app: Pick<AppContext, "config">, payload: string): string {
 }
 
 export function encodeImageId(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   image: ImageRef,
 ): string {
   const payload = Buffer.from(
@@ -34,7 +34,7 @@ export function encodeImageId(
 }
 
 export function decodeImageId(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   id: string,
 ): ImageRef | undefined {
   const [payload, actual, extra] = id.split(".");
@@ -55,7 +55,7 @@ export function decodeImageId(
 }
 
 export function imagePath(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   image: ImageRef,
   width: ImageWidth,
   version?: string,

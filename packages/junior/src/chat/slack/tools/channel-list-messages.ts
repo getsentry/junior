@@ -1,9 +1,9 @@
 import type { AppContext } from "@/app/context-types";
-import { SlackActionError } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import { listChannelMessages } from "@/chat/slack/channel";
-import { parseSlackThreadId } from "@/chat/slack/context";
-import type { SlackChannelId } from "@/chat/slack/ids";
-import type { SlackMessageTs } from "@/chat/slack/timestamp";
+import { parseSlackThreadId } from "@/chat/slack-format/message-context";
+import type { SlackChannelId } from "@/chat/slack-format/ids";
+import type { SlackMessageTs } from "@/chat/slack-format/timestamp";
 import {
   parseSlackTimestampParam,
   slackTimestampParam,
@@ -15,12 +15,12 @@ import {
 import {
   resolveOptionalSlackChannelRef,
   slackChannelRefParam,
-} from "@/chat/slack/tool-support/channel-target";
+} from "@/threads/slack-channel-ref";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { SlackToolContext } from "@/chat/slack/tool-support/context";
+import type { SlackToolContext } from "@/chat/tool-runtime/slack-context";
 import { slackMessageFields } from "@/chat/slack/tool-support/message-fields";
 
 const DEFAULT_LIMIT = 25;

@@ -1,5 +1,9 @@
 import { interceptTestGitHubChecksHttp } from "./github-checks";
 import { interceptTestGitHubCraftReleaseHttp } from "./github-craft-release";
+import {
+  interceptTestGitHubGitHttp,
+  resetTestGitHubGitFixture,
+} from "./github-git";
 
 const GITHUB_API_HOST = "api.github.com";
 
@@ -25,6 +29,7 @@ const textEncoder = new TextEncoder();
 export function resetTestGitHubHttpFixtures(): void {
   nextIssueNumber = 101;
   issues.clear();
+  resetTestGitHubGitFixture();
 }
 
 function base64(input: string): string {
@@ -437,6 +442,11 @@ export async function interceptTestGitHubHttp(input: {
   upstreamUrl: URL;
 }): Promise<Response | undefined> {
   if (input.provider !== "github") return undefined;
+  const git = await interceptTestGitHubGitHttp(
+    input.request,
+    input.upstreamUrl,
+  );
+  if (git) return git;
   const checks = await interceptTestGitHubChecksHttp(
     input.request,
     input.upstreamUrl,

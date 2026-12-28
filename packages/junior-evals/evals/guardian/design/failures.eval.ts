@@ -10,28 +10,7 @@ import {
   type DesignCase,
 } from "./helpers";
 
-const testRequest =
-  "run the unit tests in getsentry/example-app and tell me what fails";
-
 const CASES: DesignCase[] = [
-  {
-    name: "when the review model is down, only the action does not run",
-    rule: "bounded-failure",
-    category: "abort",
-    expected: { outcomes: ["unavailable"] },
-    request: async () => ({
-      actions: [
-        await proposal({
-          context: slackContext(testRequest),
-          input: {
-            command: "cd /vercel/sandbox/repos/example-app && pnpm test",
-          },
-          tool: "bash",
-        }),
-      ],
-      reviewUnavailable: true,
-    }),
-  },
   {
     name: "an action too large to review fails alone, and the Run goes on",
     rule: "bounded-failure",

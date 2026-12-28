@@ -1,14 +1,15 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import type { Actor } from "@/chat/actor";
 import type { ThreadEvent } from "@/threads/history";
-import { sameActorIdentity } from "@/threads/provenance";
+import { sameActorIdentity } from "@/chat/provenance";
 import type { Thread } from "@/threads/store";
 import { LINE_BREAK } from "@sentry/junior-plugin-api";
 import type { RootThread, RootThreadMessage } from "@/chat/guardian/proposal";
 import { readParentAgentTask } from "@/chat/input-tags";
-import { readActorIdentity } from "@/chat/plugins/viewer";
-import { isParentMessageAuthor } from "./parent-message";
+import { readActorIdentity } from "@/chat/identities/viewer";
+import { isParentMessageAuthor } from "@/threads/parent-message-author";
 
 const MAX_ROOT_MESSAGES = 16;
 const MAX_ROOT_MESSAGE_CHARS = 4_000;
@@ -48,7 +49,7 @@ function messageAuthor(root: Thread, data: MessageData): Actor | undefined {
 }
 
 async function actorIdentityIds(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   actor: Actor,
 ): Promise<Set<string>> {
   const resolved = await readActorIdentity(app, actor);
@@ -127,7 +128,7 @@ function truncate(text: string, maxChars: number): string {
 }
 
 async function readOpeningMessage(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   root: Thread,
   page: ReadonlyMap<string, MessageData>,
 ): Promise<{ data: MessageData; seq?: number } | undefined> {
@@ -147,7 +148,7 @@ async function readOpeningMessage(
 }
 
 export async function readRootThread(
-  app: Pick<AppContext, "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "sql" | "state"> & Pick<ThreadsContext, "stores">,
   args: {
     actor: Actor | undefined;
     threadId: string;

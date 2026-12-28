@@ -1,0 +1,108 @@
+import type { ObjectAnnotation } from "@sentry/junior-plugin-api";
+import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
+
+export const MAX_LABEL_CHARS = 256;
+export const MAX_FACT_CHARS = 160;
+
+export function personName(person: ActorIdentity): string | undefined {
+  return person.fullName ?? person.slackUserName ?? person.email;
+}
+
+export function personObjectCard(args: {
+  githubHandle?: string;
+  person: ActorIdentity & { email: string };
+  url: string;
+}): ObjectAnnotation {
+  const { person } = args;
+  const name = personName(person) ?? person.email;
+  return {
+    kind: "object",
+    objectType: "person",
+    key: person.email.toLowerCase().slice(0, 256),
+    label: name.slice(0, MAX_LABEL_CHARS),
+    title: name.slice(0, 512),
+    url: args.url,
+    facts: {
+      type: "person",
+      email: person.email.slice(0, MAX_FACT_CHARS),
+      ...(person.slackUserName
+        ? { slackHandle: person.slackUserName.slice(0, MAX_FACT_CHARS) }
+        : undefined),
+      ...(args.githubHandle ? { githubHandle: args.githubHandle } : undefined),
+      ...(person.avatarUrl ? { avatarUrl: person.avatarUrl } : undefined),
+    },
+  };
+}
+
+const MAX_SNIPPET_CHARS = 280;
+const MAX_TITLE_CHARS = 100;
+
+function truncate(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+export function messageObjectCard(args: {
+  author?: string;
+  channel: string;
+  key: string;
+  sentAt?: string;
+  text?: string;
+  url: string;
+}): ObjectAnnotation {
+  const snippet = args.text?.replace(/\s+/g, " ").trim();
+  const title = snippet
+    ? truncate(snippet, MAX_TITLE_CHARS)
+    : `Message in ${args.channel}`;
+  return {
+    kind: "object",
+    objectType: "message",
+    key: args.key.slice(0, 256),
+    label: args.channel.slice(0, MAX_LABEL_CHARS),
+    title,
+    url: args.url,
+    ...(snippet && snippet.length > title.length
+      ? { description: truncate(snippet, MAX_SNIPPET_CHARS) }
+      : undefined),
+    facts: {
+      type: "message",
+      channel: args.channel.slice(0, MAX_FACT_CHARS),
+      ...(args.author
+        ? { author: args.author.slice(0, MAX_FACT_CHARS) }
+        : undefined),
+      ...(args.sentAt ? { sentAt: args.sentAt } : undefined),
+    },
+  };
+}
+
+export function webPageObjectCard(args: {
+  author?: string | undefined;
+  description?: string | undefined;
+  media?: "video" | "image" | undefined;
+  siteName?: string;
+  thumbnailUrl?: string | undefined;
+  title: string;
+  url: string;
+}): ObjectAnnotation {
+  return {
+    kind: "object",
+    objectType: "web_page",
+    key: args.url.slice(0, 256),
+    label: truncate(args.title, MAX_LABEL_CHARS),
+    title: truncate(args.title, 512),
+    url: args.url,
+    ...(args.description
+      ? { description: truncate(args.description, MAX_SNIPPET_CHARS) }
+      : undefined),
+    facts: {
+      type: "web_page",
+      ...(args.siteName
+        ? { siteName: truncate(args.siteName, MAX_FACT_CHARS) }
+        : undefined),
+      ...(args.author
+        ? { author: truncate(args.author, MAX_FACT_CHARS) }
+        : undefined),
+      ...(args.media ? { media: args.media } : undefined),
+      ...(args.thumbnailUrl ? { thumbnailUrl: args.thumbnailUrl } : undefined),
+    },
+  };
+}

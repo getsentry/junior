@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import { createSlackSource } from "@sentry/junior-plugin-api";
 import { describe, expect, it } from "vitest";
 import type { AutomationToolContext } from "@/automations/tool-access";
@@ -5,7 +6,7 @@ import { createAutomationTool } from "@/automations/tools/create";
 import { storedAutomationDeliveryTarget } from "@/automations/tool-destination";
 import { runAutomationNowOperation } from "@/automations/operations/run-automation-now";
 import { createAgentOperationTool } from "@/chat/tools/operation";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { createUpdateAutomationTool } from "@/automations/tools/update";
 import { createSlackCanvasCreateTool } from "@/chat/slack/tools/canvas/create";
@@ -196,7 +197,7 @@ describe("Slack channel targets", () => {
         hasParent: false,
         personInput: false,
       }).tools,
-    } as ToolRuntimeContext);
+    } as ToolRuntimeContext<AppContext>);
 
     await expect(
       tool.guardian?.({ automation_id: "a1" }),

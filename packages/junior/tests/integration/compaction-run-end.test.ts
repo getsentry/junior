@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { calculateContextCompactionTriggerTokens } from "@/chat/services/context-budget";
+import { calculateContextCompactionTriggerTokens } from "@/chat/pi/context-budget";
 import {
   messageTexts,
   type AgentPrompt,

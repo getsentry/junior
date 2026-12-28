@@ -1,11 +1,7 @@
-import type { AppContext } from "@/app/context-types";
 import type { StateAdapter } from "chat";
-import type { Destination } from "@sentry/junior-plugin-api";
 import { toOptionalString } from "@/chat/coerce";
-import { createDurableLocationConfigurationService } from "@/chat/configuration/sql";
-import type { LocationConfigurationService } from "@/chat/configuration/types";
-import { buildThreadStatePatch } from "@/chat/state/thread";
-import type { ThreadState } from "@/chat/state/thread";
+import { buildThreadStatePatch } from "@/threads/thread-state";
+import type { ThreadState } from "@/threads/thread-state";
 import { JUNIOR_THREAD_STATE_TTL_MS } from "@/chat/state/ttl";
 import type { SandboxRef } from "@/chat/sandbox/ref";
 
@@ -16,10 +12,6 @@ interface ThreadStatePatch {
 
 function threadStateKey(threadId: string): string {
   return `thread-state:${threadId}`;
-}
-
-function channelStateKey(channelId: string): string {
-  return `channel-state:${channelId}`;
 }
 
 function buildThreadStatePayload(
@@ -106,32 +98,4 @@ export async function getPersistedThreadState(
       threadStateKey(threadId),
     )) ?? {}
   );
-}
-
-async function getLegacyChannelState(
-  app: { state: StateAdapter },
-  channelId: string,
-): Promise<Record<string, unknown>> {
-  const stateAdapter = app.state;
-  await stateAdapter.connect();
-  return (
-    (await stateAdapter.get<Record<string, unknown>>(
-      channelStateKey(channelId),
-    )) ?? {}
-  );
-}
-
-export function getLocationConfigurationService(
-  app: Pick<AppContext, "sql" | "state">,
-  destination: Destination,
-): LocationConfigurationService {
-  if (destination.platform !== "slack") {
-    throw new Error("Location configuration requires a Slack Location");
-  }
-  return createDurableLocationConfigurationService({
-    destination,
-    db: app.sql.db(),
-    loadLegacy: async () =>
-      await getLegacyChannelState(app, destination.channelId),
-  });
 }

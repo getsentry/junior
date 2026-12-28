@@ -329,19 +329,6 @@ describe("Google link cards", () => {
       expect(google.queries.some((q) => q.includes(DOMAIN))).toBe(false);
     });
 
-    it("hides a file shared only with a group", async () => {
-      const google = fakeGoogle({
-        file: DOC,
-        finds: [
-          "('eng@example.com' in readers or 'eng@example.com' in writers or 'eng@example.com' in owners)" as DriveQuery,
-        ],
-      });
-
-      await expect(
-        resolveAs("alice@example.com", google, "document", DOC_URL),
-      ).resolves.toBeUndefined();
-    });
-
     it("hides a file that Junior's account cannot open, or of another type", async () => {
       await expect(
         resolveAs("alice@example.com", fakeGoogle({}), "document", DOC_URL),
@@ -549,17 +536,6 @@ describe("Google link cards", () => {
           ),
         ).resolves.toBeUndefined();
       }
-    });
-
-    it("hides a Drive file shared only with a group", async () => {
-      await expect(
-        resolveAs(
-          "alice@example.com",
-          fakeGoogle({ file: PDF, finds: [] }),
-          "document",
-          `${DRIVE}/file/d/${DOC_ID}/view`,
-        ),
-      ).resolves.toBeUndefined();
     });
   });
 

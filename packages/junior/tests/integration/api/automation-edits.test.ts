@@ -1,4 +1,4 @@
-import { automationTaskText } from "@/automations/task";
+import { automationTaskText } from "@/db/automation-task";
 import { githubPlugin } from "@sentry/junior-github";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createJuniorApi } from "@/api";

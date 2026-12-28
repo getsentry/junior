@@ -1,7 +1,10 @@
 import type { User } from "@sentry/junior-plugin-api";
 import { eq, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
-import { inboxItemsNeedingUserVersionQuery } from "@/inbox/waiting";
+import {
+  inboxItemsNeedingUserVersionQuery,
+  threadWaitingItemsVersion,
+} from "@/inbox-items/waiting";
 import { juniorUsers } from "@/db/schema";
 import { threadVersionsQuery } from "@/threads/detail-etag";
 import { threadFeedVersionQuery } from "@/threads/list";
@@ -39,7 +42,7 @@ export async function readVersions(
         options.threadIds,
         viewer.id,
       ),
-      threads: sql<string>`(${threadFeedVersionQuery(db, viewer.id)})`,
+      threads: sql<string>`(${threadFeedVersionQuery(db, viewer.id, threadWaitingItemsVersion)})`,
       inboxItems: sql<string>`(${inboxItemsNeedingUserVersionQuery(db, viewer.id)})`,
       spend: sql<string>`(${personalSpendVersionQuery(db, viewer.email, Date.now())})`,
     })

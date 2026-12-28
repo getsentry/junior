@@ -1,17 +1,18 @@
-import type { AppContext } from "@/app/context-types";
-import { applyPluginFormatMarkdown } from "@/chat/plugins/hooks/prompt";
-import { wrapBareSlackUserIds } from "@/chat/slack/mrkdwn";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import { applyPluginFormatMarkdown } from "@/chat/plugins/format-markdown";
+import { wrapBareSlackUserIds } from "@/chat/slack-format/mrkdwn";
 import type { ThreadReportEvent } from "./schema/thread";
 
 function format(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   text: string,
 ): string {
   return applyPluginFormatMarkdown(app, text, { platform: "web" });
 }
 
 export function formatThreadEventText(
-  app: Pick<AppContext, "config" | "plugins">,
+  app: Pick<BaseContext, "config"> & Pick<PluginsContext, "plugins">,
   event: ThreadReportEvent,
 ): ThreadReportEvent {
   const { data } = event;

@@ -11,13 +11,13 @@ import {
   type TaskOutcome,
 } from "@sentry/junior-plugin-api";
 import { authorAttrs } from "@/chat/input-tags";
-import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
+import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/blocked-report";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 import {
   isVerifiedPerson,
   type EventAuthorText,
-} from "@/chat/events/author-text";
+} from "@/chat/identities/author-text";
 
 function replyContractLines(outcomes: TaskOutcome[] | undefined): string[] {
   if (!outcomes) {

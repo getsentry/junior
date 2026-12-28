@@ -5,7 +5,8 @@ import SwiftUI
 import UIKit
 
 /// Settings (`SettingsPage.tsx` General), over the window: the theme,
-/// dictation, done Threads, and the Junior this app is signed in to.
+/// dictation, notifications, done Threads, and the Junior this app is signed
+/// in to.
 public struct SettingsScreen: View {
   @Environment(AppModel.self) private var app
   private let close: () -> Void
@@ -50,7 +51,7 @@ public struct SettingsScreen: View {
           ThemeRow(theme: $app.theme)
             .padding(.horizontal, 8)
             .panelCard(radius: 10)
-          card(
+          SettingsCard(
             "Dictation",
             description: app.sendsAfterCountdown
               ? "After you stop speaking, Junior automatically sends the prompt."
@@ -90,7 +91,8 @@ public struct SettingsScreen: View {
               .fixedSize(horizontal: false, vertical: true)
             }
           }
-          card(
+          NotificationSettingsCard()
+          SettingsCard(
             "Live Activities",
             description:
               "Show a thread's work on the Lock Screen while it runs. Turn it on for one thread in Thread details, or for an automation on its page."
@@ -126,7 +128,7 @@ public struct SettingsScreen: View {
             }
           }
           .task { liveActivitySettings = try? await app.liveActivitySettings() }
-          card(
+          SettingsCard(
             "Done threads",
             description: "Archive your completed threads now. Archive applies to everyone in them."
           ) {
@@ -137,7 +139,7 @@ public struct SettingsScreen: View {
               Text(archiveResult).type(.xs).foregroundStyle(Tokens.textMuted)
             }
           }
-          card(
+          SettingsCard(
             "Connection",
             description: app.server.isDemo
               ? "The demo shows sample data on this device. Sign out to connect to your \(app.agentName)."
@@ -155,7 +157,7 @@ public struct SettingsScreen: View {
               .buttonStyle(.dashboard(.outline))
               .accessibilityIdentifier("sign-out")
           }
-          card("Logs", description: "Copy this launch's logs for a bug report. Message text is left out.") {
+          SettingsCard("Logs", description: "Copy this launch's logs for a bug report. Message text is left out.") {
             Button("Copy logs", action: copyLogs)
               .buttonStyle(.dashboard(.outline))
             if let logsResult {
@@ -163,7 +165,7 @@ public struct SettingsScreen: View {
             }
           }
           #if DEBUG
-            card("Debug", description: "Change launch arguments while the app runs.") {
+            SettingsCard("Debug", description: "Change launch arguments while the app runs.") {
               Button("Debug menu") { debugMenu = true }
                 .buttonStyle(.dashboard(.outline))
             }
@@ -228,24 +230,5 @@ public struct SettingsScreen: View {
     } catch {
       liveActivityError = "Could not save. Try again."
     }
-  }
-
-  /// A raised card: `text-lg font-bold` title, `text-sm` description.
-  private func card<Content: View>(
-    _ title: String, description: String? = nil, @ViewBuilder content: () -> Content
-  ) -> some View {
-    VStack(alignment: .leading, spacing: 16) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text(title).type(.lg, .bold).foregroundStyle(Tokens.text).accessibilityAddTraits(.isHeader)
-        if let description {
-          Text(description).type(.sm).foregroundStyle(Tokens.textMuted)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-      }
-      content()
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(20)
-    .panelCard(radius: 10)
   }
 }

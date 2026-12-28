@@ -11,21 +11,24 @@ import {
   gitHubPullRequestCreateWatch,
   gitHubPullRequestSubscription,
 } from "../../../junior-github/src/events/pull-request";
-import type { AutomationTask } from "@/automations/task";
-import type { EventAutomation } from "@/automations/events/types";
+import type { AutomationTask } from "@/db/automation-task";
+import type { EventAutomation } from "@/db/event-automation";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
-import { createPluginEmbedder } from "@/chat/plugins/model";
-import { resolveViewerUserFromSql } from "@/chat/plugins/viewer";
+import { createPluginEmbedder } from "@/chat/plugin-hooks/model";
+import { resolveViewerUserFromSql } from "@/chat/identities/viewer";
 import {
   insertInboxItem as insertStoredInboxItem,
   type InboxItemContent,
-} from "@/inbox/store";
+} from "@/inbox-items/store";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import {
   SCHEDULED_AUTOMATION_SYSTEM_ACTOR,
   type ScheduledAutomation,
-} from "@/automations/schedules/types";
-import { createWorkspace, deleteWorkspace } from "@/workspaces/store";
+} from "@/db/scheduled-automation";
+import {
+  createWorkspace,
+  deleteWorkspace,
+} from "@/chat/sandbox/workspaces/store";
 import { juniorAutomationRuns } from "@/db/schema";
 import { juniorArtifacts } from "@/db/schema/artifacts";
 import { fixtureId } from "./ids";
@@ -417,7 +420,6 @@ export async function insertCredential(
   args: {
     accessToken: string;
     author?: SlackAuthor;
-    expired?: boolean;
     provider: string;
     refreshToken: string;
     scope: string;
@@ -427,7 +429,7 @@ export async function insertCredential(
   const store = createUserTokenStore(app);
   await store.set(userId, args.provider, {
     accessToken: args.accessToken,
-    expiresAt: args.expired ? Date.now() - 1 : Date.now() + 60 * 60 * 1000,
+    expiresAt: Date.now() + 60 * 60 * 1000,
     refreshToken: args.refreshToken,
     scope: args.scope,
   });

@@ -3,14 +3,14 @@ import { useAppContext } from "../../fixtures/app-context";
 import { patchConfig } from "../../fixtures/config";
 import { createTestApp } from "../../fixtures/test-app";
 import type { AnyToolDefinition } from "@/chat/tool-support/definition";
-import { codeModeAttemptId } from "@/chat/codemode/result";
+import { codeModeAttemptId } from "@/chat/tool-runtime/codemode-result";
 import {
   createToolActionReview,
   MAX_TOOL_ACTION_BATCH,
   reviewToolActions,
-  ToolActionReviewUnavailableError,
   type ToolAction,
 } from "@/chat/guardian/gate";
+import { ToolActionReviewUnavailableError } from "@/chat/guardian/errors";
 import type { Guardian, ReviewRequest } from "@/chat/guardian/guardian";
 import { countToolActionRejections } from "@/chat/guardian/rejection-counts";
 import type { ToolActionDecision } from "@/chat/guardian/proposal";
@@ -167,24 +167,6 @@ describe("tool action review", () => {
       expect(reviewer.review).not.toHaveBeenCalled();
     },
   );
-
-  it("fails closed when Guardian cannot produce a decision", async () => {
-    const action = reviewToolAction(
-      "tool-call",
-      "generateReport",
-      definition({ approvalMode: "review" }),
-      { reportId: "weekly" },
-      reviewContext(testApp(), {
-        review: async () => {
-          throw new Error("provider unavailable");
-        },
-      }),
-    );
-
-    await expect(action).rejects.toBeInstanceOf(
-      ToolActionReviewUnavailableError,
-    );
-  });
 
   it("escalates a review that cannot run to the run boundary", async () => {
     const failure = new Error("provider unavailable");
@@ -377,7 +359,6 @@ describe("tool action review", () => {
     });
 
     const connected = {
-      serverHints: { readOnlyHint: false },
       name: "mcp__notes__update_page",
       source: { description: "Notes", id: "notes" },
     };

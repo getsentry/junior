@@ -1,14 +1,14 @@
-import type { AppContext } from "@/app/context-types";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { BaseContext } from "@/base-context";
 import type { JuniorDatabase } from "@/db/db";
+import type { NotificationPause } from "@/inbox-items/deliveries";
 import { isWithinNotificationSchedule } from "./schedule";
 import { isPausedBySlack } from "./slack";
 import { readNotificationSchedule } from "./store";
 import { resolveNotificationTimezone } from "./timezone";
 
-export type NotificationPause = "outside_hours" | "slack_paused";
-
 export async function readNotificationPause(
-  app: Pick<AppContext, "config" | "slackUsers" | "state">,
+  app: Pick<BaseContext, "config" | "state"> & SlackWorkspaceContext,
   db: JuniorDatabase,
   userId: string,
   nowMs: number,

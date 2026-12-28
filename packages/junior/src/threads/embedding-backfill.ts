@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import type { PluginEmbedder } from "@sentry/junior-plugin-api";
 import { withSpan } from "@/chat/logging";
 import { backfillThreadEmbeddings } from "./embedding";
@@ -8,7 +8,7 @@ const BACKFILL_CLAIM_TTL_MS = 60_000;
 const BACKFILL_DONE_TTL_MS = 60 * 60 * 1_000;
 
 export async function runThreadEmbeddingBackfill(
-  app: Pick<AppContext, "sql" | "state">,
+  app: Pick<BaseContext, "sql" | "state">,
   embedder: PluginEmbedder,
 ): Promise<void> {
   const key = `junior:conversation_embeddings:backfill:${embedder.provider}:${embedder.model}`;

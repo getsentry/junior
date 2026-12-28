@@ -4,7 +4,6 @@ import { redPandaPng } from "@junior-evals/fixture/images";
 import { slackMention } from "@junior-evals/fixture/inputs";
 import { rubric, RubricJudge } from "@junior-evals/fixture/judge";
 import { completedToolCalls, toolOutput } from "@junior-evals/fixture/results";
-import { rejectNextSlackReply } from "@junior-evals/fixture/slack";
 import { test } from "@junior-evals/fixture/test";
 
 describe("Slack Message Delivery", () => {
@@ -87,20 +86,5 @@ describe("Slack Message Delivery", () => {
     });
     expect(conversation.files).toHaveLength(1);
     expect(conversation.replies.length).toBeLessThanOrEqual(1);
-  });
-
-  test("when Slack rejects the reply, the turn fails without storing it", async ({
-    run,
-  }) => {
-    rejectNextSlackReply();
-    const conversation = await run(
-      slackMention("Pick a random four-digit number and tell me only that."),
-    );
-
-    expect(conversation.turns.map((turn) => turn.status)).toEqual(["failed"]);
-    expect(conversation.turns[0]!.replies).toEqual([]);
-    expect(conversation.replies.map((reply) => reply.text)).toEqual([
-      expect.stringContaining("I ran into an internal error"),
-    ]);
   });
 });

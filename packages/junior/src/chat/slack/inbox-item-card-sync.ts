@@ -9,9 +9,9 @@ import {
   getInboxItem,
   readLatestInboxItem,
   type InboxItem,
-} from "@/inbox/store";
-import { readSubjectLinks, subjectKey } from "@/inbox/subject-links";
-import { resolveThreadRouting } from "@/chat/services/turn-session-routing";
+} from "@/inbox-items/store";
+import { readSubjectLinks, subjectKey } from "@/chat/plugins/subject-links";
+import { resolveThreadRouting } from "@/turn-steps/turn-routing";
 import { runWithSlackInstallation } from "@/chat/slack/adapter-context";
 import {
   deleteSlackMessage,
@@ -19,14 +19,12 @@ import {
   postSlackMessage,
   updateSlackMessage,
 } from "@/chat/slack/outbound";
-// oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 import { resolveSlackReplyTarget } from "@/chat/slack/reply";
 import {
   buildHiddenSlackInboxItemCard,
   buildSlackInboxItemCard,
-  // oxlint-disable-next-line import/no-cycle -- An existing cycle. The module structure plan removes it.
 } from "@/chat/slack/inbox-item-card";
-import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
 import { juniorInboxItemSlackCards } from "@/db/schema";
 

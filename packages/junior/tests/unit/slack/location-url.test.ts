@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSlackLocationUrl } from "@/chat/slack/location-url";
+import { buildSlackLocationUrl } from "@/chat/slack-format/location-url";
 
 describe("buildSlackLocationUrl", () => {
   it("builds a direct archive thread url from domain and thread coordinates", () => {

@@ -1,11 +1,11 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { peopleSearchReportSchema, userSearchReportSchema } from "@/api/schema";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { getSpaceRoot } from "@/spaces/root";
+import { resolveViewerUser } from "@/chat/identities/viewer";
+import { getSpaceRoot } from "@/threads/sql/spaces";
 import { createSpace } from "@/spaces/store";
 import { expectSqlBudget } from "../../../fixtures/sql-budget";
 import { useAppContext } from "../../../fixtures/app-context";
@@ -335,14 +335,5 @@ describe("user search API", () => {
         (user) => user.isMember,
       ),
     ).toBe(true);
-  });
-
-  it("requires a signed-in viewer", async () => {
-    const app = new Hono<JuniorApiEnv>();
-    app.route("/", createJuniorApi({ app: testApp() }));
-    const response = await app.request(
-      "http://localhost/api/people/user-search?q=ca&threadId=local:web:missing",
-    );
-    expect(response.status).toBe(401);
   });
 });

@@ -8,6 +8,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import type { MigrationConfig } from "drizzle-orm/migrator";
 import type { JuniorDatabase, JuniorSqlExecutor } from "./db";
 import { forwardInfoMessages } from "./info-messages";
+import { turnOffStatementTimeout } from "./statement-timeout";
 import { applyMigrations, waitForMigrationLock } from "./migrate";
 import { logException } from "@/chat/logging";
 
@@ -163,15 +164,18 @@ class PostgresExecutor implements JuniorSqlExecutor {
 export function createPostgresJuniorSqlExecutor(args: {
   applicationName?: string;
   connectionString: string;
+  migrationSession?: boolean;
   onInfo?: ((message: string) => void) | undefined;
   statementTimeoutMs?: number | false;
 }): JuniorSqlExecutor {
-  const pool = new Pool({
+  const config: pg.PoolConfig & { verify?: typeof turnOffStatementTimeout } = {
     application_name: args.applicationName,
     connectionString: args.connectionString,
     max: 3,
     statement_timeout: args.statementTimeoutMs,
-  });
+    verify: args.migrationSession ? turnOffStatementTimeout : undefined,
+  };
+  const pool = new Pool(config);
   pool.on("error", (error) => {
     logException(error, "db.pool.client.failed", {
       "app.db.driver": "postgres",

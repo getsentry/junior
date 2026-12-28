@@ -1,7 +1,9 @@
-import type { AppContext } from "@/app/context-types";
-import { hasAssigneeRoles } from "./access";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { ThreadsContext } from "@/threads/context";
+import { hasAssigneeRoles } from "@/inbox-items/access";
 import { and, eq, or, sql } from "drizzle-orm";
-import { publishAgentUpdate } from "@/threads/watch-events";
+import { publishAgentUpdate } from "@/chat/child-agents/publish-agent-update";
 import { mapBounded } from "@/fan-out";
 import {
   PluginInboxItemOwnerError,
@@ -11,10 +13,10 @@ import {
   type PluginReviewNotice,
 } from "@sentry/junior-plugin-api";
 import { readThreadAccessFromSql } from "@/threads/access";
-import { readIdentityByIdFromSql } from "@/chat/plugins/viewer";
+import { readIdentityByIdFromSql } from "@/chat/identities/viewer";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorInboxItems } from "@/db/schema";
-import type { ShowInboxItem } from "./changes";
+import type { ShowInboxItem } from "@/inbox-items/deliveries";
 import {
   getOpenInboxItemBySubject,
   insertInboxItem,
@@ -23,19 +25,15 @@ import {
   updateInboxItemContent,
   type InboxItem,
   type InboxItemContent,
-} from "./store";
-import { closeInboxItem } from "./close";
-import { leaveInboxItem, resetInboxItemPushes } from "./deliveries";
-import { InboxItemOwnerMismatchError } from "./owner";
-import {
-  pluginSubjectKind,
-  subjectKindActions,
-  subjectKindLabel,
-  type InboxItemSubject,
-} from "./subjects";
+} from "@/inbox-items/store";
+import { closeInboxItem } from "@/inbox-items/close";
+import { leaveInboxItem, resetInboxItemPushes } from "@/inbox-items/deliveries";
+import { InboxItemOwnerMismatchError } from "@/inbox-items/owner";
+import { pluginSubjectKind, type InboxItemSubject } from "@/db/subject";
+import { subjectKindActions, subjectKindLabel } from "@/inbox-items/subjects";
 
 async function assigneeUsers(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   db: JuniorDatabase,
   identityIds: readonly string[],
   threadId: string,
@@ -72,7 +70,7 @@ function sameContent(item: InboxItem, content: InboxItemContent): boolean {
 const NOBODY_LEFT_REASON = "Nobody on the item has an ask now.";
 
 export function legacyChoiceAction(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   item: InboxItem,
 ): string | undefined {
   const label = item.answer?.values["choice"]?.[0];
@@ -175,10 +173,9 @@ export async function closePluginInboxItem(
 }
 
 export function createPluginInboxItems(
-  app: Pick<
-    AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins">,
   args: {
     threadId: string;
     plugin: string;

@@ -3,8 +3,8 @@ import {
   pluginEgressAuthSignal,
   type PluginEgressAuthRequired,
 } from "@/chat/egress/plugin";
-import { AuthRequiredSignal } from "@/chat/services/auth-pause";
-import { pluginAuthRequiredSignal } from "@/chat/services/plugin-auth-orchestration";
+import { AuthRequiredSignal } from "@/chat/credentials/auth-pause";
+import { pluginAuthRequiredSignal } from "@/turn-steps/plugin-auth";
 import type { ToolDefinition } from "@/core/tool";
 
 export function throwAuthRequired(signal: PluginEgressAuthRequired): never {

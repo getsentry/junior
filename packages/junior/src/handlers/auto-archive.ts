@@ -4,7 +4,10 @@ import { logException } from "@/chat/logging";
 import { verifySchedulerRequest } from "@/handlers/scheduler-auth";
 
 export async function GET(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "pluginServices" | "config" | "plugins" | "sql" | "state"
+  >,
   request: Request,
 ): Promise<Response> {
   if (!verifySchedulerRequest(app, request)) {

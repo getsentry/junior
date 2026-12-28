@@ -4,6 +4,7 @@ import {
   type PluginRegistration,
 } from "@sentry/junior-plugin-api";
 import { defineJuniorPlugins } from "@/app";
+import { isCoreRegistrationName } from "@/chat/plugins/core-registration-names";
 import {
   coreCliRegistrations,
   coreRegistrations,
@@ -35,6 +36,20 @@ describe("core registrations", () => {
     ).rejects.toThrow(
       'Plugin name "notifications" is reserved for a core feature',
     );
+  });
+
+  it("reserves the name of every core registration", () => {
+    const names = createTestAppContext({
+      env: {
+        JUNIOR_APNS_KEY_ID: "KEY1234567",
+        JUNIOR_APNS_PRIVATE_KEY: "test-private-key",
+        JUNIOR_APNS_TEAM_ID: "TEAM123456",
+      },
+    }).coreRegistrations.map((registration) => registration.manifest.name);
+    expect(names).toEqual(
+      expect.arrayContaining(["live-activities", "notifications"]),
+    );
+    expect(names.filter((name) => !isCoreRegistrationName(name))).toEqual([]);
   });
 
   it("gives the CLI every core registration that adds commands", () => {

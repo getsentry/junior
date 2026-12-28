@@ -1,12 +1,12 @@
 import * as z from "zod";
-import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
-import { pageInputFields } from "@/api/schema/page";
+import { decodePageCursor, encodePageCursor } from "@/operations/page-cursor";
+import { pageInputFields } from "@/operations/schema/page";
 import { readAutomationExecutions } from "@/automations/execution-stats";
 import {
   resolveViewerTaskCandidate,
   ViewerTaskNotFoundError,
 } from "@/automations/read";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import {
   automationRunCursorSchema,
   automationRunHistorySchema,

@@ -1,8 +1,8 @@
-import { defineOperation, writeAnnotations } from "@/api/operation";
-import { readSentMessageFollowUp } from "@/api/mcp/thread";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
+import { readSentMessageFollowUp } from "@/threads/operations/mcp-thread";
 import { createThreadMessageBodySchema } from "../schema/create";
 import { threadPendingMessageDeliverySchema } from "../schema/pending-messages";
-import { appendThreadMessageForViewer } from "../create";
+import { appendThreadMessageForViewer } from "@/threads/actions/create";
 import { readThreadLastEventSeq } from "../event-page";
 import {
   threadIdInput,

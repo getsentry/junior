@@ -90,8 +90,10 @@ function useAutoOpenArtifactPreview(props: {
           ? resolveMessageCards(event.data.cards, detail.annotations ?? [])
           : [],
       )
-      .filter(isArtifactPreviewCard)
+      .filter(
+        (item) => isArtifactPreviewCard(item) || isPublishedArtifactCard(item),
+      )
       .at(-1);
-    if (card) open(card, true);
+    if (card) open(card, isArtifactPreviewCard(card));
   }, [threadId, detail, open]);
 }

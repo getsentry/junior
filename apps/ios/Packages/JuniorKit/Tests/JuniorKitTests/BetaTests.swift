@@ -50,10 +50,9 @@ import Testing
 
       - (ios) Old by @a in [#4000](https://x/4000)
       """
-    let releases = ChangelogParser.parse(from: changelog(markdown, upcoming: [rename, fix]))
-    let update = ChangelogParser.whatsNew(in: releases, since: "0.313.0", upTo: "0.314.0")
+    let beta = changelog(markdown, upcoming: [rename, fix])
     #expect(
-      testerNotes(releases: update, since: "0.313.0", commit: nil) == """
+      updateNotes(beta, from: "0.313.0", to: "0.314.0", commit: nil) == """
         Upcoming
 
         New Features
@@ -67,8 +66,12 @@ import Testing
         Bug Fixes
         - Keep the title (#4062)
         """)
-    let empty = testerNotes(releases: [], since: "0.313.0", commit: "abc1234")
-    #expect(empty == "No iOS changes since 0.313.0.\n\nCommit abc1234")
+    let releaseBuild = updateNotes(markdown, from: "0.313.0", to: "0.314.0", commit: "abc1234")
+    #expect(releaseBuild == "0.314.0\n\nBug Fixes\n- Keep the title (#4062)\n\nCommit abc1234")
+    let firstBuild = updateNotes(beta, from: "", to: "0.314.0", commit: nil)
+    #expect(firstBuild.hasPrefix("Upcoming\n") && !firstBuild.contains("0.314.0"))
+    let rebuild = updateNotes(markdown, from: "0.314.0", to: "0.314.0", commit: "abc1234")
+    #expect(rebuild == "No iOS changes since 0.314.0.\n\nCommit abc1234")
   }
 
   @Test func notesStayUnderTheTestFlightLimit() {

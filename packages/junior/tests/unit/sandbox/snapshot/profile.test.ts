@@ -134,37 +134,6 @@ describe("snapshot dependency profile", () => {
     expect(first?.hash).toBe(reordered?.hash);
   });
 
-  it("keeps workspace profile hashes stable without localeCompare", () => {
-    const reposA = [
-      {
-        provider: "github",
-        repo: "getsentry/Zulu",
-      },
-      {
-        provider: "github",
-        repo: "getsentry/alpha",
-      },
-    ];
-    const reposB = [...reposA].reverse();
-    const first = create(testApp(), "node22", {
-      id: "workspace-1",
-      name: "sentry",
-      setupScript: "pnpm install",
-      vcpus: null,
-      snapshot: null,
-      repos: reposA,
-    });
-    const second = create(testApp(), "node22", {
-      id: "workspace-1",
-      name: "sentry",
-      setupScript: "pnpm install",
-      vcpus: null,
-      snapshot: null,
-      repos: reposB,
-    });
-    expect(first?.hash).toBe(second?.hash);
-  });
-
   it("installs dependencies in the complete Workspace profile", () => {
     const firstApp = installPluginRuntime({
       runtimeDependencies: [

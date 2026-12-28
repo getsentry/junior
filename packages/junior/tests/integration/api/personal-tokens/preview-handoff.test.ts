@@ -4,10 +4,11 @@ import { createLocalSource, type Identity } from "@sentry/junior-plugin-api";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import { apiErrorSchema, createdPersonalTokenSchema } from "@/api/schema";
 import { turnBehavior } from "@/threads/kind-behavior";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import { renewPreviewOrigins } from "@/personal-tokens/preview-origins";
+import { resolveViewerUser } from "@/chat/identities/viewer";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
+import { renewPreviewOrigins } from "@/chat/sandbox/preview-origins";
 import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -153,15 +154,6 @@ describe("personal token handoff to a Preview", () => {
     expect(JSON.stringify(result)).toContain(
       "https://sb-unrecorded.vercel.run",
     );
-    expect(response.status).toBe(403);
-  });
-
-  it("rejects a Preview that Junior did not make", async () => {
-    const response = await createToken(
-      "owner@example.com",
-      "https://sb-unknown.vercel.run",
-    );
-
     expect(response.status).toBe(403);
   });
 

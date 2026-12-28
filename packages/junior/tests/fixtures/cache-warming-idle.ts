@@ -1,3 +1,4 @@
+import { staticToolDefinitions } from "@/app/tool-support/registry";
 import { type AppContext } from "@/app/context";
 import { vi } from "vitest";
 import type { AssistantMessage, Context } from "@earendil-works/pi-ai/compat";
@@ -10,7 +11,7 @@ import { spawnChildAgent } from "@/chat/child-agents/create";
 import { IDLE_HORIZON_MS, WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import { turnBehavior } from "@/threads/kind-behavior";
 import { resolveGatewayModel } from "@/chat/pi/gateway-models";
-import { coreTurnInbox } from "@/turn-steps/ingress";
+import { coreTurnInbox } from "@/turn-inputs/ingress";
 import type { PromptMode } from "@/chat/system-prompt-rules";
 
 export const MINUTE = 60_000;
@@ -45,7 +46,10 @@ export const finalReply: AssistantMessage = {
   timestamp: 1,
 };
 
-export const definitionsKey = { platform: "local" } as const;
+export const definitionsKey = {
+  platform: "local" as const,
+  list: staticToolDefinitions,
+};
 
 export function turnOf(userActor: boolean, mode: PromptMode = "conversation") {
   const kind =

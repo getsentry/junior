@@ -6,9 +6,9 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { extractFileStream } from "./extract-file-stream";
-import { matchesSandboxEgressDomain } from "@/chat/sandbox/egress/policy";
-import type { SandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
-import type { SandboxProvider } from "@/chat/sandbox/provider";
+import { matchesSandboxEgressDomain } from "@/chat/egress/policy";
+import type { SandboxEgressRequest } from "@/chat/egress/proxy";
+import type { SandboxProvider } from "@/chat/sandbox/provider-types";
 import {
   SANDBOX_SCRATCH_ROOT,
   SANDBOX_WORKSPACE_ROOT,
@@ -16,9 +16,9 @@ import {
 import type {
   SandboxCommandInput,
   SandboxCommandResult,
-  SandboxNetworkPolicy,
   SandboxSession,
 } from "@/chat/sandbox/workspace";
+import type { SandboxNetworkPolicy } from "@/chat/egress/network-policy";
 
 class MissingLocalSandboxError extends Error {}
 

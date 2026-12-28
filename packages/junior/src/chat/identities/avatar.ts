@@ -3,7 +3,7 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorIdentities } from "@/db/schema";
-import { GOOGLE_IDENTITY_PROVIDER } from "./identity";
+import { GOOGLE_IDENTITY_PROVIDER } from "@/records/identity";
 
 const AVATAR_HOSTS: Record<string, readonly string[]> = {
   slack: ["avatars.slack-edge.com"],

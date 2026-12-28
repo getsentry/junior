@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ScheduledAutomation } from "@/automations/schedules/types";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import { getNextRunAtMs } from "@/automations/schedules/cadence";
 import { compileScheduleIntent } from "@/automations/schedules/schedule-intent";
 

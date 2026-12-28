@@ -2,7 +2,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { McpGateway } from "@sentry/junior-mcp-gateway";
 import type { AppContext } from "@/app/context-types";
-import { discoverSkills, type SkillMetadata } from "@/chat/skills";
+import { discoverSkills } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 
 const NO_SUCH_FILE = new Set(["EISDIR", "ENOENT", "ENOTDIR"]);
 

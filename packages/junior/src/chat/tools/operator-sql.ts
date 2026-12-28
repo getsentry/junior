@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
@@ -68,7 +68,7 @@ export const runOperatorSqlToolDefinition = zodToolDefinition({
   }),
 });
 
-export function createRunOperatorSqlTool(app: Pick<AppContext, "sql">) {
+export function createRunOperatorSqlTool(app: Pick<BaseContext, "sql">) {
   return zodTool({
     ...runOperatorSqlToolDefinition,
     async execute(input) {

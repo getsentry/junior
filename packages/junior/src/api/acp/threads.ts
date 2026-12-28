@@ -1,7 +1,7 @@
 import { isTurnReplyMessage } from "@/threads/turn-replies";
 import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import type { AppContext } from "@/app/context-types";
-import type { JuniorDatabase, JuniorSqlExecutor } from "@/db/db";
+import type { JuniorSqlExecutor } from "@/db/db";
 import type { StateAdapter } from "chat";
 import type { User } from "@sentry/junior-plugin-api";
 import { readThreadAccessFromSql } from "@/threads/access";
@@ -9,15 +9,23 @@ import { webActorFromUser } from "@/chat/actor";
 import {
   threadTurnIdForMessage,
   appendAndEnqueueWebMessage,
-} from "@/threads/web-input";
-import { stopThread } from "@/threads/stop";
-import { clearSlackPendingReactions } from "@/chat/ingress/slack-inbound-message";
+} from "@/threads/actions/web-input";
+import { stopThread } from "@/threads/actions/stop";
 import type { ThreadEventStore } from "@/threads/history";
 import { projectThreadMessages } from "@/threads/message-projection";
+import { findViewerWebAuthorizations } from "@/threads/actions/pending-messages";
 import type { ThreadStore } from "@/threads/store";
+import type { WebAuthorizationCard } from "@/threads/web-authorization";
 import type { EngineContext } from "@/core/engine-context";
+import { mapBounded } from "@/fan-out";
+import { runBestEffort } from "@/chat/logging";
+import type { WaitUntilFn } from "@/wait-until";
 import { ACP_REFRESH_IDLE_MS } from "./connection";
 import { promptTurn } from "./prompt-turn";
+import { listAcpSessions, type AcpSessionPage } from "./session-list";
+import { setThreadTitle } from "@/threads/sql/title";
+import { readThreadTitle } from "@/chat/notifications/thread-title";
+import { placeQuestions, readQuestionMessages } from "./questions";
 
 const EVENT_PAGE_SIZE = 50;
 
@@ -44,6 +52,7 @@ type TurnTerminal =
 type TurnPage = {
   cursor: number;
   messages: ThreadMessage[];
+  signInLinks?: WebAuthorizationCard[];
   terminal?: TurnTerminal;
 };
 
@@ -60,13 +69,28 @@ export type AcpThreads = {
     text: string;
     user: User;
   }): Promise<PromptResult>;
+  list(args: {
+    cursor?: string | undefined;
+    user: User;
+  }): Promise<AcpSessionPage>;
   readMessages(threadId: string): Promise<ThreadMessage[]>;
+  readTitle(threadId: string): Promise<string | undefined>;
+  rename(args: {
+    threadId: string;
+    title: string;
+    user: User;
+  }): Promise<string | undefined>;
   readTurn(args: {
     afterCursor: number;
     threadId: string;
     messageId: string;
     turnId: string;
+    user?: User | undefined;
   }): Promise<TurnPage>;
+  signInLinks(args: {
+    threadId: string;
+    user: User;
+  }): Promise<WebAuthorizationCard[]>;
 };
 
 interface ThreadOptions {
@@ -75,29 +99,11 @@ interface ThreadOptions {
   eventStore: ThreadEventStore;
   sql: Pick<JuniorSqlExecutor, "db">;
   state: StateAdapter;
-}
-
-async function hasThreadAccess(
-  db: JuniorDatabase,
-  threadId: string,
-  user: User,
-): Promise<boolean> {
-  const access = (await readThreadAccessFromSql(db, [threadId], user)).get(
-    threadId,
-  );
-  return Boolean(access?.isParticipant);
+  waitUntil: WaitUntilFn;
 }
 
 function unpromptedSessionKey(threadId: string): string {
   return `junior:acp:v1:session:${threadId}:owner`;
-}
-
-async function ownsUnpromptedSession(
-  state: StateAdapter,
-  threadId: string,
-  user: User,
-): Promise<boolean> {
-  return (await state.get(unpromptedSessionKey(threadId))) === user.id;
 }
 
 async function latestEventCursor(
@@ -118,37 +124,33 @@ export function createAcpThreads(
     | "gatewayProviderCopies"
     | "plugins"
     | "queue"
-    | "slackAdapter"
-    | "slackUsers"
+    | "coreRegistrations"
     | "sql"
     | "state"
     | "stores"
   >,
   options: ThreadOptions,
 ): AcpThreads {
-  async function canUseSession(threadId: string, user: User) {
-    return (
-      (await hasThreadAccess(options.sql.db(), threadId, user)) ||
-      (await ownsUnpromptedSession(options.state, threadId, user))
-    );
+  async function sessionAccess(
+    threadId: string,
+    user: User,
+  ): Promise<"none" | "participant" | "unprompted"> {
+    const thread = (
+      await readThreadAccessFromSql(options.sql.db(), [threadId], user)
+    ).get(threadId);
+    if (thread) return thread.isParticipant ? "participant" : "none";
+    const ownerId = await options.state.get(unpromptedSessionKey(threadId));
+    return ownerId === user.id ? "unprompted" : "none";
   }
 
   return {
     async cancel({ threadId, user }) {
-      if (!(await hasThreadAccess(options.sql.db(), threadId, user))) {
-        return (await ownsUnpromptedSession(options.state, threadId, user))
-          ? "cancelled"
-          : "not_found";
-      }
-      const stopped = await stopThread(app, {
-        threadId,
-        threadStore: options.threadStore,
-        state: options.state,
-      });
-      if (stopped.status === "requested") {
-        await clearSlackPendingReactions(app, {
-          getSlackAdapter: () => app.slackAdapter(),
-          messages: stopped.pendingMessages,
+      const access = await sessionAccess(threadId, user);
+      if (access === "none") return "not_found";
+      if (access === "participant") {
+        await stopThread(app, {
+          threadId,
+          threadStore: options.threadStore,
           state: options.state,
         });
       }
@@ -164,11 +166,11 @@ export function createAcpThreads(
     },
 
     async hasAccess({ threadId, user }) {
-      return await canUseSession(threadId, user);
+      return (await sessionAccess(threadId, user)) !== "none";
     },
 
     async prompt({ threadId, idempotencyKey, text, user }) {
-      if (!(await canUseSession(threadId, user))) {
+      if ((await sessionAccess(threadId, user)) === "none") {
         return { status: "not_found" };
       }
       const currentCursor = await latestEventCursor(
@@ -191,6 +193,21 @@ export function createAcpThreads(
         },
       );
       if (result.status === "active") return { status: "active" };
+      options.waitUntil(() =>
+        runBestEffort(
+          async () => {
+            await mapBounded(app.coreRegistrations, async ({ coreHooks }) => {
+              await coreHooks?.personReplied?.({
+                person: user,
+                text,
+                threadId,
+              });
+            });
+          },
+          "acp.person_replied.failed",
+          { "gen_ai.conversation.id": threadId },
+        ),
+      );
 
       return {
         afterCursor: result.status === "duplicate" ? 0 : currentCursor,
@@ -200,20 +217,40 @@ export function createAcpThreads(
       };
     },
 
-    async readMessages(threadId) {
-      const history = await options.eventStore.loadMessageHistory(threadId);
-      return projectThreadMessages(history)
-        .filter(
-          (
-            message,
-          ): message is typeof message & {
-            role: "assistant" | "user";
-          } => message.role !== "system",
-        )
-        .map(({ id, role, text }) => ({ id, role, text }));
+    async list({ cursor, user }) {
+      return await listAcpSessions(options.sql.db(), {
+        cursor,
+        userId: user.id,
+      });
     },
 
-    async readTurn({ afterCursor, threadId, messageId }) {
+    async readTitle(threadId) {
+      return await readThreadTitle(options.sql.db(), threadId);
+    },
+
+    async rename({ threadId, title, user }) {
+      if ((await sessionAccess(threadId, user)) !== "participant") {
+        return undefined;
+      }
+      return await setThreadTitle(app.sql, threadId, title);
+    },
+
+    async readMessages(threadId) {
+      const [history, questions] = await Promise.all([
+        options.eventStore.loadMessageHistory(threadId),
+        readQuestionMessages(options.sql.db(), threadId),
+      ]);
+      const messages = projectThreadMessages(history).filter(
+        (
+          message,
+        ): message is typeof message & {
+          role: "assistant" | "user";
+        } => message.role !== "system",
+      );
+      return placeQuestions(messages, questions);
+    },
+
+    async readTurn({ afterCursor, threadId, messageId, user }) {
       const turn = await promptTurn(options.coreTurns, {
         threadId,
         messageId,
@@ -235,13 +272,13 @@ export function createAcpThreads(
         types: ["message", "turn_completed", "turn_failed"],
       });
       const cursor = page.events.at(-1)?.seq ?? afterCursor;
-      const messages = page.events.flatMap((event) => {
+      const messages = page.events.flatMap((event): ThreadMessage[] => {
         const data = event.data;
         return data.type === "message" && isTurnReplyMessage(event, turnId)
           ? [
               {
                 id: data.messageId,
-                role: "assistant" as const,
+                role: "assistant",
                 text: data.text,
               },
             ]
@@ -267,9 +304,25 @@ export function createAcpThreads(
           };
         }
       }
+      if (terminalEvent && terminal && terminalEvent.seq > afterCursor) {
+        messages.push(
+          ...(await readQuestionMessages(options.sql.db(), threadId, turnId)),
+        );
+      }
       const turnPage: TurnPage = { cursor, messages };
       if (terminal) turnPage.terminal = terminal;
+      if (turn.waiting && user) {
+        turnPage.signInLinks = await findViewerWebAuthorizations(
+          app,
+          threadId,
+          user,
+        );
+      }
       return turnPage;
+    },
+
+    async signInLinks({ threadId, user }) {
+      return await findViewerWebAuthorizations(app, threadId, user);
     },
   };
 }

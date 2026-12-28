@@ -2,11 +2,11 @@ import * as z from "zod";
 import type { ZodTypeAny } from "zod";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type {
-  ActionDescription,
   AnyToolDefinition,
   JsonSchemaObject,
   ToolExecuteOptions,
 } from "@/chat/tool-support/definition";
+import type { ActionDescription } from "@/chat/tool-support/action-description";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 
 type ZodToolDefinitionBase<TInputSchema extends ZodTypeAny> = Pick<

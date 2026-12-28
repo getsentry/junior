@@ -1,9 +1,9 @@
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
 import type { AnnotatedObject } from "@sentry/junior-plugin-api";
-import type { AppContext } from "@/app/context-types";
-import {
-  ANNOTATION_SUBJECT_KINDS,
-  CORE_ANNOTATION_PLUGIN,
-} from "@/chat/plugins/annotations";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
+import { ANNOTATION_SUBJECT_KINDS } from "@/threads/annotations";
+import { CORE_ANNOTATION_PLUGIN } from "@/chat/object-cards/annotation-subject";
 import { saveObjectAnnotations } from "@/threads/annotation-results";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import type { SandboxWorkspace } from "@/chat/sandbox/workspace";
@@ -22,7 +22,9 @@ export const ARTIFACTS_TOOL_SOURCE = {
 } as const;
 
 export interface ArtifactToolArgs {
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">;
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">;
   threadId: string;
   domain: string;
   repository: string;
@@ -32,7 +34,7 @@ export interface ArtifactToolArgs {
 }
 
 export function artifactToolConfig(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
 ): { domain: string; repository: string } | undefined {
   const { domain, repository } = app.config.artifacts;
   return app.config.deployment.baseUrl && domain && repository
@@ -62,6 +64,10 @@ export function artifactBranch(slug: string): string {
 
 export function artifactDirectory(slug: string): string {
   return `artifacts/${slug}`;
+}
+
+export function artifactPreviewCardKey(slug: string): string {
+  return `artifact-preview:${slug}`;
 }
 
 export function repositoryKey(url: string): string | undefined {
@@ -112,7 +118,7 @@ export async function annotateArtifact(
     [
       {
         action: artifact.action,
-        key: `${preview ? "artifact-preview" : "artifact"}:${slug}`,
+        key: preview ? artifactPreviewCardKey(slug) : `artifact:${slug}`,
         kind: "object",
         objectType: "web_page",
         subject: {

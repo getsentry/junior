@@ -1,10 +1,10 @@
 import type { AppContext } from "@/app/context-types";
-import type { SandboxEgressHttpInterceptor } from "@/chat/sandbox/egress/proxy";
+import type { SandboxEgressHttpInterceptor } from "@/chat/egress/proxy";
 import {
   isVercelSandboxEgressRequest,
   proxyVercelSandboxEgressRequest,
-} from "@/chat/sandbox/egress/vercel";
-import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
+} from "@/chat/egress/vercel";
+import type { SandboxEgressTracePropagationConfig } from "@/chat/egress/tracing";
 import type { JWTPayload } from "jose";
 
 export interface SandboxEgressProxyOptions {

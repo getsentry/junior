@@ -1,4 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { ownedObjectAnnotationSchema } from "@sentry/junior-plugin-api";
 import * as z from "zod";
 import {
@@ -9,23 +14,23 @@ import {
 } from "@/chat/child-agents/errors";
 import {
   agentNameSchema,
-  CHILD_AGENT_KINDS,
   PARENT_AGENT_TARGET,
 } from "@/chat/child-agents/types";
-import { AGENT_TYPES, formatAgentTypes } from "@/chat/child-agents/agent-types";
+import { CHILD_AGENT_KINDS } from "@/threads/sql/child-agents";
+import { AGENT_TYPES, formatAgentTypes } from "@/threads/agent-types";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { completeText, type ThreadModelCost } from "@/chat/core-model";
-import { CORE_ANNOTATION_PLUGIN } from "@/chat/plugins/annotations";
+import { CORE_ANNOTATION_PLUGIN } from "@/chat/object-cards/annotation-subject";
 import { TURN_REASONING_LEVELS } from "@/chat/reasoning-level";
 import {
   fallbackShortTitle,
   resolveTaskTitle,
   SHORT_TITLE_MAX_LENGTH,
-} from "@/chat/services/short-title";
+} from "@/threads/short-title";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { saveObjectAnnotations } from "@/threads/annotation-results";
 import { postsStartCard } from "@/threads/kind-behavior";
 
@@ -121,10 +126,12 @@ export const startAgentToolDefinition = zodToolDefinition({
 });
 
 export function createStartAgentTool(
-  app: Pick<
-    AppContext,
-    "config" | "gatewayProviderCopies" | "plugins" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "plugins"> &
+    ObjectCardsContext &
+    GatewayProvidersContext &
+    CoreHooksContext,
   threadId: string,
   spawnAgent: NonNullable<ToolRuntimeContext["spawnAgent"]>,
   titleModel: { cost: ThreadModelCost; modelId: string },

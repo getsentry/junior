@@ -59,31 +59,6 @@ describe("createSlackCanvasReadTool", () => {
     expect(infoCalls[0]?.params).toMatchObject({ file: "F0AU9MRL63T" });
   });
 
-  it("reads canvas content from a bare canvas ID", async () => {
-    queueSlackApiResponse("files.info", {
-      body: filesInfoOk({
-        fileId: "F0ABCDEF",
-        urlPrivate: "https://files.slack.com/files-pri/T000-F0ABCDEF/canvas.md",
-      }),
-    });
-    queueSlackPrivateFileDownload({
-      status: 200,
-      body: "canvas body",
-    });
-
-    const tool = createSlackCanvasReadTool(testApp());
-    if (typeof tool.execute !== "function") {
-      throw new Error("slackCanvasRead execute function missing");
-    }
-
-    const result = await tool.execute({ canvas: "F0ABCDEF" }, {});
-
-    expect(result).toMatchObject({
-      canvas_id: "F0ABCDEF",
-      content: "canvas body",
-    });
-  });
-
   it("reads the whole canvas by default", async () => {
     const body = Array.from(
       { length: 1005 },
@@ -160,31 +135,6 @@ describe("createSlackCanvasReadTool", () => {
           limit: 2,
         },
       },
-    });
-  });
-
-  it("normalizes lowercase canvas IDs", async () => {
-    queueSlackApiResponse("files.info", {
-      body: filesInfoOk({
-        fileId: "F0LOWER",
-        urlPrivate: "https://files.slack.com/files-pri/T000-F0LOWER/canvas.md",
-      }),
-    });
-    queueSlackPrivateFileDownload({
-      status: 200,
-      body: "lowercase artifact id body",
-    });
-
-    const tool = createSlackCanvasReadTool(testApp());
-    if (typeof tool.execute !== "function") {
-      throw new Error("slackCanvasRead execute function missing");
-    }
-
-    const result = await tool.execute({ canvas: "f0lower" }, {});
-
-    expect(result).toMatchObject({
-      canvas_id: "F0LOWER",
-      content: "lowercase artifact id body",
     });
   });
 

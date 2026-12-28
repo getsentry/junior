@@ -1,4 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SkillsContext } from "@/chat/skills-context";
+import type { BaseContext } from "@/base-context";
 import { getFirstRunAtMs } from "@/automations/schedules/cadence";
 import {
   AutomationEditError,
@@ -10,7 +15,7 @@ import type { AutomationCreate } from "./create-schema";
 import type { AutomationEditFields } from "./edit-schema";
 import type { TaskOutcome, User } from "@sentry/junior-plugin-api";
 import type { AutomationEdit, AutomationUpdate } from "@/automations/schema";
-import { dismissOpenInboxItems } from "@/inbox/store";
+import { dismissOpenInboxItems } from "@/inbox-items/store";
 import { resolveTaskOutcomes } from "@/chat/task-outcomes";
 import {
   deleteEventAutomation,
@@ -20,8 +25,8 @@ import {
 } from "@/automations/events/store";
 import { editEventAutomation } from "@/automations/events/edit";
 import { requireEventAutomationTrigger } from "@/automations/events/tool-support";
-import { slackChannelMessageTrigger } from "@/chat/slack/channel-message-events";
-import type { EventAutomation } from "@/automations/events/types";
+import { slackChannelMessageTrigger } from "@/chat/events/slack-channel-messages";
+import type { EventAutomation } from "@/db/event-automation";
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import {
   deleteScheduledAutomation,
@@ -32,9 +37,9 @@ import {
   weekdaySchema,
   type ScheduleIntent,
 } from "@/automations/schedules/schedule-intent";
-import type { ScheduledAutomation } from "@/automations/schedules/types";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import { createAutomation, requireAutomationCreator } from "./create";
-import type { Viewer } from "@/api/viewer";
+import type { Viewer } from "@/operations/viewer";
 import { automationRevision, requireAutomationRevision } from "./revision";
 import {
   resolveViewerTaskCandidate,
@@ -58,7 +63,7 @@ type OwnedAutomation =
   | { kind: "event"; task: StoredEventAutomation };
 
 async function requireEditableAutomation(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   user: Viewer,
   id: string,
 ): Promise<TaskCandidate> {
@@ -124,20 +129,12 @@ function editView(
 }
 
 export async function createViewerAutomation(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "gatewayProviderCopies"
-    | "paths"
-    | "plugins"
-    | "skillDiscovery"
-    | "slackBotTeamIds"
-    | "slackUsers"
-    | "sql"
-    | "state"
-    | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "paths" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "catalog" | "plugins"> &
+    GatewayProvidersContext &
+    SkillsContext &
+    SlackWorkspaceContext,
   user: User,
   input: AutomationCreate,
 ): Promise<AutomationEdit> {
@@ -184,7 +181,7 @@ export async function createViewerAutomation(
 }
 
 export async function readViewerAutomationEdit(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   user: User,
   id: string,
 ): Promise<AutomationEdit> {
@@ -193,10 +190,10 @@ export async function readViewerAutomationEdit(
 }
 
 export async function updateViewerAutomation(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "paths" | "plugins" | "skillDiscovery" | "sql"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "paths"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SkillsContext &
+    SlackWorkspaceContext,
   user: User,
   id: string,
   input: AutomationUpdate,
@@ -216,10 +213,10 @@ export async function updateViewerAutomation(
 }
 
 async function saveViewerEdit(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "paths" | "plugins" | "skillDiscovery" | "sql"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "paths"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SkillsContext &
+    SlackWorkspaceContext,
   user: Viewer,
   current: TaskCandidate,
   input: AutomationUpdate,
@@ -290,7 +287,7 @@ function scheduleIntent(
 }
 
 async function restorableOutcomes(
-  app: Pick<AppContext, "config">,
+  app: SlackWorkspaceContext,
   current: TaskCandidate,
   outcomes: TaskOutcome[],
 ): Promise<NonNullable<AutomationEditFields["outcomes"]>> {
@@ -325,10 +322,10 @@ async function restorableOutcomes(
 }
 
 export async function activateViewerAutomationVersion(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "paths" | "plugins" | "skillDiscovery" | "sql"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "paths"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SkillsContext &
+    SlackWorkspaceContext,
   user: Viewer,
   id: string,
   input: { version: number; revision: string },
@@ -387,7 +384,8 @@ export async function activateViewerAutomationVersion(
 }
 
 export async function changeViewerAutomationLifecycle(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   user: User,
   id: string,
   input: { action: "pause" | "resume"; revision: string },
@@ -401,7 +399,8 @@ export async function changeViewerAutomationLifecycle(
 }
 
 export async function changeAutomationLifecycle(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   current: TaskCandidate,
   input: { action: "pause" | "resume"; revision: string },
 ): Promise<TaskCandidate> {
@@ -465,7 +464,7 @@ export async function changeAutomationLifecycle(
 }
 
 export async function runAutomationNow(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   current: TaskCandidate,
 ): Promise<TaskCandidate> {
   if (current.kind !== "scheduled") {
@@ -495,7 +494,7 @@ export async function runAutomationNow(
 }
 
 export async function runViewerAutomationNow(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   user: Viewer,
   id: string,
 ): Promise<AutomationEdit> {
@@ -507,7 +506,8 @@ export async function runViewerAutomationNow(
 }
 
 export async function takeViewerAutomationAlertStep(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins">,
   user: User,
   id: string,
   step: "pause" | "run",
@@ -524,7 +524,7 @@ export async function takeViewerAutomationAlertStep(
 }
 
 export async function deleteViewerTask(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   user: Viewer,
   id: string,
 ): Promise<void> {
@@ -538,7 +538,7 @@ export async function deleteViewerTask(
 }
 
 async function deleteAutomation(
-  app: Pick<AppContext, "config" | "plugins" | "sql">,
+  app: Pick<BaseContext, "config" | "sql"> & Pick<PluginsContext, "plugins">,
   current: TaskCandidate,
 ): Promise<TaskCandidate | undefined> {
   return await app.sql.db().transaction(async (tx) => {

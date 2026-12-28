@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "@/app/context-types";
 import { upsertIdentity } from "@/chat/identities/sql";
-import type { AutomationTask } from "@/automations/task";
+import type { AutomationTask } from "@/db/automation-task";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,

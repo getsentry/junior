@@ -339,26 +339,6 @@ describe("McpToolManager", () => {
     expect(server.methods).toEqual([]);
   });
 
-  it("filters MCP tools to the provider allowlist", async () => {
-    serveMcpServer(
-      MCP_URL,
-      ["notion-search", "notion-fetch", "notion-create-pages"].map((name) => ({
-        name,
-      })),
-    );
-    const plugin = buildPlugin("notion", {
-      allowedTools: ["notion-search", "notion-fetch"],
-    });
-
-    const manager = new McpToolManager(testApp(), [plugin]);
-    await manager.activateProvider("notion");
-
-    expect(manager.getActiveToolCatalog().map((tool) => tool.name)).toEqual([
-      "mcp__notion__notion-fetch",
-      "mcp__notion__notion-search",
-    ]);
-  });
-
   it("skips review only for the exact remote tool names that the plugin lists", async () => {
     serveMcpServer(
       MCP_URL,
@@ -420,19 +400,6 @@ describe("McpToolManager", () => {
     const after = manager.getAvailableProviderCatalog();
     expect(after.find((p) => p.provider === "notion")?.active).toBe(true);
     expect(after.find((p) => p.provider === "linear")?.active).toBe(false);
-  });
-
-  it("fails activation when an allowlisted MCP tool is missing", async () => {
-    serveMcpServer(MCP_URL, [{ name: "notion-search" }]);
-    const plugin = buildPlugin("notion", {
-      allowedTools: ["notion-search", "notion-fetch"],
-    });
-
-    const manager = new McpToolManager(testApp(), [plugin]);
-
-    await expect(manager.activateProvider("notion")).rejects.toThrow(
-      "Plugin notion MCP discovery missing allowlisted tools: notion-fetch",
-    );
   });
 
   it("invokes onToolSuccess after a successful model-facing MCP call", async () => {

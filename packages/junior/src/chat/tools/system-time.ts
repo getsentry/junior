@@ -1,8 +1,6 @@
 import * as z from "zod";
-import {
-  getZonedDateTimeParts,
-  isValidTimeZone,
-} from "@/automations/schedules/cadence";
+import { getZonedDateTimeParts } from "@/time-zone";
+import { isValidTimeZone } from "@/time-zone";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

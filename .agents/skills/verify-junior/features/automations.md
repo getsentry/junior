@@ -9,11 +9,11 @@ A user saves an instruction, and Junior runs it later: on a Schedule, on a match
 - `channel-message` A user asks Junior to act on new posts in a channel. Junior replies in the thread of each new top-level message.
 - `manage` A user asks to list, reschedule, pause, resume, or delete. Junior changes the existing Automation and creates no new one.
 - `move` A user asks, in another Slack conversation, to move an Automation there. Its later runs post there.
-- `run-now` A user asks to run a Scheduled automation now. A run starts within a minute, and its next scheduled time does not change.
+- `run-now` A user asks to run a Scheduled automation now, or selects `Run now` on its page. A run starts within a minute, and its next scheduled time does not change.
 - `no-action` The condition of the instruction is not met. The run completes and posts nothing.
 - `blocked` A run cannot work. Junior blocks the Automation, tells only its creator in a DM, and the Inbox lists it under "Blocked automations".
 - `needs-slack` A user asks for an Automation in a dashboard Thread. Junior creates none and says to ask in a Slack channel or DM.
-- `dashboard` A user opens an Automation. The page shows its runs and versions, and the user can edit, pause, resume, or delete it, or make an earlier version active.
+- `dashboard` A user opens an Automation. The page shows its runs and versions, and the user can run, edit, pause, resume, or delete it, or make an earlier version active.
 
 ## How to get to it (user POV)
 

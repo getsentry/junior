@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { listConnections } from "../accounts";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { connectionListSchema } from "../schema/connection";
 
 export const listConnectionsOperation = defineOperation({

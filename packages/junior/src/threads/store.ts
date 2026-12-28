@@ -1,30 +1,15 @@
 import type { Destination, Source } from "@sentry/junior-plugin-api";
-import type { Location } from "@/threads/location";
-import type { ThreadPrivacy } from "@/chat/thread-privacy";
-import type { StoredSlackActor } from "@/chat/actor";
-import type { SessionSource } from "@/chat/source";
+import type { Location } from "@/records/location";
+import type {
+  ChildThreadKind,
+  ThreadKind,
+  ThreadPrivacy,
+  ThreadSource,
+  TopLevelThreadKind,
+} from "@/records/thread-values";
+import type { StoredSlackActor } from "@/records/slack-actor";
+import type { SessionSource } from "@/records/session-source";
 import type { AgentTurnUsage } from "@/usage";
-
-export type ThreadSource =
-  | "api"
-  | "internal"
-  | "local"
-  | "plugin"
-  | "event"
-  | "scheduler"
-  | "slack"
-  | "web";
-
-export type ThreadKind =
-  | "thread"
-  | "automation"
-  | "lead"
-  | "task"
-  | "quick_question";
-
-export type TopLevelThreadKind = Exclude<ThreadKind, "task">;
-
-export type ChildThreadKind = Extract<ThreadKind, "thread" | "task">;
 
 export interface ThreadRunMetrics {
   durationMs: number;

@@ -1,11 +1,22 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "composite": true,
     "noEmit": false,
-    "declaration": true,
     "emitDeclarationOnly": true,
     "rootDir": "..",
     "outDir": ".tsbuild/declarations",
     "tsBuildInfoFile": ".tsbuild/typecheck.tsbuildinfo"
-  }
+  },
+  "include": [
+    "package.json",
+    "src/virtual-modules.d.ts",
+    "*.ts",
+    "scripts/**/*.ts",
+    "tests/**/*.ts",
+    "tests/**/*.tsx",
+    "../junior-linear/src/**/*.ts",
+    "../junior-testing/src/**/*.ts"
+  ],
+  "references": [{ "path": "./tsconfig.src.json" }]
 }

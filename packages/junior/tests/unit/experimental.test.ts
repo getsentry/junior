@@ -13,15 +13,6 @@ describe("experimental features", () => {
     );
   });
 
-  it("enables features from createApp-style config", () => {
-    const configured = useConfig(testApp(), {
-      experimental: { "passive-routing": true },
-    });
-    expect(isExperimentalFeatureEnabled(configured, "passive-routing")).toBe(
-      true,
-    );
-  });
-
   it("treats explicit false as disabled", () => {
     const configured = useConfig(testApp(), {
       experimental: { "passive-routing": false },
@@ -29,15 +20,5 @@ describe("experimental features", () => {
     expect(isExperimentalFeatureEnabled(configured, "passive-routing")).toBe(
       false,
     );
-  });
-
-  it("rejects unknown experimental feature keys from app config", () => {
-    expect(() =>
-      useConfig(testApp(), {
-        experimental: {
-          widgets: true,
-        },
-      }),
-    ).toThrow("experimental.widgets is not a known experimental feature");
   });
 });

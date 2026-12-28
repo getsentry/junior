@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
 import type { ZodTypeAny } from "zod";
 import type * as z from "zod";
 import {
@@ -6,7 +7,8 @@ import {
   resolveThreadPrivacy,
   runWithThreadPrivacy,
 } from "@/chat/thread-privacy";
-import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/threads/structured-events";
+import type { ThreadPrivacy } from "@/records/thread-values";
+import { JUNIOR_NATIVE_EVENT_NAMESPACE } from "@/core/history/host-event-types";
 import { runBestEffort } from "@/chat/logging";
 import * as gateway from "@/chat/pi/client";
 import { tracedModelStreamFor } from "@/chat/pi/model-streams";
@@ -46,7 +48,36 @@ type ModelCallAttribution =
 type Attributed<TParams> = Omit<TParams, "gatewayApiKey" | "promptName"> &
   ModelCallAttribution;
 
-type ModelApp = Pick<AppContext, "config" | "stores">;
+interface ModelCostEvent {
+  createdAtMs: number;
+  data: {
+    type: "structured_event";
+    namespace: typeof JUNIOR_NATIVE_EVENT_NAMESPACE;
+    name: string;
+    version: 1;
+    turnId?: string;
+    content: { costUsd: number };
+  };
+}
+
+interface ModelCallContext {
+  stores: {
+    events: {
+      append(
+        threadId: string,
+        events: ModelCostEvent[],
+        options: { activity: "preserve" },
+      ): Promise<unknown>;
+    };
+    threads: {
+      get(args: {
+        threadId: string;
+      }): Promise<{ visibility?: ThreadPrivacy | undefined } | undefined>;
+    };
+  };
+}
+
+type ModelApp = Pick<BaseContext, "config"> & ModelCallContext;
 
 function gatewayParams<TParams extends ModelCallAttribution>(
   params: TParams,
@@ -56,7 +87,7 @@ function gatewayParams<TParams extends ModelCallAttribution>(
 }
 
 async function recordCost(
-  app: Pick<AppContext, "stores">,
+  app: ModelCallContext,
   attribution: ModelCallAttribution,
   costUsd: number | undefined,
 ): Promise<void> {
@@ -88,7 +119,7 @@ async function recordCost(
 }
 
 async function withCallPrivacy<T>(
-  app: Pick<AppContext, "stores">,
+  app: ModelCallContext,
   attribution: ModelCallAttribution,
   call: () => Promise<T>,
 ): Promise<T> {
@@ -105,10 +136,9 @@ async function withCallPrivacy<T>(
 }
 
 export async function completeText(
-  app: Pick<
-    AppContext,
-    "config" | "state" | "stores" | "gatewayProviderCopies"
-  >,
+  app: Pick<BaseContext, "config" | "state"> &
+    ModelCallContext &
+    GatewayProvidersContext,
   params: Attributed<
     Omit<Parameters<typeof gateway.completeText>[0], "stream">
   >,

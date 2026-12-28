@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
 import { normalizeEmojiName } from "@/chat/emoji";
 import type {
@@ -26,7 +26,7 @@ const addReactionResultSchema = juniorToolOutputSchema.extend({
 
 /** @runBuilt addReaction */
 export function createAddReactionTool(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   target: ReactionTarget | undefined,
   renderer?: ReactionRenderer,
 ) {

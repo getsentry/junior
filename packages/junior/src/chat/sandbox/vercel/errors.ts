@@ -2,7 +2,7 @@ import {
   findInErrorChain,
   getSandboxErrorDetails,
 } from "@/chat/sandbox/errors";
-import type { SandboxErrorChecks } from "@/chat/sandbox/provider";
+import type { SandboxErrorChecks } from "@/chat/sandbox/provider-types";
 import * as z from "zod";
 
 const invalidTokenErrorSchema = z.object({

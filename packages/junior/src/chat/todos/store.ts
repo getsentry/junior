@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
+import type { BaseContext } from "@/base-context";
 import { and, asc, eq, inArray, is, isNotNull, ne, sql } from "drizzle-orm";
 import { alias, PgAsyncDatabase } from "drizzle-orm/pg-core";
 import type { JuniorDatabase, JuniorSqlDatabase } from "@/db/db";
@@ -9,22 +11,18 @@ import {
   juniorTodoVersionSeq,
   juniorUsers,
 } from "@/db/schema";
-import { touchThreadDetail } from "@/threads/sql/detail-version";
+import { touchThreadDetail } from "@/db/thread-detail-version";
 import { mapBounded } from "@/fan-out";
-import { syncInboxItemPush } from "@/chat/notifications/inbox-item-push";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { syncTodoInboxItems } from "./inbox-items";
 import { renderTodosSnapshot } from "./prompt";
 import { todoRef } from "./tool-output";
-import { findUnreadAgentUpdates } from "@/turn-steps/child-stops";
-import {
-  isOpenTodoStatus,
-  OPEN_TODO_STATUSES,
-  type ClosedTodoStatus,
-  type Todo,
-  type TodoStatus,
-  UPDATE_TODOS_TOOL_NAME,
-} from "./types";
+import { findUnreadAgentUpdates } from "@/turn-inputs/child-stops";
+import { type Todo, UPDATE_TODOS_TOOL_NAME } from "./types";
+import { isOpenTodoStatus } from "@/db/schema/todo-status";
+import { OPEN_TODO_STATUSES } from "@/db/schema/todo-status";
+import type { ClosedTodoStatus } from "@/db/schema/todo-status";
+import type { TodoStatus } from "@/db/schema/todo-status";
 
 const TODOS_LOCK_PREFIX = "junior:todos";
 
@@ -99,10 +97,9 @@ function requireOpenTodosFit(before: readonly Todo[], after: readonly Todo[]) {
 }
 
 async function withTodosLock<T>(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   executor: JuniorSqlDatabase,
   threadId: string,
   callback: (
@@ -122,15 +119,19 @@ async function withTodosLock<T>(
       });
     });
   });
-  await mapBounded(itemIds, (itemId) => syncInboxItemPush(app, itemId));
+  if (itemIds.length > 0) {
+    await mapBounded(
+      app.coreRegistrations,
+      async ({ coreHooks }) => await coreHooks?.inboxItems?.changed?.(itemIds),
+    );
+  }
   return result;
 }
 
 export async function changeTodos(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   executor: JuniorSqlDatabase,
   args: { threadId: string; change: TodoChange; nowMs: number },
 ): Promise<{ todos: Todo[]; replacedPersonChanges: Todo[] }> {
@@ -227,10 +228,9 @@ export async function changeTodos(
 }
 
 export async function setTodoStatusByUser(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   executor: JuniorSqlDatabase,
   args: {
     assignedOnly?: boolean;
@@ -324,10 +324,9 @@ export async function listParentTodoIds(
 }
 
 export async function closeTodosForChild(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   executor: JuniorSqlDatabase,
   args: {
     childThreadId: string;
@@ -377,7 +376,7 @@ type ChildWorkEnd = {
 };
 
 async function readChildStops(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
   threadId: string,
 ): Promise<ChildWorkEnd[]> {
   return (await findUnreadAgentUpdates(app, threadId)).flatMap((update) =>
@@ -419,10 +418,9 @@ async function readChildArchives(
 }
 
 async function settleChildTodos(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   executor: JuniorSqlDatabase,
   threadId: string,
   todos: readonly Todo[],
@@ -492,10 +490,9 @@ async function settleChildTodos(
 }
 
 export async function listTodos(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins"> &
+    CoreHooksContext,
   executor: JuniorSqlDatabase,
   threadId: string,
 ): Promise<Todo[]> {

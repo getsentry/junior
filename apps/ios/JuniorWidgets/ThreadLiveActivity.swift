@@ -10,31 +10,41 @@ struct ThreadLiveActivity: Widget {
       LockScreenView(state: context.state, stale: context.isStale)
     } dynamicIsland: { context in
       let status = ActivityStatus(context.state, stale: context.isStale)
+      let rowHeight: CGFloat = 36
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          JuniorAvatar(size: 36)
+          HStack(spacing: 8) {
+            JuniorAvatar(size: rowHeight)
+            Text(status.label)
+              .font(.caption.weight(.semibold))
+              .foregroundStyle(.secondary)
+              .lineLimit(2)
+              .minimumScaleFactor(0.8)
+          }
         }
         DynamicIslandExpandedRegion(.trailing) {
           StatusSymbol(status: status)
             .font(.title2)
+            .frame(height: rowHeight)
         }
-        DynamicIslandExpandedRegion(.center) {
-          VStack(alignment: .leading, spacing: 2) {
+        DynamicIslandExpandedRegion(.bottom) {
+          VStack(alignment: .leading, spacing: 4) {
             ThreadTitle(state: context.state)
-            Text(status.label)
-              .font(.subheadline)
-              .foregroundStyle(.secondary)
+            Reasoning(state: context.state)
           }
           .frame(maxWidth: .infinity, alignment: .leading)
         }
-        DynamicIslandExpandedRegion(.bottom) {
-          Reasoning(state: context.state)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
       } compactLeading: {
-        ThreadTitle(state: context.state, font: .caption2.weight(.semibold), lineLimit: 2)
+        HStack(spacing: 4) {
+          JuniorAvatar(size: 22)
+          StatusSymbol(status: status)
+        }
       } compactTrailing: {
-        StatusSymbol(status: status)
+        Text(status.shortLabel)
+          .font(.caption.weight(.semibold))
+          .foregroundStyle(status.tint)
+          .lineLimit(1)
+          .accessibilityHidden(true)
       } minimal: {
         StatusSymbol(status: status)
       }
@@ -71,13 +81,11 @@ private struct LockScreenView: View {
 
 private struct ThreadTitle: View {
   let state: ThreadActivityAttributes.ContentState
-  var font: Font = .headline
-  var lineLimit = 1
 
   var body: some View {
     Text(state.title ?? "Junior")
-      .font(font)
-      .lineLimit(lineLimit)
+      .font(.headline)
+      .lineLimit(1)
       .privacySensitive()
   }
 }
@@ -125,24 +133,48 @@ private struct ActivityStatus {
   static let accent = Color(red: 0x75 / 255, green: 0x53 / 255, blue: 1)
 
   let label: String
+  let shortLabel: String
   let symbol: String
   let tint: Color
 
   init(_ state: ThreadActivityAttributes.ContentState, stale: Bool) {
-    let shown: (label: String, symbol: String, tint: Color) =
+    let shown: (label: String, shortLabel: String, symbol: String, tint: Color) =
       switch state.status {
-      case "working" where stale: ("No recent update", "clock.badge.questionmark.fill", .secondary)
-      case "working": ("Working", "ellipsis.circle.fill", Self.accent)
+      case "working" where stale: ("No recent update", "No update", "clock.badge.questionmark.fill", .secondary)
+      case "working": ("Working", "Working", "ellipsis.circle.fill", Self.accent)
       case "needs_input" where state.waitingOnYou == true:
-        ("Waiting on you", "exclamationmark.circle.fill", .orange)
-      case "needs_input": ("Needs input", "exclamationmark.circle.fill", .orange)
-      case "failed": ("Failed", "xmark.circle.fill", .red)
-      case "unreachable": ("Couldn't reach Junior", "wifi.exclamationmark", .secondary)
-      case "stopped": ("Stopped", "stop.circle.fill", .secondary)
-      default: ("Done", "checkmark.circle.fill", .green)
+        ("Waiting on you", "Waiting", "exclamationmark.circle.fill", .orange)
+      case "needs_input": ("Needs input", "Waiting", "exclamationmark.circle.fill", .orange)
+      case "failed": ("Failed", "Failed", "xmark.circle.fill", .red)
+      case "unreachable": ("Couldn't reach Junior", "Unreachable", "wifi.exclamationmark", .secondary)
+      case "stopped": ("Stopped", "Stopped", "stop.circle.fill", .secondary)
+      default: ("Done", "Done", "checkmark.circle.fill", .green)
       }
     label = shown.label
+    shortLabel = shown.shortLabel
     symbol = shown.symbol
     tint = shown.tint
   }
+}
+
+#Preview("Compact", as: .dynamicIsland(.compact), using: ThreadActivityAttributes(threadId: "preview")) {
+  ThreadLiveActivity()
+} contentStates: {
+  ThreadActivityAttributes.ContentState.working
+  ThreadActivityAttributes.ContentState.waitingOnYou
+}
+
+#Preview("Expanded", as: .dynamicIsland(.expanded), using: ThreadActivityAttributes(threadId: "preview")) {
+  ThreadLiveActivity()
+} contentStates: {
+  ThreadActivityAttributes.ContentState.working
+  ThreadActivityAttributes.ContentState.waitingOnYou
+}
+
+extension ThreadActivityAttributes.ContentState {
+  fileprivate static let working = Self(
+    status: "working", title: "Fix the flaky checkout test in CI",
+    reasoning: "The test reads the cart before the write ends, so I will wait for the saved state first.")
+  fileprivate static let waitingOnYou = Self(
+    status: "needs_input", title: "Fix the flaky checkout test in CI", waitingOnYou: true)
 }

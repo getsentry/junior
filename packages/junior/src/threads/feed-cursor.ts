@@ -1,9 +1,9 @@
 import * as z from "zod";
-import { decodePageCursor, encodePageCursor } from "@/api/page-cursor";
+import { decodePageCursor, encodePageCursor } from "@/operations/page-cursor";
 
 const threadFeedCursorSchema = z
   .object({
-    at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/),
+    at: z.iso.datetime({ precision: 6 }),
     threadId: z.string().min(1),
   })
   .strict();

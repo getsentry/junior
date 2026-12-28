@@ -100,7 +100,12 @@ describe("GitHub Skill Workflows", () => {
         ],
       }),
     );
-    expect(configured.turns).toEqual([]);
+    expect(configured.turns.map((turn) => turn.status)).toEqual(["succeeded"]);
+    expect(
+      completedToolCalls("setConfiguration", configured).map(
+        (call) => call.input,
+      ),
+    ).toEqual([{ key: "github.repo", value: "getsentry/junior" }]);
     const conversation = await configured.continue(
       slackMention(
         "Now tell me which GitHub repo you'd use for issue commands when I don't name one.",

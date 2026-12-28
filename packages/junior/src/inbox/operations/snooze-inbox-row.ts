@@ -3,8 +3,8 @@ import {
   InboxRowNotFoundError,
   InboxSnoozeInputError,
 } from "@/inbox/snoozes/viewer";
-import { throwApiError } from "@/api/http";
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { throwApiError } from "@/operations/http";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import {
   inboxSnoozeCreateSchema,
   inboxSnoozeSchema,

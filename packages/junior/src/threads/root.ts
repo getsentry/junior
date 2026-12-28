@@ -1,10 +1,10 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import { eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { juniorThreads } from "@/db/schema";
 
 export async function readThreadRoot(
-  app: Pick<AppContext, "sql">,
+  app: Pick<BaseContext, "sql">,
   threadId: string,
 ): Promise<
   | {

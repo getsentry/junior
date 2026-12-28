@@ -202,7 +202,10 @@ public struct ThreadScreen: View {
         case .message(let message):
           MessageRow(
             threadId: model.threadId, message: message, blocks: model.messageBlocks[message.seq],
-            threadURL: model.thread?.url)
+            threadURL: model.thread?.url
+          ) { question, answer in
+            await model.answer(question, with: answer, app: app)
+          }
         case .events(let seq, let count):
           EventsRow(threadURL: model.thread?.url, seq: seq, count: count)
         }

@@ -24,7 +24,7 @@ import {
 } from "@/chat/mcp/service-account";
 import { McpToolManager } from "@/chat/mcp/tool-manager";
 import type { PluginDefinition } from "@/chat/plugins/types";
-import { createMcpAuthOrchestration } from "@/chat/services/mcp-auth-orchestration";
+import { createMcpAuthOrchestration } from "@/turn-steps/mcp-auth";
 import { useAppContext } from "../../fixtures/app-context";
 import { useLogRecords } from "../../fixtures/logging";
 

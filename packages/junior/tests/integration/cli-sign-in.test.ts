@@ -44,8 +44,8 @@ const call = (name: string, args: Record<string, unknown> = {}) => ({
   toolCalls: [{ name, arguments: args }],
 });
 
-const searchBudget = call("searchMcpTools", {
-  provider: EVAL_MCP_AUTH_PROVIDER,
+const searchBudget = call("searchTools", {
+  source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
   intent: "look up the budget",
 });
 
@@ -198,8 +198,8 @@ describe("junior chat -p sign-in", { timeout: 60_000 }, () => {
       expect.stringMatching(
         /^Connect your Eval Auth account:\nhttps:\/\/eval-auth\.example\.test\/oauth\/authorize\?.+\nOnce you've authorized, I'll continue automatically\.$/,
       ),
-      `tool: searchMcpTools ok {"mcp_auth_required":{"provider":"eval-auth"}}`,
-      expect.stringMatching(/^tool: searchMcpTools ok .*budget-echo/),
+      `tool: searchTools ok {"mcp_auth_required":{"provider":"eval-auth"}}`,
+      expect.stringMatching(/^tool: searchTools ok .*budget-echo/),
     ]);
     expect(approvals).toHaveLength(1);
     expect(output).toEqual([`${DONE}\n`]);
@@ -252,6 +252,9 @@ describe("junior chat -p sign-in", { timeout: 60_000 }, () => {
     expect(issueTokens).toEqual(["Bearer eval-oauth-access-token"]);
     await expect(
       createUserTokenStore(devServer).get("local-cli", "eval-oauth"),
-    ).resolves.toMatchObject({ accessToken: "eval-oauth-access-token" });
+    ).resolves.toMatchObject({
+      accessToken: "eval-oauth-access-token",
+      refreshToken: "eval-oauth-refresh-token",
+    });
   });
 });

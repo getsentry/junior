@@ -5,7 +5,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { defineJuniorPlugins } from "@/app";
 import type { CodeChangeInput } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { codePersonReportSchema } from "@/api/schema";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { createPluginCodeChanges } from "@/chat/code/plugin-code-changes";
@@ -15,7 +15,7 @@ import { createSqlStore } from "@/threads/sql/store";
 import {
   resolveViewerUser,
   resolveViewerUserFromSql,
-} from "@/chat/plugins/viewer";
+} from "@/chat/identities/viewer";
 import { saveScheduledAutomation } from "@/automations/schedules/tasks";
 import { createConfiguredJuniorSqlFixture } from "../../../fixtures/sql";
 import { createTestApp } from "../../../fixtures/test-app";

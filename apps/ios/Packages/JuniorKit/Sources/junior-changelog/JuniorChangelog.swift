@@ -4,7 +4,7 @@ import Foundation
 /// The TestFlight lanes' changelog steps (`fastlane/Fastfile`), run in a git
 /// checkout with its history and tags:
 ///
-///     swift run junior-changelog beta <CHANGELOG.md> <result.json>
+///     swift run junior-changelog beta <previous-version> <CHANGELOG.md> <result.json>
 ///     swift run junior-changelog promote <external-version> <build-notes.txt> <notes.txt>
 ///
 /// An iOS entry is a commit that changes `apps/ios`, whatever its scope.
@@ -13,7 +13,10 @@ import Foundation
 /// the released iOS entries in CHANGELOG.md, adds the new ones as an
 /// Upcoming section, and writes
 /// `{"version", "channel", "commit", "notes"}` to `result.json`. The notes
-/// are the Upcoming section as the app's changelog shows it.
+/// are what the app's What's New shows a tester who updates from
+/// `<previous-version>`, the version of the newest TestFlight build. A build
+/// of a release tag has no Upcoming section: its entries are in the release's
+/// own section. Without a previous version, they list the Upcoming section only.
 ///
 /// `promote` writes the notes for a build that goes to the external group:
 /// what the app's What's New shows a tester who updates from
@@ -34,12 +37,13 @@ struct JuniorChangelog {
   static func main() throws {
     let arguments = Array(CommandLine.arguments.dropFirst())
     switch (arguments.first, arguments.count) {
-    case ("beta", 3): try beta(changelogPath: arguments[1], resultPath: arguments[2])
+    case ("beta", 4):
+      try beta(previousVersion: arguments[1], changelogPath: arguments[2], resultPath: arguments[3])
     case ("promote", 4):
       try promote(externalVersion: arguments[1], buildNotesPath: arguments[2], notesPath: arguments[3])
     default:
       let usage = """
-        usage: junior-changelog beta <CHANGELOG.md> <result.json>
+        usage: junior-changelog beta <previous-version> <CHANGELOG.md> <result.json>
                junior-changelog promote <external-version> <build-notes.txt> <notes.txt>
 
         """
@@ -48,15 +52,14 @@ struct JuniorChangelog {
     }
   }
 
-  static func beta(changelogPath: String, resultPath: String) throws {
+  static func beta(previousVersion: String, changelogPath: String, resultPath: String) throws {
     let release = try releaseTag(at: "HEAD")
     let head = try git("rev-parse", "--short", "HEAD")
     let channel = try git("rev-parse", "HEAD") == git("rev-parse", "\(release)^{commit}") ? "rc" : "beta"
     let changelogURL = URL(fileURLWithPath: changelogPath)
     let bundled = try bundledChangelog(String(contentsOf: changelogURL, encoding: .utf8), release: release, at: "HEAD")
     try bundled.write(to: changelogURL, atomically: true, encoding: .utf8)
-    let upcoming = ChangelogParser.parse(from: bundled).filter { $0.version == upcomingRelease }
-    let notes = testerNotes(releases: upcoming, since: release, commit: head)
+    let notes = updateNotes(bundled, from: previousVersion, to: release, commit: head)
     try JSONEncoder().encode(Result(version: release, channel: channel, commit: head, notes: notes))
       .write(to: URL(fileURLWithPath: resultPath))
   }
@@ -72,9 +75,7 @@ struct JuniorChangelog {
     guard known(build) else { fail("git does not know the build's commit \(build). Fetch it first.") }
     let release = try releaseTag(at: build)
     let bundled = try bundledChangelog(git("show", "\(build):CHANGELOG.md"), release: release, at: build)
-    let since = externalVersion.isEmpty ? release : externalVersion
-    let releases = ChangelogParser.whatsNew(in: ChangelogParser.parse(from: bundled), since: since, upTo: release)
-    try testerNotes(releases: releases, since: since, commit: nil)
+    try updateNotes(bundled, from: externalVersion, to: release, commit: nil)
       .write(toFile: notesPath, atomically: true, encoding: .utf8)
   }
 

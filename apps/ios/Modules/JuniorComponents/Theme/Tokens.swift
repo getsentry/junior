@@ -12,7 +12,7 @@ public enum Tokens {
   public static let surfaceRaised = dynamic(dark: 0x101013, light: 0xFFFFFF)
   static let surfaceHover = dynamic(dark: 0x17171A, light: 0xF1F1F3)
   static let control = dynamic(dark: 0x121215, light: 0xFFFFFF)
-  static let ink = dynamic(dark: 0x000000, light: 0xFFFFFF)
+  public static let ink = dynamic(dark: 0x000000, light: 0xFFFFFF)
 
   public static let text = dynamic(dark: 0xF4F4F5, light: 0x18181B)
   public static let textMuted = dynamic(dark: 0xA1A1AA, light: 0x52525B)

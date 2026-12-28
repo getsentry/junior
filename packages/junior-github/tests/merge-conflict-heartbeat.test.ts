@@ -8,7 +8,7 @@ import {
   mockConflictGitHub,
   type ConflictGitHub,
 } from "./merge-conflict-pull-request";
-import { mswServer } from "./msw";
+import { installationTokenResponse, mswServer } from "./msw";
 import {
   createPluginHarness,
   signedRequest,
@@ -274,10 +274,7 @@ describe("merge conflict check after a push to the default branch", () => {
         "https://api.github.com/app/installations/456/access_tokens",
         () => {
           tokenMints += 1;
-          return HttpResponse.json({
-            expires_at: "2027-01-01T00:00:00.000Z",
-            token: "installation-token",
-          });
+          return installationTokenResponse();
         },
       ),
     );

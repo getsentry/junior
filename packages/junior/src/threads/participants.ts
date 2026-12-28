@@ -14,7 +14,7 @@ import {
   juniorIdentities,
   juniorUsers,
 } from "@/db/schema";
-import type { ActorIdentity } from "./schema/thread";
+import type { ActorIdentity } from "@/chat/identities/schema/actor-identity";
 
 const userPhotos = alias(juniorIdentities, "user_photos");
 const userPhotoJoin = and(

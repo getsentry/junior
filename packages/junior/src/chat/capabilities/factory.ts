@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import type { StateAdapter } from "chat";
 import { ProviderCredentialRouter } from "@/chat/capabilities/router";
 import type {
@@ -16,13 +17,13 @@ const sandboxEgressRouters = new WeakMap<
 >();
 
 export function createUserTokenStore(
-  app: Pick<AppContext, "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state">,
 ): UserTokenStore {
   return withLegacyWebTokens(app, new StateAdapterTokenStore(app, app.state));
 }
 
 function createProviderCredentialRouter(
-  app: Pick<AppContext, "catalog" | "config" | "state">,
+  app: Pick<BaseContext, "config" | "state"> & Pick<PluginsContext, "catalog">,
   userTokenStore: UserTokenStore,
 ): ProviderCredentialRouter {
   const brokersByProvider: Record<string, CredentialBroker> = {};
@@ -41,7 +42,8 @@ function createProviderCredentialRouter(
 }
 
 function getSandboxEgressRouter(
-  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "catalog">,
 ): ProviderCredentialRouter {
   const stateAdapter = app.state;
   let router = sandboxEgressRouters.get(stateAdapter);
@@ -56,7 +58,8 @@ function getSandboxEgressRouter(
 }
 
 export async function issueProviderCredentialLease(
-  app: Pick<AppContext, "catalog" | "config" | "sql" | "state">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "catalog">,
   input: {
     context: CredentialContext;
     operation?: string;

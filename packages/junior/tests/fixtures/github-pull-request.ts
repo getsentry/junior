@@ -3,8 +3,8 @@ import { createHmac, generateKeyPairSync } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { expect, vi } from "vitest";
 import { turnBehavior } from "@/threads/kind-behavior";
-import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { readActorIdentity } from "@/chat/plugins/viewer";
+import { getPluginTools } from "@/chat/plugin-hooks/tools";
+import { readActorIdentity } from "@/chat/identities/viewer";
 import { juniorInboxItems } from "@/db/schema";
 import {
   slackDestination,

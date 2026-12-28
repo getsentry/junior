@@ -20,10 +20,6 @@ export function positiveInteger(value: unknown): number | undefined {
   return integer > 0 ? integer : undefined;
 }
 
-export function normalizeToLf(value: string): string {
-  return value.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-}
-
 export function isMissingPathError(error: unknown): boolean {
   if (!error || typeof error !== "object") {
     return false;

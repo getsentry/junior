@@ -81,6 +81,31 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     #expect(item.subject == InboxItem.Subject(id: "s1", title: "Fix it", url: "https://github.com/x/y/pull/1"))
     #expect(item.threadIds == ["t1"] && item.needsViewer)
     #expect(item.url == "https://junior.example.com/inbox?item=i1")
+    #expect(item.canAnswer && item.form?.status == .open)
+    #expect(item.form?.fields.map(\.question) == [nil, "Say why"])
+  }
+
+  @Test func readsTheAnswerOfAClosedInboxItem() throws {
+    func item(_ status: String, answer: String = "") throws -> InboxItem {
+      let json = #"""
+        {"id":"i1","kind":"action","status":"\#(status)","title":"Ship?","body":"Ship?","assignedToEveryone":true,
+        "assignees":[],"canAct":false,"canAnswer":false,"needsViewer":false,"threadIds":[],
+        "createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z","request":{"question":"Ready?",
+        "fields":[{"id":"q1","kind":"choice","label":"Ship","options":[{"label":"Ship"},{"label":"Hold"}]},
+        {"id":"q2","kind":"multi_choice","label":"Where","options":[{"label":"US"},{"label":"EU"}]}]}\#(answer)}
+        """#
+      return try JSONDecoder.junior.decode(InboxItem.self, from: Data(json.utf8))
+    }
+    let answered = try item(
+      "done",
+      answer: #","answeredBy":{"userId":"u1","email":"ana@example.com"},"#
+        + #""answer":{"requestId":"i1","values":{"q2":["US","EU"]},"other":"Go slow"}"#)
+    let form = try #require(answered.form)
+    #expect(form.text == "Ready?" && form.status == .answered && form.answeredBy == "ana@example.com")
+    #expect(form.fields.map(\.answers) == [nil, ["US", "EU"]] && form.note == "Go slow")
+    #expect(form.fields.map(\.multiple) == [false, true])
+    #expect(try item("dismissed").form?.status == .dismissed)
+    #expect(try item("done").form?.status != .answered)
   }
 
   @Test func decodesRESTAutomations() throws {
@@ -183,6 +208,66 @@ func fixture<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T
     let rows = transcriptRows(messages)
     #expect(rows.map(\.id) == [12, 16, 17, 19, 20])
     #expect(rows.last == .events(seq: 20, count: 2))
+  }
+
+  @Test func decodesQuestionsAndAgentMessages() throws {
+    let json = """
+      {"messages": [
+        {"seq": 3, "messageId": "questions:3", "createdAt": "2026-08-07T12:00:00Z", "role": "assistant",
+         "text": "Ship?", "questions": [{"itemId": "item-1", "title": "Ship?", "status": "answered",
+         "answeredBy": "Ana", "fields": [{"id": "q1", "label": "Ship",
+         "options": [{"label": "Ship", "recommended": true}, {"label": "Hold"}], "answers": ["Ship"]}]}]},
+        {"seq": 4, "messageId": "m4", "createdAt": "2026-08-07T12:01:00Z", "role": "user", "text": "Ana answered",
+         "questionChange": {"kind": "answered", "question": {"itemId": "item-1", "title": "Ship?",
+         "status": "answered", "fields": []}}},
+        {"seq": 5, "messageId": "m5", "createdAt": "2026-08-07T12:02:00Z", "role": "user", "text": "<wrapped>",
+         "from": {"text": "Done.", "author": "Ana", "thread": {"threadId": "web:other", "title": "Other work"}}}
+      ]}
+      """
+    let page = try JSONDecoder.junior.decode(MessagePage.self, from: Data(json.utf8))
+    let question = try #require(page.messages[0].questions?.first)
+    #expect(question.itemId == "item-1" && question.status == .answered)
+    #expect(question.fields.first?.options?.map(\.label) == ["Ship", "Hold"])
+    #expect(question.fields.first?.answers == ["Ship"])
+    #expect(page.messages[1].questionChange?.kind == .answered)
+    #expect(page.messages[2].from?.thread?.threadId == "web:other")
+    #expect(page.messages[2].displayText == "Done.")
+  }
+
+  @Test func answersAQuestionFromItsCard() throws {
+    let single = MessageQuestion.Field(id: "q1", label: "Ship", options: [.init(label: "Ship"), .init(label: "Hold")])
+    let multiple = MessageQuestion.Field(
+      id: "q2", label: "Where", options: [.init(label: "US"), .init(label: "EU")], multiple: true)
+    let open = MessageQuestion(itemId: "item-1", title: "Ship?", fields: [single, multiple], status: .open)
+    var answer = QuestionAnswer()
+    #expect(answer.isEmpty)
+    answer.toggle("Ship", in: single)
+    answer.toggle("Hold", in: single)
+    answer.toggle("US", in: multiple)
+    answer.toggle("EU", in: multiple)
+    #expect(answer["q1"] == ["Hold"] && answer["q2"] == ["US", "EU"])
+    answer.toggle("Hold", in: single)
+    answer.note = " \n"
+    #expect(answer.count == 1)
+    let request = try RESTRoute.actOnInboxItem.request(
+      base: server.baseURL, arguments: answer.arguments(itemId: "item-1"))
+    #expect(request.httpMethod == "POST" && request.url?.path() == "/api/inbox-items/item-1/actions")
+    let sent = #"{"action":"submit","answer":{"values":{"q2":["US","EU"]}}}"#
+    let decoder = JSONDecoder()
+    #expect(
+      try decoder.decode(JSONValue.self, from: #require(request.httpBody))
+        == decoder.decode(JSONValue.self, from: Data(sent.utf8)))
+
+    func message(_ seq: MessageSeq, questions: [MessageQuestion]? = nil, change: QuestionChange? = nil) -> MCPMessage {
+      MCPMessage(
+        seq: seq, messageId: "m", createdAt: CreatedAt(Timestamp(raw: "2026-08-07T12:00:00Z")), role: .user, text: "",
+        questions: questions, questionChange: change)
+    }
+    var answered = open
+    answered.status = .answered
+    let merged = mergeMessages(
+      [message(1, questions: [open])], [message(2, change: QuestionChange(kind: .answered, question: answered))])
+    #expect(merged.first?.questions == [answered])
   }
 
   @Test func mergesPagesAndDropsReadPending() throws {

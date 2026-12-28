@@ -6,8 +6,8 @@ import { Hono } from "hono";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import { readThreadDetail } from "@/threads/detail";
-import type { JuniorApiEnv } from "@/api/route";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   THREAD_DETAIL_VERSION_HEADER,
   THREAD_VERSION_HEADER,
@@ -16,7 +16,7 @@ import {
 import { defineJuniorPlugins } from "@/app";
 import { createUserTokenStore } from "@/chat/capabilities/factory";
 import { decodeImageId } from "@/chat/images/ids";
-import { createPluginAnnotations } from "@/chat/plugins/annotations";
+import { createPluginAnnotations } from "@/threads/annotations";
 import {
   createTestAppContext,
   useAppContext,

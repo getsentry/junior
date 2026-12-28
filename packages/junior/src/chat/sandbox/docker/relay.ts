@@ -16,7 +16,7 @@ import { ensureRuntimeImage } from "@/chat/sandbox/docker/runtime-image";
 import { DOCKER_SANDBOX_LABEL } from "@/chat/sandbox/docker/settings";
 import { packTar } from "@/chat/sandbox/tar";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 export const RELAY_PROXY_HOST = "host.docker.internal";
 const RELAY_PORT = 15080;
@@ -35,7 +35,7 @@ export function usesEgressRelay(): boolean {
 }
 
 async function inspectRelay(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   name: string,
 ): Promise<RelayInspect | undefined> {
   try {
@@ -75,7 +75,7 @@ function relayFiles(ca: EgressCa, container: SandboxContainer): Buffer {
 }
 
 export async function ensureEgressRelay(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   container: SandboxContainer,
   ca: EgressCa,
   proxyPort: number,

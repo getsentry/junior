@@ -18,15 +18,15 @@ import {
   buildSandboxEgressNetworkPolicy,
   matchesSandboxEgressDomain,
   resolveSandboxCommandEnvironment,
-} from "@/chat/sandbox/egress/policy";
+} from "@/chat/egress/policy";
 import {
   isVercelSandboxEgressRequest,
   proxyVercelSandboxEgressRequest,
-} from "@/chat/sandbox/egress/vercel";
-import { createSandboxEgressCredentialToken } from "@/chat/sandbox/egress/session";
-import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/sandbox/egress/proxy-path";
+} from "@/chat/egress/vercel";
+import { createSandboxEgressCredentialToken } from "@/chat/egress/session";
+import { SANDBOX_EGRESS_PROXY_PATH } from "@/chat/egress/proxy-path";
 import type { CredentialSubject } from "@/chat/credentials/context";
-import type { SandboxEgressTracePropagationConfig } from "@/chat/sandbox/egress/tracing";
+import type { SandboxEgressTracePropagationConfig } from "@/chat/egress/tracing";
 import { ALL } from "@/handlers/sandbox-egress-proxy";
 import type { InlinePluginManifestDefinition } from "@/chat/plugins/types";
 import {
@@ -286,13 +286,6 @@ describe("sandbox egress proxy composition", () => {
         ttlMs: 60_000,
       }),
     ).toThrow("Cannot determine sandbox egress secret (set JUNIOR_SECRET)");
-  });
-
-  it("resolves command env for registered sandbox providers", async () => {
-    await expect(resolveSandboxCommandEnvironment(testApp())).resolves.toEqual({
-      SENTRY_READ_ONLY: "1",
-      SENTRY_AUTH_TOKEN: "host_managed_credential",
-    });
   });
 
   it("resolves command env for every registered sandbox provider", async () => {

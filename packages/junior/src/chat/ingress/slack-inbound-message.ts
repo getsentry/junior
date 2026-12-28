@@ -5,74 +5,22 @@ import {
   readSlackActionToken,
   sealSlackActionToken,
   withoutSlackActionToken,
-} from "@/chat/slack/action-token";
-import type { SlackAdapter } from "@chat-adapter/slack";
-import {
-  Message,
-  ThreadImpl as SlackThreadImpl,
-  type StateAdapter,
-} from "chat";
-import { getActiveTraceContext, logException } from "@/chat/logging";
-import { removeReactionFromMessage } from "@/chat/slack/outbound";
-import { getMessageTs } from "@/chat/runtime/slack-message";
-import { parseSlackThreadId } from "@/chat/slack/context";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
-import {
-  runWithSlackInstallation,
-  type SlackInstallationContext,
-} from "@/chat/slack/adapter-context";
+} from "@/chat/slack-format/action-token";
+import { Message, ThreadImpl as SlackThreadImpl } from "chat";
+import { getActiveTraceContext } from "@/chat/logging";
+import type { InboundMessage } from "@/turn-inputs/inbound-message";
+import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
 import {
   getMessageAuthorIdentityId,
   isMessageAuthorTrusted,
-} from "@/chat/services/message-actor-identity";
-import type { InboxItemChangeRecord } from "@/inbox/change-record";
+} from "@/chat/identities/message-actor";
+import type { SlackInteractionInputFacts } from "./slack-interaction-input";
 import { createSlackDestination } from "@/chat/destination";
-import { mapBounded } from "@/fan-out";
 import {
-  parseSlackMetadata,
   serializedSlackThreadSchema,
   type SlackMessageMetadata,
   type SlackMessageRoute,
 } from "@/chat/slack/message/metadata";
-
-export async function clearSlackPendingReactions(
-  app: Pick<AppContext, "config" | "state">,
-  args: {
-    getSlackAdapter: () => SlackAdapter;
-    messages: readonly InboundMessage[];
-    state: StateAdapter;
-  },
-): Promise<void> {
-  const clear = async (record: InboundMessage) => {
-    try {
-      const metadata = parseSlackMetadata(record.input.metadata);
-      if (!metadata || metadata.route !== "mention") return;
-      const timestamp = getMessageTs(Message.fromJSON(metadata.message));
-      // ast-grep-ignore: no-slack-thread-from-conversation-id -- reads the Slack-native Thread.id of an inbound message
-      const target = parseSlackThreadId(metadata.thread.id);
-      if (!timestamp || !target) return;
-      await runWithSlackInstallation(app, {
-        adapter: args.getSlackAdapter(),
-        installation: metadata.installation ?? {},
-        state: args.state,
-        task: () =>
-          removeReactionFromMessage(app, {
-            channelId: target.channelId,
-            timestamp,
-            emoji: app.config.slack.processingReactionEmoji,
-          }),
-      });
-    } catch (error) {
-      logException(error, "slack.processing.pending_reaction_cleanup.failed", {
-        "messaging.message.id": record.inboundMessageId,
-      });
-    }
-  };
-  await mapBounded(
-    args.messages.filter((record) => record.source === "slack"),
-    clear,
-  );
-}
 
 function hasSteeringOverride(text: string): boolean {
   return stripLeadingSteeringOverride(text) !== text;
@@ -106,7 +54,7 @@ export function buildSlackInboundMessage(
     installation?: SlackInstallationContext;
     message: Message;
     receivedAtMs: number;
-    reviewItemChange?: InboxItemChangeRecord | undefined;
+    facts?: SlackInteractionInputFacts | undefined;
     route: SlackMessageRoute;
     slackThread: SlackThreadImpl;
   },
@@ -142,9 +90,7 @@ export function buildSlackInboundMessage(
       authorId,
       ...(authorIdentityId ? { authorIdentityId } : undefined),
       attachments: args.message.attachments,
-      ...(args.reviewItemChange
-        ? { reviewItemChange: args.reviewItemChange }
-        : undefined),
+      ...args.facts,
       metadata: {
         ...(isMessageAuthorTrusted(args.message)
           ? { authorTrusted: true as const }

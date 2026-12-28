@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { ThreadsContext } from "@/threads/context";
 import { recordAgentsInstructionsUpdated } from "@/threads/agents-instructions-events";
 import { logException } from "@/chat/logging";
 import {
@@ -7,8 +7,8 @@ import {
   findVisibleAgentsInstructions,
   renderAgentsInstructions,
   showsAgentsInstructions,
-  type RepositoryInstructions,
-} from "@/chat/repository-instructions";
+} from "@/chat/sandbox/repository-instructions";
+import type { RepositoryInstructions } from "@/chat/repository-instructions-types";
 import type { Message, UserMessage } from "@earendil-works/pi-ai";
 import { fragment, loader, skip } from "@/core/prompt/layout";
 import { findStepToolPlan, type StepToolPlans } from "./tool-plan";
@@ -41,7 +41,7 @@ function changedInstructionsText(
 }
 
 async function readChangedInstructions(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   turn: { threadId: string; turnId: string },
   sandbox: AgentsSandbox | undefined,
   history: Message[],
@@ -71,7 +71,7 @@ async function readChangedInstructions(
 }
 
 export async function agentsInstructionsAfterReply(
-  app: Pick<AppContext, "stores">,
+  app: Pick<ThreadsContext, "stores">,
   turn: { threadId: string; turnId: string },
   sandbox: AgentsSandbox,
   messages: Message[],
@@ -95,7 +95,7 @@ export async function agentsInstructionsAfterReply(
 }
 
 export function agentsInstructionsFragment(
-  app: StepToolPlans & Pick<AppContext, "stores">,
+  app: StepToolPlans & Pick<ThreadsContext, "stores">,
 ) {
   return fragment("agents-instructions", {
     loader: loader(

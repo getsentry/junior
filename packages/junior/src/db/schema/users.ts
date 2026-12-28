@@ -6,7 +6,7 @@ import {
   pgTable,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { NotificationSchedule } from "@/chat/notifications/schedule";
+import type { NotificationSchedule } from "@/db/notification-schedule";
 import { timestamptz } from "./timestamps";
 
 export const AUTO_ARCHIVE_DEFAULT_GRACE_HOURS = 24;

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import type { Context } from "@earendil-works/pi-ai/compat";
-import { setThreadArchive } from "@/threads/archive";
+import { setThreadArchive } from "@/threads/actions/archive";
 import { cacheWarmingSavingsReportSchema } from "@/api/schema";
 import { NO_REPLY_GAP_MS, WARMUP_MARGIN_MS } from "@/chat/cache-warming/model";
 import {

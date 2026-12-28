@@ -1,4 +1,4 @@
-import type { ArtifactComments } from "@/artifacts/comments";
+import type { ArtifactComments } from "@/threads/artifact-comments";
 import * as z from "zod";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ExperimentalFeature } from "@/config/experimental";
@@ -19,7 +19,10 @@ import {
 } from "@/chat/events/store";
 import { resolveAppPaths } from "@/chat/discovery";
 import { buildSystemPrompts } from "@/chat/system-prompt-table";
-import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
+import {
+  resolveViewerUser,
+  setUserAdminFromSql,
+} from "@/chat/identities/viewer";
 import {
   getCapturedSlackApiCalls,
   resetSlackApiMockState,
@@ -33,7 +36,7 @@ import { freeLocalPort } from "./local-port";
 import { engineAutomations } from "./engine-automations";
 import { engineWorkspaceSnapshots } from "./engine-workspace-snapshots";
 import { createLocalSandboxProvider } from "./local-sandbox-provider";
-import { executeSandboxEgressRequest } from "@/chat/sandbox/egress/proxy";
+import { executeSandboxEgressRequest } from "@/chat/egress/proxy";
 import { createPluginTaskDedupe } from "./plugin-task-queue";
 import {
   createVercelPluginTaskSender,

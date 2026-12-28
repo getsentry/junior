@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeWorkspaceRecipe } from "@/workspaces/validation";
+import { normalizeWorkspaceRecipe } from "@/chat/sandbox/workspaces/validation";
 
 describe("normalizeWorkspaceRecipe", () => {
   it("normalizes names and providers", () => {

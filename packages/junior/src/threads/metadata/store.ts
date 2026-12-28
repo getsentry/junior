@@ -1,7 +1,7 @@
 import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
-import { nextDetailVersion } from "@/threads/sql/detail-version";
+import { nextDetailVersion } from "@/db/thread-detail-version";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
 
 export const threadSearchVector = sql`to_tsvector('english', coalesce(${juniorThreads.title}, '') || ' ' || coalesce(${juniorThreads.summary}, ''))`;

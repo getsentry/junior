@@ -304,6 +304,9 @@ describe("remote MCP HTTP", () => {
       redirect_uri: redirectUri ?? "",
       resource: MCP_TEST_URL,
     });
+    const appLinks = await app.request(
+      `${MCP_TEST_ORIGIN}/.well-known/apple-app-site-association`,
+    );
 
     expect(page.html).toContain("You’re connecting to Junior for iOS");
     expect(page.html).not.toContain("junior.sentry.dev");
@@ -316,6 +319,16 @@ describe("remote MCP HTTP", () => {
     );
     expect(callback.searchParams.get("state")).toBe("app-state");
     expect(issued.status).toBe(200);
+    expect(appLinks.headers.get("content-type")).toMatch(/^application\/json/);
+    expect(await appLinks.json()).toMatchObject({
+      applinks: {
+        details: [
+          expect.objectContaining({
+            appIDs: ["97JCY7859U.io.sentry.junior"],
+          }),
+        ],
+      },
+    });
   });
 
   it("gives only Junior's iOS app a token for the REST API, which MCP rejects", async () => {

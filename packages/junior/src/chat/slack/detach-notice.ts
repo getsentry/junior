@@ -1,6 +1,9 @@
 import type { SlackLocation } from "@sentry/junior-plugin-api";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
-import { escapeSlackMrkdwnText, formatSlackLink } from "@/chat/slack/mrkdwn";
+import {
+  escapeSlackMrkdwnText,
+  formatSlackLink,
+} from "@/chat/slack-format/mrkdwn";
 // ast-grep-ignore: no-raw-slack-turn-post -- detach notice, not Turn output
 import { postSlackMessage } from "@/chat/slack/outbound";
 import type { AppContext } from "@/app/context-types";

@@ -6,7 +6,7 @@ Keep credentials out of the sandbox and the model, bind every credential to
 verified context, and keep a breach in the system where it happened. This
 applies to host runtime code, sandbox execution, provider credentials,
 plugins, skills, and telemetry. Egress and credential code:
-`packages/junior/src/chat/sandbox/egress/`,
+`packages/junior/src/chat/egress/`,
 `packages/junior/src/chat/credentials/`.
 
 ## Policy

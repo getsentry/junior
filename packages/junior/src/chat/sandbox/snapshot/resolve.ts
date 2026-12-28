@@ -1,11 +1,11 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
+import type { BaseContext } from "@/base-context";
 import * as z from "zod";
 import { getSandboxResources } from "@/chat/sandbox/resources";
 import * as install from "@/chat/sandbox/snapshot/install";
 import * as profile from "@/chat/sandbox/snapshot/profile";
 import { trace } from "@/chat/sandbox/snapshot/span";
-import type { SandboxSession } from "@/chat/sandbox/workspace";
-import type { Workspace } from "@/workspaces/types";
 import { sleep } from "@/chat/sleep";
 
 const SNAPSHOT_CACHE_PREFIX = "junior:sandbox_snapshot_profile:v2";
@@ -37,7 +37,6 @@ export type ResolveOutcome =
 export type RebuildReason =
   | "cache_miss"
   | "floating_stale"
-  | "force_rebuild"
   | "snapshot_missing";
 
 export interface Snapshot {
@@ -73,7 +72,7 @@ function profileLockKey(profileHash: string): string {
 }
 
 export async function getCachedSnapshot(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   profileHash: string,
 ): Promise<CachedSnapshot | null> {
   const state = app.state;
@@ -96,7 +95,7 @@ export async function getCachedSnapshot(
 }
 
 export async function setCachedSnapshot(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   entry: CachedSnapshot,
 ): Promise<void> {
   const state = app.state;
@@ -109,15 +108,13 @@ export async function setCachedSnapshot(
 }
 
 async function build(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   value: profile.Profile,
   runtime: string,
   timeoutMs: number,
   signal?: AbortSignal,
-  prepare?: (sandbox: SandboxSession) => Promise<void>,
 ): Promise<{ snapshotId: string; buildDurationMs: number }> {
   return await trace(
     "sandbox.snapshot.build",
@@ -139,7 +136,6 @@ async function build(
       try {
         await install.dependencies(sandbox, value.dependencies, signal);
         await install.postinstall(sandbox, value.postinstall, signal);
-        await prepare?.(sandbox);
         const snapshotId = await trace(
           "sandbox.snapshot.capture",
           "sandbox.snapshot.capture",
@@ -165,7 +161,7 @@ async function build(
 }
 
 async function withBuildLock(
-  app: Pick<AppContext, "state">,
+  app: Pick<BaseContext, "state">,
   profileHash: string,
   timeoutMs: number,
   callback: () => Promise<{
@@ -267,13 +263,12 @@ function toResolveOutcome(
 }
 
 function getRebuildReason(params: {
-  forceRebuild?: boolean | undefined;
   staleSnapshotId?: string | undefined;
   cached?: CachedSnapshot | null;
   shouldRebuildCached: boolean;
 }): RebuildReason | undefined {
-  if (params.forceRebuild) {
-    return params.staleSnapshotId ? "snapshot_missing" : "force_rebuild";
+  if (params.staleSnapshotId) {
+    return "snapshot_missing";
   }
   if (params.cached?.snapshotId && params.shouldRebuildCached) {
     return "floating_stale";
@@ -285,19 +280,15 @@ function getRebuildReason(params: {
 }
 
 export async function resolve(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   params: {
     runtime: string;
     timeoutMs: number;
-    forceRebuild?: boolean;
     staleSnapshotId?: string;
     onProgress?: (phase: ProgressPhase) => void | Promise<void>;
     signal?: AbortSignal | undefined;
-    workspace?: Workspace;
-    prepareWorkspace?: ((sandbox: SandboxSession) => Promise<void>) | undefined;
   },
 ): Promise<Snapshot> {
   return await trace(
@@ -305,16 +296,12 @@ export async function resolve(
     "sandbox.snapshot.resolve",
     {
       "app.sandbox.runtime": params.runtime,
-      "app.sandbox.snapshot.force_rebuild": Boolean(params.forceRebuild),
+      "app.sandbox.snapshot.force_rebuild": Boolean(params.staleSnapshotId),
     },
     async () => {
       params.signal?.throwIfAborted();
       await params.onProgress?.("resolve_start");
-      const currentProfile = profile.create(
-        app,
-        params.runtime,
-        params.workspace,
-      );
+      const currentProfile = profile.create(app, params.runtime);
       if (!currentProfile) {
         return {
           dependencyCount: 0,
@@ -329,7 +316,11 @@ export async function resolve(
         profile.isStale(app, currentProfile, cached.createdAtMs),
       );
 
-      if (!params.forceRebuild && cached?.snapshotId && !cachedNeedsRebuild) {
+      if (
+        !params.staleSnapshotId &&
+        cached?.snapshotId &&
+        !cachedNeedsRebuild
+      ) {
         await params.onProgress?.("cache_hit");
         return {
           snapshotId: cached.snapshotId,
@@ -343,18 +334,14 @@ export async function resolve(
       }
 
       const rebuildReason = getRebuildReason({
-        forceRebuild: params.forceRebuild,
         staleSnapshotId: params.staleSnapshotId,
         cached,
         shouldRebuildCached: cachedNeedsRebuild,
       });
 
       const canUseCachedSnapshot = (candidate: CachedSnapshot): boolean => {
-        if (params.forceRebuild) {
-          if (params.staleSnapshotId) {
-            return candidate.snapshotId !== params.staleSnapshotId;
-          }
-          return candidate.snapshotId !== cached?.snapshotId;
+        if (params.staleSnapshotId) {
+          return candidate.snapshotId !== params.staleSnapshotId;
         }
         return !profile.isStale(app, currentProfile, candidate.createdAtMs);
       };
@@ -382,7 +369,6 @@ export async function resolve(
             params.runtime,
             params.timeoutMs,
             params.signal,
-            params.prepareWorkspace,
           );
           const createdAtMs = Date.now();
           await setCachedSnapshot(app, {
@@ -414,7 +400,7 @@ export async function resolve(
         dependencyCount: currentProfile.dependencyCount,
         cacheHit: lockResult.source !== "built",
         resolveOutcome: toResolveOutcome(
-          Boolean(params.forceRebuild),
+          Boolean(params.staleSnapshotId),
           lockResult.source,
         ),
         createdAtMs: lockResult.createdAtMs,

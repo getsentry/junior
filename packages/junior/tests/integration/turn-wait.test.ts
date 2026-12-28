@@ -5,7 +5,7 @@ import type { ToolDefinition } from "@/core/tool";
 import { stopTurns } from "@/core/turn/schedule";
 import { TURN_ENDED_TOPIC, TURN_WAKE_TOPIC } from "@/core/turn/topic";
 import { clearWait } from "@/core/turn/wait";
-import { cancelPendingInputs } from "@/threads/cancel-inputs";
+import { cancelPendingInputs } from "@/threads/actions/cancel-inputs";
 import { juniorThreads } from "@/db/schema";
 import { modelCalls, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
@@ -17,11 +17,11 @@ import {
   MOVE_EVERY_INPUT,
 } from "../fixtures/turn-engine";
 import {
-  capabilitySections,
   createTurnHarness,
   personText,
   turnContext,
   type TurnHarness,
+  storeActorTimezone,
 } from "../fixtures/turn-harness";
 import { useAppContext } from "../fixtures/app-context";
 
@@ -79,7 +79,6 @@ describe("a waiting Turn", () => {
     });
     await expect(modelCalls()).resolves.toHaveLength(2);
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("Open my PRs."),
       storedReply(call),
@@ -197,6 +196,7 @@ describe("a waiting Turn", () => {
   });
 
   it("wakes when an input of its group joins it, and the model reads it", async () => {
+    await storeActorTimezone(testApp());
     await startHarness([waitTool(REASON)]);
     const call = signInCallReply();
     const done = createAssistantMessage({ type: "text", text: "Two PRs." });
@@ -211,7 +211,6 @@ describe("a waiting Turn", () => {
       state: "completed",
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("Open my PRs."),
       storedReply(call),

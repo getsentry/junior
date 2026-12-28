@@ -1,14 +1,15 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { readLastUserMessageAtByThread } from "@/threads/user-message-activity";
-import { rootThreadIsArchived } from "@/threads/sql/participants";
-import {
-  isThreadWorkDone,
-  listThreadWork,
-} from "@/chat/plugins/unfinished-work";
+import { rootThreadIsArchived } from "@/db/thread-participants";
+import { isThreadWorkDone, listThreadWork } from "@/threads/unfinished-work";
 import type { WorkState } from "./model";
 
 export async function readSegmentState(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state" | "stores">,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<ThreadsContext, "stores"> &
+    Pick<PluginsContext, "pluginServices" | "plugins">,
   threadId: string,
   nowMs: number,
 ): Promise<{ workState: WorkState; archived: boolean }> {

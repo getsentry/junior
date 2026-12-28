@@ -14,6 +14,7 @@ import {
 import { accessCookie, refreshConnection, revokeConnection } from "./refresh";
 import { ACP_LOOPBACK_META, ACP_LOOPBACK_METHOD } from "../../api/acp/loopback";
 import { desktopNotification, listenForAcpSignIn } from "./loopback";
+import { supportsUrlElicitation } from "../../api/acp/schema";
 import { sleep } from "../../api/acp/sleep";
 import { signInLogLine, type AcpSignIn } from "./sign-in";
 
@@ -22,6 +23,12 @@ const CONNECTION_HEADER = "Acp-Connection-Id";
 const SESSION_HEADER = "Acp-Session-Id";
 const DEFAULT_AUTH_METHOD_ID = "junior";
 const AUTH_REQUIRED_CODE = acp.RequestError.authRequired().code;
+const SESSION_SETUP_METHODS = new Set<string>([
+  acp.methods.agent.session.list,
+  acp.methods.agent.session.load,
+  acp.methods.agent.session.new,
+  acp.methods.agent.session.resume,
+]);
 const REMOTE_EXPIRED = "AcpRemoteExpired";
 const STREAM_IDLE_MS = 45_000;
 const REFRESH_WINDOW_MS = 5 * 60 * 1000;
@@ -78,16 +85,11 @@ const sessionResultSchema = z.object({
 const authMethodsSchema = z.object({
   authMethods: z.array(z.object({ id: z.string() })).min(1),
 });
-const urlElicitationCapabilitySchema = z.object({
-  clientCapabilities: z.object({
-    elicitation: z.object({ url: z.object({}) }),
-  }),
-});
 const forwardedElicitationSchema = z.looseObject({
   elicitationId: z.string(),
   requestId: jsonRpcIdSchema,
 });
-const elicitationCompleteSchema = z.object({ elicitationId: z.string() });
+const elicitationIdSchema = z.object({ elicitationId: z.string() });
 const initializeResponseSchema = z.union([
   z.object({ result: objectSchema }),
   z.object({
@@ -231,7 +233,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       answered: boolean;
       client: Client;
       message: acp.AnyRequest;
-      requestId: acp.JsonRpcId;
+      requestId?: acp.JsonRpcId;
       target: Remote;
     }
   >();
@@ -409,9 +411,46 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     });
   }
 
+  function signInInBrowser(target: Remote, message: acp.AnyRequest): void {
+    void (async () => {
+      try {
+        await options.signIn(urlElicitationSchema.parse(message.params));
+        return { action: "accept" } satisfies acp.CreateElicitationResponse;
+      } catch (error) {
+        options.log(`Sign-in failed: ${String(error)}`);
+        return { action: "decline" } satisfies acp.CreateElicitationResponse;
+      }
+    })().then((result) => answerServerRequest(target, message.id, { result }));
+  }
+
+  function handleSessionElicitation(
+    target: Remote,
+    message: acp.AnyRequest,
+  ): void {
+    const parsed = elicitationIdSchema.safeParse(message.params);
+    const owner = ownerOf(message);
+    if (!parsed.success || !owner) return;
+    if (!owner.handlesUrlElicitation) {
+      signInInBrowser(target, message);
+      return;
+    }
+    elicitationOwners.set(parsed.data.elicitationId, {
+      answered: false,
+      client: owner,
+      message,
+      target,
+    });
+    owner.send(message);
+    const request = urlElicitationSchema.safeParse(message.params);
+    if (request.success) options.log(signInLogLine(request.data));
+  }
+
   function handleElicitation(target: Remote, message: acp.AnyRequest): void {
     const parsed = forwardedElicitationSchema.safeParse(message.params);
-    if (!parsed.success) return;
+    if (!parsed.success) {
+      handleSessionElicitation(target, message);
+      return;
+    }
     const entry = pending.get(parsed.data.requestId);
     if (!entry || entry.remote !== target) return;
     const candidates = Array.isArray(entry.origin)
@@ -436,15 +475,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       if (request.success) options.log(signInLogLine(request.data));
       return;
     }
-    void (async () => {
-      try {
-        await options.signIn(urlElicitationSchema.parse(message.params));
-        return { action: "accept" } satisfies acp.CreateElicitationResponse;
-      } catch (error) {
-        options.log(`Sign-in failed: ${String(error)}`);
-        return { action: "decline" } satisfies acp.CreateElicitationResponse;
-      }
-    })().then((result) => answerServerRequest(target, message.id, { result }));
+    signInInBrowser(target, message);
   }
 
   function ownerOf(message: acp.AnyRequest | acp.AnyNotification) {
@@ -473,7 +504,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     }
     if ("method" in message) {
       if (message.method === acp.methods.client.elicitation.complete) {
-        const parsed = elicitationCompleteSchema.safeParse(message.params);
+        const parsed = elicitationIdSchema.safeParse(message.params);
         if (!parsed.success) return;
         const owner = elicitationOwners.get(parsed.data.elicitationId);
         elicitationOwners.delete(parsed.data.elicitationId);
@@ -805,8 +836,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
       return response;
     if (
       client.handlesUrlElicitation &&
-      (message.method === acp.methods.agent.session.new ||
-        message.method === acp.methods.agent.session.load)
+      SESSION_SETUP_METHODS.has(message.method)
     )
       return response;
     const signedIn = await authenticate(origin);
@@ -818,7 +848,9 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     message: acp.AnyRequest,
   ): Promise<void> {
     const sessionId = sessionIdOf(message.params);
-    if (sessionId) sessionOwners.set(sessionId, client);
+    if (sessionId && message.method !== acp.methods.agent.session.setTitle) {
+      sessionOwners.set(sessionId, client);
+    }
     let response: acp.AnyResponse;
     try {
       response =
@@ -839,9 +871,7 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     client: Client,
     message: acp.AnyRequest,
   ): Promise<void> {
-    client.handlesUrlElicitation = urlElicitationCapabilitySchema.safeParse(
-      message.params,
-    ).success;
+    client.handlesUrlElicitation = supportsUrlElicitation(message.params);
     try {
       const cached =
         remote?.stored.initializeResult ??
@@ -909,7 +939,11 @@ export function createAcpBridge(options: AcpBridgeOptions): AcpBridge {
     for (const [key, owner] of elicitationOwners) {
       if (owner.client !== client) continue;
       elicitationOwners.delete(key);
-      if (!owner.answered && pending.has(owner.requestId)) {
+      if (
+        !owner.answered &&
+        owner.requestId !== undefined &&
+        pending.has(owner.requestId)
+      ) {
         handleElicitation(owner.target, owner.message);
       }
     }

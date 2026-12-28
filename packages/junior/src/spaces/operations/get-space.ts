@@ -1,4 +1,4 @@
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { requireSpace, spaceReport } from "../access";
 import { spaceParamsSchema, spaceSchema } from "../schema/space";
 

@@ -1,7 +1,8 @@
+import type { AppContext } from "@/app/context-types";
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
-import { createThreadForViewer } from "@/threads/create";
+import { createThreadForViewer } from "@/threads/actions/create";
 import { threadTitleSchema } from "@/threads/schema/title";
 import {
   mcpToolAcceptedMessage,
@@ -9,16 +10,16 @@ import {
   mcpIdempotencyKeySchema,
   mcpMessageTextSchema,
   readSentMessageFollowUp,
-} from "../thread";
+} from "@/threads/operations/mcp-thread";
 import {
   apiToolError,
   mcpToolResult,
   type McpToolContext,
-} from "../tool-context";
+} from "@/operations/mcp-tool-context";
 
 export function registerCreateThreadTool(
   server: McpServer,
-  { app, attachmentStorage, user }: McpToolContext,
+  { app, attachmentStorage, user }: McpToolContext<AppContext>,
 ): void {
   server.registerTool(
     "createThread",

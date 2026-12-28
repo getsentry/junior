@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { AppContext } from "@/app/context";
-import type { StoredSlackActor } from "@/chat/actor";
+import type { StoredSlackActor } from "@/records/slack-actor";
 import { createSqlStore } from "@/threads/sql/store";
 import { resolveActorIdentityId } from "@/chat/identities/actor";
 import { migrateSchema } from "@/threads/sql/migrations";

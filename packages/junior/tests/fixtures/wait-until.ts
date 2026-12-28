@@ -1,4 +1,4 @@
-import type { WaitUntilFn } from "@/handlers/types";
+import type { WaitUntilFn } from "@/wait-until";
 
 export class WaitUntilCollector {
   #tasks: Promise<unknown>[] = [];

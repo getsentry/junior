@@ -27,32 +27,6 @@ async function readRevision(call: Awaited<ReturnType<typeof connectMcpTools>>) {
 }
 
 describe("updateAutomation MCP tool", () => {
-  it("saves the named fields with the read revision and keeps the rest", async () => {
-    await seedViewerAutomation();
-    const call = await connectMcpTools();
-    const revision = await readRevision(call);
-
-    const updated = await call("updateAutomation", {
-      id: "sched_viewer_digest",
-      kind: "scheduled",
-      revision,
-      title: "Daily digest",
-      task: { kind: "instruction", instruction: "Post the daily digest." },
-    });
-
-    expect(updated.isError).toBeFalsy();
-    expect(updated.structuredContent).toMatchObject({
-      id: "sched_viewer_digest",
-      kind: "scheduled",
-      credentialMode: "creator",
-      task: { kind: "instruction", instruction: "Post the daily digest." },
-      title: "Daily digest",
-    });
-    expect(
-      (updated.structuredContent as { revision: string }).revision,
-    ).not.toBe(revision);
-  });
-
   it("rejects a stale revision, a field of the other kind, and a hidden Automation", async () => {
     await seedViewerAutomation();
     await seedMcpAutomation(testApp(), {

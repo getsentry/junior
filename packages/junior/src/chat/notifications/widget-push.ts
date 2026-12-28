@@ -1,4 +1,5 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { NotificationsContext } from "@/chat/notifications/context";
 import { logInfo, runBestEffort } from "@/chat/logging";
 import { mapBounded } from "@/fan-out";
 import { deletePushTokensById, listPushTokens } from "./store";
@@ -6,7 +7,7 @@ import { deletePushTokensById, listPushTokens } from "./store";
 const WIDGET_RELOAD_BODY = JSON.stringify({ aps: { "content-changed": true } });
 
 export async function reloadWidgets(
-  app: Pick<AppContext, "apns" | "sql">,
+  app: NotificationsContext & Pick<BaseContext, "sql">,
   userIds: readonly string[],
 ): Promise<void> {
   const { apns } = app;

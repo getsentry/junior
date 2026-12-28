@@ -203,11 +203,10 @@ extension AppModel {
   /// failed send is ignored: the next token, or the next launch, tries again.
   func sendToken(_ route: RESTRoute, _ token: Data, _ arguments: [String: JSONValue]) async {
     guard let bundleId = Bundle.main.bundleIdentifier else { return }
-    let hex = token.map { String(format: "%02x", $0) }.joined()
     _ = try? await call(
       route,
       arguments.merging([
-        "token": .string(hex), "bundleId": .string(bundleId), "environment": .string(Self.apnsEnvironment),
+        "token": .string(token.hexText), "bundleId": .string(bundleId), "environment": .string(Self.apnsEnvironment),
       ]) { _, new in new },
       as: JSONValue.self)
   }

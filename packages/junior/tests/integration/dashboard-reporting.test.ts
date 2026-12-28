@@ -3,10 +3,10 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFreshAppContext, useAppContext } from "../fixtures/app-context";
 import { signedInViewer } from "../fixtures/user";
-import { readThreadDetail } from "@/threads/detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import { readThreadFeedFromSql } from "@/threads/list";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { purgeThread } from "@/threads/retention";
+import { purgeThread } from "@/threads/actions/retention";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
@@ -252,7 +252,7 @@ describe("dashboard canonical event reporting", () => {
       teamId: "TREPORTING",
       email: "Owner@Example.com",
     });
-    const { resolveViewerUser } = await import("@/chat/plugins/viewer");
+    const { resolveViewerUser } = await import("@/chat/identities/viewer");
     const rootViewer = await resolveViewerUser(testApp(), "owner@example.com");
     expect(rootViewer).toBeDefined();
     await appendVisibleHistory(testApp(), rootThreadId, "Private owner answer");
@@ -342,7 +342,7 @@ describe("dashboard canonical event reporting", () => {
     expect((await requireDetail(testApp(), publicChild)).eventHistory).toEqual({
       status: "available",
     });
-    const { resolveViewerUser } = await import("@/chat/plugins/viewer");
+    const { resolveViewerUser } = await import("@/chat/identities/viewer");
 
     const privateRoot = "slack:C-reporting:private-root";
     const privateChild = "child:reporting-private";

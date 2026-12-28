@@ -1,7 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as z from "zod";
 import { logWarn } from "@/chat/logging";
-import { grantScopeValueSchema, parseMcpScopes, type McpScope } from "./scopes";
+import type { McpScope } from "@/operations/mcp-scopes";
+import { grantScopeValueSchema, parseMcpScopes } from "./scopes";
 import { oauthStateKey, readRecord, sha256Hex, type OAuthState } from "./state";
 
 const CODE_TTL_MS = 60 * 1000;

@@ -1,4 +1,4 @@
-import type { SignedInOperation } from "@/api/operation";
+import type { SignedInOperation } from "@/operations/operation";
 import { getCurrentUserOperation } from "./operations/get-current-user";
 import { getPersonCardOperation } from "./operations/get-person-card";
 import { getPersonCodeOperation } from "./operations/get-person-code";

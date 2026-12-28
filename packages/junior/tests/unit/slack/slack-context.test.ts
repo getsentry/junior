@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   parseSlackThreadId,
   resolveSlackChannelIdFromMessage,
-} from "@/chat/slack/context";
+} from "@/chat/slack-format/message-context";
 
 describe("slack context", () => {
   it("prefers message.channelId when available", () => {

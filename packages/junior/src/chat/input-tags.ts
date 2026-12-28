@@ -83,6 +83,12 @@ export function readTopLevelAgentMessages(
   return bodies.length > 0 && !rest.trim() ? bodies : undefined;
 }
 
+export function readAgentMessageText(text: string): string | undefined {
+  const body = readTag(text, "agent-message");
+  if (body === undefined) return undefined;
+  return unescapeTagText(body.split("\n").slice(1).join("\n")).trim();
+}
+
 export function readParentAgentTask(text: string): string | undefined {
   const body = readTag(text, PARENT_AGENT_TASK_TAG);
   return body === undefined ? undefined : unescapeClosingTags(body);

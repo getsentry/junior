@@ -1,6 +1,6 @@
 import http from "node:http";
 import { Readable } from "node:stream";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 const API_VERSION = "v1.43";
 const DEFAULT_SOCKET_PATH = "/var/run/docker.sock";
@@ -23,7 +23,7 @@ export interface DockerRequest {
   signal?: AbortSignal | undefined;
 }
 
-function dockerSocketPath(app: Pick<AppContext, "config">): string {
+function dockerSocketPath(app: Pick<BaseContext, "config">): string {
   const { host } = app.config.sandbox.docker;
   if (!host) return DEFAULT_SOCKET_PATH;
   if (!host.startsWith("unix://")) {
@@ -44,7 +44,7 @@ function requestPath(input: DockerRequest): string {
 }
 
 export function dockerStream(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: DockerRequest,
 ): Promise<http.IncomingMessage> {
   input.signal?.throwIfAborted();
@@ -103,7 +103,7 @@ async function errorFrom(response: http.IncomingMessage): Promise<never> {
 }
 
 export async function dockerRequest(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: DockerRequest,
 ): Promise<Buffer> {
   const response = await dockerStream(app, input);
@@ -112,7 +112,7 @@ export async function dockerRequest(
 }
 
 export async function dockerJson<T>(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: DockerRequest,
 ): Promise<T> {
   const body = await dockerRequest(app, input);
@@ -120,7 +120,7 @@ export async function dockerJson<T>(
 }
 
 export async function dockerOkStream(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: DockerRequest,
 ): Promise<http.IncomingMessage> {
   const response = await dockerStream(app, input);

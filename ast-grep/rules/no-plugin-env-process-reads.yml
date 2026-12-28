@@ -6,11 +6,13 @@ files:
   - packages/junior/src/chat/credentials/**/*.ts
   - packages/junior/src/chat/mcp/**/*.ts
   - packages/junior/src/chat/oauth-flow.ts
+  - packages/junior/src/chat/plugin-hooks/**/*.ts
   - packages/junior/src/chat/plugins/**/*.ts
-  - packages/junior/src/chat/sandbox/egress/**/*.ts
-  - packages/junior/src/chat/services/*-auth-orchestration.ts
+  - packages/junior/src/chat/egress/**/*.ts
   - packages/junior/src/handlers/mcp-oauth-callback.ts
   - packages/junior/src/handlers/oauth-callback.ts
+  - packages/junior/src/turn-steps/mcp-auth.ts
+  - packages/junior/src/turn-steps/plugin-auth.ts
 ignores:
   # Expands `${NAME}` in `mcp.url` when the manifest loads, before an app exists.
   - packages/junior/src/chat/plugins/manifest.ts

@@ -1,7 +1,7 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 export function shouldEmitDevAgentTrace(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
 ): boolean {
   return app.config.development.enabled;
 }

@@ -1,8 +1,8 @@
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { logWarn } from "@/chat/logging";
-import { readImageDimensions } from "@/chat/services/image-dimensions";
-import { claudeMaxImageSize } from "@/chat/services/token-estimate";
+import { readImageDimensions } from "@/chat/pi/image-dimensions";
+import { claudeMaxImageSize } from "@/chat/pi/token-estimate";
 
 export const MAX_IMAGE_BASE64_CHARS = 5_000_000;
 

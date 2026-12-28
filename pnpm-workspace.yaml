@@ -4,38 +4,69 @@ packages:
 injectWorkspacePackages: true
 autoInstallPeers: false
 dedupePeerDependents: false
+# `pnpm add` saves a new dependency to the catalog.
+catalogMode: prefer
 catalog:
+  "@chat-adapter/slack": 4.29.0
   "@earendil-works/pi-agent-core": 1.5.2
   "@earendil-works/pi-ai": 1.5.2
-  "@sentry/browser": 11.28.0
-  "@sentry/node": 11.28.0
+  "@fontsource-variable/inter": ^5.3.0
+  "@fontsource-variable/outfit": ^5.3.0
+  "@modelcontextprotocol/server": 2.6.0
+  "@sentry/api": 3.2.0
+  "@sentry/browser": 11.29.0
+  "@sentry/node": 11.29.0
   "@sentry/starlight-theme": ^0.9.1
+  "@sinclair/typebox": ^0.34.49
   # Markdown parsing, shared by the plugin API helpers and the plugins.
   "@types/mdast": ^4.0.4
   # Node 24 is the supported runtime in development, CI, and deployments.
   "@types/node": ^24.19.2
+  "@types/pg": ^8.15.6
+  ai: ^7.0.153
+  chat: 4.29.0
+  commander: ^14.0.3
   drizzle-kit: 1.0.0-rc.6
   drizzle-orm: 1.0.0-rc.6
+  graphql: ^16.14.0
+  hono: ^4.13.28
+  jiti: ^2.7.0
   mdast-util-from-markdown: ^2.1.0
   mdast-util-gfm: ^3.1.0
   micromark-extension-gfm: ^3.0.0
+  msw: ^2.14.6
+  nitro: 3.0.260522-beta
   p-limit: ^7.3.3
+  parse5: ^8.1.1
+  pg: ^8.16.3
   tsdown: 0.23.7
   typescript: 7.0.2
-  vitest: ^4.1.12
+  undici: 7.30.1
+  vitest: ^5.1.2
+  yaml: ^2.9.0
   zod: ^4.6.7
 overrides:
   "@astrojs/compiler-binding-wasm32-wasi>@napi-rs/wasm-runtime": 1.2.0
   "@bruits/satteri-wasm32-wasi>@napi-rs/wasm-runtime": 1.2.0
   "@slack/types": 3.3.0
   ai: 7.0.153
-  "astro>vite": 8.0.14
+  "astro>vite": ^8.1.7
   "@swc/core": 1.15.33
   linkify-it: 5.0.0
   tinyexec: 1.1.2
   tldts: 7.0.30
-  ws: 8.20.1
-  yaml: ^2.9.0
+  ws: ^8.23.0
+  yaml: "catalog:"
+  # Patched releases that the parent's own range excludes. Drop an entry once
+  # its parent allows the patched version.
+  "@ts-morph/common>minimatch": ^11.0.10
+  "@vercel/cli-config>zod": ^4.6.7
+  "@vercel/queue>minimatch": ^11.0.10
+  "dependency-cruiser>semver": ^7.8.6
+  "node-html-markdown>node-html-parser": ^9.0.22
+  "svgo>css-select": ^7.0.0
+  "svgo>css-what": ^8.1.0
+  "tsup>esbuild": ^0.28.1
 packageExtensions:
   dependency-cruiser:
     dependencies:
@@ -52,20 +83,17 @@ minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
   - "@sentry/starlight-theme"
   - "@sentry/roach@0.4.0"
-  - "@vitest-evals/core@0.16.1"
-  - "@vitest-evals/report-ui@0.16.1"
-  - "vitest-evals@0.16.1"
-  - "@sentry/browser@11.28.0"
-  - "@sentry/browser-utils@11.28.0"
-  - "@sentry/bundler-plugins@11.28.0"
-  - "@sentry/core@11.28.0"
-  - "@sentry/feedback@11.28.0"
-  - "@sentry/node@11.28.0"
-  - "@sentry/opentelemetry@11.28.0"
-  - "@sentry/replay@11.28.0"
-  - "@sentry/replay-canvas@11.28.0"
-  - "@sentry/server-runtime-injection@11.28.0"
-  - "@sentry/server-utils@11.28.0"
+  - "@sentry/browser@11.29.0"
+  - "@sentry/browser-utils@11.29.0"
+  - "@sentry/bundler-plugins@11.29.0"
+  - "@sentry/core@11.29.0"
+  - "@sentry/feedback@11.29.0"
+  - "@sentry/node@11.29.0"
+  - "@sentry/opentelemetry@11.29.0"
+  - "@sentry/replay@11.29.0"
+  - "@sentry/replay-canvas@11.29.0"
+  - "@sentry/server-runtime-injection@11.29.0"
+  - "@sentry/server-utils@11.29.0"
   # Sentry publishes @sentry/api and @sentry/http, so a new release is trusted.
   - "@sentry/api@3.2.0"
   - "@sentry/http@1.0.0"

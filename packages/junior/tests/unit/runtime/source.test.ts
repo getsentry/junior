@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { normalizeSessionSource, parseSessionSource } from "@/chat/source";
+import {
+  normalizeSessionSource,
+  parseSessionSource,
+} from "@/records/session-source";
 
 describe("session source", () => {
   it("normalizes a stored Source with the old discriminator", () => {

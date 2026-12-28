@@ -1,12 +1,12 @@
-import { defineOperation, writeAnnotations } from "@/api/operation";
-import { throwApiError } from "@/api/http";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
+import { throwApiError } from "@/operations/http";
 import { throwWorkspaceInputError, workspaceReport } from "../report";
 import {
   workspaceBodySchema,
   workspaceIdFields,
   workspaceSchema,
 } from "../schema/workspace";
-import { updateWorkspace } from "../store";
+import { updateWorkspace } from "@/chat/sandbox/workspaces/store";
 
 export const updateWorkspaceOperation = defineOperation({
   name: "updateWorkspace",

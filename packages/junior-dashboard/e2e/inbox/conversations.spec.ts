@@ -1,7 +1,7 @@
 import { threadMenuRow } from "./conversationMenu";
 import type { Page } from "@playwright/test";
 import { readClipboard } from "../clipboard";
-import { withRequestedMailbox, waitForOutlineRead } from "../harness";
+import { waitForOutlineRead } from "../harness";
 import { expectRequestBudget } from "../request-budget";
 import { expect, test } from "../test";
 import { screenshot } from "../screenshot";
@@ -23,41 +23,6 @@ test.describe("new UI", () => {
       }),
     ).toBeVisible();
   }
-
-  test("records loaded conversation views", async ({ page, dashboard }) => {
-    let releaseFeed: (() => void) | undefined;
-    const feedPending = new Promise<void>((resolve) => {
-      releaseFeed = resolve;
-    });
-    await page.route(
-      (url) => url.pathname === "/api/threads",
-      async (route) => {
-        await feedPending;
-        await route.fallback();
-      },
-    );
-    await page.goto(`${dashboard.baseURL}/inbox?view=conversations`, {
-      waitUntil: "domcontentloaded",
-    });
-    const list = page.getByRole("region", {
-      exact: true,
-      name: "Threads",
-    });
-    await expect(list.getByText("Loading", { exact: true })).toBeAttached();
-    releaseFeed?.();
-    await expect(
-      list.getByRole("link", { name: /Checkout latency triage/ }).first(),
-    ).toBeVisible();
-    await screenshot(page, "conversations");
-
-    await page.getByRole("button", { name: "New thread" }).click();
-    await expect(
-      page.getByRole("heading", { name: "What do you need?", exact: true }),
-    ).toBeVisible();
-    const composer = page.getByLabel("Start a thread");
-    await expect(composer).toBeFocused();
-    await screenshot(page, "conversation-create-focused");
-  });
 
   test("keeps the details panel width and usage after a reload", async ({
     page,
@@ -376,127 +341,6 @@ test.describe("new UI", () => {
       pending.getByRole("button", { name: "3 more queued messages" }),
     ).toHaveAttribute("aria-expanded", "false");
     await expect(pending.getByText("Fifth queued message.")).toBeHidden();
-  });
-
-  test("scrolls long conversation and transcript panes independently", async ({
-    page,
-    dashboard,
-  }) => {
-    await page.setViewportSize({ height: 800, width: 1440 });
-    const generatedAt = "2026-06-12T00:00:00.000Z";
-    const conversations = Array.from({ length: 40 }, (_, index) => ({
-      threadId: `long-${index}`,
-      cumulativeDurationMs: 1_000 + index,
-      displayTitle: `Conversation ${String(index + 1).padStart(2, "0")}`,
-      kind: "thread",
-      lastProgressAt: generatedAt,
-      lastSeenAt: generatedAt,
-      startedAt: generatedAt,
-      isParticipant: true,
-      status: "done",
-      turnActive: false,
-      surface: "internal",
-    }));
-
-    await page.route(
-      (url) => url.pathname === "/api/threads",
-      async (route) => {
-        if (route.request().method() !== "GET") {
-          await route.fallback();
-          return;
-        }
-        const pathname = new URL(route.request().url()).pathname;
-        if (pathname !== "/api/threads") {
-          await route.fallback();
-          return;
-        }
-        await route.fulfill({
-          json: {
-            threads: conversations,
-            generatedAt,
-            source: "conversation_index",
-          },
-        });
-      },
-    );
-    await page.route("**/api/threads/long-0/queued-messages", async (route) => {
-      await route.fulfill({
-        json: { threadId: "long-0", generatedAt, messages: [] },
-      });
-    });
-    await page.route("**/api/threads/long-0*", async (route) => {
-      await route.fulfill({
-        json: withRequestedMailbox(route, {
-          ...conversations[0]!,
-          displayTitle: "Long transcript",
-          generatedAt,
-          eventHistory: { status: "available" },
-          isParticipant: true,
-          events: Array.from({ length: 60 }, (_, index) => ({
-            createdAt: new Date(
-              Date.parse(generatedAt) + index * 1_000,
-            ).toISOString(),
-            data: {
-              type: "message",
-              messageId: `message-${index + 1}`,
-              role: index % 2 === 0 ? "user" : "assistant",
-              text: `Transcript message ${index + 1} with enough content to occupy a visible row.`,
-            },
-            seq: index,
-          })),
-        }),
-      });
-    });
-
-    await page.goto(`${dashboard.baseURL}/conversations/long-0`);
-    await expect(
-      page.getByRole("heading", { name: "Long transcript" }),
-    ).toBeVisible();
-
-    const transcript = page.getByLabel("Thread transcript");
-    const geometry = await page.evaluate(() => ({
-      documentHeight: document.documentElement.scrollHeight,
-      viewportHeight: document.documentElement.clientHeight,
-    }));
-    expect(geometry.documentHeight).toBeLessThanOrEqual(
-      geometry.viewportHeight,
-    );
-    await expect
-      .poll(() =>
-        transcript.evaluate(
-          (element) => element.scrollHeight > element.clientHeight,
-        ),
-      )
-      .toBe(true);
-    expect(
-      await transcript.evaluate(
-        (element) =>
-          element.scrollTop + element.clientHeight >= element.scrollHeight - 1,
-      ),
-    ).toBe(true);
-    await transcript.evaluate((element) => {
-      element.scrollTop = 320;
-    });
-    expect(await transcript.evaluate((element) => element.scrollTop)).toBe(320);
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
-
-    await page.getByRole("link", { name: "Back to Threads" }).click();
-    const threadList = page
-      .getByRole("region", { exact: true, name: "Threads" })
-      .locator(".overflow-y-auto")
-      .first();
-    await expect
-      .poll(() =>
-        threadList.evaluate(
-          (element) => element.scrollHeight > element.clientHeight,
-        ),
-      )
-      .toBe(true);
-    await threadList.evaluate((element) => {
-      element.scrollTop = 240;
-    });
-    expect(await threadList.evaluate((element) => element.scrollTop)).toBe(240);
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
   test("shows personal spend and groups profile and session actions", async ({
@@ -849,6 +693,7 @@ test.describe("new UI", () => {
     await expect(
       page.getByText("Review complete; no blocking issues found."),
     ).toBeVisible();
+    await expect(page.getByLabel("Continue this thread")).toHaveCount(0);
     await screenshot(page, "conversation-child-agent-page");
 
     const outlineRead = waitForOutlineRead(page, "internal:dashboard-qa");

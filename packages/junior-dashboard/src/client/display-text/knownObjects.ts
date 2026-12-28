@@ -4,7 +4,7 @@ import {
   type OwnedObjectAnnotation,
 } from "@sentry/junior/api/schema";
 
-import { markdownFences, parseMarkdownBlocks } from "./codeBlocks";
+import { markdownFences } from "./codeBlocks";
 import { slackLinksToMarkdown } from "./links";
 
 export type KnownObjects = ReadonlyMap<string, OwnedObjectAnnotation>;
@@ -45,19 +45,6 @@ function standaloneUrl(paragraph: string): string | undefined {
   return scheme && url.length > scheme.length && !/[\s<>]/.test(url)
     ? url
     : undefined;
-}
-
-export function textHasStandaloneUrl(text: string, url: string): boolean {
-  const key = objectUrlKey(url);
-  return (
-    key !== undefined &&
-    parseMarkdownBlocks(text).some(
-      (block) =>
-        !block.fenced &&
-        block.language === "markdown" &&
-        standaloneUrlKeys(block.code).includes(key),
-    )
-  );
 }
 
 export function splitStandaloneUrls(text: string): {

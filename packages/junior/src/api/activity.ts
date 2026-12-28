@@ -5,7 +5,7 @@ import {
   fillUtcDays,
   fillUtcHours,
   sumUtcHoursIntoSixHours,
-} from "./reporting-window";
+} from "@/reporting/window";
 
 export const dailyThreadActivitySchema = z
   .object({

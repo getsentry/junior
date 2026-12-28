@@ -47,13 +47,13 @@ const searchBoth = {
   text: "",
   toolCalls: [
     {
-      name: "searchMcpTools",
-      arguments: { provider: "wiki-mcp", intent: "find the wiki page" },
+      name: "searchTools",
+      arguments: { source: "mcp:wiki-mcp", intent: "find the wiki page" },
     },
     {
-      name: "searchMcpTools",
+      name: "searchTools",
       arguments: {
-        provider: EVAL_MCP_AUTH_PROVIDER,
+        source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
         intent: "look up the budget",
       },
     },
@@ -64,9 +64,9 @@ const searchBudget = {
   text: "",
   toolCalls: [
     {
-      name: "searchMcpTools",
+      name: "searchTools",
       arguments: {
-        provider: EVAL_MCP_AUTH_PROVIDER,
+        source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
         intent: "look up the budget",
       },
     },
@@ -77,9 +77,9 @@ const searchAndList = {
   text: "",
   toolCalls: [
     {
-      name: "searchMcpTools",
+      name: "searchTools",
       arguments: {
-        provider: EVAL_MCP_AUTH_PROVIDER,
+        source: `mcp:${EVAL_MCP_AUTH_PROVIDER}`,
         intent: "look up the budget",
       },
     },

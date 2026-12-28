@@ -1,6 +1,6 @@
 {
   "name": "@sentry/junior-mcp-gateway",
-  "version": "0.362.0",
+  "version": "0.365.0",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -21,14 +21,14 @@
     "dist"
   ],
   "dependencies": {
-    "@modelcontextprotocol/server": "2.6.0",
+    "@modelcontextprotocol/server": "catalog:",
     "p-limit": "catalog:",
     "zod": "catalog:"
   },
   "scripts": {
     "build": "tsdown",
     "prepack": "pnpm run build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit"
   },
   "devDependencies": {
     "@types/node": "catalog:",

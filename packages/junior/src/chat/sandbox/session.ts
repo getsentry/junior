@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
 import { randomUUID } from "node:crypto";
 import {
   logWarn,
@@ -14,9 +16,8 @@ import {
   wrapSandboxSetupError,
 } from "@/chat/sandbox/errors";
 import type { WorkspaceFinalize } from "@sentry/junior-plugin-api";
-import { prepareWorkspaceSnapshot } from "@/chat/sandbox/prepare-workspace";
 import { getSandboxResources } from "@/chat/sandbox/resources";
-import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/job-runner";
+import { ensureWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/ensure-build";
 import { isWorkspaceSnapshotNotReadyError } from "@/chat/sandbox/snapshot/not-ready-error";
 import { hash as profileHash } from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
@@ -30,13 +31,13 @@ import { syncSkillsToSandbox } from "@/chat/sandbox/skill-sync";
 import {
   stopSession,
   type CreateSandboxSessionInput,
-  type SandboxNetworkPolicy,
   type SandboxSession,
 } from "@/chat/sandbox/workspace";
+import type { SandboxNetworkPolicy } from "@/chat/egress/network-policy";
 import { sleep } from "@/chat/sleep";
-import type { SkillMetadata } from "@/chat/skills";
+import type { SkillMetadata } from "@/chat/skill-types";
 import type { SandboxRef } from "@/chat/sandbox/ref";
-import type { Workspace } from "@/workspaces/types";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { readSandboxWorkState } from "@/chat/sandbox/work-state";
 import {
@@ -113,16 +114,9 @@ interface SandboxRuntimeOptions {
 }
 
 export function createSandboxRuntime(
-  app: Pick<
-    AppContext,
-    | "catalog"
-    | "config"
-    | "plugins"
-    | "queue"
-    | "sandboxProvider"
-    | "sql"
-    | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state" | "queue"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   options: SandboxRuntimeOptions,
 ): SandboxRuntime {
   let activeSandbox: ActiveSandbox | null = null;
@@ -136,6 +130,8 @@ export function createSandboxRuntime(
   let closed = false;
 
   const timeoutMs = options.timeoutMs ?? 1000 * 60 * 30;
+  const sessionTimeoutMs =
+    options.timeoutMs ?? (app.config.sandbox.keepAliveMs || timeoutMs);
   const traceContext = options.traceContext ?? {};
   let activeWorkspace = options.workspace;
   let dependencyProfileHash =
@@ -340,7 +336,7 @@ export function createSandboxRuntime(
       try {
         // oxlint-disable-next-line no-await-in-loop -- Boot again only after the try before fails.
         return await createSession({
-          timeoutMs,
+          timeoutMs: sessionTimeoutMs,
           ...(networkPolicy
             ? { name: sandboxName, persistent: false, networkPolicy }
             : undefined),
@@ -383,7 +379,6 @@ export function createSandboxRuntime(
     sandboxName: string;
     signal?: AbortSignal | undefined;
     workspace?: Workspace | undefined;
-    prepareWorkspace?: ((sandbox: SandboxSession) => Promise<void>) | undefined;
   }): Promise<{ session: SandboxSession; snapshot: Snapshot }> => {
     const { runtime, snapshot, sandboxName, signal } = params;
     signal?.throwIfAborted();
@@ -391,7 +386,7 @@ export function createSandboxRuntime(
       const networkPolicy = preflightNetworkPolicy(sandboxName);
       const resources = getSandboxResources(app, params.workspace);
       const session = await createSession({
-        timeoutMs,
+        timeoutMs: sessionTimeoutMs,
         runtime,
         ...(networkPolicy
           ? { name: sandboxName, persistent: false, networkPolicy }
@@ -424,10 +419,8 @@ export function createSandboxRuntime(
         rebuilt = await resolveSnapshot(app, {
           runtime,
           timeoutMs,
-          forceRebuild: true,
           staleSnapshotId: snapshot.snapshotId,
           signal,
-          prepareWorkspace: params.prepareWorkspace,
         });
       }
       if (!rebuilt.snapshotId) throw error;
@@ -449,17 +442,6 @@ export function createSandboxRuntime(
   ): Promise<SandboxCandidate> => {
     const runtime = SANDBOX_RUNTIME;
     const sandboxName = createSandboxName();
-    const prepareWorkspace = workspace
-      ? async (sandbox: SandboxSession) =>
-          await prepareWorkspaceSnapshot({
-            sandbox,
-            workspace,
-            signal,
-            applyNetworkPolicy,
-            prepareRepositories: options.onWorkspacePrepare,
-            removeCredentialRoute: Boolean(options.createNetworkPolicy),
-          })
-      : undefined;
 
     let createdSandbox: SandboxSession;
     try {
@@ -468,7 +450,7 @@ export function createSandboxRuntime(
         "sandbox.create",
         {
           "app.sandbox.reused": false,
-          "app.sandbox.timeout_ms": timeoutMs,
+          "app.sandbox.timeout_ms": sessionTimeoutMs,
           "app.sandbox.runtime": runtime,
         },
         async () => {
@@ -478,7 +460,6 @@ export function createSandboxRuntime(
                 runtime,
                 timeoutMs,
                 signal,
-                prepareWorkspace,
               });
           signal?.throwIfAborted();
           setSnapshotSpanAttributes(snapshot);
@@ -488,7 +469,6 @@ export function createSandboxRuntime(
             sandboxName,
             signal,
             workspace,
-            prepareWorkspace,
           });
           return created.session;
         },
@@ -656,7 +636,7 @@ export function createSandboxRuntime(
       "sandbox.acquire",
       {
         "app.sandbox.id_hint_present": Boolean(sandboxRef),
-        "app.sandbox.timeout_ms": timeoutMs,
+        "app.sandbox.timeout_ms": sessionTimeoutMs,
         "app.sandbox.runtime": SANDBOX_RUNTIME,
         "app.sandbox.skills_count": availableSkills.length,
       },
@@ -898,6 +878,15 @@ export function createSandboxRuntime(
               "app.sandbox.work_state.repos": report.repos,
               "app.sandbox.work_state.dirty_repos": report.dirtyRepos,
               "app.sandbox.work_state.unpushed_repos": report.unpushedRepos,
+            });
+            if (
+              report.state === "dirty" &&
+              !active.session.keepsFilesAcrossSessions
+            ) {
+              await active.session.update({ persistent: true });
+            }
+            setSpanAttributes({
+              "app.sandbox.persistent": active.session.keepsFilesAcrossSessions,
             });
           } catch (error) {
             if (

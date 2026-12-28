@@ -10,7 +10,7 @@ import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { setWorkspaceSnapshotBuild } from "@/chat/sandbox/snapshot/store";
 import { listWatches } from "@/chat/events/store";
 import { juniorWorkspaceRepos, juniorWorkspaces } from "@/db/schema";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { createSwitchWorkspaceTool } from "@/workspaces/tools/switch";
 import { readStats } from "@/stats";
 import { WORKSPACE_SNAPSHOT_JOB_QUEUE_TOPIC } from "@/chat/queue/topics";
@@ -45,7 +45,7 @@ describe("Workspace tools", () => {
   it("records successful Workspace switches in daily stats", async () => {
     const ensureReady = vi
       .spyOn(
-        await import("@/chat/sandbox/snapshot/job-runner"),
+        await import("@/chat/sandbox/snapshot/ensure-build"),
         "ensureWorkspaceSnapshotBuild",
       )
       .mockResolvedValue("ready");
@@ -122,7 +122,7 @@ describe("Workspace tools", () => {
     const enqueueError = new Error("Queue unavailable");
     const ensureSnapshot = vi
       .spyOn(
-        await import("@/chat/sandbox/snapshot/job-runner"),
+        await import("@/chat/sandbox/snapshot/ensure-build"),
         "ensureWorkspaceSnapshotBuild",
       )
       .mockResolvedValueOnce("ready")

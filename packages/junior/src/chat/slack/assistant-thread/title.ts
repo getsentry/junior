@@ -4,7 +4,7 @@ import {
   getSlackApiErrorCode,
   isSlackTitlePermissionError,
 } from "@/chat/slack/errors";
-import { isDmChannel } from "@/chat/slack/client";
+import { isDmChannel } from "@/chat/slack-format/ids";
 
 const projectedAssistantTitles = new Set<string>();
 

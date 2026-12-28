@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   prepareCatalogToolCall,
   resolveCatalogToolCall,
-} from "@/chat/tool-support/catalog-tool-call";
+} from "@/chat/tool-runtime/catalog-tool-call";
 import { tool } from "@/chat/tool-support/definition";
 
 describe("catalog tool calls", () => {

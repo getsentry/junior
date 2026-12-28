@@ -1,5 +1,7 @@
-import type { AppContext } from "@/app/context-types";
-import { throwApiError } from "@/api/http";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SandboxContext } from "@/chat/sandbox/context";
+import { throwApiError } from "@/operations/http";
 import { logException } from "@/chat/logging";
 import {
   create as createSnapshotProfile,
@@ -7,15 +9,14 @@ import {
 } from "@/chat/sandbox/snapshot/profile";
 import { getCachedSnapshot } from "@/chat/sandbox/snapshot/resolve";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
-import { workspaceRepoCheckoutPath } from "./checkout-path";
-import { WorkspaceValidationError } from "./store";
-import type { Workspace } from "./types";
+import { workspaceRepoCheckoutPath } from "@/chat/sandbox/workspaces/checkout-path";
+import { WorkspaceValidationError } from "@/chat/sandbox/workspaces/store";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 
 function snapshotView(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   workspace: Workspace,
 ) {
   const recorded = workspace.snapshot;
@@ -31,10 +32,9 @@ function snapshotView(
 }
 
 export async function baselineSnapshotReport(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
 ) {
   try {
     const profile = createSnapshotProfile(app, SANDBOX_RUNTIME);
@@ -69,10 +69,9 @@ export function workspaceReport(workspace: Workspace) {
 }
 
 export function workspaceDetailReport(
-  app: Pick<
-    AppContext,
-    "catalog" | "config" | "plugins" | "sandboxProvider" | "sql" | "state"
-  >,
+  app: Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "catalog"> &
+    SandboxContext,
   workspace: Workspace,
 ) {
   return {

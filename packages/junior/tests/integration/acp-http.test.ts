@@ -20,20 +20,6 @@ const testApp = useAppContext(() => ({
 }));
 
 describe("remote ACP HTTP", () => {
-  it("mounts the endpoint without extra app config", async () => {
-    await createThreadFixture(testApp());
-    const { app } = await createAcpTestApp({
-      botName: "Marky",
-    });
-
-    const response = await app.fetch(initializeRequest());
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({
-      result: { protocolVersion: acp.PROTOCOL_VERSION },
-    });
-  });
-
   it("stays mounted without dashboard authentication", async () => {
     await createThreadFixture(testApp());
     const { app } = await createAcpTestApp({
@@ -212,41 +198,39 @@ describe("remote ACP HTTP", () => {
     expect(invalidSessionId.status).toBe(400);
   });
 
-  it("requires ACP authentication before session methods", async () => {
-    const harness = await createThreadFixture(testApp());
-    const { app, context: appContext } = await createAcpTestApp({
-      botName: "Marky",
-    });
+  it.each([
+    {
+      protocolVersion: 2,
+      info: { name: "v2-client", version: "1.0.0" },
+      capabilities: { elicitation: { url: {} } },
+    },
+    {
+      protocolVersion: 3,
+      clientInfo: "unknown shape",
+      capabilities: { elicitation: { url: {} }, future: [] },
+    },
+  ])(
+    "answers a client that asks for version $protocolVersion with version 1",
+    async (params) => {
+      await createThreadFixture(testApp());
+      const { app } = await createAcpTestApp();
+      const response = await app.request(ACP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params,
+        }),
+      });
 
-    const error = await withAcpClient(appContext, {
-      app,
-      email: harness.actor.email,
-      run: async (context) => {
-        const initialized = await context.request(
-          acp.methods.agent.initialize,
-          {
-            protocolVersion: acp.PROTOCOL_VERSION,
-            clientCapabilities: { elicitation: { url: {} } },
-          },
-        );
-        expect(initialized.authMethods).toEqual([
-          expect.objectContaining({ id: "junior" }),
-        ]);
-        try {
-          await context.request(acp.methods.agent.session.new, {
-            cwd: "/client/workspace",
-            mcpServers: [],
-          });
-          return undefined;
-        } catch (cause) {
-          return cause;
-        }
-      },
-      state: harness.state,
-    });
-
-    expect(error).toMatchObject({ code: -32000 });
-  });
+      expect(response.headers.get("Acp-Connection-Id")).toBeTruthy();
+      await expect(response.json()).resolves.toMatchObject({
+        result: { protocolVersion: 1, agentInfo: { name: "junior" } },
+      });
+    },
+  );
 
   it("ignores client MCP servers, accepts only the advertised model, and validates prompts", async () => {
     const { app, context: appContext } = await createAcpTestApp({

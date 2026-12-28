@@ -1,0 +1,71 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "32118f2c-ce77-4408-ae04-f9cadbd42596",
+  "prevIds": ["afd96e80-4659-4a59-b0d1-d3e97146cc3d"],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": ["table", "public", "junior_push_subscriptions"],
+      "writes": [
+        "s|tbl|public.junior_push_subscriptions",
+        "n|tbl|public.junior_push_subscriptions",
+        "e|tbl|public.junior_push_subscriptions",
+        "n|rel|public.junior_push_subscriptions",
+        "n|type|public.junior_push_subscriptions"
+      ],
+      "reads": ["n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"junior_push_subscriptions\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"junior_push_subscriptions\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"junior_push_subscriptions\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"junior_push_subscriptions\",\"endpoint\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"junior_push_subscriptions\",\"p256dh\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"junior_push_subscriptions\",\"auth\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"junior_push_subscriptions\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"junior_push_subscriptions\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"junior_push_subscriptions_endpoint_uidx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"junior_push_subscriptions_user_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"junior_push_subscriptions\",\"junior_push_subscriptions_user_id_junior_users_id_fk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"junior_push_subscriptions\",\"junior_push_subscriptions_pkey\"]"
+    }
+  ]
+}

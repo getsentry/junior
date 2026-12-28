@@ -71,10 +71,10 @@ import {
 import {
   isPlannedNewTurn,
   planPlacement,
-  type MailboxDelivery,
   type PlacementPlan,
   type PlacementRules,
 } from "@/core/turn/place";
+import type { MailboxDelivery } from "@/db/schema/turn-inbox";
 import { cancelWaits, resumeTurns } from "@/core/turn/wait-state";
 import { publishWake } from "@/core/turn/wake";
 import { juniorTurns } from "@/db/schema/turns";

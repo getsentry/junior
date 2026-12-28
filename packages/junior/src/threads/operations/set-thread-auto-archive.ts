@@ -1,4 +1,4 @@
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { threadAutoArchiveSchema } from "../schema/archive";
 import { setThreadAutoArchive } from "../auto-archive";
 import { threadIdInput } from "./inputs";

@@ -1,10 +1,10 @@
 import * as z from "zod";
-import { throwApiError } from "../http";
+import { throwApiError } from "@/operations/http";
 import {
   defineOperation,
   type SignedInOperation,
   readAnnotations,
-} from "../operation";
+} from "@/operations/operation";
 import {
   codeChangeSearchQuerySchema,
   codeChangeSearchReportSchema,
@@ -12,8 +12,8 @@ import {
   codeRepositoryIdFields,
   codeRepositoryQuerySchema,
   codeRepositoryReportSchema,
-} from "../schema/code";
-import { readCodeOverview } from "./overview";
+} from "@/chat/code/schema";
+import { readCodeOverview } from "@/chat/code/overview";
 import { readCodeRepository } from "./repository";
 import { readCodeChangeSearchFromSql } from "./search.query";
 

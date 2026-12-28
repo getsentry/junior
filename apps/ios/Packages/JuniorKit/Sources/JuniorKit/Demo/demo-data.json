@@ -1522,6 +1522,8 @@
       "canAct": true,
       "needsViewer": true,
       "threadIds": [],
+      "rootThreadId": "internal:dashboard-qa",
+      "todoId": 43,
       "createdAt": "2026-08-07T11:54:00.000Z",
       "updatedAt": "2026-08-07T11:54:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-todo-preview-deploy"
@@ -1536,8 +1538,11 @@
       "canAct": true,
       "needsViewer": true,
       "threadIds": ["slack:CQA456:1770021600.000600"],
+      "rootThreadId": "slack:CQA456:1770021600.000600",
       "subject": {
         "id": "https://github.com/getsentry/junior/pull/2201",
+        "kind": "github:pull_request",
+        "objectType": "code_change",
         "title": "Update the package to 0.288.0",
         "url": "https://github.com/getsentry/junior/pull/2201"
       },
@@ -1555,6 +1560,7 @@
       "canAct": true,
       "needsViewer": false,
       "threadIds": ["slack:CQA123:1770000000.000100"],
+      "rootThreadId": "slack:CQA123:1770000000.000100",
       "createdAt": "2026-08-07T11:44:00.000Z",
       "updatedAt": "2026-08-07T11:44:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-hold-v42"
@@ -1569,6 +1575,7 @@
       "canAct": true,
       "needsViewer": false,
       "threadIds": ["slack:CQA123:1770003600.000200"],
+      "rootThreadId": "slack:CQA123:1770003600.000200",
       "createdAt": "2026-08-07T11:42:00.000Z",
       "updatedAt": "2026-08-07T11:42:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-p95-rose"
@@ -1583,6 +1590,7 @@
       "canAct": true,
       "needsViewer": false,
       "threadIds": ["slack:CQA456:1770021600.000600"],
+      "rootThreadId": "slack:CQA456:1770021600.000600",
       "createdAt": "2026-08-07T11:40:00.000Z",
       "updatedAt": "2026-08-07T11:40:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-release-notes"
@@ -1598,6 +1606,7 @@
       "canAct": true,
       "needsViewer": true,
       "threadIds": ["internal:question-qa", "slack:CQA123:1770000000.000100"],
+      "rootThreadId": "internal:question-qa",
       "createdAt": "2026-08-07T11:34:00.000Z",
       "updatedAt": "2026-08-07T11:34:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-rollout"
@@ -1612,6 +1621,7 @@
       "canAct": true,
       "needsViewer": false,
       "threadIds": ["slack:CQA777:1770014400.000500"],
+      "rootThreadId": "slack:CQA777:1770014400.000500",
       "createdAt": "2026-08-07T11:30:00.000Z",
       "updatedAt": "2026-08-07T11:30:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-deploy-paused"
@@ -1627,6 +1637,7 @@
       "canAct": true,
       "needsViewer": true,
       "threadIds": ["slack:CQA456:1770028800.000901"],
+      "rootThreadId": "slack:CQA456:1770028800.000900",
       "createdAt": "2026-08-07T11:30:00.000Z",
       "updatedAt": "2026-08-07T11:30:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-sentaur-rerun"
@@ -1642,6 +1653,7 @@
       "canAct": true,
       "needsViewer": true,
       "threadIds": ["slack:CQA456:1770028800.000902"],
+      "rootThreadId": "slack:CQA456:1770028800.000900",
       "createdAt": "2026-08-07T11:29:00.000Z",
       "updatedAt": "2026-08-07T11:29:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-sentaur-agent-9"
@@ -1657,6 +1669,7 @@
       "canAct": true,
       "needsViewer": true,
       "threadIds": ["slack:CQA456:1770028800.000901"],
+      "rootThreadId": "slack:CQA456:1770028800.000900",
       "createdAt": "2026-08-07T11:28:00.000Z",
       "updatedAt": "2026-08-07T11:28:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-sentaur-pause"
@@ -1671,6 +1684,7 @@
       "canAct": true,
       "needsViewer": false,
       "threadIds": ["slack:CQA456:1770028800.000902"],
+      "rootThreadId": "slack:CQA456:1770028800.000900",
       "createdAt": "2026-08-07T11:27:00.000Z",
       "updatedAt": "2026-08-07T11:27:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-sentaur-lost-agents"
@@ -1685,8 +1699,11 @@
       "canAct": true,
       "needsViewer": true,
       "threadIds": ["slack:CQA456:1770028800.000901"],
+      "rootThreadId": "slack:CQA456:1770028800.000900",
       "subject": {
         "id": "https://github.com/getsentry/sentaur/pull/418",
+        "kind": "github:pull_request",
+        "objectType": "code_change",
         "title": "ref(gocd)!: Retry a canary stage once on a lost agent",
         "url": "https://github.com/getsentry/sentaur/pull/418"
       },
@@ -1705,6 +1722,7 @@
       "canAct": true,
       "needsViewer": true,
       "threadIds": ["slack:CQA456:1770028800.000900"],
+      "rootThreadId": "slack:CQA456:1770028800.000900",
       "createdAt": "2026-08-07T11:24:00.000Z",
       "updatedAt": "2026-08-07T11:24:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-sentaur-restart"
@@ -1715,10 +1733,12 @@
       "status": "open",
       "title": "Handle the negative invoices",
       "body": "The dry run found 12 invoices with a negative total.",
+      "question": "What should happen to the 12 negative invoices?",
       "assignees": ["Dashboard User", "Avery Chen"],
       "canAct": true,
       "needsViewer": true,
       "threadIds": ["internal:questions-qa"],
+      "rootThreadId": "internal:questions-qa",
       "createdAt": "2026-08-07T11:20:00.000Z",
       "updatedAt": "2026-08-07T11:20:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-migration-negative"
@@ -1733,8 +1753,11 @@
       "canAct": true,
       "needsViewer": true,
       "threadIds": ["slack:CQA456:1770021600.000600"],
+      "rootThreadId": "slack:CQA456:1770021600.000600",
       "subject": {
         "id": "https://github.com/getsentry/junior/pull/2188",
+        "kind": "github:merge_conflict",
+        "objectType": "code_change",
         "title": "fix(slack): Retry Slack uploads on rate limits",
         "url": "https://github.com/getsentry/junior/pull/2188"
       },
@@ -1748,10 +1771,12 @@
       "status": "open",
       "title": "Choose the first migration batch",
       "body": "Invoices and credits change shape. Refunds can wait.",
+      "question": "Which tables go in the first batch?\n\nWho gets paged if a batch fails?",
       "assignees": ["Dashboard User"],
       "canAct": true,
       "needsViewer": true,
       "threadIds": ["internal:questions-qa"],
+      "rootThreadId": "internal:questions-qa",
       "createdAt": "2026-08-07T11:19:00.000Z",
       "updatedAt": "2026-08-07T11:19:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-migration-tables"
@@ -1767,6 +1792,7 @@
       "canAct": true,
       "needsViewer": true,
       "threadIds": ["internal:questions-qa"],
+      "rootThreadId": "internal:questions-qa",
       "createdAt": "2026-08-07T11:18:00.000Z",
       "updatedAt": "2026-08-07T11:18:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-migration-window"
@@ -1781,8 +1807,11 @@
       "canAct": true,
       "needsViewer": true,
       "threadIds": ["slack:CQA456:1770021600.000600"],
+      "rootThreadId": "slack:CQA456:1770021600.000600",
       "subject": {
         "id": "https://github.com/getsentry/payments/pull/91",
+        "kind": "github:pull_request",
+        "objectType": "code_change",
         "title": "Pin the release train to payments 4.2",
         "url": "https://github.com/getsentry/payments/pull/91"
       },
@@ -1828,6 +1857,7 @@
       "canAct": true,
       "needsViewer": false,
       "threadIds": ["scheduler:daily-ops-digest"],
+      "rootThreadId": "scheduler:daily-ops-digest",
       "createdAt": "2026-08-07T07:00:00.000Z",
       "updatedAt": "2026-08-07T07:00:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-digest-skipped"
@@ -1857,8 +1887,11 @@
       "canAct": true,
       "needsViewer": true,
       "threadIds": ["slack:CQA999:1770010800.000400"],
+      "rootThreadId": "slack:CQA999:1770010800.000400",
       "subject": {
         "id": "https://github.com/getsentry/junior/pull/3052",
+        "kind": "github:pull_request",
+        "objectType": "code_change",
         "title": "feat(dashboard): Tabs in the dashboard sidebar",
         "url": "https://github.com/getsentry/junior/pull/3052"
       },
@@ -1876,6 +1909,7 @@
       "canAct": true,
       "needsViewer": false,
       "threadIds": ["slack:CQA999:1770010800.000400"],
+      "rootThreadId": "slack:CQA999:1770010800.000400",
       "createdAt": "2026-08-04T12:00:00.000Z",
       "updatedAt": "2026-08-04T12:00:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-merged-3037"
@@ -1890,6 +1924,7 @@
       "canAct": true,
       "needsViewer": false,
       "threadIds": ["slack:CQA456:1770025200.000700"],
+      "rootThreadId": "slack:CQA456:1770025200.000700",
       "createdAt": "2026-08-03T12:00:00.000Z",
       "updatedAt": "2026-08-03T12:00:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-reliability-weekly"
@@ -1905,6 +1940,7 @@
       "canAct": true,
       "needsViewer": true,
       "threadIds": ["slack:CQA456:1770025200.000700"],
+      "rootThreadId": "slack:CQA456:1770025200.000700",
       "createdAt": "2026-07-29T12:00:00.000Z",
       "updatedAt": "2026-07-29T12:00:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-latency-alert"
@@ -1919,6 +1955,7 @@
       "canAct": true,
       "needsViewer": false,
       "threadIds": ["slack:CQA999:1770010800.000400"],
+      "rootThreadId": "slack:CQA999:1770010800.000400",
       "createdAt": "2026-07-27T12:00:00.000Z",
       "updatedAt": "2026-07-27T12:00:00.000Z",
       "url": "https://demo.junior.invalid/inbox?item=qa-sandbox-snapshot"

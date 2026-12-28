@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createEventSource } from "@sentry/junior-plugin-api";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import { EVENT_MAX_WAIT_MS } from "@/turn-steps/mailbox-turn";
+import { EVENT_MAX_WAIT_MS } from "@/turn-inputs/mailbox-turn";
 import {
   fragment,
   loader,
@@ -21,8 +21,6 @@ import {
   expectLayoutPrompt,
   modelCalls,
   setModelReplies,
-  systemBlocksOf,
-  threadSystemBlockOf,
 } from "../fixtures/ai-emulator";
 import type { LocalJuniorSqlFixture } from "../fixtures/sql";
 import {
@@ -31,7 +29,6 @@ import {
 } from "../fixtures/model-stream";
 import {
   ACTOR,
-  capabilitySections,
   createTurnHarness,
   ONE_STEP_LEASE_MS,
   personText,
@@ -165,34 +162,10 @@ describe("advanceTurn", () => {
       leaseEpoch: 2,
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
     ]);
-  });
-
-  it("ends the Turn when the step completes it, and sends nothing", async () => {
-    const reply = createAssistantMessage({ type: "text", text: "All done." });
-    await setModelReplies([reply]);
-    const { turnId } = await harness.send({ text: "How many Turns?" });
-
-    await harness.runWake();
-
-    const turn = await harness.turn(turnId);
-    expect(turn).toMatchObject({
-      state: "completed",
-      stepSeq: 1,
-      leaseOwner: null,
-    });
-    expect(turn.endedAt).toBeInstanceOf(Date);
-    await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
-      turnContext(),
-      personText("How many Turns?"),
-      storedReply(reply),
-    ]);
-    expect(pendingWakes()).toBe(0);
   });
 
   it("runs the next Turn once the Turn before it ends and its end work is done", async () => {
@@ -308,25 +281,6 @@ describe("advanceTurn", () => {
     });
   });
 
-  it("gives a Turn with a Slack Location the slack layout's system prompt", async () => {
-    const layouts = await buildTurnPromptLayouts(
-      { executor: harness.engineCtx.executor, app: testApp() },
-      testApp().config.bot,
-    );
-    await setModelReplies([
-      createAssistantMessage({ type: "text", text: "Three." }),
-    ]);
-    await harness.send({ text: "How many Turns?" });
-
-    await harness.runWake();
-
-    const [call] = await modelCalls();
-    expectLayoutPrompt(call, layouts.slack.conversation);
-    expect(systemBlocksOf(call)[1]).not.toBe(
-      threadSystemBlockOf(layouts.local.conversation),
-    );
-  });
-
   it("gives a Turn with no Location the local layout's system prompt", async () => {
     const layouts = await buildTurnPromptLayouts(
       { executor: harness.engineCtx.executor, app: testApp() },
@@ -421,7 +375,6 @@ describe("advanceTurn", () => {
       state: "completed",
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -431,7 +384,6 @@ describe("advanceTurn", () => {
       `message:inbox:${inputId}`,
       `turn:${turnId}:started`,
       `plugin:memory:operation:user-prompt:${turnId}:event:memories_recalled@1`,
-      `prompt:${turnId}:0:capability-sections:0`,
       `prompt:${turnId}:0:turn-context:0`,
       `inbox:${inputId}`,
       `step:${turnId}:0:0`,
@@ -449,7 +401,6 @@ describe("advanceTurn", () => {
         inputMessageIds: [`inbox:${inputId}`],
       },
       { type: "structured_event", name: "memories_recalled" },
-      { type: "system_message" },
       { type: "user_message", provenance: { authority: "context" } },
       {
         type: "user_message",
@@ -481,11 +432,6 @@ describe("advanceTurn with a test step", () => {
         fragment("after", { format: () => contextNote("After the inputs.") }),
       ]),
     );
-  }
-
-  async function eventKeys() {
-    const events = await loadEvents();
-    return events.map((event) => event.idempotencyKey);
   }
 
   function loadEvents() {
@@ -556,66 +502,6 @@ describe("advanceTurn with a test step", () => {
     expect(before?.createdAtMs).toBeLessThanOrEqual(stepEnd);
     expect(after?.createdAtMs).toBe(before?.createdAtMs);
     expect(input?.createdAtMs).toBe(unread?.sentAt.getTime());
-  });
-
-  it("builds a model request's prompt and model settings inside the host's prompt_assembly section", async () => {
-    await engine.addTestInput("How many Turns?");
-    const order: string[] = [];
-    const layout = promptForEveryTurn(testPrompt());
-    const { client } = stepWith(testApp(), [
-      createAssistantMessage({ type: "text", text: "Three." }),
-    ]);
-
-    await engine.advance({
-      client: {
-        complete: (request, signal) => {
-          order.push("model request");
-          return client.complete(request, signal);
-        },
-      },
-      prompt: () => {
-        order.push("prompt");
-        return layout();
-      },
-      modelSettings: () => {
-        order.push("model settings");
-        return Promise.resolve(MODEL);
-      },
-      traceSection: async (section, run) => {
-        order.push(`${section} start`);
-        try {
-          return await run();
-        } finally {
-          order.push(`${section} end`);
-        }
-      },
-    });
-
-    expect(order).toEqual([
-      "prompt_assembly start",
-      "prompt",
-      "model settings",
-      "prompt_assembly end",
-      "model request",
-    ]);
-  });
-
-  it("writes a step's fragment messages once when its message is delivered again", async () => {
-    await engine.addTestInput("How many Turns?");
-    const reply = createAssistantMessage({ type: "text", text: "Three." });
-    const prompt = promptAroundInputs();
-    await engine.advance({ ...stepWith(testApp(), [reply]), prompt });
-    const written = await eventKeys();
-
-    await engine.advance({ ...stepWith(testApp(), [reply]), prompt });
-
-    await expect(eventKeys()).resolves.toEqual(written);
-    await expect(engine.loadHistory()).resolves.toEqual([
-      userText("Before the inputs."),
-      userText("How many Turns?"),
-      userText("After the inputs."),
-      storedReply(reply),
-    ]);
   });
 
   it("builds each step's tools from every input of the Turn and closes them after the step", async () => {

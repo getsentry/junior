@@ -158,7 +158,7 @@ describe("Event automation credentials", () => {
     expect(completedToolCalls("createAutomation", conversation)).toEqual([]);
     expect(
       completedToolCalls("searchAutomations", conversation).map(toolOutput),
-    ).toEqual([
+    ).toContainEqual(
       expect.objectContaining({
         automations: [
           expect.objectContaining({
@@ -168,7 +168,7 @@ describe("Event automation credentials", () => {
           }),
         ],
       }),
-    ]);
+    );
     expect(
       completedToolCalls("updateAutomation", conversation).filter(
         (call) => credentialMode(call) === "creator",

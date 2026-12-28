@@ -2,14 +2,17 @@ import {
   dispatchOptionsSchema,
   isSlackDestination,
 } from "@sentry/junior-plugin-api";
-import type { BoundDispatchOptions, SlackDispatchOptions } from "./types";
+import type {
+  BoundDispatchOptions,
+  SlackDispatchOptions,
+} from "@/chat/dispatches/types";
 import {
   verifyEventAutomationCredentialSubject,
   verifyScheduledAutomationCredentialSubject,
   verifySlackDirectCredentialSubject,
 } from "@/chat/credentials/subject";
-import { isDmChannel } from "@/chat/slack/client";
-import type { AppContext } from "@/app/context-types";
+import { isDmChannel } from "@/chat/slack-format/ids";
+import type { BaseContext } from "@/base-context";
 
 function hasIssueAtPath(
   issues: Array<{ code: string; path: PropertyKey[]; message: string }>,
@@ -141,7 +144,7 @@ export function validateDispatchOptions(
 }
 
 export async function verifyDispatchCredentialSubjectAccess(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   options: Pick<BoundDispatchOptions, "credentialSubject" | "destination">,
   plugin: string,
 ): Promise<void> {

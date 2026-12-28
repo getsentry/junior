@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Message } from "chat";
-import { bindMessageActorIdentity } from "@/chat/services/message-actor-identity";
-import { bindMessageInboxItemChange } from "@/inbox/message-change";
-import { toThreadMessage } from "@/chat/runtime/thread-message";
+import { bindMessageActorIdentity } from "@/chat/identities/message-actor";
+import { bindMessageInboxItemChange } from "@/threads/message-inbox-item-change";
+import { toThreadMessage } from "@/threads/slack-message";
 
 function createMessage(authorUserId = "U039RR91S") {
   return new Message({

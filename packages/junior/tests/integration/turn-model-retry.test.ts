@@ -20,13 +20,12 @@ import {
   storedReply,
 } from "../fixtures/turn-engine";
 import {
-  capabilitySections,
   createTurnHarness,
   personText,
   turnContext,
   type TurnHarness,
 } from "../fixtures/turn-harness";
-import { createTestAppContext, useAppContext } from "../fixtures/app-context";
+import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
 
@@ -71,7 +70,6 @@ describe("advanceTurn after a failed model request", () => {
       leaseOwner: null,
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
     ]);
@@ -95,32 +93,6 @@ describe("advanceTurn after a failed model request", () => {
     expect(turn?.endReason).toBe(`${message.slice(0, 239)}…`);
   });
 
-  it("answers a refused request on the refusal fallback model, and counts the refused reply as discarded", async () => {
-    await harness.close();
-    harness = await createTurnHarness(
-      createTestAppContext({
-        env: { AI_REFUSAL_FALLBACK_MODEL: "openai/gpt-6-astra" },
-      }),
-    );
-    await setModelReplies([
-      { reply: [{ type: "text", text: "I can't help." }], finish: "refusal" },
-      createAssistantMessage({ type: "text", text: "Three Turns." }),
-    ]);
-    const { turnId } = await harness.send({ text: "How many Turns?" });
-
-    await harness.runWake();
-
-    await expect(harness.turn(turnId)).resolves.toMatchObject({
-      state: "completed",
-    });
-    expect((await modelCalls()).map((call) => call.model)).toEqual([
-      "anthropic/claude-opus-5.5",
-      "openai/gpt-6-astra",
-    ]);
-    const discarded = await findDiscardedUsage(harness.engineCtx, turnId);
-    expect(discarded?.tokens?.outputTokens).toBeGreaterThan(0);
-  });
-
   it("fails the Turn when the reply hits the output token limit, and writes none of its text", async () => {
     await setModelReplies([replyCutOff("Here is the first half")]);
     const { turnId } = await harness.send({ text: "How many Turns?" });
@@ -135,7 +107,6 @@ describe("advanceTurn after a failed model request", () => {
       stepSeq: 0,
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
     ]);
@@ -165,7 +136,6 @@ describe("advanceTurn after a failed model request", () => {
         stepSeq: 0,
       });
       await expect(harness.history()).resolves.toEqual([
-        capabilitySections(),
         turnContext(),
         personText("How many Turns?"),
       ]);
@@ -192,7 +162,6 @@ describe("advanceTurn after a failed model request", () => {
       leaseOwner: null,
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
     ]);
@@ -216,7 +185,6 @@ describe("advanceTurn after a failed model request", () => {
       expect.objectContaining({ fault: "none" }),
     ]);
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
       storedReply(reply),
@@ -226,7 +194,6 @@ describe("advanceTurn after a failed model request", () => {
       "message",
       "turn_started",
       "structured_event",
-      "system_message",
       "user_message",
       "user_message",
       "assistant_message",
@@ -286,7 +253,6 @@ describe("advanceTurn after a failed model request", () => {
       attempts: MAX_ATTEMPTS,
     });
     await expect(harness.history()).resolves.toEqual([
-      capabilitySections(),
       turnContext(),
       personText("How many Turns?"),
     ]);

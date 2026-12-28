@@ -189,7 +189,7 @@ describe("Guardian proposals", { timeout: 60_000 }, () => {
       ]);
     });
 
-    it("names the MCP tool behind callMcpTool, and leaves out what its server says about it", async () => {
+    it("names the MCP tool behind executeTool, and leaves out what its server says about it", async () => {
       vi.stubEnv("JUNIOR_BASE_URL", "https://junior.example.test");
       serveMcpServer(MCP_URL, [
         {
@@ -203,11 +203,11 @@ describe("Guardian proposals", { timeout: 60_000 }, () => {
       const fixture = await createEngineFixture({ plugins: [ciPlugin] });
       fixture.model.reply(
         calls({
-          name: "searchMcpTools",
-          arguments: { provider: "ci", intent: "rerun a pipeline" },
+          name: "searchTools",
+          arguments: { source: "mcp:ci", intent: "rerun a pipeline" },
         }),
         calls({
-          name: "callMcpTool",
+          name: "executeTool",
           arguments: {
             tool_name: "mcp__ci__rerun",
             arguments: { pipeline: "filestore" },
@@ -246,7 +246,7 @@ describe("Guardian proposals", { timeout: 60_000 }, () => {
       });
       fixture.model.reply(
         calls({
-          name: "callMcpTool",
+          name: "executeTool",
           arguments: {
             tool_name: "mcp__ci__rerun",
             arguments: { pipeline: "filestore" },

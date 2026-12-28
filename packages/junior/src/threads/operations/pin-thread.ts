@@ -1,4 +1,4 @@
-import { defineOperation, writeAnnotations } from "@/api/operation";
+import { defineOperation, writeAnnotations } from "@/operations/operation";
 import { pinThreadBodySchema, pinThreadResponseSchema } from "../schema/pin";
 import { pinThread } from "../pin";
 import { threadIdInput } from "./inputs";

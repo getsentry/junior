@@ -12,6 +12,7 @@ import {
 } from "./connection";
 import { bindAcpConnectionUser, connectionKey } from "./connection-state";
 import { MUTATION_LOCK_OPTIONS, type AcpLock, type AcpState } from "./state";
+import { elicitationAcceptedSchema } from "./schema";
 import {
   ACP_STATE_TTL_MS,
   completeAcpRequest,
@@ -446,17 +447,14 @@ export async function completeAcpAuthorization(
   return result.value;
 }
 
-const acceptedSchema = z.object({
-  result: z.object({ action: z.literal("accept") }),
-});
-
 export async function handleAcpAuthorizationResponse(args: {
   connectionId: string;
   response: acp.AnyResponse;
   state: AcpState;
 }): Promise<void> {
   const id = z.string().uuid().safeParse(args.response.id);
-  if (!id.success || acceptedSchema.safeParse(args.response).success) return;
+  if (!id.success || elicitationAcceptedSchema.safeParse(args.response).success)
+    return;
   const result = await withLock(
     args.state,
     authorizationLockKey(id.data),

@@ -46,16 +46,13 @@ import { withDenseRanks } from "@/search/match-ranking";
 import { prefixTsquery } from "@/search/text-match";
 import { parseTypedQuery, type TypedQuery } from "@/search/typed-query";
 import { rankMemoryMatches, type MemoryMatch } from "./ranking";
-import {
-  MEMORY_SCOPES,
-  MEMORY_SOURCE_PLATFORMS,
-  MEMORY_SUBJECT_TYPES,
-  MEMORY_KINDS,
-  memoryRuntimeContextSchema,
-  type MemorySignal,
-  type MemoryRuntimeContext,
-  type MemorySourcePlatform,
-} from "./types";
+import { memoryRuntimeContextSchema, type MemoryRuntimeContext } from "./types";
+import type { MemorySignal } from "@/db/memory";
+import type { MemorySourcePlatform } from "@/db/memory";
+import { MEMORY_SOURCE_PLATFORMS } from "@/db/memory";
+import { MEMORY_SUBJECT_TYPES } from "@/db/memory";
+import { MEMORY_SCOPES } from "@/db/memory";
+import { MEMORY_KINDS } from "@/db/memory";
 import { findArchivedWriteKeyMemory, retireMemoryRows } from "./lifecycle";
 import {
   deriveMemorySubject,

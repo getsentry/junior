@@ -1,4 +1,4 @@
-import type { StoredSlackActor } from "@/chat/actor";
+import type { StoredSlackActor } from "@/records/slack-actor";
 import type { ThreadReportStatus } from "./schema/status";
 import { threadKindOf } from "@/threads/sql/thread-row";
 import type { juniorThreads } from "@/db/schema";

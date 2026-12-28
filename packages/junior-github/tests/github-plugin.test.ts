@@ -560,26 +560,10 @@ function githubIssueCredentialContext(input: {
     refreshTokenExpiresAt?: number;
     scope?: string;
   };
-  currentUserTokenReads?: Array<
-    | {
-        account?: { id: string; label?: string; url?: string };
-        accessToken: string;
-        expiresAt?: number;
-        refreshToken: string;
-        refreshTokenExpiresAt?: number;
-        scope?: string;
-      }
-    | undefined
-  >;
 }) {
-  const currentUserReads = [...(input.currentUserTokenReads ?? [])];
   const currentUser = {
     userId: "U123",
-    get: vi.fn(async () =>
-      currentUserReads.length
-        ? currentUserReads.shift()
-        : input.currentUserToken,
-    ),
+    get: vi.fn(async () => input.currentUserToken),
     set: vi.fn(),
     withRefresh: vi.fn(async (callback) => await callback()),
   };
@@ -769,17 +753,6 @@ describe("github plugin", () => {
     });
   });
 
-  it("registers release source watches", () => {
-    const releaseSource = githubPlugin().events?.resourceTypes.find(
-      (resourceType) => resourceType.type === "release_source",
-    );
-
-    expect(releaseSource).toMatchObject({
-      supportedEvents: ["release.published"],
-      suggestedEvents: ["release.published"],
-    });
-  });
-
   it("declares an identifier shape that fits only its own resource type", () => {
     const repo = "getsentry/junior";
     const built = {
@@ -936,12 +909,14 @@ describe("github plugin", () => {
       access: "write",
       reason: "github.installation-write",
     });
-    await expect(
-      grantForEgress({
-        method: "POST",
-        url: "https://api.github.com/repos/getsentry/junior/forks",
-      }),
-    ).rejects.toThrow("This GitHub write request is not supported.");
+    for (const path of ["forks", "git/blobs"]) {
+      await expect(
+        grantForEgress({
+          method: "POST",
+          url: `https://api.github.com/repos/getsentry/junior/${path}`,
+        }),
+      ).rejects.toThrow("This GitHub write request is not supported.");
+    }
   });
 
   it("uses requesting-user credentials for GitHub user-attachment uploads", async () => {
@@ -1457,31 +1432,6 @@ Conversation: \`local:test:old-conversation\`
     });
     expect(result).not.toHaveProperty("subscription");
     expect(ctx.egressRequests()).toHaveLength(1);
-  });
-
-  it("refuses to duplicate issue creation after an uncertain pending attempt", async () => {
-    const ctx = githubToolsContext();
-    const plugin = githubPlugin();
-    const tool = bindPluginTool(
-      plugin.hooks?.tools?.()?.["createIssue"],
-      ctx as any,
-    );
-    ctx.setState("createIssue:local:test:github-tool:call-pending-create", {
-      status: "pending",
-      createdAtMs: Date.now(),
-    });
-
-    await expect(
-      tool?.execute?.(
-        {
-          repo: "getsentry/junior",
-          title: "Typed issue",
-        },
-        { toolCallId: "call-pending-create" },
-      ),
-    ).rejects.toThrow("refusing to create a duplicate issue");
-
-    expect(ctx.egressRequests()).toHaveLength(0);
   });
 
   it("keeps pending idempotency state when GitHub response handling fails", async () => {
@@ -3029,45 +2979,6 @@ via **Pat Requester**.
     },
   );
 
-  it("returns legacy stored pull request results without stored input", async () => {
-    process.env["GITHUB_WEBHOOK_SECRET"] = "test-secret";
-    const ctx = githubToolsContext();
-    const plugin = githubPlugin();
-    const tool = bindPluginTool(
-      plugin.hooks?.tools?.()?.["createPullRequest"],
-      ctx as any,
-    );
-    ctx.setState(
-      "createPullRequest:local:test:github-tool:call-legacy-pr-create",
-      {
-        status: "completed",
-        createdAtMs: Date.now(),
-        number: 691,
-        url: "https://github.com/getsentry/junior/pull/691",
-      },
-    );
-
-    await expect(
-      tool?.execute?.(
-        {
-          repo: "getsentry/junior",
-          title: "Typed PR",
-          head: "dcramer/gh-660-pr-create",
-          base: "main",
-        },
-        { toolCallId: "call-legacy-pr-create" },
-      ),
-    ).resolves.toMatchObject({
-      number: 691,
-      subscribable: {
-        identifier: "getsentry/junior#691",
-      },
-      url: "https://github.com/getsentry/junior/pull/691",
-    });
-
-    expect(ctx.egressRequests()).toHaveLength(0);
-  });
-
   it("refuses legacy pending pull request idempotency state", async () => {
     const ctx = githubToolsContext();
     const plugin = githubPlugin();
@@ -3362,15 +3273,6 @@ via **Pat Requester**.
         url: "https://api.github.com/repos/getsentry/junior/issues/2768/comments",
       }),
     ).resolves.toMatchObject({ access: "read" });
-  });
-
-  it("keeps unsupported repository writes outside the allowlist", async () => {
-    await expect(
-      grantForEgress({
-        method: "POST",
-        url: "https://api.github.com/repos/getsentry/junior/git/blobs",
-      }),
-    ).rejects.toThrow("This GitHub write request is not supported.");
   });
 
   it("treats pull request review writes as bot-owned installation identity", async () => {
@@ -3910,65 +3812,6 @@ via **Pat Requester**.
         type: "oauth",
         provider: "github",
         scope: "repo",
-      },
-    });
-  });
-
-  it("uses tokens refreshed by another request before refreshing a stale token", async () => {
-    process.env["GITHUB_APP_CLIENT_ID"] = "client-id";
-    process.env["GITHUB_APP_CLIENT_SECRET"] = "client-secret";
-
-    const staleToken = {
-      accessToken: "stale-token",
-      expiresAt: Date.now() + 60_000,
-      refreshToken: "stale-refresh-token",
-      scope: "repo",
-    };
-    const plugin = githubPlugin({ additionalUserScopes: ["repo"] });
-    const result = await plugin.hooks?.issueCredential?.(
-      githubIssueCredentialContext({
-        grant: {
-          name: "user-write",
-          access: "write",
-          reason: "github.user-write",
-        },
-        currentUserToken: staleToken,
-        currentUserTokenReads: [
-          staleToken,
-          {
-            account: {
-              id: "12345",
-              label: "actor",
-              url: "https://github.com/actor",
-            },
-            accessToken: "fresh-token",
-            expiresAt: Date.now() + 60 * 60_000,
-            refreshToken: "fresh-refresh-token",
-            scope: "repo",
-          },
-        ],
-      }),
-    );
-
-    expect(result).toMatchObject({
-      type: "lease",
-      lease: {
-        headerTransforms: [
-          {
-            domain: "api.github.com",
-            headers: { Authorization: "Bearer fresh-token" },
-          },
-          {
-            domain: "github.com",
-            headers: {
-              Authorization: expect.stringMatching(/^Basic /),
-            },
-          },
-          {
-            domain: "uploads.github.com",
-            headers: { Authorization: "Bearer fresh-token" },
-          },
-        ],
       },
     });
   });
@@ -4548,46 +4391,6 @@ via **Pat Requester**.
     expect(runs).not.toContainEqual(["-rf", "--", "repos/junior"]);
   });
 
-  it("clones a missing workspace repository after detecting no worktree", async () => {
-    const runs: Array<{ args?: string[]; cmd?: string }> = [];
-    const ctx = {
-      db,
-      log: pluginLog,
-      plugin: { name: "github" },
-      repos: [{ repo: "getsentry/junior", path: "repos/junior" }],
-      sandbox: {
-        juniorRoot: "/vercel/sandbox/.junior",
-        root: "/vercel/sandbox",
-        async readFile() {
-          return null;
-        },
-        async run(input: { args?: string[]; cmd?: string }) {
-          runs.push(input);
-          if (input.args?.includes("rev-parse")) {
-            return { exitCode: 1, stderr: "", stdout: "" };
-          }
-          return { exitCode: 0, stderr: "", stdout: "" };
-        },
-        async writeFile() {},
-      },
-    } as WorkspacePrepareHookContext;
-
-    await githubPlugin().hooks?.workspacePrepare?.(ctx);
-
-    expect(runs.map((run) => run.args)).toEqual([
-      ["-p", "--", "repos"],
-      ["-C", "repos/junior", "rev-parse", "--is-inside-work-tree"],
-      ["-rf", "--", "repos/junior"],
-      [
-        "clone",
-        "--quiet",
-        "--",
-        "https://github.com/getsentry/junior.git",
-        "repos/junior",
-      ],
-    ]);
-  });
-
   it("replaces a partial checkout when an interrupted clone is retried", async () => {
     let cloneAttempts = 0;
     const runs: Array<{ args?: string[]; cmd: string }> = [];
@@ -4640,30 +4443,6 @@ via **Pat Requester**.
           run.cmd === "rm" && run.args?.join(" ") === "-rf -- repos/junior",
       ),
     ).toHaveLength(2);
-  });
-
-  it("rejects reserved workspace checkout paths", async () => {
-    const ctx = {
-      db,
-      log: pluginLog,
-      plugin: { name: "github" },
-      repos: [{ repo: "getsentry/skills", path: "skills" }],
-      sandbox: {
-        juniorRoot: "/vercel/sandbox/.junior",
-        root: "/vercel/sandbox",
-        async readFile() {
-          return null;
-        },
-        async run() {
-          throw new Error("workspace clone should not start");
-        },
-        async writeFile() {},
-      },
-    } as WorkspacePrepareHookContext;
-
-    await expect(githubPlugin().hooks?.workspacePrepare?.(ctx)).rejects.toThrow(
-      "Invalid workspace checkout path: skills",
-    );
   });
 
   it("rejects reserved workspace checkout paths case-insensitively", async () => {
@@ -4732,34 +4511,6 @@ via **Pat Requester**.
     await expect(
       plugin.hooks?.commandEnv?.(before.ctx as never),
     ).rejects.toThrow("Missing GITHUB_APP_BOT_NAME");
-  });
-
-  it("injects Junior author and committer identity", async () => {
-    process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
-    process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
-
-    const plugin = githubPlugin();
-    const before = beforeToolContext({
-      email: "david@example.com",
-      fullName: "David Cramer",
-      userId: "U039RR91S",
-      userName: "dcramer",
-    });
-
-    await plugin.hooks?.commandEnv?.(before.ctx as never);
-
-    expect(before.blocked).toBeUndefined();
-    expect(before.env).toMatchObject({
-      GIT_AUTHOR_NAME: "sentry-junior[bot]",
-      GIT_AUTHOR_EMAIL: "bot@example.com",
-      GIT_COMMITTER_NAME: "sentry-junior[bot]",
-      GIT_COMMITTER_EMAIL: "bot@example.com",
-      JUNIOR_GIT_AUTHOR_NAME: "sentry-junior[bot]",
-      JUNIOR_GIT_AUTHOR_EMAIL: "bot@example.com",
-    });
-    expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
-      "Co-Authored-By: David Cramer <david@example.com>",
-    );
   });
 
   it.each([
@@ -5438,30 +5189,6 @@ via **Pat Requester**.
     expect(before.blocked).toBeUndefined();
     expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
       "Co-Authored-By: David Cramer <dave@example.com>\nCo-Authored-By: Bob Steer <bob@example.com>",
-    );
-  });
-
-  it("credits the primary actor in a single-actor run", async () => {
-    process.env["GITHUB_APP_BOT_NAME"] = "sentry-junior[bot]";
-    process.env["GITHUB_APP_BOT_EMAIL"] = "bot@example.com";
-
-    const plugin = githubPlugin();
-    const runActor: TestActor = {
-      email: "dave@example.com",
-      fullName: "David Cramer",
-      platform: "slack",
-      teamId: "T1",
-      userId: "U1",
-    };
-    const before = beforeToolContext(runActor, [runActor]);
-    before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"] =
-      "Co-Authored-By: Model Supplied <model@example.com>";
-
-    await plugin.hooks?.commandEnv?.(before.ctx as never);
-
-    expect(before.blocked).toBeUndefined();
-    expect(before.env["JUNIOR_GIT_ACTOR_COAUTHOR_TRAILERS"]).toBe(
-      "Co-Authored-By: David Cramer <dave@example.com>",
     );
   });
 

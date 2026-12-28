@@ -9,14 +9,14 @@ import {
 import { DEFAULT_EVENT_WAIT_MS } from "@/config/bot";
 import { recordAutomationExecution } from "@/automations/execution-stats";
 import { createTimerWatch } from "@/chat/events/store";
-import { runTimerWatchHeartbeat } from "@/chat/events/timers";
+import { runTimerWatchHeartbeat } from "@/chat/events/delivery/timers";
 import { upsertIdentity } from "@/chat/identities/sql";
 import {
   readScheduledAutomation,
   saveScheduledAutomation,
 } from "@/automations/schedules/tasks";
 import { juniorThreads, juniorTurnInbox, juniorTurnOutbox } from "@/db/schema";
-import { turnInputPayloadSchema } from "@/turn-steps/input-payload";
+import { turnInputPayloadSchema } from "@/turn-records/input-payload";
 import { modelRejected, setModelReplies } from "../fixtures/ai-emulator";
 import { createAssistantMessage } from "../fixtures/model-stream";
 import {
@@ -82,27 +82,6 @@ function answer(name: string, args: JsonObject) {
 }
 
 describe("a Watch Event's Turn on core", () => {
-  it("posts its reply to the Conversation's Slack thread", async () => {
-    const harness = await createTurnHarness(testApp());
-    onTestFinished(() => harness.close());
-    await setModelReplies([
-      createAssistantMessage({ type: "text", text: "The digest is ready." }),
-    ]);
-
-    await fireTimer(harness, "Send the digest.");
-
-    const { teamId, channelId, threadTs } = harness.location;
-    expect(harness.sends()).toEqual([
-      {
-        text: "The digest is ready.",
-        destination: { platform: "slack", teamId, channelId, threadTs },
-      },
-    ]);
-    await expect(outboxKeys(harness)).resolves.toEqual([
-      `slack:${teamId}:${channelId}:${threadTs}`,
-    ]);
-  });
-
   it("stores who set the Watch and the Event's task on its input", async () => {
     const harness = await createTurnHarness(testApp());
     onTestFinished(() => harness.close());

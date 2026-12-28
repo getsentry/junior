@@ -1,4 +1,4 @@
-import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
+import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/blocked-report";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 import type { PiMessage } from "@/core/model/pi-messages";
 import {
@@ -9,8 +9,8 @@ import {
   normalizeToolNameFromResult,
   trimTrailingAssistantMessages,
 } from "@/chat/pi/transcript";
-import { getAssistantReplyText } from "@/chat/services/assistant-reply";
-import { asksPerson } from "@/chat/services/turn-result";
+import { getAssistantReplyText } from "@/chat/assistant-reply";
+import { asksPerson } from "@/turn-records/turn-result";
 import { getToolActionRejectionMarker } from "@/chat/guardian/history";
 
 const RUN_ENDING_TOOL_NAMES = new Set([

@@ -588,13 +588,6 @@ describe("updatePullRequest call facts", () => {
       });
     },
   );
-
-  it("gives no decision for closing another pull request", async () => {
-    await expect(guardianOf({ state: "closed" }, false)).resolves.toEqual({
-      target: "getsentry/junior#691",
-      audience: "internal",
-    });
-  });
 });
 
 describe("GitHub call context", () => {

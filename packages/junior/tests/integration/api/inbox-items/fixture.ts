@@ -4,8 +4,8 @@ import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
 import type { AppContext } from "@/app/context";
 import { projectThreadMessages } from "@/threads/message-projection";
-import { insertInboxItem } from "@/inbox/store";
-import type { UserInputRequest } from "@/inbox/user-input-request";
+import { insertInboxItem } from "@/inbox-items/store";
+import type { UserInputRequest } from "@/questions/user-input-request";
 import { user } from "../../../fixtures/slack-viewer";
 
 export const REQUEST: UserInputRequest = {

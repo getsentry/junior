@@ -1,3 +1,4 @@
+import type { AppContext } from "@/app/context-types";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import {
@@ -10,18 +11,21 @@ import {
   readViewerAutomationSummary,
   ViewerTaskNotFoundError,
 } from "@/automations/read";
-import { mcpAutomation, mcpAutomationSchema } from "../automation";
+import {
+  mcpAutomation,
+  mcpAutomationSchema,
+} from "@/automations/operations/mcp-automation";
 import {
   mcpToolError,
   mcpToolResult,
   type McpToolContext,
-} from "../tool-context";
+} from "@/operations/mcp-tool-context";
 
 const RECENT_RUN_LIMIT = 10;
 
 export function registerGetAutomationTool(
   server: McpServer,
-  { app, user }: McpToolContext,
+  { app, user }: McpToolContext<AppContext>,
 ): void {
   server.registerTool(
     "getAutomation",

@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createJuniorApi, type JuniorApiVariables } from "@/api";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import {
   apiErrorSchema,
   threadDetailReportSchema,
   threadEventPageSchema,
   type ThreadReportEvent,
 } from "@/api/schema";
-import { purgeThread } from "@/threads/retention";
+import { purgeThread } from "@/threads/actions/retention";
 import { useAppContext } from "../../../fixtures/app-context";
 
 const testApp = useAppContext();

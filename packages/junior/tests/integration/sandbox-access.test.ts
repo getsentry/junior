@@ -2,7 +2,7 @@ import { defineJuniorPlugin } from "@sentry/junior-plugin-api";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { HOST_MANAGED_CREDENTIAL_PLACEHOLDER } from "@/chat/plugins/auth/auth-token-placeholder";
-import { previewOriginBelongsTo } from "@/personal-tokens/preview-origins";
+import { previewOriginBelongsTo } from "@/chat/sandbox/preview-origins";
 import type { AgentPrompt, AgentStep } from "../fixtures/ai-gateway";
 import { createEngineFixture } from "../fixtures/engine";
 import { evalOAuthPlugin } from "../fixtures/eval-oauth-plugin";

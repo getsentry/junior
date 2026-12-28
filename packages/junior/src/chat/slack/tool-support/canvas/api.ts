@@ -4,10 +4,12 @@ import {
   downloadPrivateSlackFile,
   getFilePermalink,
   getSlackClient,
-  isThreadScopedChannel,
-  normalizeSlackChannelId,
   withSlackRetries,
 } from "@/chat/slack/client";
+import {
+  isThreadScopedChannel,
+  normalizeSlackChannelId,
+} from "@/chat/slack-format/ids";
 import { extractCanvasId } from "@/chat/slack/canvas-references";
 import { canvasBodyToMarkdown } from "@/chat/slack/tool-support/canvas/html";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";

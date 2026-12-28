@@ -1,7 +1,5 @@
-import {
-  ToolActionRejectedError,
-  type ToolActionReviewResult,
-} from "@/chat/guardian/gate";
+import { ToolActionRejectedError } from "@/chat/guardian/errors";
+import type { ToolActionReviewResult } from "@/chat/guardian/gate";
 
 export function guardianSpanAttributes(
   review: ToolActionReviewResult,

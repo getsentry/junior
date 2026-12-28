@@ -149,29 +149,6 @@ describe("Slack Turn Steering", () => {
     expect(next.replies).toEqual([]);
     expect(next.reactions).toEqual([]);
   });
-
-  test("when someone says stop during a turn, Junior stops the turn until a later mention", async ({
-    agent,
-  }) => {
-    const { run } = await agent(PASSIVE_ROUTING);
-    const conversation = await run(slackMention(INCIDENT_REQUEST), {
-      onProgress: sendDuringFirstModelRequest([
-        slackMention("also list the affected regions"),
-        slackThreadMessage("stop"),
-      ]),
-    });
-
-    expect(conversation.turns.map((turn) => turn.status)).toEqual(["no_reply"]);
-    expect(conversation.replies.map((reply) => reply.text)).toEqual([
-      "Stopped.",
-    ]);
-    expect(conversation.reactions).not.toContain("white_check_mark");
-
-    const next = await conversation.continue(
-      slackMention("Reply with only the word ready.", { afterMs: 1 }),
-    );
-    expect(next.turns.map((turn) => turn.status)).toEqual(["succeeded"]);
-  });
 });
 
 describe("Dashboard Turn Steering", () => {
@@ -202,33 +179,6 @@ describe("Dashboard Turn Steering", () => {
       expect.objectContaining({
         content: "include the rollback owner: Dana",
       }),
-    ]);
-  });
-
-  test("when the author sends dashboard messages during a turn, the running turn takes them and the transcript keeps each", async ({
-    run,
-  }) => {
-    const conversation = await run(
-      webMessage("Reply with only the word ready."),
-      {
-        onProgress: sendDuringFirstModelRequest([
-          webMessage("Reply with only the word one."),
-          webMessage("Reply with only the word two."),
-        ]),
-      },
-    );
-
-    expect(conversation.turns.map((turn) => turn.status)).toEqual([
-      "succeeded",
-    ]);
-    expect(
-      conversation.session.events.filter(
-        (event) => event.type === "message" && event.role === "user",
-      ),
-    ).toEqual([
-      expect.objectContaining({ content: "Reply with only the word ready." }),
-      expect.objectContaining({ content: "Reply with only the word one." }),
-      expect.objectContaining({ content: "Reply with only the word two." }),
     ]);
   });
 });

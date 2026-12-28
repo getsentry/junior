@@ -1,9 +1,9 @@
-import { omniSearch } from "@/chat/omni-search/search";
+import { omniSearch } from "@/api/search/search";
 import {
   defineOperation,
   type SignedInOperation,
   readAnnotations,
-} from "../operation";
+} from "@/operations/operation";
 import { searchQuerySchema, searchReportSchema } from "../schema/search";
 
 export const searchOperation = defineOperation({

@@ -1,9 +1,9 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Context } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { contextProvenance } from "@/threads/provenance";
+import { contextProvenance } from "@/chat/provenance";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
-import type { CompactionReplacement } from "@/chat/services/compaction-event";
+import type { CompactionReplacement } from "@/threads/compaction-event";
 import {
   insertHistoryReplacementRow,
   readEventCursor,

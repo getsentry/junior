@@ -9,7 +9,7 @@ import {
   CODE_MODE_CALL_STATUS_TEXT,
   CODEMODE_TOOL_NAME,
   type CodeModeCallStatus,
-} from "@/chat/codemode/result";
+} from "@/chat/tool-runtime/codemode-result";
 import {
   serializeError,
   toJsonValue,
@@ -111,11 +111,13 @@ export function mcpToolCallsOf(
   toolName: string,
   ...results: Array<{ toolCalls: ToolCall[] }>
 ): ToolCall[] {
-  return toolCallsOf("callMcpTool", ...results).filter(
-    (call) =>
-      (call.input as { tool_name?: unknown } | undefined)?.tool_name ===
-      toolName,
-  );
+  return ["executeTool", "callMcpTool"]
+    .flatMap((name) => toolCallsOf(name, ...results))
+    .filter(
+      (call) =>
+        (call.input as { tool_name?: unknown } | undefined)?.tool_name ===
+        toolName,
+    );
 }
 
 export function completedMcpToolCalls(
@@ -404,7 +406,6 @@ export function slackThreadEffects(
   files: string[];
   reactions: string[];
   statuses: string[];
-  threadTitles: string[];
 } {
   const reactions = [
     ...new Set(
@@ -439,10 +440,7 @@ export function slackThreadEffects(
   const statuses = threadCalls("assistant.threads.setStatus").map((captured) =>
     String(captured.params["status"]),
   );
-  const threadTitles = threadCalls("assistant.threads.setTitle").map(
-    (captured) => String(captured.params["title"]),
-  );
-  return { files, reactions, statuses, threadTitles };
+  return { files, reactions, statuses };
 }
 
 export function slackCallReplies(args: {

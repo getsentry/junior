@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { readViewerAutomationRuns } from "@/automations/read";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { automationRunListSchema } from "../schema";
 
 export const listRecentAutomationRunsOperation = defineOperation({

@@ -1,6 +1,6 @@
 import { type AppContext } from "@/app/context";
 import { upsertIdentity, upsertLinkedIdentity } from "@/chat/identities/sql";
-import { parseSlackTeamId } from "@/chat/slack/ids";
+import { parseSlackTeamId } from "@/chat/slack-format/ids";
 import { createUserLookupTool } from "@/chat/tools/user-lookup";
 
 export async function executeTool<TInput>(tool: any, input: TInput) {

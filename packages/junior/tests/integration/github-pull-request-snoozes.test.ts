@@ -126,8 +126,8 @@ async function sendComment(id: number) {
   });
 }
 
-async function comment(mergeable: boolean) {
-  stubMergeState(mergeable ? "MERGEABLE" : "CONFLICTING", "aaa111");
+async function comment() {
+  stubMergeState("MERGEABLE", "aaa111");
   await sendComment(4001);
   vi.setSystemTime(Date.now() + 60_000);
   await tasks.deliver();
@@ -260,19 +260,6 @@ describe("GitHub pull request snoozes", () => {
     expect((await asAna.inbox()).inbox).toEqual([]);
   });
 
-  it("wakes a snooze when a push fixes a merge conflict that a comment found", async () => {
-    const asAna = await snoozeUntil(
-      appContext,
-      "pull_request.merge_conflict.resolved",
-    );
-
-    await comment(false);
-    expect((await asAna.inbox()).inbox).toEqual([]);
-
-    await push("bbb222", "MERGEABLE");
-    expect((await asAna.inbox()).inbox).toEqual([TITLE]);
-  });
-
   it("reads the merge state once for a burst of comments, and a push fixes the conflict it found", async () => {
     const asAna = await snoozeUntil(
       appContext,
@@ -308,7 +295,7 @@ describe("GitHub pull request snoozes", () => {
       pull_request: pullRequest({ mergeable: false }),
     });
 
-    await comment(true);
+    await comment();
     expect((await asAna.inbox()).inbox).toEqual([TITLE]);
   });
 
@@ -318,7 +305,7 @@ describe("GitHub pull request snoozes", () => {
       pull_request: pullRequest({ mergeable: false }),
     });
     const asAna = await snoozeUntil(appContext, "pull_request.merge_conflict");
-    await comment(true);
+    await comment();
 
     const resnoozed = await asAna.snoozeOn({ threadId: ROOT }, [
       { eventType: "pull_request.merge_conflict.resolved", outcome: "wake" },

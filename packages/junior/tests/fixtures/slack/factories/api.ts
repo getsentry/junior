@@ -405,7 +405,7 @@ export function threadsInfoOk(
     channel: {
       id: input.channelId ?? TEST_CHANNEL_ID,
       ...(input.name ? { name: input.name } : undefined),
-      is_channel: !isPrivate && !isIm && !isMpim && !isGroup,
+      is_channel: !isIm && !isMpim && !isGroup,
       is_private: isPrivate,
       is_im: isIm,
       is_mpim: isMpim,

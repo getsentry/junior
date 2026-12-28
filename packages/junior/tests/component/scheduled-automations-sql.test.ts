@@ -4,7 +4,7 @@ import {
   readScheduledAutomation as readTask,
   saveScheduledAutomation,
 } from "@/automations/schedules/tasks";
-import type { ScheduledAutomation } from "@/automations/schedules/types";
+import type { ScheduledAutomation } from "@/db/scheduled-automation";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { upsertIdentity } from "@/chat/identities/sql";
 import type { JuniorSqlExecutor } from "@/db/db";

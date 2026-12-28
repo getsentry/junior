@@ -2,76 +2,13 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { WebClient } from "@slack/web-api";
 import { logWarn, setSpanAttributes, withSpan } from "@/chat/logging";
 import {
-  parseSlackChannelReferenceId,
-  type SlackChannelId,
-} from "@/chat/slack/ids";
+  SlackActionError,
+  type SlackActionErrorCode,
+} from "@/chat/slack-format/action-error";
 import { getWorkspaceTeamId } from "@/chat/slack/workspace-context";
 import { untilAborted } from "@sentry/junior-plugin-api";
 import { sleep } from "@/chat/sleep";
 import type { AppContext } from "@/app/context-types";
-
-export type SlackActionErrorCode =
-  | "missing_token"
-  | "missing_scope"
-  | "rate_limited"
-  | "feature_unavailable"
-  | "canvas_creation_failed"
-  | "canvas_editing_failed"
-  | "invalid_arguments"
-  | "not_found"
-  | "not_in_channel"
-  | "already_reacted"
-  | "no_reaction"
-  | "read_only_channel"
-  | "internal_error";
-
-export class SlackActionError extends Error {
-  code: SlackActionErrorCode;
-  apiError?: string | undefined;
-  needed?: string | undefined;
-  provided?: string | undefined;
-  statusCode?: number | undefined;
-  requestId?: string | undefined;
-  errorData?: string | undefined;
-  retryAfterSeconds?: number | undefined;
-  detail?: string | undefined;
-  detailLine?: number | undefined;
-  detailRule?: string | undefined;
-  networkCode?: string | undefined;
-
-  constructor(
-    message: string,
-    code: SlackActionErrorCode,
-    options: {
-      apiError?: string | undefined;
-      needed?: string | undefined;
-      provided?: string | undefined;
-      statusCode?: number | undefined;
-      requestId?: string | undefined;
-      errorData?: string | undefined;
-      retryAfterSeconds?: number | undefined;
-      detail?: string;
-      detailLine?: number;
-      detailRule?: string;
-      networkCode?: string | undefined;
-    } = {},
-  ) {
-    super(message);
-    this.name = "SlackActionError";
-    this.code = code;
-    this.apiError = options.apiError;
-    this.needed = options.needed;
-    this.provided = options.provided;
-    this.statusCode = options.statusCode;
-    this.requestId = options.requestId;
-    this.errorData = options.errorData;
-    this.retryAfterSeconds = options.retryAfterSeconds;
-    this.detail = options.detail;
-    this.detailLine = options.detailLine;
-    this.detailRule = options.detailRule;
-    this.networkCode = options.networkCode;
-  }
-}
 
 interface SlackRetryContext {
   action?: string;
@@ -205,12 +142,6 @@ function resolveSlackToken(app: Pick<AppContext, "config">): string {
     "SLACK_BOT_TOKEN (or SLACK_BOT_USER_TOKEN) is required for Slack Web API actions in this service",
     "missing_token",
   );
-}
-
-export function normalizeSlackChannelId(
-  channelId: string | undefined,
-): SlackChannelId | undefined {
-  return parseSlackChannelReferenceId(channelId);
 }
 
 function getClient(app: Pick<AppContext, "config">): WebClient {
@@ -559,27 +490,6 @@ export function getSlackClient(
     });
   }
   return getClient(app);
-}
-
-export function isDmChannel(channelId: string): boolean {
-  const normalized = normalizeSlackChannelId(channelId);
-  return Boolean(normalized && normalized.startsWith("D"));
-}
-
-export function isThreadScopedChannel(channelId: string | undefined): boolean {
-  const normalized = normalizeSlackChannelId(channelId);
-  if (!normalized) return false;
-  return (
-    normalized.startsWith("C") ||
-    normalized.startsWith("G") ||
-    normalized.startsWith("D")
-  );
-}
-
-export function isThreadChannel(channelId: string | undefined): boolean {
-  const normalized = normalizeSlackChannelId(channelId);
-  if (!normalized) return false;
-  return normalized.startsWith("C") || normalized.startsWith("G");
 }
 
 export async function getFilePermalink(

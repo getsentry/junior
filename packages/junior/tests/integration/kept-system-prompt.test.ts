@@ -3,7 +3,7 @@ import type { Context } from "@earendil-works/pi-ai";
 import { saveEnabledProviders } from "@/chat/gateway-providers/routing";
 import { createCache } from "@/chat/state/cache";
 import type { ModelClient } from "@/core/model/client";
-import type { WrapModelSend } from "@/turn-steps/compat__cache-warming";
+import type { WrapModelSend } from "@/turn-steps/cache-warming";
 import {
   emulatedModelClient,
   modelCalls,

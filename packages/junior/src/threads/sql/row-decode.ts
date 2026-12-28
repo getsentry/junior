@@ -1,6 +1,6 @@
 import type { Destination } from "@sentry/junior-plugin-api";
 import { parseDestination } from "@/chat/destination";
-import type { ThreadSource } from "../store";
+import type { ThreadSource } from "@/records/thread-values";
 import type { juniorDestinations } from "@/db/schema";
 
 type DestinationRow = typeof juniorDestinations.$inferSelect;

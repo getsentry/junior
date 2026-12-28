@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const tsc = path.join(root, "node_modules/.bin/tsc");
+const tsrs = path.join(root, "node_modules/.bin/tsrs");
 const BASELINE_PATH = "scripts/typecheck-coverage-baseline.json";
 
 const EXCLUDED = [
@@ -16,7 +16,8 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
 }
 
-const PACKAGE_TYPECHECK = /^tsc(?: --noEmit| -p (\S+\.json))$/;
+const PACKAGE_TYPECHECK =
+  /^(?:tsc --noEmit|(?:tsrs -b \S+\.json && )*tsrs(?: --noEmit| -b (\S+\.json)))$/;
 
 function runProjects() {
   const projects = new Map();
@@ -27,7 +28,7 @@ function runProjects() {
     errors.push(`Unknown root typecheck script: ${rootScript}`);
   }
   for (const command of rest) {
-    const project = /^tsc --noEmit -p (\S+)$/.exec(command)?.[1];
+    const project = /^tsrs --noEmit -p (\S+)$/.exec(command)?.[1];
     if (project) projects.set(project, project);
     else errors.push(`Unknown root typecheck command: ${command}`);
   }
@@ -69,20 +70,28 @@ export function run({ files }) {
   }
 
   const checked = new Set();
-  for (const [project, target] of projects) {
-    if (!discovered.includes(project)) continue;
+  const targets = new Set(
+    [...projects]
+      .filter(([project]) => discovered.includes(project))
+      .map(([, target]) => target),
+  );
+  for (const target of targets) {
     const config = JSON.parse(
-      execFileSync(tsc, ["--showConfig", "-p", target], {
+      execFileSync(tsrs, ["--showConfig", "-p", target], {
         cwd: root,
         encoding: "utf8",
       }),
     );
+    const directory = target.endsWith(".json") ? path.dirname(target) : target;
+    for (const reference of config.references ?? []) {
+      targets.add(path.join(directory, reference.path));
+    }
     if (config.compilerOptions?.noCheck === true) {
-      errors.push(`Project sets noCheck, so it checks nothing: ${project}`);
+      errors.push(`Project sets noCheck, so it checks nothing: ${target}`);
       continue;
     }
     for (const file of config.files ?? []) {
-      checked.add(path.relative(root, path.resolve(root, project, file)));
+      checked.add(path.join(directory, file));
     }
   }
 

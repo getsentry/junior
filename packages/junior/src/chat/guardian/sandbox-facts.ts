@@ -1,6 +1,6 @@
 import type { PluginManifest } from "@sentry/junior-plugin-api";
 import type { ReviewRequest } from "@/chat/guardian/guardian";
-import { manifestDomains } from "@/chat/sandbox/egress/policy";
+import { manifestDomains } from "@/chat/egress/policy";
 
 type SandboxFacts = NonNullable<ReviewRequest["sandbox"]>;
 

@@ -3,7 +3,7 @@ import { threadTakesDestination } from "@/threads/destination-rule";
 import { claimProviderThread } from "@/threads/sql/bindings";
 import { startLocationSlackThread } from "@/threads/sql/location";
 import { createSqlStore } from "@/threads/sql/store";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
 export async function bindSlackReplyThread(
   { executor, state }: Pick<HostEngineContext, "executor" | "state">,

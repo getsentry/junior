@@ -1,11 +1,13 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { ThreadsContext } from "@/threads/context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { and, asc, eq, sql } from "drizzle-orm";
 import * as z from "zod";
 import { destinationSchema, type Destination } from "@sentry/junior-plugin-api";
 import { isThreadDeliveryPaused } from "@/threads/delivery-pause";
 import { mapBounded } from "@/fan-out";
 import { logException } from "@/chat/logging";
-import { persistWithRetry } from "@/chat/services/persist-retry";
+import { persistWithRetry } from "@/delivery/persist-retry";
 import type { QueueConsumer } from "@/queue/contract";
 import { findTurnSource } from "@/core/turn/inbox";
 import { wakeForInput } from "@/core/turn/schedule";
@@ -13,7 +15,7 @@ import { replyText } from "@/core/turn/replies";
 import {
   answerDestinations,
   runAnswerReplyText,
-} from "@/turn-steps/run-answer";
+} from "@/turn-records/run-answer";
 import { writeSettledReplyMessage } from "@/delivery/reply-messages";
 import { bindSlackReplyThread } from "@/delivery/slack-thread-binding";
 import { writeTurnEnded } from "@/delivery/turn-end";
@@ -22,7 +24,7 @@ import { deliverToThread, type ThreadWake } from "@/delivery/thread";
 import {
   threadDestinationSchema,
   watchDestinationSchema,
-} from "@/delivery/destination";
+} from "@/chat/child-agents/update-destination";
 import {
   deliveryStreamLockKey,
   publishDeliveryRetry,
@@ -35,12 +37,11 @@ import {
 } from "@/delivery/reply-failed";
 import { deliverToWatch } from "@/delivery/watch";
 import { juniorThreadEvents, juniorTurnOutbox, juniorTurns } from "@/db/schema";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 
-type DeliveryApp = Pick<
-  AppContext,
-  "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
->;
+type DeliveryApp = Pick<BaseContext, "config" | "queue" | "sql" | "state"> &
+  Pick<ThreadsContext, "stores"> &
+  Pick<PluginsContext, "plugins">;
 
 export type Delivery = {
   send: (reply: {

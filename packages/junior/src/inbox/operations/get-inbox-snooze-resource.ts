@@ -1,7 +1,7 @@
 import { buildEventCatalog } from "@/chat/events/runtime-catalog";
 import { viewerSnoozeResource } from "@/inbox/snoozes/subject";
-import { throwApiError } from "@/api/http";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { throwApiError } from "@/operations/http";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import {
   inboxSnoozeResourceQuerySchema,
   inboxSnoozeResourceSchema,

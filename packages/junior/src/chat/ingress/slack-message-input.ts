@@ -20,17 +20,14 @@ import {
   type ProcessingReaction,
 } from "@/chat/providers/slack/processing-reaction";
 import type { SlackInstallationContext } from "@/chat/slack/adapter-context";
-import { parseSlackThreadId } from "@/chat/slack/context";
+import { parseSlackThreadId } from "@/chat/slack-format/message-context";
 import { findSlackThreadOwnerId } from "@/chat/slack/thread-owner";
 import { buildSlackInboundMessage } from "@/chat/ingress/slack-inbound-message";
 import type { SlackMessageRoute } from "@/chat/slack/message/metadata";
-import type { InboundMessage } from "@/turn-steps/inbound-message";
-import {
-  appendAndEnqueueInboundMessage,
-  isInboundMessageSaved,
-} from "@/turn-steps/inbound-append";
+import type { InboundMessage } from "@/turn-inputs/inbound-message";
+import { isInboundMessageSaved } from "@/turn-inputs/inbound-append";
+import { appendSlackMessage } from "./slack-append";
 import type { AppContext } from "@/app/context-types";
-import { writeThreadTitle } from "@/turn-steps/turn-end-tasks";
 
 export function normalizeMessageSlackThreadId(message: Message): {
   message: Message;
@@ -71,7 +68,7 @@ async function buildSlackThread(args: {
 export async function resolveThreadIdForSlackThread(
   app: Pick<
     AppContext,
-    "config" | "plugins" | "queue" | "slackUsers" | "sql" | "state" | "stores"
+    "config" | "plugins" | "queue" | "sql" | "state" | "stores"
   >,
   args: {
     canonicalSlackThreadId: string;
@@ -126,7 +123,7 @@ export async function buildSlackInput(
     inbound: buildSlackInboundMessage(app, {
       threadId: args.threadId,
       installation: args.installation,
-      reviewItemChange: args.facts?.reviewItemChange,
+      facts: args.facts,
       message: args.message,
       receivedAtMs: args.receivedAtMs,
       route: args.route,
@@ -136,8 +133,7 @@ export async function buildSlackInput(
   };
 }
 
-export type PersistApp = Parameters<typeof appendAndEnqueueInboundMessage>[0] &
-  Parameters<typeof writeThreadTitle>[0];
+export type PersistApp = Parameters<typeof appendSlackMessage>[0];
 
 export async function persistSlackMessage(
   app: PersistApp,
@@ -180,7 +176,6 @@ export async function persistSlackMessage(
     isInboundMessageSaved(app, {
       threadId,
       inboundMessageId: inbound.inboundMessageId,
-      messageId: args.message.id,
     });
   let receipt: ProcessingReaction | undefined;
   if ((args.route === "mention" || coreSubscribed) && !(await isSaved())) {
@@ -190,9 +185,7 @@ export async function persistSlackMessage(
       timeoutMs: 1_000,
     });
   }
-  const appended = await appendAndEnqueueInboundMessage(app, {
-    message: inbound,
-    threadStore: args.threadStore,
+  await appendSlackMessage(app, inbound, {
     slackBotUserId: args.adapter.botUserId,
     ...(coreSubscribed ? { slackReceipt: true } : undefined),
   }).catch(async (error: unknown) => {
@@ -202,7 +195,4 @@ export async function persistSlackMessage(
     }
     throw new SlackEventPersistenceError(error, kept);
   });
-  if (appended.answered) {
-    await writeThreadTitle(app, threadId);
-  }
 }

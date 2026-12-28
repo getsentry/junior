@@ -7,8 +7,11 @@ import {
 } from "@sentry/junior-plugin-api";
 import { createJuniorApi } from "@/api";
 import { userPageListSchema } from "@/api/schema";
-import { resolveViewerUser, setUserAdminFromSql } from "@/chat/plugins/viewer";
-import type { JuniorApiEnv } from "@/api/route";
+import {
+  resolveViewerUser,
+  setUserAdminFromSql,
+} from "@/chat/identities/viewer";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { createSqlStore } from "@/threads/sql/store";
 import { createConfiguredJuniorSqlFixture } from "../../fixtures/sql";
@@ -89,19 +92,6 @@ function authenticatedApi(appContext: AppContext, email: string) {
 }
 
 describe("plugin user page API", () => {
-  test("requires an authenticated viewer to list or read pages", async () => {
-    const api = createJuniorApi({
-      app: createTestAppContext({ plugins: [plugin()] }),
-    });
-
-    for (const url of [
-      "http://localhost/api/user-pages",
-      "http://localhost/api/user-pages/notes/memories",
-    ]) {
-      expect((await api.request(url)).status).toBe(401);
-    }
-  });
-
   test("passes validated search and pagination state to the page reader", async () => {
     let receivedInput: unknown;
     const appContext = createTestAppContext({

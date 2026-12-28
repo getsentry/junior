@@ -1,5 +1,8 @@
 import * as z from "zod";
-import { mcpAcceptedMessageSchema, mcpThreadIdSchema } from "@/api/mcp/thread";
+import {
+  mcpAcceptedMessageSchema,
+  mcpThreadIdSchema,
+} from "@/threads/operations/mcp-thread";
 
 export const threadIdInput = { threadId: mcpThreadIdSchema };
 

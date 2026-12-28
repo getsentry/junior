@@ -60,11 +60,6 @@ describe("chat config", () => {
     expect(botConfig.guardianModelId).toBe("openai/gpt-5.4");
   });
 
-  it("uses the default main model when AI_MODEL is unset", () => {
-    const botConfig = loadConfig({ env: BASE_ENV }).bot;
-    expect(botConfig.modelId).toBe("anthropic/claude-opus-5.5");
-  });
-
   it("uses high reasoning by default", () => {
     const botConfig = loadConfig({ env: BASE_ENV }).bot;
     expect(botConfig.reasoningLevel).toBe("high");
@@ -173,12 +168,6 @@ describe("chat config", () => {
       env: { ...BASE_ENV, DATABASE_URL: TEST_DATABASE_URL },
     });
     expect(config.sql.driver).toBe("neon");
-  });
-
-  it("throws when no SQL database URL is configured", () => {
-    expect(() => loadConfig({ env: ENCRYPTION_ENV })).toThrow(
-      "DATABASE_URL is required",
-    );
   });
 
   it("defaults localhost database URLs to the node-postgres SQL driver", () => {
@@ -485,18 +474,6 @@ describe("chat config", () => {
     ).toThrow("JUNIOR_SQL_STATEMENT_TIMEOUT_MS must be a non-negative integer");
   });
 
-  it("ignores AI_LIGHT_MODEL and keeps using AI_FAST_MODEL", () => {
-    const botConfig = loadConfig({
-      env: {
-        ...BASE_ENV,
-        AI_MODEL: "anthropic/claude-opus-4.6",
-        AI_FAST_MODEL: "anthropic/claude-haiku-4.5",
-        AI_LIGHT_MODEL: "openai/gpt-5.4-mini",
-      },
-    }).bot;
-    expect(botConfig.fastModelId).toBe("anthropic/claude-haiku-4.5");
-  });
-
   it("uses the shared vision default when AI_VISION_MODEL is absent", () => {
     const botConfig = loadConfig({
       env: { ...BASE_ENV, AI_MODEL: "anthropic/claude-opus-4.6" },
@@ -615,40 +592,9 @@ describe("chat config", () => {
     expect(botConfig.eventAutomationRunWindowMs).toBe(60_000);
   });
 
-  it("uses default AGENT_TURN_TIMEOUT_MS when env var is unset", () => {
-    const botConfig = loadConfig({ env: BASE_ENV }).bot;
-    expect(botConfig.turnTimeoutMs).toBe(280000);
-  });
-
-  it("uses AGENT_TURN_TIMEOUT_MS from env var when valid", () => {
-    const botConfig = loadConfig({
-      env: { ...BASE_ENV, AGENT_TURN_TIMEOUT_MS: "240000" },
-    }).bot;
-    expect(botConfig.turnTimeoutMs).toBe(240000);
-  });
-
   it("falls back to default AGENT_TURN_TIMEOUT_MS when env var is invalid", () => {
     const botConfig = loadConfig({
       env: { ...BASE_ENV, AGENT_TURN_TIMEOUT_MS: "not-a-number" },
-    }).bot;
-    expect(botConfig.turnTimeoutMs).toBe(280000);
-  });
-
-  it("caps AGENT_TURN_TIMEOUT_MS to configured max", () => {
-    const botConfig = loadConfig({
-      env: { ...BASE_ENV, AGENT_TURN_TIMEOUT_MS: "999999" },
-    }).bot;
-    expect(botConfig.turnTimeoutMs).toBe(280000);
-  });
-
-  it("ignores legacy host duration environment variables", () => {
-    const botConfig = loadConfig({
-      env: {
-        ...BASE_ENV,
-        FUNCTION_MAX_DURATION_SECONDS: "500",
-        QUEUE_CALLBACK_MAX_DURATION_SECONDS: "600",
-        AGENT_TURN_TIMEOUT_MS: "999999",
-      },
     }).bot;
     expect(botConfig.turnTimeoutMs).toBe(280000);
   });

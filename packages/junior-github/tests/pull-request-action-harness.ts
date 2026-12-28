@@ -16,7 +16,7 @@ import { githubPlugin } from "../src/index";
 import { recordJuniorPullRequest } from "./code-index";
 import { threadChangesThrough } from "./conversation-changes";
 import { shownAsk, type GitHubFixture } from "./github-db";
-import { mswServer } from "./msw";
+import { installationTokenResponse, mswServer } from "./msw";
 import { memoryState, passThroughHttpCache } from "./plugin-harness";
 
 export const PULL_URL = "https://github.com/getsentry/junior/pull/946";
@@ -221,11 +221,7 @@ export function mockGitHub(github: GitHubState, requests: string[]) {
   mswServer.use(
     http.post(
       "https://api.github.com/app/installations/456/access_tokens",
-      () =>
-        HttpResponse.json({
-          expires_at: "2027-01-01T00:00:00.000Z",
-          token: "installation-token",
-        }),
+      installationTokenResponse,
     ),
     http.get(
       "https://api.github.com/repos/getsentry/junior/pulls/946",

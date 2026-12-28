@@ -10,7 +10,7 @@ import {
 import {
   estimateTextTokens,
   textCharsForTokens,
-} from "@/chat/services/token-estimate";
+} from "@/chat/pi/token-estimate";
 import type { ToolActionEvidence } from "@/chat/guardian/proposal";
 import { isInvokedSkillText } from "@/chat/skill-load";
 

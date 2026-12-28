@@ -1,19 +1,13 @@
-import type { AppContext } from "@/app/context-types";
 import type { ThreadAnnotation } from "@sentry/junior-plugin-api";
+import type { LinkTypesApp } from "@/chat/object-cards/link-types";
+import { annotationLabel } from "@/chat/object-cards/live-annotations";
+import { readObjectLinkTypes } from "@/chat/object-cards/resolve";
 
-export async function loadAnnotationLabeler(
-  app: Pick<AppContext, "config" | "plugins">,
-): Promise<
-  (
-    annotation: Pick<ThreadAnnotation, "key" | "objectType" | "plugin"> & {
-      url: string | null;
-    },
-  ) => string
-> {
-  const [{ annotationLabel }, { readObjectLinkTypes }] = await Promise.all([
-    import("@/api/objects/live-annotations"),
-    import("@/api/objects/resolve"),
-  ]);
-  const linkTypes = readObjectLinkTypes(app, app.plugins);
+export function createAnnotationLabeler(app: LinkTypesApp): (
+  annotation: Pick<ThreadAnnotation, "key" | "objectType" | "plugin"> & {
+    url: string | null;
+  },
+) => string {
+  const linkTypes = readObjectLinkTypes(app);
   return (annotation) => annotationLabel(app, annotation, linkTypes);
 }

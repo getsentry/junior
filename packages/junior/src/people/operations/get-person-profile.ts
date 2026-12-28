@@ -1,4 +1,4 @@
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { actorProfileReportSchema, personParamsSchema } from "../schema/person";
 import { readPeopleProfileFromSql } from "../profile.query";
 

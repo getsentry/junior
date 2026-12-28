@@ -1,9 +1,12 @@
 import { bodyLimit } from "hono/body-limit";
 import { Hono } from "hono";
-import { contentVersion, contentVersionHeaders } from "@/api/content-version";
-import { jsonResponse, throwApiError } from "@/api/http";
-import { CONTENT_VERSION_HEADER } from "@/api/schema/response";
-import type { JuniorApiEnv } from "@/api/route";
+import {
+  contentVersion,
+  contentVersionHeaders,
+} from "@/operations/content-version";
+import { jsonResponse, throwApiError } from "@/operations/http";
+import { CONTENT_VERSION_HEADER } from "@/operations/schema/response";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import {
   threadAttachmentParamsSchema,
   threadAttachmentQuerySchema,
@@ -22,18 +25,18 @@ import {
   threadDetailWithMailboxReportSchema,
   threadUnchangedDetailWithMailboxSchema,
 } from "./schema/pending-messages";
-import { validateRequest } from "@/api/validation";
-import { requireViewer } from "@/api/viewer";
+import { validateRequest } from "@/operations/validation";
+import { requireViewer } from "@/operations/viewer";
 import { createThreadAccessReader } from "./access";
 import { threadAttachmentResponse } from "./attachments";
-import { writeAttachmentUploadForViewer } from "./attachment-uploads";
-import { readThreadDetail } from "./detail";
+import { writeAttachmentUploadForViewer } from "@/threads/actions/attachment-uploads";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import { readThreadDetailEtag } from "./detail-etag";
 import { readThreadEvents } from "./event-list";
 import { serializeThreadFeed } from "./feed-response";
 import { readThreadFeed } from "./list";
-import { requireThreadPendingMessages } from "./pending-messages";
-import type { OperationServices } from "@/api/operation";
+import { requireThreadPendingMessages } from "@/threads/actions/pending-messages";
+import type { OperationServices } from "@/operations/operation";
 
 export const THREADS_API_PATH = "/api/threads";
 

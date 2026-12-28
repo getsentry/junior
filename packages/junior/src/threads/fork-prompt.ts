@@ -4,7 +4,7 @@ import type { PromptMode } from "@/chat/system-prompt-rules";
 import { loadModelSession } from "@/core/history/base";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
-import { locationSchema } from "./location";
+import { locationSchema } from "@/records/location";
 
 export async function loadForkPromptLocation(
   executor: JuniorSqlDatabase,

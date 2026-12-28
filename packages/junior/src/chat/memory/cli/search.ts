@@ -7,7 +7,7 @@ import type {
 import { juniorMemoryMemories } from "@/db/schema/memory";
 import * as z from "zod";
 import { memoryDb } from "../store";
-import { MEMORY_SCOPES } from "../types";
+import { MEMORY_SCOPES } from "@/db/memory";
 import { formatMemory } from "./format";
 
 const searchOptionsSchema = z.object({

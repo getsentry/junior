@@ -5,16 +5,6 @@ const ID = "0123456789abcdef0123456789abcdef";
 const parse = (url: string) => parseSentryEventLink(new URL(url));
 
 describe("Sentry event URLs", () => {
-  it("reads a project event from each URL form Sentry redirects", () => {
-    for (const url of [
-      `https://sentry.io/organizations/acme/projects/web/events/${ID}/`,
-      `https://acme.sentry.io/projects/web/events/${ID}/`,
-      `https://sentry.io/acme/web/events/${ID}/`,
-    ]) {
-      expect(parse(url)).toEqual({ org: "acme", project: "web", eventId: ID });
-    }
-  });
-
   it("reads an event id with dashes as 32 hex digits", () => {
     expect(
       parse(

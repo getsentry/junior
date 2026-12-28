@@ -1,9 +1,10 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import * as z from "zod";
-import { throwApiError } from "@/api/http";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { throwApiError } from "@/operations/http";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { decodeThreadCursor, encodeThreadCursor } from "@/threads/cursor";
-import { readThreadDetail } from "@/threads/detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import {
   cutThreadEventPage,
   readThreadEventPageAfter,
@@ -28,8 +29,9 @@ import {
   mcpToolPendingMessagesSchema,
   readMcpPendingWork,
   withMcpReactions,
-} from "@/api/mcp/thread";
-import { isThreadParticipant } from "@/api/mcp/tool-context";
+} from "@/threads/operations/mcp-thread";
+import { readMcpQuestions } from "@/threads/operations/mcp-questions";
+import { isThreadParticipant } from "@/threads/access";
 
 const RECENT_EVENT_LIMIT = 100;
 
@@ -37,10 +39,8 @@ const AFTER_EVENT_SCAN_LIMIT = 200;
 const AFTER_MESSAGE_LIMIT = 20;
 
 async function readMessagesAfter(
-  app: Pick<
-    AppContext,
-    "apns" | "config" | "plugins" | "slackUsers" | "sql" | "state" | "stores"
-  >,
+  app: Pick<BaseContext, "config" | "sql"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   afterSeq: number,
   authors: McpAuthors,
@@ -54,7 +54,11 @@ async function readMessagesAfter(
   const { items, seq, hasMore } = cutThreadEventPage(
     page,
     afterSeq,
-    mcpMessages(page.events, authors),
+    mcpMessages(
+      page.events,
+      authors,
+      await readMcpQuestions(app.sql.db(), threadId, page.events),
+    ),
     AFTER_MESSAGE_LIMIT,
   );
   return {

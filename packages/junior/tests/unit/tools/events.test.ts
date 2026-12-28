@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { eventCatalogEntry } from "@/chat/events/catalog";
 import { listWatches } from "@/chat/events/store";
 import { planToolExposure } from "@/chat/tool-exposure";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 
 import { createListWatchesTool } from "@/chat/tools/list-watches";
 import { createSearchEventTypesTool } from "@/chat/tools/search-event-types";

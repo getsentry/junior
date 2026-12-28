@@ -1,6 +1,6 @@
 import { bypass, http, HttpResponse, passthrough } from "msw";
 import { onTestFinished } from "vitest";
-import { CODEMODE_TOOL_NAME } from "@/chat/codemode/result";
+import { CODEMODE_TOOL_NAME } from "@/chat/tool-runtime/codemode-result";
 import { mswServer } from "@junior-tests/msw/server";
 import { answerGuardianReview, resetGuardianReviews } from "./guardian";
 import { answerWebSearch } from "./web";
@@ -22,21 +22,13 @@ export function mockGeneratedImage(png: Buffer): void {
 
 let modelRejections: string[] = [];
 
-function rejectNextAgentRequest(message: string): void {
-  modelRejections.push(message);
+export function rejectNextModelRequest(): void {
+  modelRejections.push(
+    "Invalid prompt: your prompt was flagged as potentially violating our usage policy.",
+  );
   onTestFinished(() => {
     modelRejections = [];
   });
-}
-
-export function rejectNextModelRequest(): void {
-  rejectNextAgentRequest(
-    "Invalid prompt: your prompt was flagged as potentially violating our usage policy.",
-  );
-}
-
-export function rejectNextModelRequestAsTooLong(): void {
-  rejectNextAgentRequest("prompt is too long: 213462 tokens > 200000 maximum");
 }
 
 export type GatewayProgress =

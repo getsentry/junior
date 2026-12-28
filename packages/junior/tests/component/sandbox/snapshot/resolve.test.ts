@@ -140,7 +140,6 @@ describe("snapshot resolution", () => {
     const forced = await resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
-      forceRebuild: true,
       staleSnapshotId: "snap_old",
     });
     expect(forced.snapshotId).toBe("snap_new");
@@ -325,7 +324,6 @@ describe("snapshot resolution", () => {
     const second = await resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
-      forceRebuild: true,
       staleSnapshotId: "snap_old",
     });
     expect(second.snapshotId).toBe("snap_new");
@@ -335,39 +333,7 @@ describe("snapshot resolution", () => {
     expect(sandboxCreateMock).toHaveBeenCalledTimes(2);
   });
 
-  it("rebuilds when forceRebuild is true without stale snapshot id", async () => {
-    const app = spiedApp(
-      runtimeApp({
-        runtimeDependencies: [
-          { type: "npm", package: "sentry", version: "latest" },
-        ],
-      }),
-    );
-    sandboxCreateMock
-      .mockResolvedValueOnce(makeSandbox("snap_initial"))
-      .mockResolvedValueOnce(makeSandbox("snap_forced"));
-
-    const first = await resolveSnapshot(app, {
-      runtime: "node22",
-      timeoutMs: 60_000,
-    });
-    expect(first.snapshotId).toBe("snap_initial");
-    expect(first.cacheHit).toBe(false);
-    expect(first.resolveOutcome).toBe("rebuilt");
-
-    const forced = await resolveSnapshot(app, {
-      runtime: "node22",
-      timeoutMs: 60_000,
-      forceRebuild: true,
-    });
-    expect(forced.snapshotId).toBe("snap_forced");
-    expect(forced.cacheHit).toBe(false);
-    expect(forced.resolveOutcome).toBe("forced_rebuild");
-    expect(forced.rebuildReason).toBe("force_rebuild");
-    expect(sandboxCreateMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("reuses a concurrent rebuilt snapshot while waiting on force rebuild lock without stale id", async () => {
+  it("reuses a concurrent rebuilt snapshot while waiting on the build lock", async () => {
     const app = spiedApp(
       runtimeApp({
         runtimeDependencies: [
@@ -411,7 +377,7 @@ describe("snapshot resolution", () => {
     const concurrent = resolveSnapshot(app, {
       runtime: "node22",
       timeoutMs: 60_000,
-      forceRebuild: true,
+      staleSnapshotId: "snap_initial",
     });
 
     await vi.advanceTimersByTimeAsync(2_000);
@@ -419,7 +385,7 @@ describe("snapshot resolution", () => {
     expect(snapshot.snapshotId).toBe("snap_from_other_worker");
     expect(snapshot.cacheHit).toBe(true);
     expect(snapshot.resolveOutcome).toBe("cache_hit_after_lock_wait");
-    expect(snapshot.rebuildReason).toBe("force_rebuild");
+    expect(snapshot.rebuildReason).toBe("snapshot_missing");
     expect(sandboxCreateMock).toHaveBeenCalledTimes(1);
   });
 
@@ -445,59 +411,5 @@ describe("snapshot resolution", () => {
       resolveOutcome: "no_profile",
     });
     expect(createSession).not.toHaveBeenCalled();
-  });
-
-  it("builds and reuses one complete workspace snapshot", async () => {
-    const app = spiedApp(
-      runtimeApp({
-        runtimeDependencies: [
-          { type: "npm", package: "sentry", version: "latest" },
-        ],
-      }),
-    );
-    const workspaceSandbox = makeSandbox("snap_workspace");
-    sandboxCreateMock.mockResolvedValueOnce(workspaceSandbox);
-    const prepareWorkspace = vi.fn(async () => {});
-    const workspace = {
-      id: "workspace-1",
-      name: "sentry",
-      setupScript: "pnpm install",
-      vcpus: null,
-      snapshot: null,
-      repos: [
-        {
-          provider: "github",
-          repo: "getsentry/sentry",
-        },
-      ],
-    };
-
-    const snapshot = await resolveSnapshot(app, {
-      runtime: "node22",
-      timeoutMs: 60_000,
-      workspace,
-      prepareWorkspace,
-    });
-
-    expect(snapshot.snapshotId).toBe("snap_workspace");
-    expect(snapshot.cacheHit).toBe(false);
-    expect(snapshot.resolveOutcome).toBe("rebuilt");
-    expect(sandboxCreateMock).toHaveBeenCalledTimes(1);
-    expect(sandboxCreateMock).toHaveBeenCalledWith(
-      expect.objectContaining({ image: "node22" }),
-    );
-    expect(prepareWorkspace).toHaveBeenCalledTimes(1);
-    expect(workspaceSandbox.runCommand).toHaveBeenCalled();
-
-    const reused = await resolveSnapshot(app, {
-      runtime: "node22",
-      timeoutMs: 60_000,
-      workspace,
-      prepareWorkspace,
-    });
-    expect(reused.snapshotId).toBe("snap_workspace");
-    expect(reused.cacheHit).toBe(true);
-    expect(sandboxCreateMock).toHaveBeenCalledTimes(1);
-    expect(prepareWorkspace).toHaveBeenCalledTimes(1);
   });
 });

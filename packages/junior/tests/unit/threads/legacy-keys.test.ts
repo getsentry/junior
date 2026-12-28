@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readLegacyThreadKeys } from "@/threads/legacy-keys";
+import { readLegacyThreadKeys } from "@/chat/state/legacy-thread-keys";
 
 describe("legacy Thread keys", () => {
   it("reads Conversation keys as Thread keys at any depth", () => {

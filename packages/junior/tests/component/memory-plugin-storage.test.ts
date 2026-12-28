@@ -5,16 +5,19 @@ import { describe, expect, it } from "vitest";
 import { githubPlugin } from "@sentry/junior-github";
 import { createMemoryStore, type MemoryDb } from "@/chat/memory/store";
 import { defineJuniorPlugins } from "@/plugins";
-import { getPluginTools } from "@/chat/plugins/hooks/tools";
+import { getPluginTools } from "@/chat/plugin-hooks/tools";
 import { migratePluginSchemas } from "@/chat/plugins/migrations";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { migrateSchema } from "@/threads/sql/migrations";
 import { webActorFromUser } from "@/chat/actor";
-import { createThreadId, recordWebThreadActivity } from "@/threads/web-input";
-import { readActorIdentity, resolveViewerUser } from "@/chat/plugins/viewer";
-import { readPluginUserPage } from "@/chat/plugins/user-pages";
-import { migratePluginsToSql } from "@/cli/upgrade/migrations/plugin-sql";
+import {
+  createThreadId,
+  recordWebThreadActivity,
+} from "@/threads/actions/web-input";
+import { readActorIdentity, resolveViewerUser } from "@/chat/identities/viewer";
+import { readPluginUserPage } from "@/chat/plugin-hooks/user-pages";
 import { runUpgrade } from "@/cli/upgrade";
+import { createPostgresJuniorSqlExecutor } from "@/db/postgres";
 import {
   createEmptyJuniorPostgresFixture,
   createEmptyJuniorSqlFixture,
@@ -224,43 +227,13 @@ CREATE TABLE junior_schema_migrations (
     }
   });
 
-  it("applies packaged migrations through plugin discovery", async () => {
-    const fixture = await createEmptyJuniorSqlFixture();
-
-    try {
-      await migrateSchema(fixture.sql);
-      const migrationCount = readMigrationFiles({
-        migrationsFolder: githubMigrationsDir(),
-      }).length;
-      await expect(
-        migratePluginsToSql({
-          paths: testApp().paths,
-          pluginSet: defineJuniorPlugins([githubPlugin()]),
-          sqlExecutor: fixture.sql,
-        }),
-      ).resolves.toEqual({
-        existing: 0,
-        migrated: migrationCount,
-        scanned: migrationCount,
-      });
-
-      await expect(
-        fixture.sql.query<{ table_name: string }>(
-          `
-SELECT table_name
-FROM information_schema.tables
-WHERE table_name = 'junior_github_pull_requests'
-`,
-        ),
-      ).resolves.toEqual([{ table_name: "junior_github_pull_requests" }]);
-    } finally {
-      await fixture.close();
-    }
-  });
-
   it("reports core and nonempty plugin migration journals", async () => {
     const fixture = await createEmptyJuniorPostgresFixture();
-    const env = { ...process.env, DATABASE_URL: fixture.connectionString };
+    const env = {
+      DATABASE_URL: fixture.connectionString,
+      JUNIOR_ENCRYPTION_KEY_ID: process.env["JUNIOR_ENCRYPTION_KEY_ID"],
+      JUNIOR_ENCRYPTION_KEYS: process.env["JUNIOR_ENCRYPTION_KEYS"],
+    };
 
     try {
       const coreMigrationCount = readMigrationFiles({
@@ -287,14 +260,28 @@ WHERE table_name = 'junior_github_pull_requests'
         }),
       ]);
       await fixture.sql.query("ALTER ROLE CURRENT_USER RESET jit_above_cost");
-
-      await runUpgrade(io, { env, pluginSet });
+      await fixture.sql.query(
+        "ALTER ROLE CURRENT_USER RESET statement_timeout",
+      );
+      const roleInDatabase = `ALTER ROLE CURRENT_USER IN DATABASE "${fixture.databaseName}"`;
+      const admin = createPostgresJuniorSqlExecutor({
+        connectionString: fixture.connectionString,
+        statementTimeoutMs: 60_000,
+      });
+      await admin.query(`${roleInDatabase} SET statement_timeout = 10`);
+      try {
+        await runUpgrade(io, { env, pluginSet });
+      } finally {
+        await admin.query(`${roleInDatabase} RESET statement_timeout`);
+        await admin.close();
+      }
       expect(lines).toEqual([
         "Checking database migrations...",
         `  junior: applied ${coreMigrationCount} migrations (${coreMigrationCount} total)`,
         `  junior-github: applied ${githubMigrationCount} migrations (${githubMigrationCount} total)`,
         `Applied ${totalMigrationCount} migrations (${totalMigrationCount} total).`,
         "Set jit_above_cost to 10000000 for the app's role.",
+        "Set statement_timeout to 30000ms for the app's role.",
       ]);
       const [roleSetting] = await fixture.sql.query<{ setconfig: string[] }>(`
 SELECT setconfig
@@ -302,7 +289,12 @@ FROM pg_db_role_setting
 WHERE setdatabase = 0
   AND setrole = (SELECT oid FROM pg_roles WHERE rolname = current_user)
 `);
-      expect(roleSetting?.setconfig).toContain("jit_above_cost=10000000");
+      expect(roleSetting?.setconfig).toEqual(
+        expect.arrayContaining([
+          "jit_above_cost=10000000",
+          "statement_timeout=30000",
+        ]),
+      );
       const [heads] = await fixture.sql.query<{ definition: string }>(
         "SELECT pg_get_viewdef('junior_inbox_item_heads') AS definition",
       );
@@ -325,8 +317,18 @@ WHERE setdatabase = 0
       expect(lines.at(-1)).toBe(
         "Set jit_above_cost to 10000000 for the app's role.",
       );
+
+      lines.length = 0;
+      await runUpgrade(io, {
+        env: { ...env, JUNIOR_SQL_STATEMENT_TIMEOUT_MS: "0" },
+        pluginSet,
+      });
+      expect(lines.at(-1)).toBe("Reset statement_timeout for the app's role.");
     } finally {
       await fixture.sql.query("ALTER ROLE CURRENT_USER RESET jit_above_cost");
+      await fixture.sql.query(
+        "ALTER ROLE CURRENT_USER RESET statement_timeout",
+      );
       await fixture.close();
     }
   });

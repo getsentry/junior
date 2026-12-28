@@ -1,7 +1,7 @@
 import { and, eq, isNotNull } from "drizzle-orm";
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import { escapeHtml } from "@/api/html";
+import { escapeHtml } from "@/html-page";
 import { logWarn } from "@/chat/logging";
 import type { OAuthCallbackRoute } from "@/chat/oauth-authorization";
 import {
@@ -11,10 +11,10 @@ import {
   recordOAuthBrowserRefused,
   type OAuthLinkOwner,
 } from "@/chat/oauth-gateway";
-import { parseSlackUserId } from "@/chat/slack/ids";
+import { parseSlackUserId } from "@/chat/slack-format/ids";
 import { juniorIdentities } from "@/db/schema";
-import { htmlCallbackResponse } from "@/handlers/oauth-html";
-import { webActorUserIds } from "@/threads/legacy-web-actor-id";
+import { htmlCallbackResponse } from "@/callback-page";
+import { webActorUserIds } from "@/chat/credentials/legacy-web-actor-id";
 
 function page(
   botName: string,

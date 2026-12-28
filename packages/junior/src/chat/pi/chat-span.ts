@@ -18,11 +18,11 @@ import {
   getCurrentThreadPrivacy,
   toGenAiMessagesTraceAttributes,
 } from "@/chat/thread-privacy";
-import { hasCompactedThreadContext } from "@/chat/services/context-compaction-marker";
+import { hasCompactedThreadContext } from "@/chat/pi/context-compaction-marker";
 import {
   createAssistantProviderError,
   getProviderErrorAttributes,
-} from "@/chat/services/provider-error";
+} from "@/chat/pi/provider-error";
 
 type TraceAttributes = Record<
   string,

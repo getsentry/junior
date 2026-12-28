@@ -1,4 +1,4 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 import {
   type QueueConsumer,
   type QueueMessageMetadata,
@@ -7,7 +7,7 @@ import {
 import {
   runWithNewTurnRequestDeadline,
   runWithTurnRequestDeadline,
-} from "@/chat/runtime/request-deadline";
+} from "@/chat/queue/request-deadline";
 import type { QueueRejectReason, QueueVerifyResult } from "@/queue/sign";
 
 export interface QueueCallbackOptions<Message> {
@@ -26,7 +26,7 @@ export interface QueueCallbackOptions<Message> {
 }
 
 export function queueCallback<Message>(
-  app: Pick<AppContext, "config" | "queue">,
+  app: Pick<BaseContext, "config" | "queue">,
   options: QueueCallbackOptions<Message>,
 ) {
   const consume = async (

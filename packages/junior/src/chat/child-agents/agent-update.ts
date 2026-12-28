@@ -1,18 +1,7 @@
 import { renderDataTag } from "@/chat/input-tags";
+import type { AgentUpdate } from "@/threads/turn-update";
 
 const AGENT_UPDATE_TEXT_MAX_LENGTH = 12_000;
-
-export type AgentUpdateStatus =
-  | "blocked"
-  | "done"
-  | "failed"
-  | "stopped"
-  | "waiting";
-
-export interface AgentUpdate {
-  status: AgentUpdateStatus;
-  text: string;
-}
 
 type AgentUpdateSource = "child_agent" | "watch";
 

@@ -58,7 +58,10 @@ export const LOCAL_DESTINATION = {
 } as const;
 
 export function reviewContext(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "pluginServices" | "plugins" | "sql" | "state"
+  >,
   reviewer: ProposalReviewer,
   overrides: Partial<ToolActionReviewContext> = {},
 ): ToolActionReview {
@@ -134,7 +137,10 @@ export function definition(
 }
 
 export function guardianAppDeps(
-  app: Pick<AppContext, "catalog" | "config" | "plugins" | "sql" | "state">,
+  app: Pick<
+    AppContext,
+    "catalog" | "config" | "pluginServices" | "plugins" | "sql" | "state"
+  >,
   threadId: string,
 ): Pick<ToolActionReviewContext, "app" | "threadIds" | "plugins"> {
   return {

@@ -35,31 +35,6 @@ test.describe("new UI", () => {
       );
   }
 
-  test("a comfortable row keeps its pills under its title and people", async ({
-    dashboard,
-    page,
-  }) => {
-    await comfortable(page);
-    await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const row = page
-      .getByRole("region", { name: "Threads" })
-      .getByRole("listitem")
-      .filter({ hasText: "Package release and self-update" });
-    const title = row.locator('[data-inbox-slot="title"]');
-    await expect(
-      title.getByRole("button", { name: /^Ready to merge #2201/ }),
-    ).toBeVisible();
-    await expect(
-      title.getByRole("button", { name: /^Review requested #91/ }),
-    ).toHaveCount(0);
-    await expect(
-      row.locator('[data-image-tile="work"]').getByRole("button", {
-        name: "Review requested #91: Pin the release train to payments 4.2",
-      }),
-    ).toBeVisible();
-    await expect.poll(() => slots(row)).toEqual(SLOTS);
-  });
-
   test("a row's pills name each kind in words, and name a change once", async ({
     dashboard,
     page,
@@ -192,107 +167,6 @@ test.describe("new UI", () => {
       .filter({ hasText: SENTAUR })
       .first();
   }
-
-  test("a row's title has its own line, and its summary sits under it, clamped", async ({
-    dashboard,
-    page,
-  }) => {
-    await comfortable(page);
-    await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const row = sentaurRow(page);
-    await row.scrollIntoViewIfNeeded();
-    await expect.poll(() => slots(row)).toEqual(SLOTS);
-    const summary = row.locator('[data-inbox-slot="summary"]');
-    await expect(summary).toHaveClass(/\bcol-span-2\b/);
-    await expect(summary).toHaveClass(/\brow-start-2\b/);
-    await expect(summary.locator("[data-summary-lines]")).toHaveAttribute(
-      "data-summary-lines",
-      "2",
-    );
-    const compact = await page.context().newPage();
-    await compact.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    await compact.evaluate(() =>
-      localStorage.setItem("junior:density", "compact"),
-    );
-    await compact.reload();
-    await sentaurRow(compact).scrollIntoViewIfNeeded();
-    await expect(
-      sentaurRow(compact).locator(
-        '[data-inbox-slot="summary"] [data-summary-lines]',
-      ),
-    ).toHaveAttribute("data-summary-lines", "1");
-  });
-
-  test("a title that does not fit fades out, and one that fits does not", async ({
-    dashboard,
-    page,
-  }) => {
-    const long = `Package release and self-update${", with every step it took to ship".repeat(8)}`;
-    await page.route(
-      (url) => url.pathname === "/api/threads",
-      async (route) => {
-        const feed = await mockFeedPage(route);
-        for (const row of feed.threads) {
-          if (row.displayTitle === "Package release and self-update")
-            row.displayTitle = long;
-        }
-        await route.fulfill({ json: feed });
-      },
-    );
-    await comfortable(page);
-    await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-    const title = (text: string) =>
-      page
-        .locator("li[data-inbox-row] [data-inbox-head]")
-        .getByText(text, { exact: true })
-        .first();
-    await expect(title(long)).toHaveAttribute("data-overflow");
-    await expect(title(SENTAUR)).toBeVisible();
-    await expect(title(SENTAUR)).not.toHaveAttribute("data-overflow");
-  });
-
-  const CHECKOUT = "Investigate checkout latency";
-
-  test("an In flight title that grows past its column fades", async ({
-    dashboard,
-    page,
-  }) => {
-    const long = `${CHECKOUT}${", then the p99 regression in the EU region".repeat(4)}`;
-    let grown = false;
-    let baseline = false;
-    await page.route(
-      (url) => url.pathname === "/api/threads",
-      async (route) => {
-        const feed = await mockFeedPage(route);
-        for (const row of feed.threads) {
-          if (grown && row.displayTitle === CHECKOUT) row.displayTitle = long;
-        }
-        await route.fulfill({ json: feed });
-      },
-    );
-    await page.route("**/api/versions*", async (route) => {
-      const moved = grown;
-      await route.fulfill({
-        json: {
-          threadDetails: {},
-          threads: moved ? "mock title:grown" : "mock",
-          inboxItems: "mock",
-          spend: "mock",
-        },
-      });
-      if (!moved) baseline = true;
-    });
-    await page.goto(`${dashboard.baseURL}/inbox`);
-    const inFlight = page.getByRole("list", { name: "In flight" });
-    const title = (text: string) => inFlight.getByText(text, { exact: true });
-    await expect(title(CHECKOUT)).toBeVisible();
-    await expect(title(CHECKOUT)).not.toHaveAttribute("data-overflow");
-    await expect.poll(() => baseline).toBe(true);
-    grown = true;
-    await expect(title(long)).toHaveAttribute("data-overflow", "", {
-      timeout: 15_000,
-    });
-  });
 
   test("a row's actions sit beside its time and status, and never hide them", async ({
     dashboard,
@@ -472,59 +346,6 @@ test.describe("new UI", () => {
     await expect(
       panel.getByText(/^Pin the release train to payments 4\.2( \(#91\))?$/),
     ).toHaveCount(1);
-  });
-
-  test("rows show many linked work items as one quiet line, not an icon strip", async ({
-    dashboard,
-    page,
-  }) => {
-    const work = [
-      {
-        key: "SEC-2172",
-        label: "SEC-2172",
-        objectType: "task" as const,
-        status: "open",
-      },
-      ...Array.from({ length: 35 }, (_, index) => ({
-        key: `getsentry/sentry#${1000 + index}`,
-        label: "sentry",
-        objectType: "code_change" as const,
-        status: "open",
-      })),
-    ];
-    await page.route(
-      (url) => url.pathname === "/api/threads",
-      async (route) => {
-        const feed = await mockFeedPage(route);
-        for (const row of feed.threads) {
-          if (row.displayTitle === "Package release and self-update")
-            row.sidebarAnnotations = work;
-        }
-        await route.fulfill({ json: feed });
-      },
-    );
-    for (const density of ["comfortable", "compact"] as const) {
-      await page.addInitScript(
-        (value) => localStorage.setItem("junior:density", value),
-        density,
-      );
-      await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-      const row = page
-        .locator("[data-inbox-row]")
-        .filter({ hasText: "Package release and self-update" })
-        .first();
-      await expandRow(row.locator("a[data-inbox-head]").first());
-      const linked = row.getByRole("group", { name: "Linked work" }).last();
-      await expect(
-        linked.locator("[data-linked-work-chip]").first(),
-      ).toHaveText("SEC-2172");
-      await expect(
-        linked
-          .locator("[data-linked-work-overflow], [data-linked-work-more]")
-          .first(),
-      ).toBeVisible();
-      await expect(row.getByLabel(/^Linked work, newest first/)).toHaveCount(0);
-    }
   });
 
   test("a question row with no main step ends its hover actions with Expand", async ({

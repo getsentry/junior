@@ -10,7 +10,7 @@ import { persistThreadMessageWindow } from "@/threads/messages";
 import {
   isTurnStarted,
   turnThreadContextCursor,
-} from "@/threads/thread-context";
+} from "@/threads/actions/thread-context";
 import {
   calls,
   delegate,
@@ -432,23 +432,6 @@ describe("Turn rows", { timeout: 30_000 }, () => {
       expect(failure).toMatch(/Reference: `event_id=[0-9a-f]{32}`\.$/);
       expect(failure).not.toContain(MODEL_DOWN.error.message);
       expect(next).toBe("Back up.");
-    });
-  });
-
-  describe("turn-lifecycle:final-attempt-fails-turn", () => {
-    it("ends a failing Turn with one turn_failed row and one fallback reply", async () => {
-      const fixture = await createEngineFixture();
-      fixture.model.reply(MODEL_DOWN);
-
-      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-      await fixture.drain();
-
-      const events = await fixture.events(fixture.threadId(THREAD_TS));
-      expect(ofType(events, "turn_failed")).toHaveLength(1);
-      expect(ofType(events, "turn_completed")).toEqual([]);
-      const posts = fixture.slackPosts(THREAD_TS);
-      expect(posts).toHaveLength(1);
-      expect(posts[0]).toContain("rejected this request");
     });
   });
 

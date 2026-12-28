@@ -5,7 +5,7 @@ import {
   createEventAutomation,
   deleteEventAutomation,
 } from "@/automations/events/store";
-import { createEventAppPublisher } from "@/chat/events/app-publisher";
+import { createEventAppPublisher } from "@/chat/events/delivery/app-publisher";
 import { upsertIdentity } from "@/chat/identities/sql";
 import { SLACK_DESTINATION } from "../../fixtures/thread-work";
 import { useDatabase } from "../../fixtures/sql";

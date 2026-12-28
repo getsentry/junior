@@ -1,6 +1,7 @@
 import { renderTag, type Platform } from "@sentry/junior-plugin-api";
-import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/child-agents/blocked-report";
+import { REPORT_BLOCKED_TOOL_NAME } from "@/chat/blocked-report";
 import { NO_REPLY_TOOL_NAME } from "@/chat/no-reply";
+import { TOOL_RESULT_MAX_CHARS } from "@/chat/tool-support/result-limit";
 import { REPLY_TOOL_NAME } from "@/chat/turn-answer";
 
 export type PromptMode =
@@ -51,7 +52,7 @@ const TASK_EXECUTION_RULES = [
 const AUTOMATION_RUN_RULES = [
   "- This run comes from a stored automation, not from a person. The stored instruction is the job, and its creator already approved it.",
   "- Nobody reads this run while it executes. Infer intent conservatively and do the work now. Ask a person only for a decision that is truly theirs and blocks the work.",
-  "- Check every condition in the instruction before any action with side effects. If a condition is not met or cannot be verified, stop before you act.",
+  "- Check every condition in the instruction before any action with side effects. If a condition is not met, stop before you act. If you cannot check it, stop too, but that is a failure, not a condition that is not met.",
   `- Assistant text is never delivered. End each Turn with one of \`${REPLY_TOOL_NAME}\`, \`${NO_REPLY_TOOL_NAME}\`, or \`${REPORT_BLOCKED_TOOL_NAME}\`. \`${REPLY_TOOL_NAME}\` posts to every place the Automation posts to, so the run needs no other tool to post. When \`${REPLY_TOOL_NAME}\` is not available, this automation posts nothing.`,
   `- Use \`${NO_REPLY_TOOL_NAME}\` when the run worked and nothing should be posted, such as when a condition in the instruction is not met, or when a temporary failure stopped the work.`,
 ];
@@ -171,13 +172,14 @@ const SAFETY_RULES = [
 
 const TOOL_POLICY_RULES = [
   "- Do not use tools to rediscover content already present in the current conversation. For drafting or rewriting with no referenced retrievable source, do not search unrelated memory, history, files, or providers. Put a clear placeholder where a fact that only the person knows goes, and ask for those facts in one question.",
+  `- A tool result over ${TOOL_RESULT_MAX_CHARS.toLocaleString("en-US")} characters is cut in the middle and saved to a file.`,
   "- When new work continues what one of your child agents did, such as more changes to its pull request or a follow-up in its area, give it to that agent with `messageAgent`, also when it is done, so its context carries over. Start a new child agent only when none fits.",
   "- Do not wait, sleep, poll, or create scheduled polling tasks for events a watch can deliver.",
   "- After you delegate, do not do the same work yourself. You know nothing about a child's findings until its result arrives: do not predict them, wait, or poll, and if the user asks before then, give status. Post only updates that matter to people.",
 ];
 
 const SKILL_POLICY_RULES = [
-  "- Scan `<available-skills>` before acting. Load the most specific skill whose description matches the request; do not answer from memory when one fits. If none fits, do not load a skill.",
+  "- Find the skill for a request before you do, write, plan, or recommend anything, also when the answer is short and you know one. A skill can hold rules of this workspace that you do not know. `<available-skills>` lists only some skills. When none of them matches, make one `searchTools` call without a source for the work that the request asks for: it finds skills, tools, and MCP providers together. Skip the search only for small talk, general facts, a command or tool that the request names, a lookup that the tools in your list can answer, and your own earlier work. Load the most specific skill whose description matches; do not answer from memory when one fits. If none fits, do not load a skill.",
   "- A person invokes a skill by writing `$name` (or the older `/name`) in their own message, and an Automation in skill mode names its skill as `$name` in its task. When you name a skill in a reply, write `$name`.",
   "- Load one skill at a time. After `loadSkill`, follow the instructions returned by that tool result.",
 ];
@@ -203,7 +205,7 @@ const FAILURE_REPORTING_RULES = [
 
 const AUTOMATION_FAILURE_REPORTING_RULES = [
   "- Keep commands, error output, raw tool payloads, and internal routing metadata out of the message.",
-  `- When a failure stops the job, put its cause in the \`note\` of \`${NO_REPLY_TOOL_NAME}\` or the \`missing\` field of \`${REPORT_BLOCKED_TOOL_NAME}\`, not in the reply.`,
+  `- When a failure stops the job, do not put its cause in the reply. If a later run can work without a change by a person, such as after an outage or a network error, put the cause in the \`note\` of \`${NO_REPLY_TOOL_NAME}\`. If every run will fail until a person acts, such as when the job needs a tool or access that you do not have, put it in the \`missing\` field of \`${REPORT_BLOCKED_TOOL_NAME}\`: only this tells the creator.`,
 ];
 
 const CHILD_AGENT_FAILURE_REPORTING_RULES = [

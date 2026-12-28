@@ -3,7 +3,7 @@ import {
   buildThreadStatePatch,
   coerceThreadState,
   type ThreadState,
-} from "@/chat/state/thread";
+} from "@/threads/thread-state";
 
 describe("conversation state", () => {
   it("ignores any legacy transcript left in the persisted payload", () => {

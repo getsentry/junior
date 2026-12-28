@@ -13,7 +13,7 @@ import {
   postSlackMessage,
   uploadFilesToSlackThread,
 } from "@/chat/slack/outbound";
-import { parseSlackMessageTs } from "@/chat/slack/timestamp";
+import { parseSlackMessageTs } from "@/chat/slack-format/timestamp";
 import {
   filesCompleteUploadOk,
   filesGetUploadUrlOk,

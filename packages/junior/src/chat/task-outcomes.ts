@@ -1,10 +1,9 @@
 import type { TaskOutcomeInput } from "./task-outcomes-schema";
 import type { SlackDestination, TaskOutcome } from "@sentry/junior-plugin-api";
-import { openSlackDirectMessage } from "@/chat/slack/outbound";
-import type { AppContext } from "@/app/context-types";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
 
 export async function resolveTaskOutcomes(
-  app: Pick<AppContext, "config">,
+  app: SlackWorkspaceContext,
   outcomes: TaskOutcomeInput[] | undefined,
   currentDestination: SlackDestination,
   creatorSlackUserId: string,
@@ -15,7 +14,7 @@ export async function resolveTaskOutcomes(
   const directMessageChannelId = outcomes.some(
     (outcome) => outcome.destination !== "current_conversation",
   )
-    ? await openSlackDirectMessage(app, creatorSlackUserId)
+    ? await app.slackWorkspace.openDirectMessage(creatorSlackUserId)
     : undefined;
   const resolved: TaskOutcome[] = [];
   for (const outcome of outcomes) {

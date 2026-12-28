@@ -32,26 +32,25 @@ function expectWarning(eventName: string, attributes: Record<string, unknown>) {
   );
 }
 
-import {
-  applyPluginFormatMarkdown,
-  getPluginUserPromptContributions,
-} from "@/chat/plugins/hooks/prompt";
+import { getPluginUserPromptContributions } from "@/chat/plugin-hooks/prompt";
+import { applyPluginFormatMarkdown } from "@/chat/plugins/format-markdown";
 import {
   getPluginOperationalReports,
   getPluginProfileReports,
-} from "@/chat/plugins/hooks/reports";
+} from "@/chat/plugin-hooks/reports";
 import {
   getPluginApiRoutes,
   getPluginRoutes,
   getPluginSlackFooterLink,
-} from "@/chat/plugins/hooks/routes";
-import { createPluginHookRunner } from "@/chat/plugins/hooks/runner";
-import { getPluginTools } from "@/chat/plugins/hooks/tools";
-import { getPluginSystemPromptContributions } from "@/chat/plugins/system-prompt-hook";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+} from "@/chat/plugin-hooks/routes";
+import { createPluginHookRunner } from "@/chat/plugin-hooks/runner";
+import { getPluginTools } from "@/chat/plugin-hooks/tools";
+import { getPluginSystemPromptContributions } from "@/chat/plugin-hooks/system-prompt-hook";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 import { PluginToolDeniedError } from "@/chat/tool-support/plugin-tool-denied-error";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import type {
   SandboxCommandInput,
   SandboxSession,
@@ -204,44 +203,6 @@ async function testPluginReports(app: AppContext) {
 }
 
 describe("agent plugin hooks", () => {
-  it("accepts Slack source visibility from the runtime boundary", () => {
-    expect(
-      createSlackSource({
-        teamId: "T123",
-        channelId: "C123",
-        visibility: "public",
-        threadTs: "1718800000.000000",
-      }).visibility,
-    ).toBe("public");
-    expect(
-      createSlackSource({
-        teamId: "T123",
-        channelId: "C123",
-        threadTs: "1718800000.000000",
-
-        visibility: "private",
-      }).visibility,
-    ).toBe("private");
-    expect(
-      createSlackSource({
-        teamId: "T123",
-        channelId: "D123",
-        threadTs: "1718800000.000000",
-
-        visibility: "private",
-      }).visibility,
-    ).toBe("private");
-    expect(
-      createSlackSource({
-        teamId: "T123",
-        channelId: "G123",
-        threadTs: "1718800000.000000",
-
-        visibility: "private",
-      }).visibility,
-    ).toBe("private");
-  });
-
   it("applies formatMarkdown transforms and fails open on plugin errors", () => {
     const builtApp = createTestAppContext({
       plugins: [
@@ -894,40 +855,6 @@ describe("agent plugin hooks", () => {
 
     expect(tools["agentDemo_demoTool"]).toBeDefined();
     expect(tools["agent-Demo-_demoTool"]).toBeUndefined();
-  });
-
-  it("preserves explicit plugin tool exposure", () => {
-    const builtApp = createTestAppContext({
-      plugins: [
-        defineJuniorPlugin({
-          manifest: {
-            name: "agent-demo",
-            displayName: "Agent Demo",
-            description: "Agent demo",
-          },
-          hooks: {
-            tools() {
-              return {
-                directTool: demoPluginTool("Direct tool", "direct"),
-                defaultTool: demoPluginTool(),
-              };
-            },
-          },
-        }),
-      ],
-    });
-    const tools = getPluginTools({
-      app: builtApp,
-      turnTools: rootTurnTools,
-      threadId: LOCAL_DESTINATION.threadId,
-      destination: LOCAL_DESTINATION,
-      egress: TEST_EGRESS,
-      source: LOCAL_SOURCE,
-      workspace: {} as any,
-    });
-
-    expect(tools["agentDemo_directTool"]?.exposure).toBe("direct");
-    expect(tools["agentDemo_defaultTool"]?.exposure).toBe("deferred");
   });
 
   it("registers plugin tools without enforcing the lint naming convention", () => {

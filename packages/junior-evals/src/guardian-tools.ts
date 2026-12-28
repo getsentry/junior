@@ -20,7 +20,8 @@ import {
   mcpToolSkipsReview,
   type ManagedMcpTool,
 } from "@/chat/mcp/tool-manager";
-import { createTools, createToolState } from "@/chat/tool-support/create-tools";
+import { createTools } from "@/app/tool-support/create-tools";
+import { createToolState } from "@/chat/tool-runtime/tool-state";
 import { createCallMcpToolTool } from "@/chat/tools/skill/call-mcp-tool";
 import { createRunOperatorSqlTool } from "@/chat/tools/operator-sql";
 import { createAgentOperationTool } from "@/chat/tools/operation";
@@ -28,11 +29,9 @@ import { saveUserCustomizationOperation } from "@/api/user-customization/operati
 import { createWorkspaceTool } from "@/workspaces/tools/create";
 import { createDeleteWorkspaceTool } from "@/workspaces/tools/delete";
 import { createUpdateWorkspaceTool } from "@/workspaces/tools/update";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
-import type {
-  ActionDescription,
-  AnyToolDefinition,
-} from "@/chat/tool-support/definition";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
+import type { AnyToolDefinition } from "@/chat/tool-support/definition";
+import type { ActionDescription } from "@/chat/tool-support/action-description";
 import type { AppContext } from "@/app/context";
 import { coreRegistrations } from "@/chat/plugins/core-registrations";
 

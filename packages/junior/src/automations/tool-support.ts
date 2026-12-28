@@ -1,4 +1,6 @@
-import type { AppContext } from "@/app/context-types";
+import type { ObjectCardsContext } from "@/chat/object-cards/context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { BaseContext } from "@/base-context";
 import {
   ownedObjectAnnotationSchema,
   type AnnotatedObject,
@@ -22,8 +24,11 @@ import {
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import type { AutomationDestination } from "./creator";
 import type { TaskCandidate } from "./read";
-import { automationSkillNameSchema, type AutomationTask } from "./task";
-import type { SkillMetadata } from "@/chat/skills";
+import {
+  automationSkillNameSchema,
+  type AutomationTask,
+} from "@/db/automation-task";
+import type { SkillMetadata } from "@/chat/skill-types";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { automationTaskTextProblems } from "./instruction-references";
 
@@ -161,7 +166,7 @@ export function triggerKind(
 }
 
 export function compactAutomation(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   candidate: TaskCandidate,
   catalog: EventCatalog,
 ) {
@@ -176,7 +181,9 @@ export function compactAutomation(
 }
 
 export function automationToolResult(
-  app: Pick<AppContext, "config" | "plugins" | "sql" | "state">,
+  app: ObjectCardsContext &
+    Pick<BaseContext, "config" | "sql" | "state"> &
+    Pick<PluginsContext, "plugins" | "coreRegistrations">,
   threadId: string,
   candidate: TaskCandidate,
   catalog: EventCatalog,

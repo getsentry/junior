@@ -107,7 +107,7 @@ export default {
   linkPackage(root, "@sentry/junior-plugin-api", pluginApiRoot);
 }
 
-describe.sequential("dashboard Nitro production output", () => {
+describe("dashboard Nitro production output", { concurrent: false }, () => {
   useDatabase();
   it("serves dashboard routes from core app config", async () => {
     const root = fs.mkdtempSync(

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { AppContext } from "@/app/context-types";
-import type { AuthenticatedRoute } from "@/dashboard-routes";
+import type { AuthenticatedRoute } from "@/operations/authenticated-route";
 import { handleOAuthAuthorize } from "./authorization";
 import { handleOAuthConsentPage } from "./consent-page";
 import {

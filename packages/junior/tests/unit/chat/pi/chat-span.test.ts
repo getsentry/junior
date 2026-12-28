@@ -16,7 +16,7 @@ import {
   withChatSpanAttributes,
 } from "@/chat/pi/chat-span";
 import { runWithThreadPrivacy } from "@/chat/thread-privacy";
-import { COMPACTION_SUMMARY_PREFIX } from "@/chat/services/context-compaction-marker";
+import { COMPACTION_SUMMARY_PREFIX } from "@/chat/pi/context-compaction-marker";
 import * as Sentry from "@/chat/sentry";
 import { useSentryCapture } from "../../../fixtures/sentry";
 

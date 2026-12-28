@@ -1,4 +1,4 @@
-import { isProviderRetryError } from "@/chat/services/provider-error";
+import { isProviderRetryError } from "@/chat/pi/provider-error";
 
 export const MINUTE_MS = 60_000;
 

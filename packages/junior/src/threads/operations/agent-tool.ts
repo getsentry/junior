@@ -1,7 +1,7 @@
 import * as z from "zod";
 import type { User } from "@sentry/junior-plugin-api";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
-import type { ToolRuntimeContext } from "@/chat/tool-support/types";
+import type { ToolRuntimeContext } from "@/chat/tool-runtime/types";
 import { THREADS_TOOL_SOURCE } from "../tool-source";
 
 async function participantViewer(context: ToolRuntimeContext): Promise<User> {

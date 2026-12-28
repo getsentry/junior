@@ -1,13 +1,13 @@
 import type { AppContext } from "@/app/context-types";
 import { joinPublicChannel } from "@/chat/slack/channel";
 import { slackChannelTarget } from "@/chat/slack/channel-audience";
-import { SlackActionError } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import { checkSlackChannelReadAccess } from "@/chat/slack/tool-support/channel-access";
 import {
   resolveSlackChannelRef,
   slackChannelRefParam,
-} from "@/chat/slack/tool-support/channel-target";
-import type { SlackToolContext } from "@/chat/slack/tool-support/context";
+} from "@/threads/slack-channel-ref";
+import type { SlackToolContext } from "@/chat/tool-runtime/slack-context";
 import * as z from "zod";
 import { juniorToolOutputSchema } from "@/chat/tool-support/structured-result";
 import { zodTool, zodToolDefinition } from "@/chat/tool-support/zod-tool";

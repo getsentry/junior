@@ -1,7 +1,8 @@
 import { createHmac } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { WebSocket } from "undici";
-import type { AppContext } from "@/app/context-types";
+import type { SandboxContext } from "@/chat/sandbox/context";
+import type { BaseContext } from "@/base-context";
 import { getDashboardThreadLink } from "@/chat/dashboard-link";
 import { threadVisibleTo } from "@/threads/membership";
 import type { JuniorSqlDatabase } from "@/db/db";
@@ -12,7 +13,7 @@ import {
   upgradeWebSocket,
   type WebSocketHooks,
   type WebSocketPeer,
-} from "@/app/websocket-upgrades";
+} from "@/net/websocket-upgrades";
 import { notRunningPage } from "./preview-page";
 import { readArtifactSession } from "./sign-in";
 
@@ -40,10 +41,8 @@ const DROPPED_RESPONSE_HEADERS = [
   "transfer-encoding",
 ];
 
-type PreviewApp = Pick<
-  AppContext,
-  "config" | "sandboxProvider" | "sql" | "state"
->;
+type PreviewApp = Pick<BaseContext, "config" | "sql" | "state"> &
+  SandboxContext;
 
 type VisiblePreview = {
   checkoutPath: string | null;
@@ -59,7 +58,7 @@ const KEEP_RUNNING_MS = 10 * 60_000;
 const SANDBOX_CHECK_TTL_MS = 60_000;
 
 export function artifactPreviewSecret(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   preview: { sandboxId: string; slug: string },
 ): string {
   const secret = app.config.secrets.juniorSecret;

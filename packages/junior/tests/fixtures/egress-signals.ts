@@ -1,5 +1,5 @@
 import type { AppContext } from "@/app/context-types";
-import { readSandboxEgressSignals } from "@/chat/sandbox/egress/session";
+import { readSandboxEgressSignals } from "@/chat/egress/session";
 
 export async function recordedEgressSignals(
   app: Pick<AppContext, "state">,

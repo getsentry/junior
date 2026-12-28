@@ -16,7 +16,7 @@ import {
   createProviderError,
   isProviderRetryError,
   ProviderError,
-} from "@/chat/services/provider-error";
+} from "@/chat/pi/provider-error";
 
 const GEN_AI_OPERATION_TRANSCRIPTION = "transcription" as const;
 const NO_AUDIO_PATTERN = /\(invalid_audio\)\s*$/;

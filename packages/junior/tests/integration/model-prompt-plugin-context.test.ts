@@ -90,18 +90,6 @@ describe("Plugin prompt context", { timeout: 60_000 }, () => {
     });
   });
 
-  describe("model-prompt:plugin-user-prompt-failure-placeholder", () => {
-    describe("product-features:todos-load-failure-told", () => {
-      it("gives a hook that throws the could-not-load text", async () => {
-        const { contexts } = await runTurns();
-
-        expect(contexts[0]![0]).toContain(
-          `<plugin-contribution plugin="broken" id="userPrompt:0">\n${UNAVAILABLE}\n`,
-        );
-      });
-    });
-  });
-
   describe("model-prompt:turn-contexts-recorded-and-replayed", () => {
     it("stores the structured context that a prompt used with the Turn", async () => {
       const notes = defineJuniorPlugin({

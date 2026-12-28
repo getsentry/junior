@@ -5,7 +5,7 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { artifactFileKey } from "@/artifacts/upload";
-import { readThreadDetail } from "@/threads/detail";
+import { readThreadDetail } from "@/threads/operations/thread-detail";
 import {
   juniorArtifactPreviews,
   juniorArtifacts,
@@ -121,9 +121,13 @@ describe("artifact tools", { timeout: 60_000 }, () => {
           url: `https://${created}.artifacts.test/`,
         }),
       ],
+      removedCards: [{ plugin: "junior", key: `artifact-preview:${created}` }],
       slug: created,
       url: `https://${created}.artifacts.test/`,
     });
+    const [reply] = fixture.slackPosts(THREAD_TS);
+    expect(reply).toContain(`https://${created}.artifacts.test/`);
+    expect(reply).not.toContain("https://dev--");
     expect(second).toEqual(
       expect.objectContaining({
         commit_sha: expect.stringMatching(/^[0-9a-f]{40}$/),

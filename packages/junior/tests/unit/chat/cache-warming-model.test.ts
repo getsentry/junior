@@ -11,7 +11,7 @@ import {
   type WarmupDecisionInput,
   warmupFailureCountsAsMiss,
 } from "@/chat/cache-warming/model";
-import { createProviderError } from "@/chat/services/provider-error";
+import { createProviderError } from "@/chat/pi/provider-error";
 
 const MINUTE = 60_000;
 const prices = {

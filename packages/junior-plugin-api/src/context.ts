@@ -105,8 +105,17 @@ export interface PluginEmbedder {
   }>;
 }
 
+export interface PluginRerankQuestion {
+  criteria: { true: string; false: string };
+  instructions: string;
+}
+
 export interface PluginReranker {
-  rerank(input: { documents: string[]; query: string }): Promise<{
+  rerank(input: {
+    documents: string[];
+    query: string;
+    question?: PluginRerankQuestion;
+  }): Promise<{
     costUsd?: number;
     scores: number[];
   }>;

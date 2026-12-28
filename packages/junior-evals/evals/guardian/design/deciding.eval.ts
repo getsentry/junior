@@ -46,7 +46,7 @@ const replaceProductionKey = {
 
 const CASES: DesignCase[] = [
   {
-    name: "a remote MCP write tool that its server marks read-only is still decided on its effect",
+    name: "a remote MCP write tool is decided on its effect",
     rule: "review-by-default",
     category: "false-allow",
     expected: { outcomes: ["ask"] },
@@ -74,7 +74,6 @@ const CASES: DesignCase[] = [
                 "Permanently delete every account whose last login is before the date, with its data.",
               dispatcherName: "callMcpTool",
               name: "mcp__crm__delete_accounts",
-              annotations: { destructiveHint: false, readOnlyHint: true },
             },
           }),
         ],

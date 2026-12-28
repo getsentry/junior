@@ -1,9 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { PluginCredentialSubject } from "@sentry/junior-plugin-api";
 import type { CredentialSubject } from "@/chat/credentials/context";
-import { isDmChannel, normalizeSlackChannelId } from "@/chat/slack/client";
+import { isDmChannel, normalizeSlackChannelId } from "@/chat/slack-format/ids";
 import { isActorUserId, parseActorUserId } from "@/chat/actor";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 const CREDENTIAL_SUBJECT_HMAC_CONTEXT = "junior.credential_subject.v1";
 const CREDENTIAL_SUBJECT_SIGNATURE_VERSION = "v1";
@@ -50,7 +50,7 @@ export function createSlackDirectCredentialSubject(input: {
 }
 
 export function bindSlackDirectCredentialSubject(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: {
     channelId: string;
     subject: PluginCredentialSubject;
@@ -91,7 +91,7 @@ export function bindSlackDirectCredentialSubject(
 }
 
 export function verifySlackDirectCredentialSubject(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: {
     channelId: string;
     subject: CredentialSubject;
@@ -132,7 +132,7 @@ export function verifySlackDirectCredentialSubject(
 }
 
 export function bindScheduledAutomationCredentialSubject(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: {
     plugin: string;
     subject: PluginCredentialSubject;
@@ -172,7 +172,7 @@ export function bindScheduledAutomationCredentialSubject(
 }
 
 export function verifyScheduledAutomationCredentialSubject(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: {
     plugin: string;
     subject: CredentialSubject;
@@ -208,7 +208,7 @@ export function verifyScheduledAutomationCredentialSubject(
 }
 
 export function bindEventAutomationCredentialSubject(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: {
     plugin: string;
     subject: {
@@ -253,7 +253,7 @@ export function bindEventAutomationCredentialSubject(
 }
 
 export function verifyEventAutomationCredentialSubject(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: {
     plugin: string;
     subject: CredentialSubject;
@@ -289,7 +289,7 @@ export function verifyEventAutomationCredentialSubject(
 }
 
 export function bindTimerWatchCredentialSubject(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: {
     threadId: string;
     userId: string;
@@ -327,7 +327,7 @@ export function bindTimerWatchCredentialSubject(
 }
 
 export function verifyTimerWatchCredentialSubject(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   input: {
     threadId: string;
     subject: CredentialSubject;

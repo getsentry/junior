@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "rootDir": ".",
+    "outDir": ".tsbuild/src",
+    "tsBuildInfoFile": ".tsbuild/src.tsbuildinfo"
+  },
+  "include": ["package.json", "src/**/*.ts", "src/**/*.tsx"]
+}

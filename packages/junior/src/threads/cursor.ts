@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import * as z from "zod";
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
 
 const CURSOR_CONTEXT = "junior-conversation-report-cursor";
 
@@ -15,7 +15,7 @@ const threadCursorPayloadSchema = z
 
 type ThreadCursorPayload = z.infer<typeof threadCursorPayloadSchema>;
 
-function cursorSecret(app: Pick<AppContext, "config">): string {
+function cursorSecret(app: Pick<BaseContext, "config">): string {
   const secret = app.config.secrets.juniorSecret;
   if (!secret) {
     throw new Error("Cannot sign conversation cursor without JUNIOR_SECRET");
@@ -23,14 +23,14 @@ function cursorSecret(app: Pick<AppContext, "config">): string {
   return secret;
 }
 
-function signature(app: Pick<AppContext, "config">, payload: string): string {
+function signature(app: Pick<BaseContext, "config">, payload: string): string {
   return createHmac("sha256", cursorSecret(app))
     .update(`${CURSOR_CONTEXT}:${payload}`)
     .digest("base64url");
 }
 
 export function encodeThreadCursor(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   payload: Omit<ThreadCursorPayload, "version">,
 ): string {
   const encoded = Buffer.from(
@@ -41,7 +41,7 @@ export function encodeThreadCursor(
 }
 
 export function decodeThreadCursor(
-  app: Pick<AppContext, "config">,
+  app: Pick<BaseContext, "config">,
   args: {
     threadId: string;
     cursor: string;

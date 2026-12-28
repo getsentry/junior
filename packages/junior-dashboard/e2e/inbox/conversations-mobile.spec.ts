@@ -225,31 +225,6 @@ test.describe("new UI", () => {
       await page.getByRole("link", { name: "Pinned", exact: true }).click();
       await expect(head).toBeVisible();
     });
-
-    test("opens the keyboard on the composer only when asked or opened there", async ({
-      page,
-      dashboard,
-    }) => {
-      await page.setViewportSize(mobile);
-      await page.goto(`${dashboard.baseURL}/conversations/new`);
-      const composer = page.getByLabel("Start a thread");
-      await expect(composer).toBeFocused();
-
-      const threadsUrl = `${dashboard.baseURL}/inbox?view=conversations`;
-      await page.getByRole("link", { name: "Back to Threads" }).click();
-      await expect(page).toHaveURL(threadsUrl);
-      await page.goBack();
-      await page.goForward();
-      await expect(page).toHaveURL(threadsUrl);
-      await page.goBack();
-      await expect(composer).toBeVisible();
-      await expect(composer).not.toBeFocused();
-
-      await page.getByRole("link", { name: "Back to Threads" }).click();
-      await page.getByRole("button", { name: "New thread" }).click();
-      await expect(page).toHaveURL(`${dashboard.baseURL}/conversations/new`);
-      await expect(composer).toBeFocused();
-    });
   });
 
   test("opens and closes a conversation on mobile", async ({

@@ -1,13 +1,13 @@
 import type { AppContext } from "@/app/context-types";
 import type { Message } from "chat";
 import { getThreadInfo } from "@/chat/slack/channel";
-import { SlackActionError } from "@/chat/slack/client";
+import { SlackActionError } from "@/chat/slack-format/action-error";
 import {
   resolveSlackChannelTypeFromMessage,
   slackChannelTypeFromThreadInfo,
   type SlackEventChannelType,
-} from "@/chat/slack/channel-context";
-import { parseSlackChannelId } from "@/chat/slack/ids";
+} from "@/chat/slack-format/channel-context";
+import { parseSlackChannelId } from "@/chat/slack-format/ids";
 
 export interface SlackChannelFacts {
   channelType?: SlackEventChannelType | undefined;

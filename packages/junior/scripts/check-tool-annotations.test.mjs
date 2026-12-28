@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   checkToolAnnotationSource,
   checkToolDefinitionSource,
-  runBuiltToolNames,
+  duplicateSlotErrors,
+  toolTableSlots,
 } from "./check-tool-annotations.mjs";
 
 describe("checkToolAnnotationSource", () => {
@@ -147,17 +148,33 @@ describe("checkToolDefinitionSource", () => {
   });
 });
 
-describe("runBuiltToolNames", () => {
-  it("reads the run-built slots of the registry", () => {
-    const names = runBuiltToolNames(`
-      const CORE_TOOLS = {
-        loadSkill: RUN_BUILT,
-        bash: always(bashToolDefinition),
-        localSendFiles: { runBuilt: true, name: "sendFiles" },
-        sendFiles: RUN_BUILT,
-      } satisfies Record<string, Entry>;
+describe("toolTableSlots", () => {
+  it("reads the slots of a tool table", () => {
+    const slots = toolTableSlots(`
+      export const fileTools = toolTable<AppContext>({
+        loadSkill: runBuiltTool((run) => createLoadSkillTool(run)),
+        bash: staticTool(bashToolDefinition, () => createBashTool()),
+        localSendFiles: runBuiltTool(build, { name: "sendFiles" }),
+      });
     `);
 
-    assert.deepEqual([...names], ["loadSkill", "sendFiles"]);
+    assert.deepEqual(slots, [
+      { key: "loadSkill", name: "loadSkill", runBuilt: true },
+      { key: "bash", name: "bash", runBuilt: false },
+      { key: "localSendFiles", name: "sendFiles", runBuilt: true },
+    ]);
+  });
+});
+
+describe("duplicateSlotErrors", () => {
+  it("reports a slot that two tables have", () => {
+    assert.deepEqual(
+      duplicateSlotErrors([
+        { filePath: "a.ts", key: "bash" },
+        { filePath: "a.ts", key: "readFile" },
+        { filePath: "b.ts", key: "bash" },
+      ]),
+      ["b.ts: another tool table already has bash"],
+    );
   });
 });

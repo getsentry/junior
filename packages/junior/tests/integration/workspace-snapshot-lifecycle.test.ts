@@ -2,12 +2,14 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SANDBOX_WORKSPACE_ROOT } from "@/chat/sandbox/paths";
 import { createSandboxRuntime } from "@/chat/sandbox/session";
-import { processWorkspaceSnapshotJob } from "@/chat/sandbox/snapshot/job-runner";
+import { ingestEvent } from "@/chat/events/delivery/ingest";
+import { SYSTEM_AUTHOR } from "@/chat/identities/trust";
+import { processWorkspaceSnapshotJob } from "@/workspaces/snapshot-job-runner";
 import { hash as workspaceProfileHash } from "@/chat/sandbox/snapshot/profile";
 import { SANDBOX_RUNTIME } from "@/chat/sandbox/snapshot/runtime";
 import { loadSnapshotsForProfile } from "@/chat/sandbox/snapshot/store";
-import { createWorkspace, getWorkspace } from "@/workspaces/store";
-import type { Workspace } from "@/workspaces/types";
+import { createWorkspace, getWorkspace } from "@/chat/sandbox/workspaces/store";
+import type { Workspace } from "@/chat/sandbox/workspaces/types";
 import { useAppContext } from "../fixtures/app-context";
 
 const testApp = useAppContext();
@@ -64,10 +66,17 @@ describe.skipIf(!sandboxCredentialsReady())(
         const workspaceId = workspace.id;
         const hash = profileHash(workspace);
 
-        await processWorkspaceSnapshotJob(testApp(), {
-          workspaceId,
-          profileHash: hash,
-        });
+        await processWorkspaceSnapshotJob(
+          testApp(),
+          {
+            workspaceId,
+            profileHash: hash,
+          },
+          {
+            publishEvent: (event) =>
+              ingestEvent(testApp(), event, { author: SYSTEM_AUTHOR }),
+          },
+        );
 
         const state = await loadSnapshotsForProfile(
           testApp().sql.db(),

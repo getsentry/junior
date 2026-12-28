@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c4391df7-c041-4b5f-8842-4fca9b80a780",
+  "prevIds": ["32118f2c-ce77-4408-ae04-f9cadbd42596"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "junior_identities", "timezone"],
+      "writes": [
+        "s|col|public.junior_identities.timezone",
+        "n|col|public.junior_identities.timezone",
+        "e|col|public.junior_identities.timezone"
+      ],
+      "reads": ["n|tbl|public.junior_identities", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "junior_identities",
+        "name": "timezone",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

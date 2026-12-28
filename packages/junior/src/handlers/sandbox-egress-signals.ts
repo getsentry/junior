@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import {
   parseSandboxEgressCredentialToken,
   readSandboxEgressSignals,
-} from "@/chat/sandbox/egress/session";
+} from "@/chat/egress/session";
 
 const SANDBOX_EGRESS_TOKEN_HEADER = "x-junior-sandbox-egress-token";
 

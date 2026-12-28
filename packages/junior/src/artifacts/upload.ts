@@ -3,7 +3,7 @@ import path from "node:path";
 import { bufferBody, type AttachmentStorage } from "@/chat/attachments/storage";
 import { ToolInputError } from "@/chat/tool-support/tool-input-error";
 import { mapBounded } from "@/fan-out";
-import type { ArtifactManifest } from "./types";
+import type { ArtifactManifest } from "@/db/artifact";
 
 export interface BuiltFile {
   body: Uint8Array;

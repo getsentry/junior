@@ -7,11 +7,9 @@ import {
   juniorUsers,
 } from "@/db/schema";
 import type { PersonalSpendReport } from "./schema/person";
-import {
-  normalizeEmail,
-  turnMetricColumns,
-  verifiedActorWhere,
-} from "./person-report";
+import { turnMetricColumns } from "./person-report";
+import { verifiedActorWhere } from "@/chat/identities/verified-user";
+import { normalizeEmail } from "@/chat/identities/verified-user";
 
 const SEVEN_DAY_OFFSET = 6;
 const THIRTY_DAY_OFFSET = 29;

@@ -1,7 +1,7 @@
 import { and, eq, max, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { readThreadFeedFromSql } from "@/threads/list";
-import { purgeThread } from "@/threads/retention";
+import { purgeThread } from "@/threads/actions/retention";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { juniorThreadEvents, juniorThreads } from "@/db/schema";

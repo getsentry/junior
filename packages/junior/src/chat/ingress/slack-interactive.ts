@@ -2,7 +2,7 @@ import type { AppContext } from "@/app/context-types";
 import type { SlackAdapter } from "@chat-adapter/slack";
 import type { Message, StateAdapter } from "chat";
 import { parseActorUserId } from "@/chat/actor";
-import { unlinkProvider } from "@/chat/credentials/unlink-provider";
+import { unlinkProvider } from "@/connections/unlink-provider";
 import type { UserTokenStore } from "@/chat/credentials/user-token-store";
 import { logException, withSpan } from "@/chat/logging";
 import { publishAppHomeView } from "@/chat/slack/app-home";
@@ -83,6 +83,8 @@ async function handleAppHomeDisconnect(
 export async function handleSlackInteractivePayload(
   app: Pick<
     AppContext,
+    | "pluginServices"
+    | "coreRegistrations"
     | "apns"
     | "catalog"
     | "config"
@@ -90,8 +92,7 @@ export async function handleSlackInteractivePayload(
     | "plugins"
     | "queue"
     | "skillDiscovery"
-    | "slackBotTeamIds"
-    | "slackUsers"
+    | "slackWorkspace"
     | "sql"
     | "state"
     | "stores"

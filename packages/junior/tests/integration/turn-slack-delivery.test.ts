@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DeliveryRetryableError } from "@/delivery/deliver";
-import { createDeploymentDelivery } from "@/turn-steps/turn-ended";
+import { createDeploymentDelivery } from "@/app/delivery";
 import { createSlackAdapterFixture } from "../fixtures/thread-work";
 import {
   getCapturedSlackApiCalls,

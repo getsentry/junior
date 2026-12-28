@@ -1,9 +1,9 @@
 import * as z from "zod";
-import { defineOperation, readAnnotations } from "@/api/operation";
+import { defineOperation, readAnnotations } from "@/operations/operation";
 import { getSandboxResources } from "@/chat/sandbox/resources";
 import { baselineSnapshotReport, workspaceReport } from "../report";
 import { workspaceListSchema } from "../schema/workspace";
-import { listWorkspaces } from "../store";
+import { listWorkspaces } from "@/chat/sandbox/workspaces/store";
 
 export const listWorkspacesOperation = defineOperation({
   name: "listWorkspaces",

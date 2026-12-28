@@ -3,7 +3,7 @@ import { githubPlugin } from "@sentry/junior-github";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createJuniorApi } from "@/api";
-import type { JuniorApiEnv } from "@/api/route";
+import type { JuniorApiEnv } from "@/operations/route-env";
 import { defineJuniorPlugins } from "@/app";
 import { threadWatchesReportSchema } from "@/api/schema";
 import {
@@ -11,7 +11,7 @@ import {
   createWatch,
   takeDueTimerWatches,
 } from "@/chat/events/store";
-import { resolveViewerUser } from "@/chat/plugins/viewer";
+import { resolveViewerUser } from "@/chat/identities/viewer";
 import { juniorThreadParticipants } from "@/db/schema";
 import {
   parentThreadId,

@@ -1,4 +1,9 @@
 import { isEventMessage } from "../../../packages/junior-dashboard/node_modules/@sentry/junior/dist/api/schema.js";
+import {
+  agentMessageFrom,
+  questionChange,
+  questionMessage,
+} from "./mock-mcp-questions.mjs";
 
 export function mcpLinkedWork(detail) {
   return (detail.annotations ?? []).flatMap((annotation) => {
@@ -51,9 +56,10 @@ export function mcpAuthor(message, authors) {
   };
 }
 
-export function mcpMessages(events, authors) {
+export function mcpMessages(events, authors, questions = new Map()) {
   return events.flatMap((event) => {
     const data = event.data;
+    if (data.type === "tool_calls") return questionMessage(event, questions);
     if (data.type !== "message" || data.role === "system") return [];
     const text = data.text ?? "";
     const attachments = mcpAttachments(data.attachments);
@@ -71,6 +77,8 @@ export function mcpMessages(events, authors) {
           ? data.cards.map(({ key, plugin }) => ({ key, plugin }))
           : undefined,
         events: isEventMessage(data) ? data.events?.length || 1 : undefined,
+        from: agentMessageFrom(event),
+        questionChange: questionChange(data, questions),
       },
     ];
   });

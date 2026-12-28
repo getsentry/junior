@@ -1,9 +1,9 @@
-import type { AppContext } from "@/app/context-types";
+import type { PluginsContext } from "@/chat/plugins/context";
 import type { User } from "@sentry/junior-plugin-api";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { readThreadAccessFromSql } from "@/threads/access";
-import { hasAssigneeRoles } from "@/inbox/access";
-import { ownerThreadId, type InboxItem } from "@/inbox/store";
+import { hasAssigneeRoles } from "@/inbox-items/access";
+import { ownerThreadId, type InboxItem } from "@/inbox-items/store";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorAgentBindings, juniorThreads } from "@/db/schema";
 
@@ -64,7 +64,7 @@ export async function readItemRoots(
 }
 
 export async function readHiddenOwners(
-  app: Pick<AppContext, "plugins">,
+  app: Pick<PluginsContext, "plugins">,
   db: JuniorDatabase,
   items: readonly Pick<InboxItem, "owner" | "subject">[],
   viewer: User,

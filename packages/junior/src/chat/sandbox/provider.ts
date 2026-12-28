@@ -1,59 +1,17 @@
-import type { AppContext } from "@/app/context-types";
-import type {
-  CreateWorkspaceSnapshotBuilderInput,
-  WorkspaceSnapshotBuilder,
-} from "@/chat/sandbox/snapshot/workspace";
-import type {
-  PluginRuntimeDependency,
-  PluginRuntimePostinstallCommand,
-} from "@/chat/plugins/types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
 import { createDockerSandboxProvider } from "@/chat/sandbox/docker/provider";
 import {
   createVercelSandboxProvider,
   vercelSandboxSdk,
 } from "@/chat/sandbox/vercel/provider";
-import type {
-  CreateSandboxSessionInput,
-  SandboxSession,
-  SandboxSessionOptions,
-} from "@/chat/sandbox/workspace";
-
-export interface SandboxErrorChecks {
-  isUnavailable(error: unknown): boolean;
-  isMissing(error: unknown): boolean;
-  isSnapshotMissing(error: unknown): boolean;
-  isSnapshotting(error: unknown): boolean;
-  isTransient(error: unknown): boolean;
-  isCommandStreamInterrupted(error: unknown): boolean;
-}
-
-export interface SnapshotRuntime {
-  dependencies: PluginRuntimeDependency[];
-  postinstall: PluginRuntimePostinstallCommand[];
-}
-
-export interface SandboxProvider {
-  errors: SandboxErrorChecks;
-  createSession(input: CreateSandboxSessionInput): Promise<SandboxSession>;
-  getSession(
-    input: { name: string } & SandboxSessionOptions,
-  ): Promise<SandboxSession>;
-  keepRunningUntil(input: { name: string; untilMs: number }): Promise<boolean>;
-  createWorkspaceSnapshotBuilder(
-    input: CreateWorkspaceSnapshotBuilderInput,
-  ): Promise<void>;
-  getWorkspaceSnapshotBuilder(
-    name: string,
-    signal?: AbortSignal,
-  ): Promise<WorkspaceSnapshotBuilder>;
-  deleteWorkspaceSnapshotBuilders(names: Iterable<string>): Promise<void>;
-  selectSnapshotRuntime?(runtime: SnapshotRuntime): SnapshotRuntime;
-}
+import type { SandboxProvider } from "@/chat/sandbox/provider-types";
 
 export type SandboxProviderServices = Pick<
-  AppContext,
-  "catalog" | "config" | "plugins" | "sql" | "state"
->;
+  BaseContext,
+  "config" | "sql" | "state"
+> &
+  Pick<PluginsContext, "plugins" | "catalog">;
 
 export function createSandboxProvider(
   app: SandboxProviderServices,

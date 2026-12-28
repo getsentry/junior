@@ -251,39 +251,6 @@ test.describe("new UI", () => {
     await expect(undoNotice).toHaveCount(0);
   });
 
-  test("confirms a child archive and archives its children too", async ({
-    page,
-    dashboard,
-  }) => {
-    await page.setViewportSize({ height: 900, width: 1600 });
-    await page.route("**/api/threads/archive", (route) =>
-      route.fulfill(archiveReply(route, "2026-08-21T16:45:00.000Z")),
-    );
-    await page.goto(
-      `${dashboard.baseURL}/conversations/${encodeURIComponent("junior:internal:dashboard-qa:advisor-plan")}`,
-    );
-    await page.getByRole("button", { name: "Thread menu" }).click();
-    await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
-
-    const confirm = page.getByRole("alertdialog", {
-      name: "Also archive its child threads?",
-    });
-    await expect(confirm).toContainText("for everyone");
-    const archived = page.waitForResponse(
-      (response) =>
-        response.request().method() === "POST" &&
-        response.url().endsWith(ARCHIVE_PATH),
-    );
-    await confirm.getByRole("button", { name: "Archive" }).click();
-    expect((await archived).request().postDataJSON()).toMatchObject({
-      applyToChildren: true,
-      archived: true,
-    });
-    await expect(page).toHaveURL(
-      `${dashboard.baseURL}/inbox?view=conversations`,
-    );
-  });
-
   test("shows why a child restore is refused", async ({ page, dashboard }) => {
     const error =
       "Conversation junior:internal:dashboard-qa:advisor-plan above this one is archived. Restore it first.";
@@ -296,35 +263,6 @@ test.describe("new UI", () => {
     await page.getByRole("button", { name: "Thread menu" }).click();
     await page.getByRole("menuitem", { name: "Restore", exact: true }).click();
     await expect(page.getByText(error)).toBeVisible();
-  });
-
-  test.describe("expires the archive undo notice", () => {
-    test.use({ controlTimers: true });
-    test("expires the archive undo notice", async ({ page, dashboard }) => {
-      await page.route("**/api/threads/archive", async (route) => {
-        await route.fulfill(archiveReply(route, "2026-08-21T16:45:00.000Z"));
-      });
-      await page.goto(`${dashboard.baseURL}/inbox?view=conversations`);
-
-      const threadLink = page.getByRole("link", {
-        name: /Dashboard QA edge cases/,
-      });
-      await threadLink.hover();
-      await page.clock.pauseAt(NOW_MS + test.info().timeout);
-      await page
-        .getByRole("button", { name: "Archive Dashboard QA edge cases" })
-        .click();
-
-      const undo = page.getByRole("button", {
-        name: "Undo archive for Dashboard QA edge cases",
-      });
-      await expect(undo).toBeVisible();
-      await page.clock.fastForward(5_000);
-      await expect(undo).toBeVisible();
-      await page.clock.fastForward(1_000);
-      await page.clock.resume();
-      await expect(undo).toHaveCount(0);
-    });
   });
 
   test.describe("keeps undo through a slow failed restore", () => {

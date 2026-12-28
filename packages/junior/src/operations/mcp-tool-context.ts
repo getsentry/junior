@@ -1,0 +1,30 @@
+import type { CallToolResult } from "@modelcontextprotocol/server";
+import { HTTPException } from "hono/http-exception";
+import type { User } from "@sentry/junior-plugin-api";
+import type { AttachmentStorage } from "@/chat/attachments/storage";
+
+export interface McpToolContext<TApp> {
+  app: TApp;
+  attachmentStorage: AttachmentStorage;
+  user: User;
+}
+
+export function mcpToolResult<T extends Record<string, unknown>>(
+  result: T,
+): { content: [{ type: "text"; text: string }]; structuredContent: T } {
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+    structuredContent: result,
+  };
+}
+
+export function mcpToolError(message: string): CallToolResult {
+  return { content: [{ type: "text", text: message }], isError: true };
+}
+
+export function apiToolError(error: unknown): CallToolResult {
+  if (error instanceof HTTPException && error.status < 500) {
+    return mcpToolError(error.message);
+  }
+  throw error;
+}

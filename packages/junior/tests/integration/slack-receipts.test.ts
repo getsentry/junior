@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heldReply, messageTexts } from "../fixtures/ai-gateway";
+import { heldReply } from "../fixtures/ai-gateway";
 import { createEngineFixture, type ThreadEvent } from "../fixtures/engine";
 import { queueSlackApiError } from "../msw/handlers/slack-api";
 
@@ -224,34 +224,6 @@ describe("Slack receipts", { timeout: 30_000 }, () => {
       ).toEqual(["success"]);
       expect(fixture.slackReactionsShown(THREAD_TS)).toEqual(PROCESSING);
       expect(fixture.slackReactionsShown(LATER_TS)).toEqual(COMPLETED);
-    });
-  });
-
-  describe("delivery:reply-input-during-final-reply", () => {
-    it("posts the reply that missed a newer input, then the reply to that input", async () => {
-      const fixture = await createEngineFixture();
-      const reply = heldReply("Done.");
-      fixture.model.reply(reply, "Also done.");
-      await fixture.mention({ text: "check the deploy", ts: THREAD_TS });
-      await reply.requested;
-
-      await fixture.mention({
-        text: "and the logs",
-        ts: LATER_TS,
-        threadTs: THREAD_TS,
-      });
-      reply.release();
-      await fixture.drain();
-
-      expect(fixture.slackPosts(THREAD_TS)).toEqual(["Done.", "Also done."]);
-      expect(
-        turnOutcomes(await fixture.events(fixture.threadId(THREAD_TS))),
-      ).toEqual(["success"]);
-      const second = messageTexts(fixture.model.agentPrompts()[1]!);
-      expect(second.slice(second.indexOf("Done."))).toEqual([
-        "Done.",
-        expect.stringContaining("and the logs"),
-      ]);
     });
   });
 

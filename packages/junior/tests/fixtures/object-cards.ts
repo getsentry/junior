@@ -1,6 +1,6 @@
 import { type AppContext } from "@/app/context";
 import type { User } from "@sentry/junior-plugin-api";
-import { resolveObjectLinks } from "@/api/objects/resolve";
+import { resolveObjectLinks } from "@/chat/object-cards/resolve";
 import { objectLinksReportSchema } from "@/api/schema";
 import { mswServer } from "../msw/server";
 

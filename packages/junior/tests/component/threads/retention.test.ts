@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { purgeThread, runRetentionPurge } from "@/threads/retention";
+import { purgeThread, runRetentionPurge } from "@/threads/actions/retention";
 import { storeThreadEmbedding } from "@/threads/embedding";
 import { addThreadNote } from "@/threads/notes";
 import { createSqlThreadEventStore } from "@/threads/sql/history";
 import { migrateSchema } from "@/threads/sql/migrations";
-import { purgeThreadTree, selectExpiredRoots } from "@/threads/sql/purge";
+import { purgeThreadTree, selectExpiredRoots } from "@/threads/actions/purge";
 import {
   juniorThreadEvents,
   juniorThreadEmbeddings,
@@ -36,12 +36,12 @@ import {
   dismissOpenInboxItems,
   getInboxItem,
   insertInboxItem,
-} from "@/inbox/store";
+} from "@/inbox-items/store";
 import {
   snoozeInboxItems,
   snoozeTimerTrigger,
   unsnoozeInboxRow,
-} from "@/inbox/snoozes/store";
+} from "@/inbox-items/snoozes";
 import {
   createJuniorSqlFixture,
   type LocalJuniorSqlFixture,
@@ -410,7 +410,7 @@ describe("retention purge job", () => {
     });
     const nowMs = BASE_MS + 91 * DAY_MS;
     await expect(
-      selectExpiredRoots(fixture.sql, {
+      selectExpiredRoots(purgeApp(), {
         nowMs,
         publicWindowMs: 90 * DAY_MS,
         privateWindowMs: 14 * DAY_MS,
@@ -512,7 +512,7 @@ describe("retention purge job", () => {
     });
 
     await expect(
-      selectExpiredRoots(fixture.sql, {
+      selectExpiredRoots(purgeApp(), {
         nowMs,
         publicWindowMs: 90 * DAY_MS,
         privateWindowMs: 14 * DAY_MS,
@@ -746,7 +746,7 @@ describe("retention purge job", () => {
     const nowMs = BASE_MS + 30 * DAY_MS;
 
     await expect(
-      selectExpiredRoots(fixture.sql, {
+      selectExpiredRoots(purgeApp(), {
         nowMs,
         publicWindowMs: 90 * DAY_MS,
         privateWindowMs: 14 * DAY_MS,

@@ -1,8 +1,8 @@
-import { sandboxEgressSignalsResponseSchema } from "@/chat/sandbox/egress/schemas";
+import { sandboxEgressSignalsResponseSchema } from "@/chat/egress/schemas";
 import type {
   SandboxEgressSignalTransport,
   SandboxEgressSignalWindow,
-} from "@/chat/sandbox/egress/signals";
+} from "@/chat/egress/signals";
 
 const SANDBOX_EGRESS_SIGNALS_PATH = "/api/internal/sandbox-egress/signals";
 const LOCAL_DEV_SERVER_TIMEOUT_MS = 1_000;

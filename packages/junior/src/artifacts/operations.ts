@@ -1,12 +1,12 @@
 import { eq } from "drizzle-orm";
 import * as z from "zod";
-import { throwApiError } from "@/api/http";
+import { throwApiError } from "@/operations/http";
 import {
   defineOperation,
   readAnnotations,
   type SignedInOperation,
   writeAnnotations,
-} from "@/api/operation";
+} from "@/operations/operation";
 import type { JuniorSqlDatabase } from "@/db/db";
 import { juniorArtifactPreviews } from "@/db/schema/artifacts";
 import { previewSandboxRuns, readVisibleArtifactPreview } from "./preview";

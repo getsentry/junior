@@ -1,13 +1,14 @@
-import type { AppContext } from "@/app/context-types";
+import type { BaseContext } from "@/base-context";
+import type { PluginsContext } from "@/chat/plugins/context";
+import type { SlackWorkspaceContext } from "@/chat/slack-workspace";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import {
   getDispatchIdForThread,
   getDispatchInputMessageId,
   getDispatchRecord,
   isTerminalDispatchStatus,
-  markDispatchBlocked,
-  markDispatchCompleted,
-  markDispatchFailed,
-} from "@/chat/agent-dispatch/store";
+  markDispatchSettled,
+} from "@/chat/dispatches/store";
 import type { QueueConsumer } from "@/queue/contract";
 import { readTurnAnswer } from "@/chat/turn-answer";
 import type { EngineContext } from "@/core/engine-context";
@@ -16,21 +17,30 @@ import { findInputTurn } from "@/core/turn/inbox";
 import { loadTurnStepFacts } from "@/core/turn/step-facts";
 import { findTurn, type TurnRecord } from "@/core/turn/state";
 import { hasTurnEnded } from "@/threads/turn-lifecycle";
-import type { HostEngineContext } from "@/turn-steps/engine-context";
+import type { HostEngineContext } from "@/turn-records/scheduling";
 import {
   retryWhileRepliesPending,
   settledTurnReplies,
   type SettledTurnReply,
   TurnRepliesPendingError,
 } from "@/delivery/turn-replies";
-import { answerDestinations, findRunAnswerTurn } from "@/turn-steps/run-answer";
+import { recordRunBlock } from "@/automations/block-run";
+import {
+  blockDispatchedAutomation,
+  recordDispatchOutcome,
+} from "@/automations/dispatch-outcome";
+import type { DispatchRecord } from "@/chat/dispatches/types";
+import {
+  answerDestinations,
+  findRunAnswerTurn,
+} from "@/turn-records/run-answer";
 import { readTurnSettledMessages } from "@/turn-steps/turn-settled";
 
 type TurnRef = { threadId: string; turnId: string };
-type SettleApp = Pick<
-  AppContext,
-  "apns" | "config" | "plugins" | "sql" | "state"
->;
+type SettleApp = Pick<BaseContext, "config" | "sql" | "state"> &
+  Pick<PluginsContext, "plugins"> &
+  SlackWorkspaceContext &
+  CoreHooksContext;
 
 export function automationTurnEndedConsumer(
   app: SettleApp,
@@ -38,6 +48,7 @@ export function automationTurnEndedConsumer(
 ): QueueConsumer {
   return retryWhileRepliesPending(
     readTurnSettledMessages(engineCtx, async (message) => {
+      await recordRunBlock(app, engineCtx, message);
       const answersRun = Boolean(
         await findRunAnswerTurn(engineCtx, message.turnId),
       );
@@ -75,18 +86,31 @@ async function settleDispatchTurn(
   if (!dispatch || isTerminalDispatchStatus(dispatch.status)) {
     return;
   }
+  const outcome = await readDispatchOutcome(engineCtx, message, answersRun);
+  if (outcome) await settleDispatch(app, dispatch, outcome);
+}
+
+type DispatchOutcome =
+  | { status: "completed"; resultMessageTs: string | undefined }
+  | {
+      status: "blocked" | "failed";
+      errorMessage: string;
+      resultMessageTs?: string | undefined;
+    };
+
+async function readDispatchOutcome(
+  engineCtx: Pick<EngineContext, "executor">,
+  message: TurnRef,
+  answersRun: boolean,
+): Promise<DispatchOutcome | undefined> {
   const turn = await findTurn(engineCtx, message.turnId);
   if (turn?.state === "failed") {
-    await markDispatchFailed(
-      app,
-      dispatchId,
-      await runFailureMessage(engineCtx, turn),
-    );
-    return;
+    return {
+      status: "failed",
+      errorMessage: await runFailureMessage(engineCtx, turn),
+    };
   }
-  if (turn?.state !== "completed") {
-    return;
-  }
+  if (turn?.state !== "completed") return undefined;
   if (!(await hasTurnEnded(engineCtx, turn))) {
     throw new TurnRepliesPendingError(turn.turnId);
   }
@@ -96,37 +120,40 @@ async function settleDispatchTurn(
     turn.turnId,
     replies,
   );
-  if (!answersRun) {
-    await markDispatchCompleted(app, dispatchId, resultMessageTs);
-    return;
-  }
+  if (!answersRun) return { status: "completed", resultMessageTs };
   const answer = readTurnAnswer(
     await loadTurnAgentHistory(engineCtx, turn.turnId),
   );
   if (!answer) {
-    await markDispatchFailed(
-      app,
-      dispatchId,
-      "Automation run ended without an answer.",
+    return {
+      status: "failed",
+      errorMessage: "Automation run ended without an answer.",
       resultMessageTs,
-    );
-    return;
+    };
   }
   if ("blocked" in answer) {
-    await markDispatchBlocked(
-      app,
-      dispatchId,
-      answer.blocked.missing,
+    return {
+      status: "blocked",
+      errorMessage: answer.blocked.missing,
       resultMessageTs,
-    );
-    return;
+    };
   }
   const refusedError = replies.find((reply) => reply.error)?.error;
-  if (refusedError) {
-    await markDispatchFailed(app, dispatchId, refusedError);
-  } else {
-    await markDispatchCompleted(app, dispatchId, resultMessageTs);
+  return refusedError
+    ? { status: "failed", errorMessage: refusedError }
+    : { status: "completed", resultMessageTs };
+}
+
+async function settleDispatch(
+  app: SettleApp,
+  dispatch: DispatchRecord,
+  outcome: DispatchOutcome,
+): Promise<void> {
+  if (outcome.status === "blocked") {
+    await blockDispatchedAutomation(app, dispatch, outcome.errorMessage);
   }
+  const settled = await markDispatchSettled(app, dispatch.id, outcome);
+  if (settled) await recordDispatchOutcome(app, settled, outcome.status);
 }
 
 async function runFailureMessage(

@@ -18,23 +18,24 @@ prompt cache warm while a person is away, so that a return is fast and cheap.
 - An idle Thread costs as little as possible for the return that
   comes next. Junior warms the cache only when the chance of a return pays
   for the warmup ([Cache warming](./cache-warming.md)).
-- At or above the background compaction mark, an idle Thread compacts
-  instead of warming when that costs less. A returning Turn at that size is
-  close to the compaction threshold, so it can compact in the Turn, and
-  then pays for the full prefix and the compacted one. A compacted prefix
+- At or above the idle compaction mark, an idle Thread compacts
+  instead of warming when that costs less. A compacted prefix
   of 120K tokens, against 360K, also makes each model call of the returning
   Turn about $0.05 cheaper to read.
 - Junior accepts a quality cost for that saving. A Thread that
   compacts on idle may not have compacted in its returning Turn. It then
   gets a summary in place of history that it would have kept, which can
-  make an answer worse. This is a good trade: the mark is 306K tokens for
-  a 400K context window, and the Turn compacts at 360K anyway.
+  make an answer worse. This is a good trade: a return after a long idle
+  period writes the whole prefix again, and a compacted prefix costs much
+  less to write.
 
 ## Rules
 
-- Compaction on idle starts at the background compaction mark, 0.85 × the
-  compaction threshold. The background summary uses the same mark, so the
-  two cannot diverge.
+- Compaction on idle starts at the idle compaction mark, 200K tokens for a
+  400K context window. The background summary in a Turn keeps its own mark,
+  0.85 × the compaction threshold.
+- Junior prepares a new summary when more than 30K tokens of history came
+  after the ready one, so a compacted prefix does not keep a long tail.
 - Compaction on idle uses only a background summary that is ready. It
   makes no summary call. When no summary is ready, Junior warms as it does
   below the mark, and the next warmup checks again.
@@ -59,7 +60,7 @@ prompt cache warm while a person is away, so that a return is fast and cheap.
   cache. With too few gaps, the warmup rule does not warm, so a return
   writes P either way, and compaction wins.
 - An idle period whose request snapshot is too large to store gets no
-  warmups. At or above the background compaction mark, it still gets its
+  warmups. At or above the idle compaction mark, it still gets its
   first warmup slot, because compaction on idle needs no snapshot. That
   slot can only compact or stop, and it sends no warmup. Then the idle
   period stops.
