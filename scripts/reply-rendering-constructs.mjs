@@ -40,8 +40,8 @@ const MCP_MESSAGES = {
   marker: "export function mcpMessages(",
 };
 const ACP_TEXT = {
-  file: "packages/junior/src/api/acp/transport.ts",
-  marker: 'content: { type: "text", text: message.text }',
+  file: "packages/junior/src/api/acp/threads.ts",
+  marker: 'content: acp.ContentBlock = { type: "text", text: message.text }',
 };
 
 function native(ref, handles) {
@@ -314,9 +314,12 @@ export const CONSTRUCTS = [
           "question: userInputQuestionText(question)",
         ),
       ),
-      acp: unsupported(
-        "ACP has no Inbox items and gets only the Message text",
-        ACP_TEXT,
+      acp: fallback(
+        "the question and its choices as Markdown",
+        at(
+          "packages/junior/src/api/acp/questions.ts",
+          "export async function readQuestionMessages(",
+        ),
       ),
     },
   },
@@ -343,7 +346,13 @@ export const CONSTRUCTS = [
         "`mcpMessages` reads only `message` events, not `attachments_delivered`",
         MCP_MESSAGES,
       ),
-      acp: unsupported("ACP gets only the Message text", ACP_TEXT),
+      acp: fallback(
+        "a Markdown link to the file",
+        at(
+          "packages/junior/src/api/acp/files.ts",
+          "export function fileMessages(",
+        ),
+      ),
     },
   },
 ];

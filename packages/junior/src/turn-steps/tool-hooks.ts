@@ -178,6 +178,7 @@ export async function recordToolStart(
       idempotencyKey: `tool_execution_started:${turn.turnId}:${call.id}`,
       toolCallId: call.id,
       toolName: call.name,
+      turnId: turn.turnId,
     });
   } catch (error) {
     logException(error, "agent.turn.session_log_append.failed", {

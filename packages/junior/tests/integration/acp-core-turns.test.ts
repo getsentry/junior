@@ -84,6 +84,7 @@ describe("ACP prompts on the core Turn engine", () => {
     const user = await signedInViewer(configured, actor.email);
     await threads.reserve({ threadId, user });
     const prompt = await threads.prompt({
+      images: [],
       threadId,
       idempotencyKey: "core-prompt",
       text: "Check the deploy.",
@@ -102,7 +103,7 @@ describe("ACP prompts on the core Turn engine", () => {
 
     await expect(readTurn()).resolves.toEqual({
       cursor: prompt.afterCursor,
-      messages: [],
+      updates: [],
     });
     const { connectionId, credentialHash } = await createAcpConnection(
       state,
@@ -151,7 +152,7 @@ describe("ACP prompts on the core Turn engine", () => {
             const page = await threads.readTurn(args);
             return turnEnds
               ? page
-              : { cursor: page.cursor, messages: page.messages };
+              : { cursor: page.cursor, updates: page.updates };
           },
         },
         requestSignal: new AbortController().signal,
@@ -220,9 +221,9 @@ describe("ACP prompts on the core Turn engine", () => {
     });
 
     await expect(readTurn()).resolves.toMatchObject({
-      messages: [
-        { role: "assistant", text: "The deploy is green." },
-        { role: "assistant", text: "Deploy it now?" },
+      updates: [
+        { content: { text: "The deploy is green." } },
+        { content: { text: "Deploy it now?" } },
       ],
       terminal: { outcome: "completed", status: "completed" },
     });
@@ -280,6 +281,7 @@ describe("ACP prompts on the core Turn engine", () => {
     const user = await signedInViewer(configured, actor.email);
     await threads.reserve({ threadId, user });
     const prompt = await threads.prompt({
+      images: [],
       threadId,
       idempotencyKey: "core-prompt-stopped",
       text: "Check the deploy.",
@@ -300,7 +302,7 @@ describe("ACP prompts on the core Turn engine", () => {
       }),
     ).resolves.toEqual({
       cursor: prompt.afterCursor,
-      messages: [],
+      updates: [],
       terminal: { outcome: "cancelled", status: "completed" },
     });
   });
@@ -323,6 +325,7 @@ describe("ACP prompts on the core Turn engine", () => {
     const user = await signedInViewer(configured, actor.email);
     await threads.reserve({ threadId, user });
     const prompt = await threads.prompt({
+      images: [],
       threadId,
       idempotencyKey: "core-prompt-queued",
       text: "Check the deploy.",
@@ -347,7 +350,7 @@ describe("ACP prompts on the core Turn engine", () => {
       }),
     ).resolves.toEqual({
       cursor: prompt.afterCursor,
-      messages: [],
+      updates: [],
       terminal: { outcome: "cancelled", status: "completed" },
     });
   });

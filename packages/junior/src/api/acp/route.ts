@@ -63,6 +63,7 @@ import {
   refreshAcpConnection,
   type AcpConnection,
 } from "./connection-state";
+import { promptContent } from "./prompt-content";
 import { signInElicitationAnswer } from "./sign-in-elicitations";
 import type { AcpState } from "./state";
 import { logWarn } from "@/chat/logging";
@@ -76,7 +77,6 @@ const OPEN_SESSION_PARAMS = new Map<string, z.ZodType<{ sessionId: string }>>([
 ]);
 const ACP_EVENT_STREAM_MIME_TYPE = "text/event-stream";
 const ACP_JSON_MIME_TYPE = "application/json";
-const MAX_PROMPT_TEXT_LENGTH = 32_000;
 
 type AcpHttpHandlerOptions = {
   browserAuth?: {
@@ -116,53 +116,6 @@ function sessionConfigOptions(agentName: string | undefined) {
       },
     ] satisfies acp.SessionConfigOption[],
   };
-}
-
-function resourceLinkText(
-  block: Extract<PromptParams["prompt"][number], { type: "resource_link" }>,
-): string {
-  return [
-    "Resource link:",
-    `Name: ${block.name}`,
-    `URI: ${block.uri}`,
-    ...(block.title ? [`Title: ${block.title}`] : []),
-    ...(block.description ? [`Description: ${block.description}`] : []),
-    ...(block.mimeType ? [`MIME type: ${block.mimeType}`] : []),
-    ...(block.size !== undefined && block.size !== null
-      ? [`Size: ${block.size} bytes`]
-      : []),
-  ].join("\n");
-}
-
-function promptText(prompt: PromptParams["prompt"]): string {
-  if (prompt.length === 0) {
-    throw acp.RequestError.invalidParams(
-      { field: "prompt" },
-      "Prompt must have one or more text or resource link blocks",
-    );
-  }
-  const blocks: string[] = [];
-  for (const block of prompt) {
-    if (block.type === "resource_link") {
-      blocks.push(resourceLinkText(block));
-      continue;
-    }
-    if (!block.text.trim()) {
-      throw acp.RequestError.invalidParams(
-        { field: "prompt" },
-        "Text blocks must not be empty",
-      );
-    }
-    blocks.push(block.text);
-  }
-  const text = blocks.join("\n");
-  if (text.length > MAX_PROMPT_TEXT_LENGTH) {
-    throw acp.RequestError.invalidParams(
-      { field: "prompt" },
-      `Prompt must have at most ${MAX_PROMPT_TEXT_LENGTH} characters`,
-    );
-  }
-  return text;
 }
 
 function stableHex(value: string, length = 32): string {
@@ -317,7 +270,7 @@ async function acceptPrompt(args: {
   const result = await args.conversations.prompt({
     threadId: params.sessionId,
     idempotencyKey: `${args.connection.nonce}:${args.requestKey}`,
-    text: promptText(params.prompt),
+    ...promptContent(params.prompt),
     user: args.user,
   });
   if (result.status === "not_found") {
@@ -500,7 +453,7 @@ function initializeResult(
     agentCapabilities: {
       loadSession: true,
       promptCapabilities: {
-        image: false,
+        image: true,
         audio: false,
         embeddedContext: false,
       },

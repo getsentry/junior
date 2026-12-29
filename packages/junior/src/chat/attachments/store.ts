@@ -732,7 +732,7 @@ export async function readLiveAttachment(args: {
 export async function storeAttachments(args: {
   threadId: string;
   db: JuniorSqlDatabase;
-  files: SandboxFileUpload[];
+  files: readonly Pick<SandboxFileUpload, "data" | "filename" | "mimeType">[];
   nowMs?: number;
   storage: AttachmentStorage;
 }): Promise<StoredAttachment[]> {

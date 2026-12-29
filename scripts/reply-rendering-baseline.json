@@ -1,5 +1,4 @@
 [
-  "attachment/acp",
   "attachment/ios",
   "attachment/mcp",
   "automation-card/acp",
@@ -9,7 +8,6 @@
   "channel-mention/ios",
   "channel-mention/mcp",
   "image/ios",
-  "inbox-question/acp",
   "object-card/acp",
   "object-card/ios",
   "object-card/mcp",

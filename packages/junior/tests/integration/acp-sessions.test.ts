@@ -574,6 +574,49 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       expect(replayed.length).toBeLessThanOrEqual(7);
     });
 
+    it("does not repeat a message's text when the stream is cut at its image", async () => {
+      const { fixture, client } = await acpFixture();
+      const step = heldReply("IMAGE-REPLY");
+      fixture.model.reply(step);
+      const sessionId = await withAcpClient(testApp(), {
+        ...client,
+        run: async (context) => {
+          const sessionId = await openSession(context);
+          const prompt = context.request(acp.methods.agent.session.prompt, {
+            sessionId,
+            prompt: [
+              { type: "text", text: "IMAGE-PROMPT" },
+              { type: "image", data: btoa("GIF89a"), mimeType: "image/gif" },
+            ],
+          });
+          await step.requested;
+          step.release();
+          await fixture.drain();
+          await prompt;
+          return sessionId;
+        },
+      });
+      const { openStream, post } = await openRawSession(client, sessionId);
+      const load = acp.methods.agent.session.load;
+      await post(load, newSession);
+
+      const first = await openStream();
+      while (!JSON.stringify(await first.read()).includes("IMAGE-PROMPT"));
+      await sleep(NEXT_MESSAGE_QUEUED_MS);
+      await first.cut();
+      const second = await openStream();
+      const messages: acp.AnyMessage[] = [];
+      do {
+        messages.push(await second.read());
+      } while (!JSON.stringify(messages).includes(`"id":"${load}"`));
+      await second.cut();
+
+      const resumed = JSON.stringify(messages);
+      expect(resumed).not.toContain("IMAGE-PROMPT");
+      expect(resumed).toContain('"type":"image"');
+      expect(resumed).toContain("IMAGE-REPLY");
+    });
+
     it("runs no second Turn for an exact retry of a finished prompt", async () => {
       const { fixture, client } = await acpFixture();
       const step = heldReply("ACP-DONE");
@@ -751,7 +794,7 @@ describe("ACP sessions", { timeout: 60_000 }, () => {
       const run = withAcpClient(testApp(), {
         ...client,
         onUpdate: (update) => {
-          if (update.sessionUpdate !== "session_info_update") {
+          if (update.sessionUpdate === "agent_message_chunk") {
             updates.push(update);
           }
         },

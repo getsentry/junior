@@ -1,6 +1,7 @@
 import type { BaseContext } from "@/base-context";
 import { escapeTagText, renderTag } from "@sentry/junior-plugin-api";
 import type { AgentAttachment } from "@/chat/attachments/agent-attachment";
+import { AttachmentDownloadError } from "./download";
 import type { MessageAttachment } from "./input";
 import { detectImageMediaType, isVisionImageMediaType } from "./media";
 import { readLiveAttachment } from "./store";
@@ -33,7 +34,7 @@ export function buildStoredAttachmentPromptText(args: {
   ]);
 }
 
-async function readStoredBytes(
+export async function readStoredBytes(
   app: Pick<BaseContext, "sql">,
   args: {
     attachment: MessageAttachment;
@@ -51,10 +52,16 @@ async function readStoredBytes(
     record.storageProvider !== args.storage.provider ||
     record.storageKey === null
   ) {
-    throw new Error("Input attachment is no longer available.");
+    throw new AttachmentDownloadError(
+      "Input attachment is no longer available.",
+    );
   }
   const body = await args.storage.get(record.storageKey);
-  if (!body) throw new Error("Input attachment contents are unavailable.");
+  if (!body) {
+    throw new AttachmentDownloadError(
+      "Input attachment contents are unavailable.",
+    );
+  }
   const data = Buffer.from(await new Response(body).arrayBuffer());
   if (data.byteLength !== record.bytes) {
     throw new Error("Input attachment size does not match stored metadata.");

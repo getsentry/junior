@@ -35,14 +35,13 @@ import {
 } from "@/core/turn/started";
 import type { EngineContext } from "@/core/engine-context";
 import {
-  findOpenInputKeys,
+  checkExclusiveInput,
   findSourcedUnreadInputs,
   findSourcedWaitingInputs,
   findUnreadInputs,
   markInputsAttempted,
   findUnreadInputsWhere,
   findWaitingInputs,
-  hasInput,
   payloadWithoutTurnScoped,
   type SourcedUnreadInput,
   type TurnInput,
@@ -115,9 +114,8 @@ export async function writeExclusiveInput(
 ): Promise<"written" | "duplicate" | "active"> {
   return await executor.transaction(() =>
     withThreadEventLock(executor, input.threadId, async () => {
-      if (await hasInput({ executor }, input)) return "duplicate";
-      const open = await findOpenInputKeys({ executor }, input.threadId);
-      if (open.length > 0) return "active";
+      const state = await checkExclusiveInput({ executor }, input);
+      if (state !== "free") return state;
       await writeInput({ executor }, input);
       return "written";
     }),

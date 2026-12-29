@@ -105,6 +105,7 @@ import { normalizeDashboardPath, resolveDashboardBaseURL } from "./url";
 
 const DEFAULT_BASE_PATH = "/";
 const DEFAULT_AUTH_PATH = "/api/auth";
+const THREAD_ATTACHMENT_PATH = /^\/api\/threads\/[^/]+\/attachments\/[^/]+$/;
 const LOGIN_NEXT_PARAM = "next";
 const LOCAL_VIEWER_EMAIL = "dev@example.com";
 const THREAD_OPEN_DETAIL_TIMEOUT_MS = 10_000;
@@ -202,6 +203,7 @@ function isJsonRoute(pathname: string): boolean {
 }
 
 function isDashboardPagePath(pathname: string, basePath: string): boolean {
+  if (THREAD_ATTACHMENT_PATH.test(pathname)) return true;
   for (const { nested, path } of dashboardPagePaths(basePath)) {
     if (pathname === path || (nested && pathname.startsWith(`${path}/`))) {
       return true;
@@ -334,7 +336,11 @@ function unauthorized(
   canonicalBaseURL?: string,
   options: DashboardReturnPathOptions = {},
 ): Response {
-  if (isJsonRoute(new URL(request.url).pathname)) {
+  const { pathname } = new URL(request.url);
+  const opensAttachment =
+    THREAD_ATTACHMENT_PATH.test(pathname) &&
+    request.headers.get("sec-fetch-dest") === "document";
+  if (isJsonRoute(pathname) && !opensAttachment) {
     return jsonResponse(
       apiErrorSchema,
       { error: "unauthenticated" },
