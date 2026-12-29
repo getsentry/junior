@@ -545,7 +545,7 @@ export const mcpAuthorizationsSchema = z
   )
   .min(1)
   .describe(
-    "Set when a turn waits for you to connect accounts, one entry for each account. Open each `url` in a browser to continue.",
+    "Set when a turn waits for the user to connect accounts, one entry for each account. Show the user each `url` to open in a browser.",
   );
 
 type McpPendingWork = {
