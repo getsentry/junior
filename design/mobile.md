@@ -59,9 +59,6 @@ show on the two sides of the fold.
   device is offline or when it cannot reach the server, and a message that
   you send then fails. This breaks the offline goal and the rule that a
   message waits until the connection comes back.
-- The app has no push notifications, so nothing reaches you when the app
-  is closed. This breaks the goal that a notification tells you when
-  Junior needs you.
 - The app cannot tell when it is too old for the server. A change that it
   cannot read shows a general error, and the app never asks you to update
   it. This breaks the rule for an app that does not match the server.
