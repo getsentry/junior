@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.366.0
+
+### New Features ✨
+
+#### Notifications
+
+- Let people turn off reply pushes by @armcknight with @sentry-junior in [#6011](https://github.com/getsentry/junior/pull/6011)
+- Push a failed Turn to the person who started it by @armcknight with @sentry-junior in [#6035](https://github.com/getsentry/junior/pull/6035)
+
+#### Other
+
+- (trust) Limit an app to specific people with allowedEmails by @markatsentry with @sentry-junior in [#6181](https://github.com/getsentry/junior/pull/6181)
+
+### Documentation 📚
+
+- (design) Remove the closed Automation alert push gap by @armcknight with @sentry-junior in [#6030](https://github.com/getsentry/junior/pull/6030)
+
+### Internal Changes 🔧
+
+#### iOS
+
+- Render SwiftUI previews to snapshots by @armcknight with @sentry-junior in [#6029](https://github.com/getsentry/junior/pull/6029)
+- Cancel the duplicate iOS run when a stacked PR opens by @armcknight with @sentry-junior in [#6173](https://github.com/getsentry/junior/pull/6173)
+
 ## 0.365.0
 
 ### New Features ✨
