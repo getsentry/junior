@@ -486,7 +486,7 @@ describe("remote MCP HTTP", () => {
     });
   });
 
-  it("rejects a personal token and a token for a domain that is no longer allowed", async () => {
+  it("rejects a personal token", async () => {
     const { app } = await createMcpTestApp({
       allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
     });
@@ -494,22 +494,38 @@ describe("remote MCP HTTP", () => {
       email: MCP_TEST_VIEWER,
       name: "MCP rejected token",
     });
-    const tokens = (await (
-      await exchangeMcpCode(app, await approveMcpClient(app, MCP_TEST_VIEWER))
-    ).json()) as McpTokenBody;
 
     const response = await listTools(app, personal.token);
-    const removedDomain = await listTools(
-      (await createMcpTestApp({ allowedDomains: ["other.example"] })).app,
-      tokens.access_token,
-    );
 
-    expect(removedDomain.status).toBe(401);
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toBe(
       `Bearer error="invalid_token", resource_metadata="${MCP_TEST_ORIGIN}/.well-known/oauth-protected-resource/api/mcp", scope="${ALL_SCOPES}"`,
     );
   });
+
+  it.each([
+    { allowedDomains: ["other.example"], status: 401 },
+    {
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+      allowedEmails: ["other@example.com"],
+      status: 401,
+    },
+    {
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+      allowedEmails: [MCP_TEST_VIEWER],
+      status: 200,
+    },
+  ])(
+    "checks on each request that the person of a token is allowed: %j",
+    async ({ status, ...options }) => {
+      const { app } = await createMcpTestApp(options);
+      const tokens = (await (
+        await exchangeMcpCode(app, await approveMcpClient(app, MCP_TEST_VIEWER))
+      ).json()) as McpTokenBody;
+
+      expect((await listTools(app, tokens.access_token)).status).toBe(status);
+    },
+  );
 
   it("ends a grant 30 days after consent even when it is refreshed", async () => {
     const { app } = await createMcpTestApp({

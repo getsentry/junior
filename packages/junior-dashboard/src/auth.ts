@@ -1,4 +1,8 @@
-import { isAllowedDomain, parseEmail } from "@sentry/junior/api";
+import {
+  isAllowedDomain,
+  isAllowedEmail,
+  parseEmail,
+} from "@sentry/junior/api";
 import { dashboardSessionSchema } from "./api/schema";
 import type { DashboardSession } from "./api/schema";
 
@@ -27,12 +31,14 @@ export function dashboardBearerSession(email: string): DashboardSession {
 export function dashboardSessionIsAuthorized(
   session: DashboardSession,
   allowedDomains: string[],
+  allowedEmails: string[] | undefined,
 ): boolean {
   const email = parseEmail(session.user.email);
   return (
     session.user.emailVerified === true &&
     email !== undefined &&
-    isAllowedDomain(email.domain, { allowedDomains, ifNoDomains: "deny" })
+    isAllowedDomain(email.domain, { allowedDomains, ifNoDomains: "deny" }) &&
+    isAllowedEmail(email.email, allowedEmails)
   );
 }
 

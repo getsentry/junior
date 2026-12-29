@@ -26,7 +26,7 @@ import {
 } from "@/cli/acp-bridge/setup";
 import { refreshConnection } from "@/cli/acp-bridge/refresh";
 import { desktopNotification } from "@/cli/acp-bridge/loopback";
-import { createThreadFixture } from "../fixtures/thread";
+import { createThreadFixture, webTestActor } from "../fixtures/thread";
 import {
   ACP_TEST_URL,
   authorizeFromElicitation,
@@ -136,9 +136,10 @@ async function tempConnectionStore(): Promise<AcpConnectionStore> {
   );
 }
 
-async function createBridgeTarget() {
+async function createBridgeTarget(options: { allowedEmails?: string[] } = {}) {
   const fixture = await createThreadFixture(testApp());
   const { app, context: appContext } = await createAcpTestApp({
+    ...options,
     queue: { apiUrl: queueUrl() },
   });
   await appContext.state.connect();
@@ -774,6 +775,39 @@ describe("ACP stdio bridge", () => {
       expect(unreadable?.initializeResult).toEqual(first.initializeResult);
       expect(unreadable?.refreshToken).not.toBe(updated.refreshToken);
     });
+  });
+
+  it("refreshes a connection only for a person on the allowed emails", async () => {
+    const refreshWith = async (allowedEmails: string[]) => {
+      const { app, appContext, fixture } = await createBridgeTarget({
+        allowedEmails,
+      });
+      const store = await tempConnectionStore();
+      const { fetch } = cuttableFetch(app);
+      const { bridge } = startBridge({
+        appContext,
+        email: fixture.actor.email,
+        fetch,
+        state: appContext.state,
+        store,
+      });
+      return await withBridgeClient(bridge, async (context) => {
+        await initializeWithoutElicitation(context);
+        await newSession(context);
+        const stored = await store.load();
+        if (!stored?.refreshToken)
+          throw new Error("Missing refresh credential");
+        return await refreshConnection(
+          ACP_TEST_URL,
+          stored,
+          fetch,
+          new AbortController().signal,
+        );
+      });
+    };
+
+    expect(await refreshWith([webTestActor.email])).toBeDefined();
+    expect(await refreshWith(["other@example.com"])).toBeUndefined();
   });
 
   it("takes over the streams of a process that stopped without closing them", async () => {

@@ -4,6 +4,7 @@ export type UntrustedReason =
   | "core_provider"
   | "domain_not_allowed"
   | "email_changed"
+  | "email_not_allowed"
   | "inactive_member"
   | "invalid_email"
   | "no_single_link"

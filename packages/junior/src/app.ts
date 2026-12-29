@@ -49,6 +49,7 @@ import { OAUTH_GATEWAY_ROUTE } from "@/chat/oauth-gateway";
 import { ingestEvent } from "@/chat/events/delivery/ingest";
 import {
   isAllowedDomain,
+  isAllowedEmail,
   parseEmail,
   SYSTEM_AUTHOR,
 } from "@/chat/identities/trust";
@@ -156,6 +157,7 @@ export type { MemoryOptions } from "@/chat/memory/registration";
 export interface JuniorAppOptions extends BotModelConfig {
   eventEmbeddings?: { enabled?: boolean };
   allowedDomains?: string[];
+  allowedEmails?: string[];
   build?: JuniorBuild;
   dashboard?: JuniorDashboardOptions;
   experimental?: ExperimentalFeaturesConfig;
@@ -260,6 +262,7 @@ function appConfigInput(
     trust: {
       allowedBotUserIds: options?.slack?.allowedBotUserIds,
       allowedDomains: options?.allowedDomains,
+      allowedEmails: options?.allowedEmails,
     },
   };
 }
@@ -381,8 +384,8 @@ async function mountApp({
     );
   warnUnregisteredConfigDefaults(context.catalog, options?.configDefaults);
   assertNoLegacyAllowedDomains(Object.keys(dashboard ?? {}));
-  const allowedDomains = context.config.trust.allowedDomains;
-  if (allowedDomains.length === 0) {
+  const { allowedDomains, allowedEmails } = context.config.trust;
+  if (allowedDomains.length === 0 && !allowedEmails) {
     logWarn("app.allowed_domains.unset", {
       "app.reason":
         "allowedDomains is empty, so any Slack workspace member can use the bot",
@@ -458,7 +461,7 @@ async function mountApp({
                   isAllowedDomain(parseEmail(email)?.domain, {
                     allowedDomains,
                     ifNoDomains: "allow",
-                  })
+                  }) && isAllowedEmail(email, allowedEmails)
                     ? await findUserByEmail(context, email)
                     : undefined,
                 baseURL: context.config.deployment.baseUrl,

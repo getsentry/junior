@@ -82,11 +82,13 @@ describe("Slack webhook: who answers an Inbox item card", () => {
   it("lets anyone in a public channel answer its question", async () => {
     const { click, interact } = inboxItemCardHarness(testApp(), {
       allowedDomains: ["example.com"],
+      allowedEmails: ["ana@example.com", "ben@example.com"],
     });
     const emails: Record<string, string> = {
       U123: "ana@example.com",
       U456: "ben@example.com",
       UGUEST: "guest@contractor.dev",
+      UNLISTED: "cat@example.com",
     };
     mswServer.use(
       http.post("https://slack.com/api/users.info", async ({ request }) => {
@@ -100,6 +102,7 @@ describe("Slack webhook: who answers an Inbox item card", () => {
     const ana = await linkSlackUser(testApp(), "ana@example.com", "U123");
     await linkSlackUser(testApp(), "ben@example.com", "U456");
     await linkSlackUser(testApp(), "guest@contractor.dev", "UGUEST");
+    await linkSlackUser(testApp(), "cat@example.com", "UNLISTED");
     await linkSlackUser(testApp(), "ext@partner.dev", "UEXT");
 
     const { item } = await addItem(testApp(), ana, {
@@ -129,6 +132,7 @@ describe("Slack webhook: who answers an Inbox item card", () => {
       });
 
     await choose("UGUEST", "1712345.0002");
+    await choose("UNLISTED", "1712345.0004");
     await choose("UEXT", "1712345.0003", "TEXTERNAL");
     expect((await getInboxItem(testApp().sql.db(), item.id))?.status).toBe(
       "open",

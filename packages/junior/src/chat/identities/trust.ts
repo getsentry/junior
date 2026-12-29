@@ -61,6 +61,15 @@ export function isAllowedDomain(
   return normalized ? options.allowedDomains.includes(normalized) : false;
 }
 
+export function isAllowedEmail(
+  email: string | undefined,
+  allowedEmails: readonly string[] | undefined,
+): boolean {
+  if (!allowedEmails) return true;
+  const normalized = email?.trim().toLowerCase();
+  return normalized ? allowedEmails.includes(normalized) : false;
+}
+
 type TrustContext = Pick<BaseContext, "config" | "sql" | "state"> &
   Pick<PluginsContext, "plugins"> &
   SlackWorkspaceContext;
@@ -73,25 +82,26 @@ function isCoreIdentityProvider(provider: string): boolean {
   return provider === "junior" || isNativeIdentityProvider(provider);
 }
 
-function isSlackProfileDomainAllowed(
+function slackProfileRejection(
   app: Pick<BaseContext, "config">,
   profile: { email?: string },
-): boolean {
+): "domain_not_allowed" | "email_not_allowed" | undefined {
   const email = profile.email?.trim();
   const separator = email?.lastIndexOf("@") ?? -1;
-  const allowed = isAllowedDomain(
+  const domainAllowed = isAllowedDomain(
     separator > 0 ? email?.slice(separator + 1) : undefined,
     {
       allowedDomains: app.config.trust.allowedDomains,
       ifNoDomains: "allow",
     },
   );
-  if (!allowed) {
-    logWarn("slack.allowed_domain.rejected", {
-      "app.reason": email ? "domain_not_allowed" : "missing_email",
-    });
-  }
-  return allowed;
+  if (domainAllowed && isAllowedEmail(email, app.config.trust.allowedEmails))
+    return undefined;
+  const reason = domainAllowed ? "email_not_allowed" : "domain_not_allowed";
+  logWarn("slack.allowed_domain.rejected", {
+    "app.reason": email ? reason : "missing_email",
+  });
+  return reason;
 }
 
 const SLACK_TRUSTED_TTL_MS = 5 * 60 * 1000;
@@ -144,9 +154,8 @@ async function linkedMemberDecision(
   if (args.email && member.email?.trim().toLowerCase() !== args.email) {
     return { trusted: false, reason: "email_changed" };
   }
-  if (!isSlackProfileDomainAllowed(app, member)) {
-    return { trusted: false, reason: "domain_not_allowed" };
-  }
+  const rejection = slackProfileRejection(app, member);
+  if (rejection) return { trusted: false, reason: rejection };
   const fullName = member.real_name?.trim() || undefined;
   const userName = member.name?.trim() || undefined;
   return {
@@ -305,11 +314,10 @@ export async function isTrustedSlackAuthor(
 ): Promise<boolean> {
   const userId = parseSlackUserId(args.user);
   if (!userId || !args.teamId) return false;
-  const { allowedBotUserIds, allowedDomains } = app.config.trust;
+  const { allowedBotUserIds, allowedDomains, allowedEmails } = app.config.trust;
   if (args.isBot) return allowedBotUserIds.includes(userId);
-  if (allowedBotUserIds.includes(userId) || allowedDomains.length === 0) {
-    return true;
-  }
+  if (allowedBotUserIds.includes(userId)) return true;
+  if (allowedDomains.length === 0 && !allowedEmails) return true;
   return await createCache(args.state, "core").getOrLoad(
     `slack:allowed-domain:${args.teamId}:${userId}`,
     async () => {
@@ -318,7 +326,7 @@ export async function isTrustedSlackAuthor(
         AbortSignal.timeout(CACHE_LOAD_TIMEOUT_MS),
       );
       const trusted =
-        profile.id === userId && isSlackProfileDomainAllowed(app, profile);
+        profile.id === userId && !slackProfileRejection(app, profile);
       return {
         value: trusted,
         ttlMs: trusted ? SLACK_TRUSTED_TTL_MS : SLACK_UNTRUSTED_TTL_MS,
