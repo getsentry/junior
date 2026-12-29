@@ -21,7 +21,10 @@ func reportToSentry(_ error: JuniorAPIError, call: String) {
 /// or in one of its own, and logs its outcome. Its headers make Junior's
 /// spans and errors for the call children of this span. Tool errors and
 /// offline calls make no issue, so the span and the logs are where they show.
+/// A no-op when `startSentry()` did not start the SDK: v10 crashes when it
+/// reads a span's baggage without options.
 func traceInSentry(_ call: String) -> CallTrace {
+  guard SentrySDK.isEnabled else { return CallTrace(headers: [:]) { _ in } }
   nonisolated(unsafe) let span =
     SentrySDK.span?.startChild(operation: juniorCallKey, description: call)
     ?? SentrySDK.startTransaction(name: call, operation: juniorCallKey)
