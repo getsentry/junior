@@ -1,6 +1,10 @@
 import type { User } from "@sentry/junior-plugin-api";
 import type { AppContext } from "@/app/context-types";
-import { isAllowedDomain, parseEmail } from "@/chat/identities/trust";
+import {
+  isAllowedDomain,
+  isAllowedEmail,
+  parseEmail,
+} from "@/chat/identities/trust";
 import { resolveViewerUser } from "@/chat/identities/viewer";
 import { authenticateMcpAccessToken } from "./grants";
 import { OAUTH_SERVERS, type OAuthUrls } from "./metadata";
@@ -45,7 +49,8 @@ export async function authenticateMcpRequest(
     !isAllowedDomain(email.domain, {
       allowedDomains: app.config.trust.allowedDomains,
       ifNoDomains: "deny",
-    })
+    }) ||
+    !isAllowedEmail(email.email, app.config.trust.allowedEmails)
   ) {
     return undefined;
   }

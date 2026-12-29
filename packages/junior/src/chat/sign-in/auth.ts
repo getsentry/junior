@@ -10,7 +10,7 @@ import { GOOGLE_IDENTITY_PROVIDER } from "@/records/identity";
 import { normalizeIdentityEmail } from "@/chat/identity-email";
 import { recordGoogleSignIn } from "@/chat/identities/sql";
 import { getActiveSpan, getRootSpan } from "@/chat/sentry";
-import { isAllowedDomain } from "@/chat/identities/trust";
+import { isAllowedDomain, isAllowedEmail } from "@/chat/identities/trust";
 import { parseEnvList } from "@/config/env-list";
 
 const DEFAULT_AUTH_PATH = "/api/auth";
@@ -171,7 +171,11 @@ function createBetterAuth(
             !isAllowedDomain(claims.hd, {
               allowedDomains,
               ifNoDomains: "allow",
-            })
+            }) ||
+            !isAllowedEmail(
+              claims.email_verified ? claims.email : undefined,
+              app.config.trust.allowedEmails,
+            )
           ) {
             return null;
           }

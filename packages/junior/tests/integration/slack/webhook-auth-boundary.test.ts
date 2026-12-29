@@ -230,63 +230,76 @@ describe("Slack webhook auth boundary", () => {
     expect(getCapturedSlackApiCalls("users.info")).toHaveLength(8);
   });
 
-  it("lets only Slack authors on the allowed domains or allowed bots start a Turn", async () => {
-    const slack = createSlackWebhookTestClient({
-      signingSecret: SIGNING_SECRET,
-    });
-    const waitUntil = slack.waitUntil();
-    const { app } = await createTestApp({
+  it.each([
+    {
       allowedDomains: ["example.com", "example.org"],
-      queue: { apiUrl: queueUrl() },
-      experimental: SUITE_EXPERIMENTAL,
-      slack: { allowedBotUserIds: ["UBOT"] },
-      waitUntil: waitUntil.fn,
-    });
-    await testApp().state.connect();
-    const emails: Record<string, string> = {
-      U123: "testuser@example.com",
-      UCONTRACTOR: "someone@contractor.dev",
-      UBOT: "",
-      UOTHERBOT: "",
-    };
-    mswServer.use(
-      http.post("https://slack.com/api/users.info", async ({ request }) => {
-        const user = new URLSearchParams(await request.text()).get("user")!;
-        return HttpResponse.json(
-          usersInfoOk({
-            userId: user,
-            email: emails[user],
-            isBot: emails[user] === "",
-          }),
-        );
-      }),
-    );
-    let sequence = 1;
-    const mention = async (user: string) => {
-      const envelope = slackEventsApiEnvelope({
-        eventType: "app_mention",
-        channel: "C123",
-        user,
-        ts: `1712345.${String(sequence++).padStart(6, "0")}`,
-        text: `<@${authTestOk().user_id}> hello`,
+      starts: ["U123", "UCOLLEAGUE", "UBOT"],
+    },
+    {
+      allowedDomains: ["example.com", "example.org"],
+      allowedEmails: ["TestUser@example.com", "someone@contractor.dev"],
+      starts: ["U123", "UBOT"],
+    },
+    {
+      allowedDomains: [],
+      allowedEmails: ["TestUser@example.com", "someone@contractor.dev"],
+      starts: ["U123", "UCONTRACTOR", "UBOT"],
+    },
+  ])(
+    "lets only allowed Slack authors and bots start a Turn: %j",
+    async ({ allowedDomains, allowedEmails, starts }) => {
+      const slack = createSlackWebhookTestClient({
+        signingSecret: SIGNING_SECRET,
       });
-      expect((await app.fetch(slack.event(envelope))).status).toBe(200);
-      await waitUntil.flush();
-    };
+      const waitUntil = slack.waitUntil();
+      const { app } = await createTestApp({
+        allowedDomains,
+        allowedEmails,
+        queue: { apiUrl: queueUrl() },
+        experimental: SUITE_EXPERIMENTAL,
+        slack: { allowedBotUserIds: ["UBOT"] },
+        waitUntil: waitUntil.fn,
+      });
+      await testApp().state.connect();
+      const emails: Record<string, string> = {
+        U123: "testuser@example.com",
+        UCOLLEAGUE: "colleague@example.org",
+        UCONTRACTOR: "someone@contractor.dev",
+        UOTHERBOT: "",
+        UBOT: "",
+      };
+      mswServer.use(
+        http.post("https://slack.com/api/users.info", async ({ request }) => {
+          const user = new URLSearchParams(await request.text()).get("user")!;
+          return HttpResponse.json(
+            usersInfoOk({
+              userId: user,
+              email: emails[user],
+              isBot: emails[user] === "",
+            }),
+          );
+        }),
+      );
+      const started: string[] = [];
+      for (const [index, user] of Object.keys(emails).entries()) {
+        const before = (await turnInputs(testApp())).length;
+        const envelope = slackEventsApiEnvelope({
+          eventType: "app_mention",
+          channel: "C123",
+          user,
+          ts: `1712345.${String(index + 1).padStart(6, "0")}`,
+          text: `<@${authTestOk().user_id}> hello`,
+        });
+        expect((await app.fetch(slack.event(envelope))).status).toBe(200);
+        await waitUntil.flush();
+        if ((await turnInputs(testApp())).length > before) started.push(user);
+      }
 
-    await mention("U123");
-    expect(await turnInputs(testApp())).toHaveLength(1);
-
-    await mention("UCONTRACTOR");
-    expect(await turnInputs(testApp())).toHaveLength(1);
-    expect(getCapturedSlackApiCalls("chat.postEphemeral")).toEqual([]);
-    expect(slackApiOutbox.messages()).toEqual([]);
-
-    await mention("UOTHERBOT");
-    expect(await turnInputs(testApp())).toHaveLength(1);
-    await mention("UBOT");
-    expect(await turnInputs(testApp())).toHaveLength(2);
-  });
+      expect(started).toEqual(starts);
+      expect(getCapturedSlackApiCalls("chat.postEphemeral")).toEqual([]);
+      expect(slackApiOutbox.messages()).toEqual([]);
+    },
+  );
 
   it("trusts a bot only when the app lists it, also without allowed domains", async () => {
     const slack = createSlackWebhookTestClient({

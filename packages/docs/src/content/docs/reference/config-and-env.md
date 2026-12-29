@@ -469,7 +469,8 @@ const { app } = await createApp({
 `createApp({ allowedDomains })` is one list of domains for Slack and the
 dashboard. When the option is unset, Junior reads `JUNIOR_ALLOWED_DOMAINS`, a
 comma-separated or JSON array of domains. It is optional, but we recommend it.
-Junior logs a warning at startup when it is empty.
+Junior logs a warning at startup when it is empty and
+[`allowedEmails`](#allowed-emails) is unset.
 
 ```ts title="server.ts"
 const { app } = await createApp({
@@ -495,8 +496,9 @@ export default app;
   servers under these domains as your own, so the agent can sign in to them. It
   judges other servers by their name.
 
-When the list is empty, every person in the Slack workspace can use Junior. A
-bot still needs its Slack user ID in `slack.allowedBotUserIds`.
+When this list is empty and `allowedEmails` is unset, every person in the Slack
+workspace can use Junior. A bot still needs its Slack user ID in
+`slack.allowedBotUserIds`.
 
 The old `dashboard.allowedGoogleDomains` option and
 `JUNIOR_DASHBOARD_GOOGLE_DOMAINS` variable were removed. Junior fails at
@@ -520,6 +522,39 @@ const { app } = await createApp({
   },
 });
 ```
+
+## Allowed emails
+
+Set `createApp({ allowedEmails })` to limit Junior to specific people. It is
+optional, and it has no environment variable. When `allowedDomains` is also set,
+a person must match both lists.
+
+```ts title="server.ts"
+const { app } = await createApp({
+  allowedDomains: ["example.com"],
+  allowedEmails: ["ana@example.com", "ben@example.com"],
+  plugins,
+});
+```
+
+Junior checks the list for Slack mentions, DMs, and Inbox item cards, for Google
+sign-in, and for each dashboard and MCP request. It checks an ACP connection at
+sign-in and at refresh. It also checks the authors of plugin events, such as
+GitHub comments. A person with no verified email is not allowed. An empty list
+allows nobody. Bots in `slack.allowedBotUserIds` do not need an email.
+
+The dashboard and MCP still need at least one domain in `allowedDomains`. The
+list does not change Guardian.
+
+After you remove a person and deploy:
+
+- Slack can use an earlier result for up to 5 minutes.
+- An open ACP connection works until it expires, for up to 24 hours. An open
+  artifact session also works until it expires.
+- The person's Automations and push notifications continue.
+
+The list does not apply to passive thread replies, which need the experimental
+`passive-routing` feature, or to Slack link previews of public Threads.
 
 ## Models
 

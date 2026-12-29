@@ -420,6 +420,7 @@ export function createDashboardApp(
     DEFAULT_AUTH_PATH,
   );
   const allowedDomains = normalizeValues(options.allowedDomains);
+  const { allowedEmails } = options.app.config.trust;
   const agentName = options.agentName;
 
   const authRequired = options.authRequired !== false;
@@ -457,7 +458,10 @@ export function createDashboardApp(
       return Response.redirect(returnUrl, 302);
     }
     const session = await auth.getSession(c.req.raw);
-    if (session && dashboardSessionIsAuthorized(session, allowedDomains)) {
+    if (
+      session &&
+      dashboardSessionIsAuthorized(session, allowedDomains, allowedEmails)
+    ) {
       return Response.redirect(returnUrl, 302);
     }
     return auth.signInWithGoogle(
@@ -567,7 +571,7 @@ export function createDashboardApp(
         authenticatedRoutes,
       });
     }
-    if (!dashboardSessionIsAuthorized(session, allowedDomains)) {
+    if (!dashboardSessionIsAuthorized(session, allowedDomains, allowedEmails)) {
       return forbidden(c.req.raw, agentName);
     }
     const sanitizedSession = sanitizeDashboardSession(session);

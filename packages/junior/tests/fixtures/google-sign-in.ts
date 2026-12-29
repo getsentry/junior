@@ -13,7 +13,12 @@ export function useGoogleIdToken(idToken: string) {
   );
 }
 
-type GoogleTestClaims = { email: string; hd?: string; picture?: string };
+type GoogleTestClaims = {
+  email: string;
+  email_verified?: boolean;
+  hd?: string;
+  picture?: string;
+};
 
 export function googleIdToken(claims: GoogleTestClaims): string {
   const payload = Buffer.from(

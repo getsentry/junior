@@ -5,10 +5,11 @@ export const trustSchema = z
   .strictObject({
     allowedBotUserIds: z.array(z.string()).default([]),
     allowedDomains: z.array(z.string()).optional(),
+    allowedEmails: z.array(z.string()).optional(),
   })
   .prefault({});
 
-function domainList(values: readonly string[]): string[] {
+function normalizedList(values: readonly string[]): string[] {
   return [
     ...new Set(
       values.map((value) => value.trim().toLowerCase()).filter(Boolean),
@@ -22,10 +23,13 @@ export function deriveTrust(
 ) {
   return {
     allowedBotUserIds: trust.allowedBotUserIds,
-    allowedDomains: domainList(
+    allowedDomains: normalizedList(
       trust.allowedDomains ??
         parseEnvList("JUNIOR_ALLOWED_DOMAINS", allowedDomainsEnv) ??
         [],
     ),
+    ...(trust.allowedEmails
+      ? { allowedEmails: normalizedList(trust.allowedEmails) }
+      : undefined),
   };
 }
