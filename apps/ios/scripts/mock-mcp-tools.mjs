@@ -361,7 +361,10 @@ export function createMockMcpTools({ app, origin }) {
         const lastReply = newer
           ? undefined
           : mcpMessages(detail.events, detail.authors)
-              .filter((message) => message.role === "assistant")
+              .filter(
+                ({ cards, role, text }) =>
+                  role === "assistant" && (text || cards),
+              )
               .at(-1);
         const linkedWork = mcpLinkedWork(detail);
         const thread = mcpThread(detail);

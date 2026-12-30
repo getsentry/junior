@@ -18,6 +18,7 @@ import {
   mcpAuthorizationsSchema,
   mcpLinkedWork,
   mcpLinkedWorkSchema,
+  lastMcpReply,
   mcpMessages,
   mcpMessageSchema,
   type McpAuthors,
@@ -109,7 +110,7 @@ const threadStateSchema = z.object({
   lastReply: mcpMessageSchema
     .optional()
     .describe(
-      "Newest assistant message in the recent events. Set only without `after`.",
+      "Newest assistant message in the recent events, with the files that the agent sent in the same Turn. Set only without `after`.",
     ),
   messages: z
     .array(mcpMessageSchema)
@@ -140,7 +141,7 @@ const mcpToolThreadStateSchema = z.object({
   lastReply: mcpToolMessageSchema
     .optional()
     .describe(
-      "Newest assistant message in the recent events. Set only without `after`.",
+      "Newest assistant message in the recent events, with the files that the agent sent in the same Turn. Set only without `after`.",
     ),
   messages: z
     .array(mcpToolMessageSchema)
@@ -222,9 +223,7 @@ export const getThreadOperation = defineOperation({
             );
     const latestReply = newer
       ? undefined
-      : mcpMessages(detail.events, detail.authors ?? {})
-          .filter((message) => message.role === "assistant")
-          .at(-1);
+      : lastMcpReply(detail.events, detail.authors ?? {});
     const [lastReply] = latestReply
       ? await withMcpReactions(app.sql.db(), threadId, [latestReply])
       : [];

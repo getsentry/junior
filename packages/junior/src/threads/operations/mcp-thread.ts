@@ -175,6 +175,10 @@ const mcpAttachmentsSchema = z
   )
   .optional();
 
+const mcpMessageAttachmentsSchema = mcpAttachmentsSchema.describe(
+  "Files on the message. Files that the agent sent are an assistant message of their own, with no `text`.",
+);
+
 function mcpAttachments(
   attachments: readonly MessageAttachment[] | undefined,
 ): z.output<typeof mcpAttachmentsSchema> {
@@ -247,7 +251,7 @@ export const mcpMessageSchema = z
     author: z.string().optional(),
     authorAvatarUrl: mcpAuthorAvatarUrlSchema,
     text: z.string(),
-    attachments: mcpAttachmentsSchema,
+    attachments: mcpMessageAttachmentsSchema,
     reactions: z
       .array(z.string())
       .optional()
@@ -319,7 +323,7 @@ export const mcpToolMessageSchema = z
     role: z.enum(["assistant", "user"]),
     author: z.string().optional(),
     text: z.string(),
-    attachments: mcpAttachmentsSchema,
+    attachments: mcpMessageAttachmentsSchema,
     reactions: z
       .array(z.string())
       .optional()
@@ -376,6 +380,18 @@ export function mcpMessages(
           ]
         : [];
     }
+    if (data.type === "attachments_delivered") {
+      return [
+        {
+          seq: event.seq,
+          messageId: `files:${event.seq}`,
+          createdAt: event.createdAt,
+          role: "assistant",
+          text: "",
+          attachments: mcpAttachments(data.attachments),
+        },
+      ];
+    }
     if (data.type !== "message" || data.role === "system") return [];
     const from = agentMessageFrom(event);
     const text = data.text ?? "";
@@ -410,6 +426,31 @@ export function mcpMessages(
       },
     ];
   });
+}
+
+export function lastMcpReply(
+  events: readonly ThreadReportEvent[],
+  authors: McpAuthors,
+): McpMessage | undefined {
+  const messages = mcpMessages(events, authors).filter(
+    ({ role }) => role === "assistant",
+  );
+  const newest = messages.at(-1);
+  if (!newest) return undefined;
+  const turnStarts = events.filter(
+    ({ data, seq }) =>
+      data.type === "turn_lifecycle" &&
+      data.state === "started" &&
+      seq < newest.seq,
+  );
+  const startSeq = turnStarts.at(-1)?.seq ?? -1;
+  const turn = messages.filter(({ seq }) => seq > startSeq);
+  const reply = turn.filter(({ cards, text }) => text || cards).at(-1);
+  const attachments = turn.flatMap((message) => message.attachments ?? []);
+  return {
+    ...(reply ?? newest),
+    ...(attachments.length ? { attachments } : undefined),
+  };
 }
 
 function askedQuestions(
