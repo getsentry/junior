@@ -59,16 +59,13 @@ export async function announceWait(
     "executor" | "queue" | "queueSecret" | "tracer" | "reportTurnEnded"
   >,
   turn: { threadId: string; turnId: string; stepSeq: number },
-  { untilMs, cancelled }: { untilMs: number | undefined; cancelled: string[] },
+  { untilMs, cancelled }: { untilMs: number; cancelled: string[] },
 ): Promise<void> {
   if (cancelled.length > 0) {
     await publishEndedTurns(
       { executor, queue, queueSecret, tracer, reportTurnEnded },
       turn.threadId,
     );
-  }
-  if (untilMs === undefined) {
-    return;
   }
   const delayMs = untilMs - Date.now();
   if (delayMs <= MAX_WAKE_DELAY_MS) {

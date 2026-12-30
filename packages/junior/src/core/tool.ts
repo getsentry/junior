@@ -93,6 +93,6 @@ export type ToolResult<TDetails extends JsonValue = JsonValue> = {
   details?: TDetails;
   isError?: boolean;
   endsTurn?: boolean;
-  waits?: { reason: string; untilMs?: number };
+  waits?: { reason: string; untilMs: number };
   failsTurn?: { reason: string; failure: TurnFailure };
 };
