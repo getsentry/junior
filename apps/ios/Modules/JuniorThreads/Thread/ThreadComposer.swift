@@ -3,8 +3,8 @@ import JuniorKit
 import JuniorState
 import SwiftUI
 
-/// The Thread composer: field, Stop while a Turn runs, and a column
-/// of expand, dictation, and Send. While a Turn runs, Send queues the
+/// The Thread composer: the field over a row of attach, Stop while a Turn
+/// runs, dictation, and Send. While a Turn runs, Send queues the
 /// message; "Send now" joins the running Turn. During dictation, Send and
 /// Return send it, and locked dictation keeps listening. Pasted and
 /// attached images show above the field and send with the message.
@@ -19,7 +19,6 @@ struct ThreadComposer: View {
   @State private var focused = false
   @State private var dictation = Dictation()
   @State private var size = ComposerSize.fitting
-  @State private var fieldHeight: CGFloat = 0
 
   private var canSend: Bool {
     // Not before the page loads: the send's refresh needs the cursor.
@@ -41,59 +40,46 @@ struct ThreadComposer: View {
     } content: {
       ComposerSurface(focused: $focused, dictation: dictation) {
         if !images.isEmpty { ComposerImageStrip(images: $images, disabled: model.sending) }
-        HStack(alignment: .top, spacing: 0) {
-          ComposerField(
-            text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
-            size: $size,
-            onSubmit: { if canSend { submit() } },
-            onPasteImages: { images = ComposerImage.adding($0, to: images) },
-            sendDictation: { if canSend { send(interrupt: false) } }
-          )
-          // Keeps the text clear of the attach button.
-          .padding(.bottom, 44)
-          .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.height
-          } action: { height in
-            fieldHeight = height
-          }
-          HStack(alignment: .bottom, spacing: 12) {
-            if working {
-              Button {
-                Task { await model.stop(app) }
-              } label: {
-                Group {
-                  if model.stopping {
-                    ProgressView().controlSize(.mini)
-                  } else {
-                    RoundedRectangle(cornerRadius: 2).fill(Tokens.text).frame(width: 11, height: 11)
-                  }
+        ComposerField(
+          text: $text, placeholder: "Message \(app.agentName)…", focused: $focused, dictation: dictation,
+          size: $size,
+          onSubmit: { if canSend { submit() } },
+          onPasteImages: { images = ComposerImage.adding($0, to: images) },
+          sendDictation: { if canSend { send(interrupt: false) } }
+        )
+        HStack(spacing: 8) {
+          ComposerPhotoButton(images: $images, disabled: model.sending)
+          Spacer(minLength: 0)
+          if working {
+            Button {
+              Task { await model.stop(app) }
+            } label: {
+              Group {
+                if model.stopping {
+                  ProgressView().controlSize(.mini)
+                } else {
+                  RoundedRectangle(cornerRadius: 2).fill(Tokens.text).frame(width: 11, height: 11)
                 }
-                .frame(width: 36, height: 36)
-                .background(Tokens.surfaceRaised, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Tokens.borderEmphasis))
-                .hitArea()
               }
-              .buttonStyle(.plain)
-              .disabled(model.stopping)
-              .accessibilityLabel(model.stopping ? "Stopping" : "Stop")
+              .frame(width: 36, height: 36)
+              .background(Tokens.surfaceRaised, in: RoundedRectangle(cornerRadius: 6))
+              .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Tokens.borderEmphasis))
+              .hitArea()
             }
-            VStack(spacing: 8) {
-              ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
-              DictationButton(dictation: dictation)
-              SendButton(enabled: canSend, countdown: dictation.autoSendCountdown, action: submit)
-                .contextMenu {
-                  if canSendNow {
-                    Button("Send now", systemImage: "bolt") { send(interrupt: true) }
-                  }
-                }
-                .accessibilityAction(named: "Send now") { if canSendNow { send(interrupt: true) } }
-            }
+            .buttonStyle(.plain)
+            .disabled(model.stopping)
+            .accessibilityLabel(model.stopping ? "Stopping" : "Stop")
           }
-          .padding(8)
+          DictationButton(dictation: dictation)
+          SendButton(enabled: canSend, countdown: dictation.autoSendCountdown, action: submit)
+            .contextMenu {
+              if canSendNow {
+                Button("Send now", systemImage: "bolt") { send(interrupt: true) }
+              }
+            }
+            .accessibilityAction(named: "Send now") { if canSendNow { send(interrupt: true) } }
         }
-        .overlay(alignment: .bottomLeading) {
-          ComposerPhotoButton(images: $images, disabled: model.sending).padding(8)
-        }
+        .padding([.horizontal, .bottom], 8)
       }
     }
     .listeningJuniorBelow(dictation: dictation, focused: focused)
