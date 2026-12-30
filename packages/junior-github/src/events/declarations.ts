@@ -23,6 +23,7 @@ const GITHUB_EVENT_PHRASES: Record<string, string> = {
   "pull_request.checks.failed": "fails its checks",
   "pull_request.checks.passed": "passes its checks",
   "pull_request.checks.recovered": "passes its checks again",
+  "pull_request.checks.warned": "gets warnings from its checks",
   "pull_request.closed_unmerged": "is closed without merging",
   "pull_request.comment.created": "gets a new comment",
   "pull_request.converted_to_draft": "is converted to a draft",

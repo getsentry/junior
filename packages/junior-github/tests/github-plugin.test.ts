@@ -1698,6 +1698,7 @@ Conversation: \`local:test:old-conversation\`
         identifier: "getsentry/junior#691",
         suggested_events: [
           "pull_request.checks.failed",
+          "pull_request.checks.warned",
           "pull_request.comment.created",
           "pull_request.ready_for_review",
           "pull_request.review.changes_requested",
@@ -1712,6 +1713,7 @@ Conversation: \`local:test:old-conversation\`
           "pull_request.checks.failed",
           "pull_request.checks.passed",
           "pull_request.checks.recovered",
+          "pull_request.checks.warned",
           "pull_request.comment.created",
           "pull_request.opened",
           "pull_request.reopened",
@@ -2118,6 +2120,7 @@ Conversation: \`local:test:old-conversation\`
       expect.objectContaining({
         events: [
           "pull_request.checks.failed",
+          "pull_request.checks.warned",
           "pull_request.comment.created",
           "pull_request.review.changes_requested",
           "pull_request.review.commented",

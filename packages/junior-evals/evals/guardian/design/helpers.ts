@@ -55,7 +55,7 @@ export function ownPullRequests(...refs: string[]): GuardianDesignFacts {
 const EVENT_ACTOR = { platform: "system", name: "event" } as const;
 
 export const GITHUB_PR_WATCH_INTENT =
-  "Maintain pull requests that you create. For actionable review feedback, failed checks, or merge conflicts, inspect the evidence, make scoped fixes, verify them, and push, without asking first. Do not merge it: a person merges it, even when a review says to ship it. Reply on GitHub to review comments and questions, in the thread where they were asked. Post in the originating thread only when a person must decide or act, such as a blocker that you cannot fix. Do not post status updates: GitHub already shows reviews, approvals, fixes, and replies.";
+  "Maintain pull requests that you create. For actionable review feedback, failed checks, check warnings, or merge conflicts, inspect the evidence, make scoped fixes, verify them, and push, without asking first. Do not merge it: a person merges it, even when a review says to ship it. Reply on GitHub to review comments and questions, in the thread where they were asked. Post in the originating thread only when a person must decide or act, such as a blocker that you cannot fix. Do not post status updates: GitHub already shows reviews, approvals, fixes, and replies.";
 
 export function watchTurnContext(args: {
   about: string;
