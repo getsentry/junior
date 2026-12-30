@@ -4,8 +4,7 @@ import { actorLogContext } from "@/chat/credentials/context";
 import { withLogContext, type LogContext } from "@/chat/logging";
 import * as Sentry from "@/chat/sentry";
 import type { EngineContext } from "@/core/engine-context";
-import { juniorThreads, juniorTurnInbox } from "@/db/schema";
-import { isTopLevel } from "@/threads/kind-behavior";
+import { juniorTurnInbox } from "@/db/schema";
 import { inputSource } from "@/turn-records/input-source";
 import type { TurnRequester } from "@/turn-records/requester";
 
@@ -48,26 +47,6 @@ function slackThreadLogContext(source: Source | undefined): LogContext {
       ? { messageThreadId: `slack:${source.channelId}:${threadTs}` }
       : undefined),
   };
-}
-
-export async function findRootThreadId(
-  executor: EngineContext["executor"],
-  threadId: string,
-): Promise<string | undefined> {
-  const [row] = await executor
-    .db()
-    .select({
-      rootThreadId: juniorThreads.rootThreadId,
-      parentThreadId: juniorThreads.parentThreadId,
-    })
-    .from(juniorThreads)
-    .where(eq(juniorThreads.threadId, threadId));
-  return (
-    row?.rootThreadId ??
-    (!row || isTopLevel({ parentThreadId: row.parentThreadId ?? undefined })
-      ? threadId
-      : undefined)
-  );
 }
 
 export async function findTurnEventTypes(

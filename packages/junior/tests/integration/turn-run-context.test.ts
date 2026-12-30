@@ -44,6 +44,7 @@ describe("the run context of a Turn", { timeout: 60_000 }, () => {
     const threadId = fixture.threadId(THREAD_TS);
     const context = {
       "gen_ai.conversation.id": threadId,
+      "gen_ai.conversation.tree": threadId,
       "app.conversation.root_id": threadId,
       "app.platform": "slack",
       "user.id": expect.any(String),
@@ -77,6 +78,50 @@ describe("the run context of a Turn", { timeout: 60_000 }, () => {
         (record) => record.eventName === "conversation.visibility.defaulted",
       ),
     ).toEqual([]);
+  });
+
+  it("gives a child agent's spans the path from the root Conversation", async () => {
+    const fixture = await createEngineFixture();
+    const startAgent = (task: string) => ({
+      text: "",
+      toolCalls: [{ name: "startAgent", arguments: { task } }],
+    });
+    fixture.model.reply(startAgent("CHILD-TASK."), "Started.", "Noted.");
+    fixture.model.replyIn(
+      "CHILD-TASK",
+      startAgent("GRANDCHILD-WORK."),
+      "Started.",
+      "Noted.",
+    );
+    fixture.model.replyIn("GRANDCHILD-WORK", "Done.");
+
+    await fixture.mention({ text: "delegate", ts: THREAD_TS });
+    await fixture.drain();
+
+    const rootId = fixture.threadId(THREAD_TS);
+    const trees = (op: string) =>
+      new Map(
+        spans
+          .filter((span) => span.attributes?.["sentry.op"] === op)
+          .map((span) => [
+            String(span.attributes?.["gen_ai.conversation.tree"]),
+            span.attributes,
+          ]),
+      );
+    const runs = trees("gen_ai.invoke_agent");
+    const paths = [...runs.keys()].map((tree) => tree.split("~"));
+    const deepest = paths.find((path) => path.length === 3) ?? [];
+    expect(deepest[0]).toBe(rootId);
+    expect(new Set(runs.keys())).toEqual(
+      new Set([1, 2, 3].map((depth) => deepest.slice(0, depth).join("~"))),
+    );
+    expect(new Set(trees("chat.turn").keys())).toEqual(new Set(runs.keys()));
+    for (const [tree, attributes] of runs) {
+      expect(attributes).toMatchObject({
+        "gen_ai.conversation.id": tree.split("~").at(-1),
+        "app.conversation.root_id": rootId,
+      });
+    }
   });
 
   it("names what started the Turn on its spans and model calls", async () => {

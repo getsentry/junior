@@ -14,6 +14,7 @@ table documents its attributes and how to read them. Paths are under
 | `sentry.trace.parent_span_id`       | span that wrote a log        | logs                        |
 | `gen_ai.conversation.id`            | Conversation                 | Slack footer, logs, spans   |
 | `app.conversation.root_id`          | root Conversation            | Turn logs and spans         |
+| `gen_ai.conversation.tree`          | Conversation ids from the root to this one, joined by `~` | Turn logs and spans |
 | `messaging.message.conversation_id` | Slack thread                 | logs, spans                 |
 | `messaging.message.id`              | Slack message ts or queue id | logs, spans                 |
 | `messaging.destination.name`        | Slack channel or queue topic | logs, spans                 |
@@ -35,6 +36,9 @@ table documents its attributes and how to read them. Paths are under
 
 - `gen_ai.conversation.id` also names child agents. Count root Conversations
   by `app.conversation.root_id`.
+- Sentry links a child agent to its parent by `gen_ai.conversation.tree`. In an
+  id, `%` is `%25` and `~` is `%7E`. `gen_ai.conversation.tree:"<tree>~*"`
+  finds all Conversations below one.
 - Each provider event records a Code change again. Count Code changes by
   `vcs.provider.name`, `vcs.repository.name`, and `vcs.change.id`.
   `vcs.change.state` is `open`, `closed`, or `merged`.

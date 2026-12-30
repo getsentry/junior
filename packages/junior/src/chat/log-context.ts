@@ -6,7 +6,7 @@ export type LogAttributes = Record<string, LogAttributeValue>;
 
 export interface LogContext {
   threadId?: string | undefined;
-  rootThreadId?: string | undefined;
+  threadPath?: string[] | undefined;
   platform?: string | undefined;
   requestId?: string | undefined;
   messageThreadId?: string | undefined;
@@ -38,10 +38,18 @@ function definedAttributes(
   );
 }
 
+function conversationTree(threadPath: string[]): string {
+  return threadPath
+    .map((id) => id.replaceAll("%", "%25").replaceAll("~", "%7E"))
+    .join("~");
+}
+
 export function logContextToAttributes(context: LogContext): LogAttributes {
   return definedAttributes({
     "gen_ai.conversation.id": context.threadId,
-    "app.conversation.root_id": context.rootThreadId,
+    "gen_ai.conversation.tree":
+      context.threadPath && conversationTree(context.threadPath),
+    "app.conversation.root_id": context.threadPath?.[0],
     "app.platform": context.platform,
     "app.request.id": context.requestId,
     "messaging.system":

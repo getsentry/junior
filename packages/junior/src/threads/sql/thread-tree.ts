@@ -1,10 +1,14 @@
-import { and, eq, inArray, SQL } from "drizzle-orm";
+import { and, eq, inArray, sql, SQL } from "drizzle-orm";
 import type { ThreadKind } from "@/records/thread-values";
 import type { JuniorDatabase } from "@/db/db";
 import { juniorThreads } from "@/db/schema";
 import { threadKindOf } from "./thread-row";
 import { nextDetailVersion } from "@/db/thread-detail-version";
-import { threadSubtree, threadSubtreeColumns } from "./subtree";
+import {
+  threadAncestorsOrSelf,
+  threadSubtree,
+  threadSubtreeColumns,
+} from "./subtree";
 
 export type ThreadTreeNode = {
   archivedAt: Date | null;
@@ -48,11 +52,10 @@ export async function readThreadTrees(
   );
 }
 
-export function threadAncestors(
-  tree: ReadonlyMap<string, ThreadTreeNode>,
-  threadId: string,
-): ThreadTreeNode[] {
-  const ancestors: ThreadTreeNode[] = [];
+export function threadAncestors<
+  Node extends { threadId: string; parentThreadId?: string | null },
+>(tree: ReadonlyMap<string, Node>, threadId: string): Node[] {
+  const ancestors: Node[] = [];
   const seen = new Set([threadId]);
   let parentId = tree.get(threadId)?.parentThreadId;
   while (parentId && !seen.has(parentId)) {
@@ -63,6 +66,24 @@ export function threadAncestors(
     parentId = parent.parentThreadId;
   }
   return ancestors;
+}
+
+export async function readThreadPath(
+  db: JuniorDatabase,
+  threadId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({
+      threadId: juniorThreads.threadId,
+      parentThreadId: juniorThreads.parentThreadId,
+    })
+    .from(juniorThreads)
+    .where(
+      sql`${juniorThreads.threadId} in ${threadAncestorsOrSelf(sql`${threadId}`)}`,
+    );
+  const tree = new Map(rows.map((row) => [row.threadId, row]));
+  const ancestors = threadAncestors(tree, threadId);
+  return [...ancestors.map((node) => node.threadId).reverse(), threadId];
 }
 
 export function threadDescendants(

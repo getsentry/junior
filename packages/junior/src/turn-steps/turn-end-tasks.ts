@@ -33,10 +33,8 @@ import {
   findTurnRequester,
   findTurnRequesterSource,
 } from "@/turn-records/requester";
-import {
-  findRootThreadId,
-  requesterLogContext,
-} from "@/turn-records/turn-log-context";
+import { requesterLogContext } from "@/turn-records/turn-log-context";
+import { readThreadPath } from "@/threads/sql/thread-tree";
 import { readTurnThread } from "@/turn-records/turn-behavior";
 import { readTurnSettledMessages } from "./turn-settled";
 
@@ -75,16 +73,16 @@ async function runCoreTurnEndTasks(
   if (!(await hasTurnEnded(ctx, turn))) {
     throw new TurnRepliesPendingError(turn.turnId);
   }
-  const [found, rootThreadId] = await Promise.all([
+  const [found, threadPath] = await Promise.all([
     findTurnRequester({ app, executor: ctx.executor }, turn).catch(
       () => undefined,
     ),
-    findRootThreadId(ctx.executor, turn.threadId).catch(() => undefined),
+    readThreadPath(ctx.executor.db(), turn.threadId).catch(() => undefined),
   ]);
   await withLogContext(
     {
       threadId: turn.threadId,
-      rootThreadId,
+      threadPath,
       ...requesterLogContext(found),
     },
     () => runEndedTurnTasks(app, ctx, turn, deps),
