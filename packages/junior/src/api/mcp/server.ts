@@ -39,7 +39,7 @@ function writeInstructions(agentName: string, events: boolean): string {
   const follow = events
     ? " Or subscribe to the `thread.updated` event with the `threadId` and that `cursor`: it sends each new message and the end of each turn."
     : "";
-  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} threads and automations, and read your inbox items. createThread and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getThread with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`turnActive\` is false and \`hasMore\` is not set.${follow} \`authorizations\` means a turn waits for you to connect accounts. To answer an inbox item, use the dashboard link in a result.`;
+  return `${agentName} is a Slack agent. These tools read and manage your ${agentName} threads and automations, and read your inbox items. createThread and sendMessage send a message as you, and ${agentName} works on it in the background. They return a \`cursor\`. Call getThread with \`after\` set to the newest \`cursor\` to read the new messages. Repeat until \`turnActive\` is false and \`hasMore\` is not set.${follow} \`authorizations\` means a turn waits for the user to connect accounts. Show the user each \`url\`, because only they can sign in. An expired link is no longer in \`authorizations\`: to get a new one, call sendMessage and ask for it. To answer an inbox item, use the dashboard link in a result.`;
 }
 
 function createMcpServer(
