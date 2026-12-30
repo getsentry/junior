@@ -134,6 +134,7 @@ const CONSOLE_PRIORITY_INDEX: Map<string, number> = new Map(
 );
 const CONSOLE_ALWAYS_HIDDEN_KEYS = new Set([
   "gen_ai.agent.name",
+  "gen_ai.conversation.tree",
   "app.platform",
   "user.id",
   "user.name",

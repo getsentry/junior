@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getBoundLogAttributes,
+  logContextToAttributes,
   runWithLogAttributes,
 } from "@/chat/log-context";
 
@@ -36,6 +37,15 @@ describe("log context", () => {
     );
 
     expect(getBoundLogAttributes()).toEqual({});
+  });
+
+  it("escapes the delimiter in the ids of a Conversation tree", () => {
+    expect(
+      logContextToAttributes({ threadPath: ["root~1", "agent:50%"] }),
+    ).toEqual({
+      "gen_ai.conversation.tree": "root%7E1~agent:50%25",
+      "app.conversation.root_id": "root~1",
+    });
   });
 
   it("isolates concurrent operations", async () => {

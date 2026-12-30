@@ -11,13 +11,13 @@ import { loadTurnAgentHistory } from "@/core/history/read";
 import type { ReportTurnEnded, TurnEndReport } from "@/core/turn/end-report";
 import { findTurn } from "@/core/turn/state";
 import { juniorTurnInbox } from "@/db/schema";
+import { readThreadPath } from "@/threads/sql/thread-tree";
 import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import { turnInputPayloadSchema } from "@/turn-records/input-payload";
 import { inputSource } from "@/turn-records/input-source";
 import { findTurnRequester } from "@/turn-records/requester";
 import { runMessageAttributes } from "@/turn-records/run-diagnostics";
 import {
-  findRootThreadId,
   findTurnEventTypes,
   requesterLogContext,
 } from "@/turn-records/turn-log-context";
@@ -50,13 +50,13 @@ export function turnEndTelemetry(
       };
       await logDeadLetteredInputs(deps, report);
       const first = await firstInput(deps, report.turnId);
-      const [found, rootThreadId, eventTypes] = await Promise.all([
+      const [found, threadPath, eventTypes] = await Promise.all([
         findTurnRequester(deps, report),
-        findRootThreadId(deps.executor, report.threadId),
+        readThreadPath(deps.executor.db(), report.threadId),
         findTurnEventTypes(deps.executor, report.turnId),
       ]);
       const requester = logContextToAttributes({
-        rootThreadId,
+        threadPath,
         ...requesterLogContext(found),
         ...turnTriggerLogContext(found?.requester.source?.kind, eventTypes),
       });

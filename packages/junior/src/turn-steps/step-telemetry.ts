@@ -36,6 +36,7 @@ import { isStopCancelled } from "@/core/turn/cancel";
 import type { FailureReport } from "@/core/turn/failure";
 import type { StepFacts } from "@/core/turn/step";
 import { resolveRootVisibility } from "@/threads/sql/privacy";
+import { readThreadPath } from "@/threads/sql/thread-tree";
 import { turnTriggerLogContext } from "@/turn-records/turn-telemetry";
 import { turnFailureLabels } from "@/threads/turn-failure-labels";
 import { modelFailureAttributes } from "./model-telemetry";
@@ -43,7 +44,6 @@ import { findTurnRequester } from "@/turn-records/requester";
 import { runMessageAttributes } from "@/turn-records/run-diagnostics";
 import { wakeAgentRuns } from "./agent-run-span";
 import {
-  findRootThreadId,
   findTurnEventTypes,
   requesterLogContext,
 } from "@/turn-records/turn-log-context";
@@ -96,9 +96,11 @@ export function stepTelemetry(
   const agentRuns = wakeAgentRuns(bot.name);
   return {
     withStepContext: async (turn, run) => {
-      const [found, root, visibility, eventTypes] = await Promise.all([
+      const [found, threadPath, visibility, eventTypes] = await Promise.all([
         findTurnRequester(deps, turn).catch(() => undefined),
-        findRootThreadId(deps.executor, turn.threadId).catch(() => undefined),
+        readThreadPath(deps.executor.db(), turn.threadId).catch(
+          () => undefined,
+        ),
         resolveRootVisibility(deps.executor, turn.threadId).then(
           (resolved) => resolved.visibility,
           () => "private" as const,
@@ -111,7 +113,7 @@ export function stepTelemetry(
       });
       const context: LogContext = {
         threadId: turn.threadId,
-        rootThreadId: root,
+        threadPath,
         turnId: turn.turnId,
         ...requesterLogContext(found),
         ...turnTriggerLogContext(found?.requester.source?.kind, eventTypes),
