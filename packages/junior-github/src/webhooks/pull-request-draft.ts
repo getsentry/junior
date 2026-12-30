@@ -15,7 +15,11 @@ import {
   splitRepository,
 } from "./installation-requests.js";
 import type { GitHubPullRequestMergeState } from "./pull-request-merge-state.js";
-import { sameLogin } from "./pull-request-next-action.js";
+import {
+  latestActivity,
+  removedOwnRequest,
+  sameLogin,
+} from "./pull-request-next-action.js";
 import type { GitHubPullRequestTarget } from "./pull-request-people.js";
 
 export async function finishJuniorDraft(
@@ -68,6 +72,9 @@ export async function finishJuniorDraft(
       return "changed";
     }
     if (approved || asked || !requester.login) return undefined;
+    if (removedOwnRequest(latestActivity(state.activity, requester.login))) {
+      return undefined;
+    }
     return await askRequesterToReview(args, target, state, requester.login);
   } catch (error) {
     logFailOpenFailure(args.log, "GitHub draft step failed", error, {
