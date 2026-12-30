@@ -16,9 +16,11 @@ import {
 import {
   appendMcpMessages,
   appendMcpReasoning,
+  deliverMcpFile,
   seedMcpThread,
 } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
+import { recordTurnStart } from "../../../../fixtures/turn-start";
 import { signedInViewer } from "../../../../fixtures/user";
 
 const testApp = useAppContext();
@@ -327,6 +329,100 @@ describe("getThread MCP tool", () => {
       messages: [],
     });
     expect(invalid).toMatchObject({ isError: true });
+  });
+
+  it.each<{ name: string; reply: string; steps: string[] }>([
+    {
+      name: "before its reply",
+      reply: "Here is the patch.",
+      steps: ["file", "reply"],
+    },
+    {
+      name: "after its reply",
+      reply: "Here is the patch.",
+      steps: ["reply", "file"],
+    },
+    {
+      name: "before a user message that joined the Turn",
+      reply: "Here is the patch.",
+      steps: ["file", "steer", "reply"],
+    },
+    { name: "without a reply", reply: "", steps: ["file"] },
+  ])(
+    "returns only the files of the last Turn when Junior sent them $name",
+    async ({ reply, steps }) => {
+      await seedMcpThread(testApp(), {
+        threadId: THREAD_ID,
+        email: MCP_TEST_VIEWER,
+        title: "Viewer incident",
+      });
+      await recordTurnStart(testApp(), THREAD_ID, "turn-1");
+      await deliverMcpFile(testApp(), THREAD_ID, "error.log");
+      await appendMcpMessages(testApp(), THREAD_ID, [
+        { messageId: "log", role: "assistant", text: "Here is the log." },
+      ]);
+      await recordTurnStart(testApp(), THREAD_ID, "turn-2");
+      for (const step of steps) {
+        if (step === "file") {
+          await deliverMcpFile(testApp(), THREAD_ID, "fix.patch");
+        } else {
+          await appendMcpMessages(testApp(), THREAD_ID, [
+            step === "reply"
+              ? { messageId: "reply", role: "assistant", text: reply }
+              : { messageId: "steer", role: "user", text: "Add a test too." },
+          ]);
+        }
+      }
+      const call = await connectMcpTools();
+
+      const result = await call("getThread", { threadId: THREAD_ID });
+
+      expect(result.structuredContent).toMatchObject({
+        lastReply: {
+          role: "assistant",
+          text: reply,
+          attachments: [
+            { bytes: 42, contentType: "text/x-diff", filename: "fix.patch" },
+          ],
+        },
+      });
+    },
+  );
+
+  it("returns each file once to a client that follows a running Turn", async () => {
+    await seedMcpThread(testApp(), {
+      threadId: THREAD_ID,
+      email: MCP_TEST_VIEWER,
+      title: "Viewer incident",
+    });
+    await appendMcpMessages(testApp(), THREAD_ID, [
+      { messageId: "ask", role: "user", text: "Send me the patch." },
+    ]);
+    const call = await connectMcpTools();
+    const follow = async (after?: string) =>
+      (await call("getThread", { threadId: THREAD_ID, after }))
+        .structuredContent as { cursor: string; messages: McpMessage[] };
+    const { cursor } = await follow();
+
+    await deliverMcpFile(testApp(), THREAD_ID, "fix.patch");
+    const files = await follow(cursor);
+    await appendMcpMessages(testApp(), THREAD_ID, [
+      { messageId: "reply", role: "assistant", text: "Here is the patch." },
+    ]);
+    const reply = await follow(files.cursor);
+
+    expect(files.messages).toEqual([
+      expect.objectContaining({
+        role: "assistant",
+        text: "",
+        attachments: [
+          { bytes: 42, contentType: "text/x-diff", filename: "fix.patch" },
+        ],
+      }),
+    ]);
+    expect(reply.messages).toHaveLength(1);
+    expect(reply.messages[0]).toMatchObject({ text: "Here is the patch." });
+    expect(reply.messages[0]).not.toHaveProperty("attachments");
   });
 
   it("reports another person's Conversation as not found", async () => {

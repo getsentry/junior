@@ -9,6 +9,7 @@ import {
 } from "../../../fixtures/mcp-http";
 import {
   appendMcpMessages,
+  deliverMcpFile,
   seedMcpInboxItem,
   seedMcpThread,
 } from "../../../fixtures/mcp-tools";
@@ -112,6 +113,57 @@ describe("MCP Events", () => {
         turnEnded: { turnId: "turn-1", outcome: "succeeded" },
       },
     ]);
+  });
+
+  it("sends thread.updated for a file that Junior sends before its reply", async () => {
+    const { app } = await createMcpTestApp({
+      allowedDomains: MCP_TEST_ALLOWED_DOMAINS,
+    });
+    await seedMcpThread(testApp(), {
+      threadId: THREAD_ID,
+      email: MCP_TEST_VIEWER,
+      title: "Viewer launch plan",
+    });
+    await appendMcpMessages(testApp(), THREAD_ID, [
+      { messageId: "question", role: "user", text: "Send me the patch." },
+    ]);
+    const token = await connectMcpClient(
+      app,
+      MCP_TEST_VIEWER,
+      "conversations:read",
+    );
+
+    const received = await withModernMcpClient(
+      app,
+      token,
+      async (client, events) => {
+        const state = await client.callTool({
+          name: "getThread",
+          arguments: { threadId: THREAD_ID },
+        });
+        const { cursor } = state.structuredContent as { cursor: string };
+        await deliverMcpFile(testApp(), THREAD_ID, "fix.patch");
+        await endTurn(THREAD_ID, "turn-1");
+        const subscription = await events.subscribe({
+          name: "thread.updated",
+          arguments: { threadId: THREAD_ID },
+          cursor,
+          delivery: "poll",
+        });
+        for await (const event of subscription) return event.data;
+        return undefined;
+      },
+    );
+
+    expect(received).toEqual({
+      threadId: THREAD_ID,
+      message: expect.objectContaining({
+        role: "assistant",
+        attachments: [
+          { bytes: 42, contentType: "text/x-diff", filename: "fix.patch" },
+        ],
+      }),
+    });
   });
 
   it("refuses thread.updated for a thread that the viewer is not in", async () => {

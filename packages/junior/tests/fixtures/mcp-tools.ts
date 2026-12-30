@@ -1,5 +1,6 @@
 import { type AppContext } from "@/app/context";
 import type { ThreadMessageMeta } from "@/threads/message-meta";
+import { recordAttachmentsDelivered } from "@/threads/projection";
 import { createSqlStore } from "@/threads/sql/store";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import { resolveViewerUser } from "@/chat/identities/viewer";
@@ -68,6 +69,20 @@ export async function appendMcpMessages(
       createdAtMs: nowMs + index,
     })),
   );
+}
+
+export async function deliverMcpFile(
+  app: AppContext,
+  threadId: string,
+  filename: string,
+): Promise<void> {
+  await recordAttachmentsDelivered(app, {
+    attachments: [
+      { bytes: 42, contentType: "text/x-diff", filename, id: `id-${filename}` },
+    ],
+    threadId,
+    toolCallId: `send-${filename}`,
+  });
 }
 
 export async function appendMcpReasoning(
