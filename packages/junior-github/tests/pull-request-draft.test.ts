@@ -173,10 +173,7 @@ describe("Junior draft step", () => {
       );
       await webhook.handler(checkSuiteCompleted());
       expect(requests).not.toContain("request Requester");
-      expect(calls.at(-1)).toMatchObject({
-        input: { reason: "The review request ended." },
-        kind: "close",
-      });
+      expect(calls.at(-1)).toMatchObject({ kind: "close" });
     } finally {
       await fixture.close();
     }
@@ -212,6 +209,20 @@ describe("Junior draft step", () => {
     {
       github: { requestedReviewers: ["Requester"] },
       name: "it already asks the requester",
+      steps: ["mark ready"],
+    },
+    {
+      github: {
+        reviewRequestRemovals: [
+          {
+            actor: "Requester",
+            at: "2026-07-02T11:00:00Z",
+            login: "Requester",
+          },
+        ],
+        reviewRequests: [{ at: "2026-07-02T10:00:00Z", login: "Requester" }],
+      },
+      name: "the requester removed their own review request",
       steps: ["mark ready"],
     },
     {

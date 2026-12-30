@@ -382,6 +382,13 @@ describe("review request when a draft is ready", () => {
       reviews: [],
     },
     {
+      expected: [{ reviewers: ["hubot"] }],
+      name: "asks only the named reviewers who did not remove their own review request",
+      removedOwnRequest: ["octocat"],
+      reviewers: ["octocat", "hubot"],
+      reviews: [],
+    },
+    {
       expected: [],
       name: "neither asks nor removes the requester who marked the draft ready",
       requested: ["Requester"],

@@ -207,10 +207,19 @@ function reviewAgainPull(github: GitHubState, reviewer: string) {
         .map(node),
     },
     timelineItems: {
-      nodes: (github.reviewRequests ?? []).map((request) => ({
-        createdAt: request.at,
-        requestedReviewer: { login: request.login },
-      })),
+      nodes: [
+        ...(github.reviewRequests ?? []).map((event) => ({
+          __typename: "ReviewRequestedEvent",
+          createdAt: event.at,
+          requestedReviewer: { __typename: "User", login: event.login },
+        })),
+        ...(github.reviewRequestRemovals ?? []).map((event) => ({
+          __typename: "ReviewRequestRemovedEvent",
+          actor: graphqlActor(event.actor),
+          createdAt: event.at,
+          requestedReviewer: { __typename: "User", login: event.login },
+        })),
+      ],
     },
   };
 }
