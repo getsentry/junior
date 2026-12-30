@@ -125,6 +125,21 @@ export function reviewRequested(
   );
 }
 
+export function reviewRequestRemoved(
+  github: GitHubState,
+  login: string,
+  at: string,
+) {
+  github.requestedReviewers = (github.requestedReviewers ?? []).filter(
+    (reviewer) => reviewer !== login,
+  );
+  (github.reviewRequestRemovals ??= []).push({ actor: login, at, login });
+  return pullRequestAction("review_request_removed", false, login, undefined, {
+    login,
+    type: "User",
+  });
+}
+
 export function pullRequestAction(
   action: string,
   merged = false,

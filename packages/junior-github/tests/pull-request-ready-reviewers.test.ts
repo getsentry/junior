@@ -253,6 +253,7 @@ describe("review request when a draft is ready", () => {
     status = 201,
     reviews: { login: string; state: string }[] = [],
     requested: string[] = [],
+    removedOwnRequest: string[] = [],
   ): unknown[] {
     const requests: unknown[] = [];
     mswServer.use(
@@ -294,7 +295,24 @@ describe("review request when a draft is ready", () => {
                   pageInfo: { hasPreviousPage: false, startCursor: null },
                 },
                 state: "OPEN",
-                timelineItems: { nodes: [] },
+                timelineItems: {
+                  nodes: removedOwnRequest.flatMap((login) => {
+                    const user = { __typename: "User", login };
+                    return [
+                      {
+                        __typename: "ReviewRequestedEvent",
+                        createdAt: "2026-07-01T10:00:00Z",
+                        requestedReviewer: user,
+                      },
+                      {
+                        __typename: "ReviewRequestRemovedEvent",
+                        actor: user,
+                        createdAt: "2026-07-01T11:00:00Z",
+                        requestedReviewer: user,
+                      },
+                    ];
+                  }),
+                },
                 title: "Add the Inbox notice",
                 updatedAt: "2026-07-01T12:00:00Z",
                 url: PULL_URL,
@@ -358,6 +376,13 @@ describe("review request when a draft is ready", () => {
     },
     {
       expected: [],
+      name: "does not ask the requester who removed their own review request",
+      removedOwnRequest: ["Requester"],
+      reviewers: undefined,
+      reviews: [],
+    },
+    {
+      expected: [],
       name: "neither asks nor removes the requester who marked the draft ready",
       requested: ["Requester"],
       reviewers: undefined,
@@ -386,19 +411,34 @@ describe("review request when a draft is ready", () => {
         { login: "Requester", state: "DISMISSED" },
       ],
     },
-  ])("$name", async ({ expected, requested, reviewers, reviews, sender }) => {
-    const fixture = await createGitHubFixture();
-    const requests = serveReviewRequests(201, reviews, requested);
-    try {
-      const state = memoryState();
-      await createDraft(fixture, state, reviewers);
+  ])(
+    "$name",
+    async ({
+      expected,
+      removedOwnRequest,
+      requested,
+      reviewers,
+      reviews,
+      sender,
+    }) => {
+      const fixture = await createGitHubFixture();
+      const requests = serveReviewRequests(
+        201,
+        reviews,
+        requested,
+        removedOwnRequest,
+      );
+      try {
+        const state = memoryState();
+        await createDraft(fixture, state, reviewers);
 
-      await route(fixture, { state }).handler(readyForReview(sender));
-      expect(requests).toEqual(expected);
-    } finally {
-      await fixture.close();
-    }
-  });
+        await route(fixture, { state }).handler(readyForReview(sender));
+        expect(requests).toEqual(expected);
+      } finally {
+        await fixture.close();
+      }
+    },
+  );
 
   it("keeps the named reviewers when a draft create call is replayed", async () => {
     const fixture = await createGitHubFixture();

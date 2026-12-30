@@ -20,6 +20,7 @@ import {
   checkSuiteCompleted,
   pullRequestAction,
   reviewRequested,
+  reviewRequestRemoved,
   reviewSubmitted,
 } from "./pull-request-webhooks";
 
@@ -146,6 +147,36 @@ describe("Junior draft step", () => {
         reviewRequested(github, "Requester", new Date().toISOString()),
       );
       expect(requests.slice(3)).toEqual(["pull", "draft readiness"]);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("does not ask a requester again who removed their own review request", async () => {
+    const github = draft(CODE_OWNED);
+    const fixture = await createGitHubFixture();
+    const calls: InboxItemCall[] = [];
+    const requests: string[] = [];
+    mockGitHub(github, requests);
+    try {
+      await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
+      const webhook = route(fixture, calls);
+      await webhook.handler(checkSuiteCompleted());
+      await webhook.handler(
+        reviewRequested(github, "Requester", "2026-07-02T10:00:00Z"),
+      );
+      expect(requests).toContain("request Requester");
+
+      requests.length = 0;
+      await webhook.handler(
+        reviewRequestRemoved(github, "Requester", "2026-07-02T11:00:00Z"),
+      );
+      await webhook.handler(checkSuiteCompleted());
+      expect(requests).not.toContain("request Requester");
+      expect(calls.at(-1)).toMatchObject({
+        input: { reason: "The review request ended." },
+        kind: "close",
+      });
     } finally {
       await fixture.close();
     }

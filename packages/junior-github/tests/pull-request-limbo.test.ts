@@ -219,6 +219,28 @@ describe("limbo review ask", () => {
       name: "another person removed the requester's review request",
     },
     {
+      asks: true,
+      github: {
+        reviewRequestRemovals: [
+          {
+            actor: "Requester",
+            at: "2026-07-02T11:15:00.000Z",
+            login: "Requester",
+          },
+          {
+            actor: "someone-else",
+            at: "2026-07-02T11:45:00.000Z",
+            login: "Requester",
+          },
+        ],
+        reviewRequests: [
+          { at: "2026-07-02T11:00:00.000Z", login: "Requester" },
+          { at: "2026-07-02T11:30:00.000Z", login: "Requester" },
+        ],
+      },
+      name: "someone asked the requester again after they removed their own review request",
+    },
+    {
       asks: false,
       github: {
         reviews: [
