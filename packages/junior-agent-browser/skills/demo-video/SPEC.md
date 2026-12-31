@@ -4,13 +4,14 @@
 
 Create or revise an edited video from real UI captures, optional narration, optional licensed music, and a Remotion composition. Typical outputs are product demos, narrated screen walkthroughs, animated explainers, and short presentations. Keep the story about the subject and the team's work. Preserve useful source and assets across revisions.
 
-This is a workflow-process skill with a reference-backed shape. The runtime checklist owns the flow. `references/rendering.md` holds setup, audio, render, and export commands with revision examples. `references/motion.md` holds narration-timed animation patterns. No generator script, fixed design template, new package, or runtime dependency is required.
+This is a workflow-process skill with a reference-backed shape. The runtime checklist owns the flow. `references/rendering.md` holds setup, audio, render, and export commands with revision examples. `references/motion.md` holds narration-timed animation patterns. `references/graphics.md` holds the beats table and the rules for diagrams and moving text. No generator script, fixed design template, new package, or runtime dependency is required.
 
 Raw browser recordings belong to `agent-browser`. Visual correctness checks belong to `visual-web-qa`. Audio-only requests belong to the available TTS skill. Deployment, event operations, email sending, voice cloning, and music generation are outside scope.
 
 ## Contract
 
 - Resolve the brief, source, and existing artifacts before generating assets.
+- Settle the script and beats table before speech or a full render.
 - Verify product claims and preserve requested credits.
 - Capture the real UI safely; label synthetic fixtures and narration.
 - Measure speech, align words, reuse unchanged clips, and keep scene offsets current.
