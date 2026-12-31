@@ -18,6 +18,7 @@ function textSpans(text: string): Array<{ start: number; end: number }> {
     if (node.type === "text") {
       spans.push({ start, end });
     } else if (
+      node.type !== "blockquote" &&
       node.type !== "link" &&
       node.type !== "linkReference" &&
       "children" in node
