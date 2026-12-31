@@ -125,18 +125,6 @@ export type HandleTurnEnded = (
   metadata: QueueMessageMetadata,
 ) => Promise<void>;
 
-export function readTurnEndedMessages(
-  ctx: Pick<
-    EngineContext,
-    "queue" | "leaseMs" | "queueSecret" | "log" | "tracer"
-  >,
-  handle: HandleTurnEnded,
-): QueueConsumer {
-  return turnEndedTopic.consumer(ctx, (message, metadata) =>
-    handle({ threadId: message.threadId, turnId: message.turnId }, metadata),
-  );
-}
-
 export type TurnEndedTry = { finalAttempt: boolean };
 
 export type HandleTurnEndedWork = (
@@ -159,7 +147,8 @@ export function readTurnEndedWork(
     beforeDone?: (message: TurnEndedMessage) => Promise<void>;
   },
 ): QueueConsumer {
-  return readTurnEndedMessages(ctx, async (message, metadata) => {
+  return turnEndedTopic.consumer(ctx, async (signed, metadata) => {
+    const message = { threadId: signed.threadId, turnId: signed.turnId };
     const attempts = await countEndWorkAttempt(ctx, message.turnId);
     if (attempts === undefined) {
       return;
