@@ -354,9 +354,16 @@ public actor DemoServer {
     return .object(["pinnedAt": threads[index].summary["pinnedAt"] ?? .null])
   }
 
-  /// The demo changes only the title, the one field that the app sets.
+  /// The demo changes the title or the Slack replies, the fields that the app sets.
   private func update(_ arguments: JSONObject) throws -> JSONValue {
     let index = try threadIndex(arguments)
+    if let paused = arguments.flag("deliveryPaused") {
+      guard threads[index].summary.has("deliveryPaused") else {
+        throw DemoToolError("Only a conversation with a Slack thread can detach.")
+      }
+      threads[index].summary["deliveryPaused"] = .bool(paused)
+      return .object(["deliveryPaused": .bool(paused)])
+    }
     guard let title = arguments.text("title"), title.utf16.count <= threadTitleMaxLength else {
       throw DemoToolError("The title must have 1 to \(threadTitleMaxLength) characters.")
     }

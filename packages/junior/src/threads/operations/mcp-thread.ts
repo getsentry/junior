@@ -64,6 +64,12 @@ export const mcpThreadSchema = z
     ),
     channelName: z.string().optional().describe("Slack channel name."),
     locationUrl: z.string().optional().describe("Slack thread link."),
+    deliveryPaused: z
+      .boolean()
+      .optional()
+      .describe(
+        "True when its Slack replies are paused. Set only when updateThread can pause or resume them.",
+      ),
     startedAt: z.string(),
     lastSeenAt: z
       .string()
@@ -97,6 +103,7 @@ export function mcpThread(
     surface: summary.surface,
     channelName: summary.channelNameRedacted ? undefined : summary.channelName,
     locationUrl: summary.locationUrl,
+    deliveryPaused: summary.deliveryPaused,
     startedAt: summary.startedAt,
     lastSeenAt: summary.lastSeenAt,
     archivedAt: summary.archivedAt ?? undefined,

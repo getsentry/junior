@@ -150,6 +150,21 @@ import Testing
     }
   }
 
+  @Test func detachesFromSlack() async throws {
+    let client = demo()
+    let list = try await client.call(.listThreads, as: ThreadList.self)
+    let row = try #require(list.threads.first { $0.deliveryPaused == false })
+    struct Delivery: Decodable, Sendable { var deliveryPaused: Bool }
+    for paused in [true, false] {
+      let changed = try await client.call(
+        .updateThread, id(row.threadId).merging(["deliveryPaused": .bool(paused)]) { a, _ in a },
+        as: Delivery.self)
+      #expect(changed.deliveryPaused == paused)
+      let state = try await client.call(.getThread, id(row.threadId), as: ThreadState.self)
+      #expect(state.thread.deliveryPaused == paused)
+    }
+  }
+
   @Test func savesNotificationHours() async throws {
     let client = demo()
     var schedule = try await client.call(.getNotificationSettings, as: NotificationSettings.self).schedule

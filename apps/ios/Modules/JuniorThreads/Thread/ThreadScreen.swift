@@ -122,6 +122,14 @@ public struct ThreadScreen: View {
             }
           }
         }
+        if let detached = thread.deliveryPaused {
+          Button(detached ? "Reattach to Slack" : "Detach from Slack", systemImage: detached ? "link" : "scissors") {
+            Task {
+              await model.write(
+                .updateThread, ["deliveryPaused": .bool(!detached)], as: DeliveryResult.self, app: app)
+            }
+          }
+        }
         let archived = thread.archivedAt != nil
         Button(archived ? "Restore" : "Archive", systemImage: archived ? "arrow.uturn.backward" : "archivebox") {
           Task {
