@@ -6,12 +6,11 @@ import UIKit
 /// The message field: 16pt text, 1.625 line height, at least 48pt tall, as
 /// tall as `size` says. It moves `size` between `fitting` and `grown` as the
 /// draft changes, and ends `collapsed` once the draft fits. The size buttons
-/// show beside the text unless it is `fitting`. With `onSubmit`,
-/// Return on a hardware keyboard calls it, and it sends when the composer
-/// can. While `dictation` runs, it shows the dictation preview, then puts
-/// the final text at the cursor or in place of the selection. While the
-/// person types during dictation, it shows what dictation hears faint at the
-/// cursor, and puts the final text there. A cursor move keeps the words
+/// show beside the text. With `onSubmit`, Return on a hardware keyboard calls
+/// it, and it sends when the composer can. While `dictation` runs, it shows the
+/// dictation preview, then puts the final text at the cursor or in place of
+/// the selection. While the person types during dictation, it shows what
+/// dictation hears faint at the cursor, and puts the final text there. A cursor move keeps the words
 /// heard so far where they are, and dictation goes on at the cursor. After
 /// `dictation.finishAndSend()`, it calls `sendDictation` once the final
 /// text is in. With `onPasteImages`, a paste of images goes to it.
@@ -52,13 +51,11 @@ public struct ComposerField: View {
     return dictation.preview.isEmpty ? "Listening…" : dictation.preview
   }
 
-  /// Whether the draft, with a running dictation, needs more than the
-  /// collapsed lines.
+  /// Whether the draft, with a running dictation, needs more than one line.
   private var overflows: Bool {
     guard width > 0 else { return false }
     let shown = dictation.isActive ? appendDictation(dictation.preview, to: text) : text
-    let collapsed = MessageTextView.lineHeight * MessageTextView.collapsedLines
-    return MessageTextView.height(of: shown, width: width) > collapsed + 0.5
+    return MessageTextView.height(of: shown, width: width) > MessageTextView.lineHeight + 0.5
   }
 
   private func resize() {
@@ -142,7 +139,7 @@ public struct ComposerField: View {
       } action: { height in
         fieldHeight = height
       }
-      if size != .fitting { ComposerSizeButtons(size: $size, fieldHeight: fieldHeight).padding(8) }
+      ComposerSizeButtons(size: $size, fieldHeight: fieldHeight)
     }
     .onChange(of: text) { dictation.error = nil }
     .onChange(of: dictation.typing) { _, typing in if typing { focused = true } }
