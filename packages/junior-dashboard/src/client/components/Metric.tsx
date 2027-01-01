@@ -6,7 +6,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 export type MetricTooltipLine = {
   label?: string;
-  labelStyle?: "code";
   live?: boolean;
   value: string;
   valueStyle?: "heading";
@@ -32,13 +31,7 @@ function TooltipLines(props: { lines: MetricTooltipLine[] }) {
           key={`${index}-${line.label ?? ""}-${line.value}-${line.live ? "live" : ""}`}
         >
           {line.label ? (
-            <span
-              className={cn(
-                "min-w-0 break-words font-medium text-dashboard-text-muted",
-                line.labelStyle === "code" &&
-                  "break-all font-mono text-xs text-dashboard-text",
-              )}
-            >
+            <span className="min-w-0 break-words font-medium text-dashboard-text-muted">
               {line.label}
             </span>
           ) : null}

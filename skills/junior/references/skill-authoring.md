@@ -27,7 +27,7 @@ description: Prepare release notes from local project context. Use when users as
 | `metadata.exposure`     | Optional. `direct` lists the skill in every Turn. `deferred`, the default, leaves it to `searchTools`. Use `direct` only for a skill that most work needs. |
 | `compatibility`         | Optional string, maximum 500 chars.                                                                                                                      |
 | `license`               | Optional string.                                                                                                                                         |
-| `allowed-tools`         | Rare optional restriction. Omit by default; use only when the skill must hide otherwise available tools while active.                                    |
+| `allowed-tools`         | Optional string. Other agents can read it. Junior checks its type but does not restrict tools with it.                                                   |
 | `requires-capabilities` | Forbidden. Provider authentication comes from plugin domains and credential declarations.                                                                |
 | `uses-config`           | Forbidden. Plugin config keys come from `plugin.yaml`.                                                                                                   |
 

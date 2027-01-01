@@ -414,7 +414,6 @@ describe("skills", () => {
       expect(loaded?.body).toContain(
         "Run `npm install example-cli` before using this skill.",
       );
-      expect(loaded?.allowedTools).toEqual(["bash"]);
     } finally {
       await fs.rm(tempRoot, { recursive: true, force: true });
     }
