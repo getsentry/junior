@@ -1,6 +1,7 @@
 import type { BaseContext } from "@/base-context";
 import type { ThreadsContext } from "@/threads/context";
 import type { GatewayProvidersContext } from "@/chat/gateway-providers/context";
+import type { CoreHooksContext } from "@/chat/core-hooks/core-registration";
 import { logWarn } from "@/chat/logging";
 import { queueCallback } from "@/chat/queue/callback";
 import type { QueueMessageMetadata } from "@/queue/contract";
@@ -25,6 +26,7 @@ function logRejected(reason: string, metadata: QueueMessageMetadata): void {
 function backgroundCompactionCallback(
   app: Pick<BaseContext, "config" | "state" | "queue"> &
     Pick<ThreadsContext, "stores"> &
+    CoreHooksContext &
     GatewayProvidersContext,
 ) {
   return queueCallback<BackgroundCompactionMessage>(app, {
@@ -41,6 +43,7 @@ function backgroundCompactionCallback(
 export function createVercelBackgroundCompactionCallback(
   app: Pick<BaseContext, "config" | "state" | "queue"> &
     Pick<ThreadsContext, "stores"> &
+    CoreHooksContext &
     GatewayProvidersContext,
 ): (request: Request) => Promise<Response> {
   return backgroundCompactionCallback(app).create();

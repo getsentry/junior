@@ -36,6 +36,13 @@ prompt cache warm while a person is away, so that a return is fast and cheap.
   0.85 × the compaction threshold.
 - Junior prepares a new summary when more than 30K tokens of history came
   after the ready one, so a compacted prefix does not keep a long tail.
+- In a Thread whose starter opted in to context distillation, Junior stores
+  observations of the history in segments, from 25% of the context window,
+  and the idle compaction mark is also 25%. Stored segments count as a ready
+  summary. They fill at most 25% of the context window: over that, Junior
+  keeps the newest and the most relevant ones and merges the others. It
+  prepares a normal summary only when the last distillation failed, or when
+  a replacement from segments would not fit the compaction target.
 - Compaction on idle uses only a background summary that is ready. It
   makes no summary call. When no summary is ready, Junior warms as it does
   below the mark, and the next warmup checks again.

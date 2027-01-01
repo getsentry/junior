@@ -10,7 +10,10 @@ import {
   type ThreadMessageProvenance,
 } from "@/chat/provenance";
 import { setSpanAttributes } from "@/chat/logging";
-import { loadLatestBackgroundCompaction } from "@/chat/compaction/background-compaction";
+import {
+  distillationHooks,
+  loadLatestBackgroundCompaction,
+} from "@/chat/compaction/background-compaction";
 import { historyItemFromPiMessage } from "@/core/history/items";
 import type { PiMessage } from "@/core/model/pi-messages";
 import { foldSystemMessages } from "@/chat/pi/agent-history";
@@ -41,7 +44,9 @@ import {
   estimateReplacementTokens,
 } from "@/chat/compaction/context-compaction-tokens";
 import { appendPluginCompactionContext } from "@/chat/plugin-hooks/compaction-context";
+import type { DistilledHistory } from "@/chat/core-hooks/core-registration";
 import { withCompactionSpan } from "@/chat/compaction/context-compaction-telemetry";
+import type { CompactionDetails } from "@/threads/compaction-event";
 import { trimToolResults } from "@/chat/compaction/tool-result-trimming";
 
 const RUNNING_SUMMARY_WAIT_MS = 45_000;
@@ -51,14 +56,20 @@ type LatestBackgroundCompaction = NonNullable<
   Awaited<ReturnType<typeof loadLatestBackgroundCompaction>>
 >;
 
-type PreparedCompaction = Extract<
-  ThreadEvent["data"],
-  { type: "compaction_prepared"; outcome: "ready" }
->;
+type PreparedCompaction =
+  | Pick<
+      Extract<
+        ThreadEvent["data"],
+        { type: "compaction_prepared"; outcome: "ready" }
+      >,
+      "markSeq" | "summary"
+    >
+  | Pick<DistilledHistory, "coveredSeq" | "spanAttributes" | "summary">;
 
 type DiscardReason =
   | "conflict"
   | "history_version_changed"
+  | "not_smaller"
   | "over_target"
   | "split_tool_call";
 
@@ -157,6 +168,28 @@ async function swapPreparedCompaction(
   if (estimatedTokens <= triggerTokens) {
     return { compacted: false, reason: "below_threshold" };
   }
+  const distilled = await distillationHooks(args.app)?.replacement(args);
+  if (distilled) {
+    const swapped = await withCompactionSpan(
+      args.mode,
+      "swap",
+      async () =>
+        await applyPreparedSummary(
+          args,
+          distilled,
+          {
+            estimatedTokens,
+            historyVersion: distilled.historyVersion,
+            projection: await loadThreadProjection(args.app, args),
+            triggerTokens,
+          },
+          write,
+        ),
+    );
+    if (swapped.compacted || swapped.reason === "history_conflict") {
+      return swapped;
+    }
+  }
   const first = await loadLatestBackgroundCompaction(args.app, args.threadId);
   if (!first) {
     return { compacted: false };
@@ -248,24 +281,30 @@ export async function swapPreparedCompactionOnIdle(args: {
   shouldReplace: (replacementTokens: number) => boolean;
   write: CompactionWrite;
 }): Promise<CompactContextResult> {
-  const latest = await loadLatestBackgroundCompaction(args.app, args.threadId);
-  const prepared = latest?.event.data;
-  if (
-    !latest ||
-    prepared?.type !== "compaction_prepared" ||
-    prepared.outcome !== "ready"
-  ) {
+  const distilled = await distillationHooks(args.app)?.replacement(args);
+  const latest = distilled
+    ? undefined
+    : await loadLatestBackgroundCompaction(args.app, args.threadId);
+  const ready = latest?.event.data;
+  const prepared =
+    distilled ??
+    (ready?.type === "compaction_prepared" && ready.outcome === "ready"
+      ? ready
+      : undefined);
+  if (!prepared) {
     return { compacted: false };
   }
   return await withCompactionSpan("idle", "swap", async () => {
-    setSpanAttributes({
-      "app.compaction.prepared.age_ms": Math.max(
-        0,
-        Date.now() - latest.event.createdAtMs,
-      ),
-    });
-    if (prepared.historyVersion !== latest.historyVersion) {
-      return discard("history_version_changed");
+    if (latest) {
+      setSpanAttributes({
+        "app.compaction.prepared.age_ms": Math.max(
+          0,
+          Date.now() - latest.event.createdAtMs,
+        ),
+      });
+      if (prepared.historyVersion !== latest.historyVersion) {
+        return discard("history_version_changed");
+      }
     }
     const projection = await loadThreadProjection(args.app, {
       threadId: args.threadId,
@@ -288,7 +327,7 @@ export async function swapPreparedCompactionOnIdle(args: {
           args.modelId,
           args.requestOverheadTokens,
         ),
-        historyVersion: latest.historyVersion,
+        historyVersion: prepared.historyVersion,
         projection,
         triggerTokens: getAgentContextCompactionTriggerTokens(
           args.modelId,
@@ -323,9 +362,28 @@ async function applyPreparedSummary(
   }
   setSpanAttributes({
     "app.compaction.outcome": "applied",
+    "app.compaction.reason": compactionReason(prepared),
     "app.compaction.summary_chars": prepared.summary.length,
+    ...("coveredSeq" in prepared ? prepared.spanAttributes : undefined),
   });
   return result;
+}
+
+function compactionReason(
+  prepared: PreparedCompaction,
+): CompactionDetails["reason"] {
+  return "coveredSeq" in prepared ? "distillation" : "capacity";
+}
+
+function firstKeptIndex(
+  prepared: PreparedCompaction,
+  seqs: readonly number[],
+): number {
+  if ("coveredSeq" in prepared) {
+    return seqs.lastIndexOf(prepared.coveredSeq) + 1;
+  }
+  const index = seqs.findIndex((seq) => seq > prepared.markSeq);
+  return index === -1 ? seqs.length : index;
 }
 
 async function planPreparedSwap(
@@ -339,10 +397,13 @@ async function planPreparedSwap(
     args.piMessages,
     projection.messages,
   );
-  const firstAfterMark = projection.seqs
-    .slice(0, committedLength)
-    .findIndex((seq) => seq > prepared.markSeq);
-  const markIndex = firstAfterMark === -1 ? committedLength : firstAfterMark;
+  const markIndex = firstKeptIndex(
+    prepared,
+    projection.seqs.slice(0, committedLength),
+  );
+  if (markIndex === 0 && "coveredSeq" in prepared) {
+    return discard("conflict");
+  }
   const summarized = args.piMessages.slice(0, markIndex);
   const kept = args.piMessages.slice(markIndex);
   if ((kept[0] as { role?: unknown } | undefined)?.role === "toolResult") {
@@ -420,6 +481,9 @@ async function planPreparedSwap(
   if (replacementTokens > targetTokens) {
     return discard("over_target");
   }
+  if ("coveredSeq" in prepared && replacementTokens >= budget.estimatedTokens) {
+    return discard("not_smaller");
+  }
   if (budget.shouldReplace && !budget.shouldReplace(replacementTokens)) {
     setSpanAttributes({ "app.compaction.outcome": "declined" });
     return { compacted: false };
@@ -434,7 +498,7 @@ async function planPreparedSwap(
         type: "compaction",
         modelId: args.modelId,
         details: {
-          reason: "capacity",
+          reason: compactionReason(prepared),
           estimatedInputTokens: budget.estimatedTokens,
           replacementInputTokens: replacementTokens,
           triggerTokens: budget.triggerTokens,

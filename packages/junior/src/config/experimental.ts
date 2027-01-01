@@ -3,6 +3,7 @@ import { optionCheck } from "@/config/fields";
 
 const EXPERIMENTAL_FEATURES = [
   "code-channels",
+  "context-distillation",
   "operator-tools",
   "passive-routing",
   "user-customization",

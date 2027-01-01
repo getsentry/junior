@@ -44,6 +44,7 @@ import {
 } from "../../../http";
 import type { DashboardCoreData } from "../../../types";
 import { AutoArchiveSettings } from "../../../pages/settings/AutoArchiveSettings";
+import { ContextDistillationSettings } from "../../../pages/settings/ContextDistillationSettings";
 import { ConnectionsSettings } from "../../../pages/settings/ConnectionsSettings";
 import { McpSettings } from "../../../pages/settings/McpSettings";
 import { PersonalTokensSettings } from "../../../pages/settings/PersonalTokensSettings";
@@ -154,6 +155,7 @@ function GeneralSettings({ identity }: SettingsPageProps) {
       <NotificationSettingsCard />
       <LiveActivitySettingsCard />
       <CustomizationForm />
+      <ContextDistillationSettings />
     </SettingsSection>
   );
 }

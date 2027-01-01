@@ -101,6 +101,7 @@ const LAYERS = {
     "automations",
     "chat/bash-waits",
     "chat/catch-up",
+    "chat/distillation",
     "chat/memory",
     "chat/mentioned-people",
     "chat/notifications",
