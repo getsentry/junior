@@ -101,6 +101,7 @@ function ThreadMenuRow(props: {
         closeOnClick={!item.stayOpen && !item.toggle}
         disabled={props.disabled || item.disabled}
         onClick={item.onClick}
+        shortcut={item.shortcut}
       >
         <item.icon aria-hidden="true" />
         {item.label}

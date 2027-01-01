@@ -62,6 +62,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
               closeOnClick={!item.stayOpen}
               disabled={item.disabled}
               onClick={item.onClick}
+              shortcut={item.shortcut}
             >
               <item.icon aria-hidden="true" />
               {item.label}
