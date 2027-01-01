@@ -44,6 +44,7 @@ describe("searchThreads MCP tool", () => {
             treeState: "idle",
             watching: false,
             surface: "slack",
+            deliveryPaused: false,
             startedAt: expect.any(String),
             lastSeenAt: expect.any(String),
             url: `${MCP_TEST_ORIGIN}/conversations/${encodeURIComponent("slack:C123:1700000000.000100")}`,

@@ -87,64 +87,10 @@ public struct ThreadScreen: View {
 
   private var header: some View {
     AppHeader(title: model.thread?.title ?? "Thread", leading: .back) {
-      menu
+      ThreadMenu(model: model, showDetails: $showDetails, shareURL: $shareURL, renaming: $renaming)
     } below: {
       LocationTag(thread: model.thread)
     }
-  }
-
-  private var menu: some View {
-    Menu {
-      Button("Thread details", systemImage: "info.circle") { showDetails = true }
-      if let url = model.thread?.url.flatMap(URL.init(string:)) {
-        Button("Share", systemImage: "square.and.arrow.up") { shareURL = url }
-        Button("Open on the web", systemImage: "safari") { window.openLink(url.absoluteString) }
-      }
-      Button("Copy as Markdown", systemImage: "doc.on.doc") {
-        UIPasteboard.general.string = model.markdown(agentName: app.agentName)
-      }
-      if let url = model.thread?.locationUrl.flatMap(URL.init(string:)) {
-        Link(destination: url) { Label("Open in Slack", systemImage: "arrow.up.right.square") }
-      }
-      Divider()
-      if let thread = model.thread {
-        let pinned = thread.pinnedAt != nil
-        if thread.archivedAt == nil {
-          Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") {
-            Task { await model.write(.pinThread, ["pinned": .bool(!pinned)], as: PinResult.self, app: app) }
-          }
-        }
-        Button("Rename", systemImage: "pencil") { renaming = thread }
-        Button("Leave", systemImage: "rectangle.portrait.and.arrow.right") {
-          Task {
-            if await model.write(.leaveThread, [:], as: LeaveResult.self, app: app) {
-              window.path.removeLast()
-            }
-          }
-        }
-        let archived = thread.archivedAt != nil
-        Button(archived ? "Restore" : "Archive", systemImage: archived ? "arrow.uturn.backward" : "archivebox") {
-          Task {
-            // `lastSeenAt` is the exact value the viewer saw; newer activity wins.
-            await model.write(
-              .archiveThreads,
-              ArchiveResult.arguments(
-                threadId: model.threadId, archived: !archived,
-                lastSeenAt: thread.lastSeenAt),
-              as: ArchiveResult.self, app: app, withThreadId: false)
-          }
-        }
-      }
-      Button("App menu", systemImage: "line.3.horizontal") {
-        withAnimation(.snappy(duration: 0.25)) { window.drawerOpen = true }
-      }
-    } label: {
-      Icon("ellipsis", size: 18)
-        .foregroundStyle(Tokens.text)
-        .frame(width: 36, height: 36)
-        .contentShape(Rectangle())
-    }
-    .accessibilityLabel("Thread menu")
   }
 
   @ViewBuilder private var transcript: some View {

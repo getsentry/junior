@@ -26,6 +26,9 @@ public struct MCPThread: Decodable, Sendable, Hashable, Identifiable {
   public var surface: Surface
   public var channelName: String?
   public var locationUrl: String?
+  /// Whether its Slack replies are paused, or nil when the viewer cannot
+  /// pause them.
+  public var deliveryPaused: Bool?
   public var startedAt: StartedAt
   public var lastSeenAt: LastSeenAt
   public var archivedAt: ArchivedAt?
@@ -36,7 +39,7 @@ public struct MCPThread: Decodable, Sendable, Hashable, Identifiable {
 
   private enum CodingKeys: String, CodingKey {
     case threadId, title, displayTitle, summary, status, turnActive, treeState, surface, channelName
-    case channelNameRedacted, locationUrl, startedAt, lastSeenAt, archivedAt, pinnedAt, url
+    case channelNameRedacted, locationUrl, deliveryPaused, startedAt, lastSeenAt, archivedAt, pinnedAt, url
   }
 
   public init(from decoder: Decoder) throws {
@@ -64,6 +67,7 @@ public struct MCPThread: Decodable, Sendable, Hashable, Identifiable {
     let redacted = try container.decodeIfPresent(Bool.self, forKey: .channelNameRedacted) == true
     channelName = try redacted ? nil : container.decodeIfPresent(String.self, forKey: .channelName)
     locationUrl = try container.decodeIfPresent(String.self, forKey: .locationUrl)
+    deliveryPaused = try container.decodeIfPresent(Bool.self, forKey: .deliveryPaused)
     startedAt = try container.decode(StartedAt.self, forKey: .startedAt)
     lastSeenAt = try container.decode(LastSeenAt.self, forKey: .lastSeenAt)
     archivedAt = try container.decodeIfPresent(ArchivedAt.self, forKey: .archivedAt)

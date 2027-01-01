@@ -43,6 +43,20 @@ function setDelivery(
   );
 }
 
+async function readDeliveryState(
+  app: Hono<JuniorApiEnv>,
+  threadId: string,
+): Promise<boolean | undefined> {
+  const response = await app.request(
+    `http://localhost/api/threads/${encodeURIComponent(threadId)}/state`,
+  );
+  expect(response.status).toBe(200);
+  const { thread } = (await response.json()) as {
+    thread: { deliveryPaused?: boolean };
+  };
+  return thread.deliveryPaused;
+}
+
 describe("conversation delivery API", () => {
   it("lets a participant detach a Slack thread conversation and attach it again", async () => {
     const threadId = "slack:C123:1700000000.000100";
@@ -100,6 +114,11 @@ describe("conversation delivery API", () => {
       }),
     ).resolves.toMatchObject({ deliveryPaused: false });
 
+    await expect(readDeliveryState(owner.app, threadId)).resolves.toBe(false);
+    await expect(
+      readDeliveryState(owner.app, webThreadId),
+    ).resolves.toBeUndefined();
+
     queueSlackApiResponse("chat.postMessage", {
       body: chatPostMessageOk({ channel: "C123", ts: "1700000000.000200" }),
     });
@@ -116,6 +135,7 @@ describe("conversation delivery API", () => {
         viewer: owner.viewer,
       }),
     ).resolves.toMatchObject({ deliveryPaused: true });
+    await expect(readDeliveryState(owner.app, threadId)).resolves.toBe(true);
     const feed = (await (
       await owner.app.request("http://localhost/api/threads")
     ).json()) as { threads: { threadId: string }[] };

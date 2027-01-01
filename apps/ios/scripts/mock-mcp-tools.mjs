@@ -162,6 +162,7 @@ export function createMockMcpTools({ app, origin }) {
         ? undefined
         : summary.channelName,
       locationUrl: summary.locationUrl,
+      deliveryPaused: summary.deliveryPaused,
       startedAt: summary.startedAt,
       lastSeenAt: summary.lastSeenAt,
       archivedAt: summary.archivedAt ?? undefined,
