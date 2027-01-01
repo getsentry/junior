@@ -87,6 +87,14 @@ export async function readMcpClientInformation(
     : undefined;
 }
 
+export function requestedScope(
+  authorizationUrl: string | undefined,
+): string | undefined {
+  return (
+    URL.parse(authorizationUrl ?? "")?.searchParams.get("scope") ?? undefined
+  );
+}
+
 export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
   readonly clientMetadata: OAuthClientMetadata;
 
@@ -109,6 +117,7 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
   private readonly oauthClient: PluginMcpOAuthClientConfig | undefined;
   private readonly metadataDocumentUrl: string | undefined;
   private authorizationServerMetadata: AuthorizationServerMetadata | undefined;
+  private needsMoreScope = () => false;
   private readonly app: Pick<BaseContext, "config" | "sql" | "state">;
 
   constructor(
@@ -200,6 +209,10 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
     return credentials?.tokens;
   }
 
+  needsMoreScopeWhen(needsMoreScope: () => boolean): void {
+    this.needsMoreScope = needsMoreScope;
+  }
+
   async saveTokens(tokens: OAuthTokens): Promise<void> {
     await this.mutateCredentials(async () => {
       const session = await this.getCredentialContext();
@@ -209,13 +222,18 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
           session.userId,
           session.provider,
         )) ?? {};
+      const scope =
+        tokens.scope ??
+        (this.sessionContext
+          ? undefined
+          : requestedScope((await this.requireSession()).authorizationUrl));
       await putMcpStoredOAuthCredentials(
         this.app,
         session.userId,
         session.provider,
         {
           ...credentials,
-          tokens,
+          tokens: { ...tokens, ...(scope ? { scope } : undefined) },
         },
       );
     });
@@ -224,6 +242,13 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
   async redirectToAuthorization(authorizationUrl: URL): Promise<void> {
     if (this.oauthClient?.scope) {
       authorizationUrl.searchParams.set("scope", this.oauthClient.scope);
+    } else if (this.needsMoreScope()) {
+      const current = (await this.tokens())?.scope;
+      const missing = authorizationUrl.searchParams.get("scope");
+      if (current && missing) {
+        const scopes = new Set(`${current} ${missing}`.split(" "));
+        authorizationUrl.searchParams.set("scope", [...scopes].join(" "));
+      }
     }
     for (const [key, value] of Object.entries(
       this.oauthClient?.authorizeParams ?? {},
