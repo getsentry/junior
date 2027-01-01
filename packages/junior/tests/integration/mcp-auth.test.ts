@@ -25,6 +25,7 @@ import { disconnectOnAppHome } from "../fixtures/slack-app-home";
 import {
   EVAL_MCP_AUTH_PROVIDER,
   EVAL_MCP_SERVER_URL,
+  failEvalMcpCodeExchange,
   issueNoEvalMcpRefreshTokens,
   requireEvalMcpWriteScope,
   revokeEvalMcpGrant,
@@ -877,6 +878,41 @@ describe("MCP sign-in", { timeout: 60_000 }, () => {
       expect(fixture.slackPosts(OTHER_TS)).not.toContain(DONE);
     });
   });
+
+  it.each(["invalid_grant", "invalid_client"] as const)(
+    "keeps the account's tokens when another sign-in for the account fails with %s, and lets the person sign in again later",
+    async (error) => {
+      const { fixture, links } = await budgetFixture();
+      fixture.model.reply(searchBudget, searchBudget, searchBudget, DONE);
+      for (const ts of [THREAD_TS, OTHER_TS]) {
+        await fixture.mention({ text: ASK, ts });
+        await fixture.drain();
+      }
+      await fixture.approve(links()[0]!);
+      await fixture.drain();
+
+      failEvalMcpCodeExchange(error);
+      const failed = await fixture.finishSignIn(
+        await fixture.openLink(links()[1]!),
+      );
+      expect(failed.status).toBe(500);
+
+      fixture.model.reply(searchBudget, DONE);
+      await fixture.mention({ text: ASK, ts: "1712345.001700" });
+      await fixture.drain();
+      expect(links()).toHaveLength(2);
+      expect(fixture.slackPosts("1712345.001700").at(-1)).toBe(DONE);
+
+      revokeEvalMcpGrant();
+      fixture.model.reply(searchBudget, searchBudget, DONE);
+      await fixture.mention({ text: ASK, ts: "1712345.001800" });
+      await fixture.drain();
+      expect(links()).toHaveLength(3);
+      await fixture.approve(links()[2]!);
+      await fixture.drain();
+      expect(fixture.slackPosts("1712345.001800").at(-1)).toBe(DONE);
+    },
+  );
 
   describe("tools-guardian:unlink-reprompts", () => {
     it("asks the person to sign in again after they disconnect the provider on App Home", async () => {
