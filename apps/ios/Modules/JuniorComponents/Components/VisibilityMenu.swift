@@ -1,9 +1,10 @@
 import JuniorKit
 import SwiftUI
 
-/// Public / Private picker for a new Thread.
+/// Public / Private picker for a new Thread. Disabled, it only shows the value.
 struct VisibilityMenu: View {
   @Binding var visibility: ThreadVisibility
+  @Environment(\.isEnabled) private var isEnabled
 
   var body: some View {
     Menu {
@@ -27,12 +28,12 @@ struct VisibilityMenu: View {
       HStack(spacing: 6) {
         Icon(visibility == .private ? "lock-keyhole" : "earth", size: 12)
         Text(visibility == .private ? "Private" : "Public")
-        Icon("chevron-down", size: 14)
+        if isEnabled { Icon("chevron-down", size: 14) }
       }
       .type(.xs, .medium)
       .foregroundStyle(Tokens.textMuted)
       .padding(.leading, 10)
-      .padding(.trailing, 8)
+      .padding(.trailing, isEnabled ? 8 : 10)
       .frame(height: 36)
       .background(Tokens.surfacePanel, in: RoundedRectangle(cornerRadius: 8))
       .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Tokens.borderEmphasis))
