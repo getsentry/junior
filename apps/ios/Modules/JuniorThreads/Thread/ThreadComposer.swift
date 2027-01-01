@@ -110,10 +110,13 @@ struct ThreadComposer: View {
 
 #if DEBUG
   extension ThreadComposer {
-    fileprivate init(turnActive: Bool = false, text: String = "", dictation: Dictation = Dictation()) {
+    fileprivate init(
+      turnActive: Bool = false, text: String = "", dictation: Dictation = Dictation(), size: ComposerSize = .fitting
+    ) {
       self.init(model: .preview(turnActive: turnActive), sent: {})
       _text = State(initialValue: text)
       _dictation = State(initialValue: dictation)
+      _size = State(initialValue: size)
     }
 
     fileprivate func previewed(_ scheme: ColorScheme = .dark) -> some View {
@@ -128,6 +131,9 @@ struct ThreadComposer: View {
   }
   #Preview("Six lines", traits: .sizeThatFitsLayout) {
     ThreadComposer(text: "One\nTwo\nThree\nFour\nFive\nSix").previewed()
+  }
+  #Preview("Six lines, collapsed", traits: .sizeThatFitsLayout) {
+    ThreadComposer(text: "One\nTwo\nThree\nFour\nFive\nSix", size: .collapsed).previewed()
   }
   #Preview("Turn running", traits: .sizeThatFitsLayout) { ThreadComposer(turnActive: true).previewed() }
   #Preview("Dictating", traits: .sizeThatFitsLayout) {

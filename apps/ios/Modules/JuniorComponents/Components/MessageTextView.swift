@@ -36,8 +36,6 @@ struct MessageTextView: UIViewRepresentable {
   /// Computed so it follows Dynamic Type.
   private static var font: UIFont { Typography.uiFont(.sans, .base, weight: .regular) }
   static var lineHeight: CGFloat { (font.pointSize * 1.625).rounded() }
-  /// Lines a collapsed composer shows before it scrolls.
-  static let collapsedLines: CGFloat = 4
 
   /// The height `text` takes at `width`, as this view lays it out.
   static func height(of text: String, width: CGFloat) -> CGFloat {
@@ -138,7 +136,7 @@ struct MessageTextView: UIViewRepresentable {
     let height =
       switch size {
       case .expanded: proposed ?? natural
-      case .collapsed: min(natural, lineHeight * Self.collapsedLines, proposed ?? natural)
+      case .collapsed: lineHeight
       case .fitting, .grown: min(natural, proposed ?? natural)
       }
     return CGSize(width: width, height: height)
