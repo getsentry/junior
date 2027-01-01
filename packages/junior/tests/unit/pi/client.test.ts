@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import type { ModelStream } from "@/chat/pi/model-streams";
 import { useLogRecords } from "../../fixtures/logging";
@@ -97,10 +97,6 @@ function reportedFailures(): unknown[] {
 }
 
 describe("resolveGatewayModel", () => {
-  afterEach(() => {
-    vi.clearAllMocks();
-  });
-
   it.each([
     ["openai/gpt-6-astra", 1_050_000],
     ["openai/gpt-6-luna", 1_050_000],
@@ -124,10 +120,6 @@ describe("resolveGatewayModel", () => {
 });
 
 describe("completeText", () => {
-  afterEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("sends the request through the app's model stream and returns its text", async () => {
     vi.stubEnv("VERCEL_OIDC_TOKEN", VERCEL_DEPLOYMENT_OIDC_TOKEN);
     completeSimple.mockResolvedValue({
@@ -561,10 +553,6 @@ describe("completeText", () => {
 
 describe("transcribeFromUrl", () => {
   const SIGNED_URL = "https://blob.example.test/a.m4a?signature=secret";
-
-  afterEach(() => {
-    vi.clearAllMocks();
-  });
 
   function recordedTelemetry(): string {
     return JSON.stringify([sentry.spans, records, sentry.events]);
