@@ -10,7 +10,7 @@ public actor DemoServer {
   private var inboxItems: [JSONObject]
   /// `{ automation, runs }` for each Automation.
   private var automations: [JSONObject]
-  private let spaces: [JSONObject]
+  private var spaces: [JSONObject]
   /// Live Activity choices: Threads and Automations by id, and pinned Threads.
   private var liveActivities: Set<String> = []
   private var liveActivityPinnedThreads = false
@@ -146,6 +146,7 @@ public actor DemoServer {
     case .getAutomation: return try automation(arguments)["automation"] ?? .null
     case .listAutomationExecutions: return try automationRuns(arguments)
     case .listSpaces: return .object(["spaces": .array(spaces.map { JSONValue.object($0) })])
+    case .createSpace: return try createSpace(arguments)
     }
   }
 
@@ -230,6 +231,31 @@ public actor DemoServer {
     threads.insert(thread, at: 0)
     remember(arguments, id, messageId)
     return accepted(thread, messageId: messageId, status: "accepted", cursor: -1)
+  }
+
+  /// A new Space has an empty root Thread with its name.
+  private func createSpace(_ arguments: JSONObject) throws -> JSONValue {
+    guard let name = arguments.text("name"), name.utf16.count <= NewSpace.nameMaxLength else {
+      throw DemoToolError("The name must have 1 to \(NewSpace.nameMaxLength) characters.")
+    }
+    let rootId = "demo:\(UUID().uuidString.lowercased())"
+    let stamp = timestamp(now())
+    threads.insert(
+      DemoThread(
+        summary: [
+          "threadId": .string(rootId), "title": .string(name), "status": "done", "turnActive": false,
+          "treeState": "done", "surface": "api", "startedAt": stamp, "lastSeenAt": stamp,
+          "url": .string(JuniorServer.demo.page("/conversations/\(rootId)")!.absoluteString),
+        ], messages: [], pending: [], authorization: nil, listed: false),
+      at: 0)
+    let space: JSONObject = [
+      "id": .string(UUID().uuidString.lowercased()), "name": .string(name),
+      "visibility": arguments["visibility"] ?? "public",
+      "rootThreadId": .string(rootId),
+    ]
+    spaces.append(space)
+    spaces.sort { ($0.text("name") ?? "") < ($1.text("name") ?? "") }
+    return .object(space)
   }
 
   private func sendMessage(_ arguments: JSONObject) throws -> JSONValue {
