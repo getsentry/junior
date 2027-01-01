@@ -101,7 +101,7 @@ silently replacing it.
     printf '%s' "$JUNIOR_SECRET" | pnpm dlx vercel@latest env add JUNIOR_SECRET "$ENV" $VERCEL_SCOPE
     printf '%s' "$CRON_SECRET" | pnpm dlx vercel@latest env add CRON_SECRET "$ENV" $VERCEL_SCOPE
     printf '%s' "$JUNIOR_ENCRYPTION_KEYS" | pnpm dlx vercel@latest env add JUNIOR_ENCRYPTION_KEYS "$ENV" $VERCEL_SCOPE
-    printf '%s' '900000' | pnpm dlx vercel@latest env add VERCEL_SANDBOX_KEEPALIVE_MS "$ENV" $VERCEL_SCOPE
+    printf '%s' '600000' | pnpm dlx vercel@latest env add VERCEL_SANDBOX_KEEPALIVE_MS "$ENV" $VERCEL_SCOPE
   done
   unset JUNIOR_SECRET CRON_SECRET JUNIOR_ENCRYPTION_KEYS
 
