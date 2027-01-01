@@ -185,3 +185,27 @@ extension HomeScreen {
     }
   }
 }
+
+#if DEBUG
+  extension HomeScreen {
+    fileprivate init(previewing space: Space?) {
+      self.init(space: space)
+      let model = HomeModel(spaceId: space?.id)
+      model.rows = MCPThread.previews
+      _model = State(initialValue: model)
+    }
+
+    fileprivate func previewed(_ scheme: ColorScheme = .dark) -> some View {
+      let app = AppModel.preview()
+      return environment(app)
+        .environment(WindowModel(app: app))
+        .environment(DictationHandoff())
+        .preferredColorScheme(scheme)
+    }
+  }
+
+  #Preview("Threads") { HomeScreen(previewing: nil).previewed() }
+  #Preview("Space") { HomeScreen(previewing: Space.previews[0]).previewed() }
+  #Preview("Space, light") { HomeScreen(previewing: Space.previews[0]).previewed(.light) }
+  #Preview("Private Space") { HomeScreen(previewing: Space.previews[2]).previewed() }
+#endif

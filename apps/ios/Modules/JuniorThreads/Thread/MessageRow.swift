@@ -162,7 +162,7 @@ private struct CopyIconButton: View {
 
 #if DEBUG
   @MainActor private func transcript(_ scheme: ColorScheme) -> some View {
-    let app = AppModel.preview
+    let app = AppModel.preview()
     return VStack(alignment: .leading, spacing: 0) {
       ForEach(MCPMessage.previews) { MessageRow(threadId: "preview", message: $0, answer: { _, _ in true }) }
     }

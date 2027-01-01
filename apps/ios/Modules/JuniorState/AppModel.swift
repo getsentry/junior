@@ -14,7 +14,7 @@ public final class AppModel {
   static let oauthClientID: OAuthClientID = "https://junior.sentry.dev/clients/ios"
 
   public private(set) var server: JuniorServer
-  private(set) var client: JuniorClient
+  var client: JuniorClient
   public private(set) var signedIn: Bool
   public var theme: ThemeChoice {
     didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
@@ -44,7 +44,7 @@ public final class AppModel {
   public private(set) var currentUser: CurrentUser?
   public private(set) var inboxCount = 0
   /// The Spaces that the viewer is a member of, by name.
-  public private(set) var spaces: [Space] = []
+  public internal(set) var spaces: [Space] = []
   /// The count that the widgets last reloaded for.
   @ObservationIgnored private var widgetInboxCount: Int?
   public var shellError: JuniorAPIError?

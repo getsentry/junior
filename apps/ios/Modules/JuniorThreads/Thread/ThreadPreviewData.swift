@@ -3,20 +3,11 @@
   import JuniorKit
   import JuniorState
 
-  extension AppModel {
-    /// An app at a fixed time, for previews. It makes no calls by itself.
-    static var preview: AppModel {
-      let app = AppModel()
-      app.fixedNow = Date.junior("2026-08-07T12:00:00Z")
-      return app
-    }
-  }
-
   extension ThreadModel {
     /// A loaded Thread, for previews.
     static func preview(turnActive: Bool) -> ThreadModel {
       let model = ThreadModel(threadId: "preview")
-      model.state = decoded(
+      model.state = decodedPreview(
         """
         {
           "thread": {
@@ -31,10 +22,36 @@
     }
   }
 
+  extension MCPThread {
+    /// Threads from today, yesterday, and last month, for previews.
+    static var previews: [MCPThread] {
+      decodedPreview(
+        """
+        [
+          {
+            "threadId": "invoices", "title": "Compare invoice totals", "status": "needs_input",
+            "turnActive": false, "treeState": "needs_input", "surface": "api",
+            "startedAt": "2026-08-07T11:20:00.000Z", "lastSeenAt": "2026-08-07T11:40:00.000Z"
+          },
+          {
+            "threadId": "webhooks", "title": "Retry failed webhooks", "status": "done",
+            "turnActive": false, "treeState": "done", "surface": "api",
+            "startedAt": "2026-08-06T09:00:00.000Z", "lastSeenAt": "2026-08-06T10:30:00.000Z"
+          },
+          {
+            "threadId": "export", "title": "Export the old customer records", "status": "failed",
+            "turnActive": false, "treeState": "failed", "surface": "api",
+            "startedAt": "2026-07-10T09:00:00.000Z", "lastSeenAt": "2026-07-10T10:30:00.000Z"
+          }
+        ]
+        """)
+    }
+  }
+
   extension MCPMessage {
     /// A question and a Reply with each common Markdown block, for previews.
     static var previews: [MCPMessage] {
-      decoded(
+      decodedPreview(
         #"""
         [
           {
@@ -47,14 +64,6 @@
           }
         ]
         """#)
-    }
-  }
-
-  private func decoded<Value: Decodable>(_ json: String) -> Value {
-    do {
-      return try JSONDecoder.junior.decode(Value.self, from: Data(json.utf8))
-    } catch {
-      fatalError("Preview data does not decode: \(error)")
     }
   }
 #endif

@@ -13,6 +13,7 @@ struct Drawer: View {
   /// On the phone the drawer fills the screen, past the safe areas, so its
   /// header's background reaches the screen's top edge.
   var safeArea = EdgeInsets()
+  var build = AppBuild.current
 
   var body: some View {
     @Bindable var app = app
@@ -82,6 +83,7 @@ struct Drawer: View {
         host: app.server.isDemo ? "Demo" : app.server.baseURL.host() ?? app.server.baseURL.absoluteString,
         version: app.serverVersion,
         checked: app.serverVersionCheckedAt.map(app.clock.clockTime),
+        build: build,
         changelogBadge: app.changelogBadge
       ) {
         BundledChangelog.markSeen()
@@ -118,3 +120,23 @@ struct Drawer: View {
     return open.id == space.id
   }
 }
+
+#if DEBUG
+  @MainActor private func drawer(
+    spaces: [Space] = Space.previews, place: Place = .threads, _ scheme: ColorScheme = .dark
+  ) -> some View {
+    let app = AppModel.preview(spaces: spaces)
+    let window = WindowModel(app: app)
+    window.place = place
+    // A fixed build, or its commit would change the snapshot each time.
+    return Drawer(build: AppBuild(info: ["CFBundleShortVersionString": "0.314.0"]))
+      .environment(app)
+      .environment(window)
+      .preferredColorScheme(scheme)
+  }
+
+  #Preview("No Spaces") { drawer(spaces: []) }
+  #Preview("Spaces") { drawer() }
+  #Preview("Space open") { drawer(place: .space(Space.previews[0])) }
+  #Preview("Space open, light") { drawer(place: .space(Space.previews[0]), .light) }
+#endif
