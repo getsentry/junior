@@ -71,7 +71,7 @@ export type ReportStep = (facts: StepFacts) => void;
 
 export class StepDeadlineError extends Error {}
 
-export type TurnWait = { reasons: string[]; untilMs?: number };
+export type TurnWait = { reasons: string[]; untilMs: number };
 
 export type StepResult =
   | { outcome: "history_replaced"; replacement: HistoryReplacement }
@@ -476,15 +476,12 @@ async function finishToolCalls(
     result.waits ? [result.waits] : [],
   );
   if (waits.length > 0) {
-    const ends = waits.flatMap((wait) =>
-      wait.untilMs === undefined ? [] : [wait.untilMs],
-    );
     return {
       outcome: "waiting",
       messages,
       wait: {
         reasons: [...new Set(waits.map((wait) => wait.reason))],
-        ...(ends.length > 0 ? { untilMs: Math.min(...ends) } : undefined),
+        untilMs: Math.min(...waits.map((wait) => wait.untilMs)),
       },
     };
   }

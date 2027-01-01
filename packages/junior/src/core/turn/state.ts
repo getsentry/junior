@@ -534,10 +534,7 @@ export async function commitStep(
                       ...next,
                       state: "waiting",
                       waitReasons: wait.reasons,
-                      waitUntil:
-                        wait.untilMs === undefined
-                          ? sql`'infinity'::timestamptz`
-                          : afterMs(wait.untilMs - Date.now()),
+                      waitUntil: afterMs(wait.untilMs - Date.now()),
                       waitKind: "tool_call",
                     }
                   : {
