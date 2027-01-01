@@ -8,23 +8,29 @@ import SwiftUI
 /// puts it at the bottom of the screen, under the list. Ask Junior passes
 /// `listens`, to listen at once with Junior under the composer, and
 /// `onSent`, to leave after a send. A send of dictation opens the new
-/// Thread, and locked dictation goes on there.
+/// Thread, and locked dictation goes on there. In a `space`, the new Thread
+/// has the Space's visibility.
 public struct NewThreadComposer: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
   @Environment(DictationHandoff.self) private var handoff
+  let space: Space?
   public var docked = true
   var listens = false
   var onSent: () -> Void = {}
 
-  public init(docked: Bool = true, listens: Bool = false, onSent: @escaping () -> Void = {}) {
+  public init(
+    space: Space? = nil, docked: Bool = true, listens: Bool = false, onSent: @escaping () -> Void = {}
+  ) {
+    self.space = space
+    _visibility = State(initialValue: space?.visibility ?? .private)
     self.docked = docked
     self.listens = listens
     self.onSent = onSent
   }
   @State private var text = ""
   @State private var images: [ComposerImage] = []
-  @State private var visibility: ThreadVisibility = .private
+  @State private var visibility: ThreadVisibility
   @State private var sending = false
   @State private var error: String?
   @State private var idempotencyKey = UUID()
@@ -72,7 +78,7 @@ public struct NewThreadComposer: View {
         HStack(spacing: 8) {
           HStack(spacing: 4) {
             ComposerPhotoButton(images: $images, disabled: sending)
-            VisibilityMenu(visibility: $visibility)
+            VisibilityMenu(visibility: $visibility).disabled(space != nil)
           }
           Spacer(minLength: 0)
           DictationButton(dictation: dictation)
@@ -101,7 +107,8 @@ public struct NewThreadComposer: View {
       defer { sending = false }
       do {
         let accepted = try await app.startThread(
-          message, files: ComposerImage.files(images), visibility: visibility, idempotencyKey: idempotencyKey)
+          message, files: ComposerImage.files(images), visibility: visibility, spaceId: space?.id,
+          idempotencyKey: idempotencyKey)
         // Dictation can add words while the send runs.
         text = removingSent(message, from: text)
         images = []
@@ -118,7 +125,11 @@ public struct NewThreadComposer: View {
             handoff.hand(dictation, to: accepted.threadId)
             dictation = Dictation()
           }
-          window.openThread(accepted.threadId)
+          if let space {
+            window.path = [.space(space), .thread(accepted.threadId)]
+          } else {
+            window.openThread(accepted.threadId)
+          }
         }
       } catch {
         self.error = (error as? JuniorAPIError)?.localizedDescription ?? "Message failed to send. Try again."

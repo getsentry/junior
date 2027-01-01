@@ -300,9 +300,10 @@ struct RootView: View {
 
   @ViewBuilder private var placeRoot: some View {
     switch window.place {
-    case .threads: HomeScreen().sentryTrace("Home")
+    case .threads: HomeScreen().toolbar(.hidden, for: .navigationBar).sentryTrace("Home")
     case .inbox: InboxScreen().sentryTrace("Inbox")
     case .automations: AutomationsScreen().sentryTrace("Automations")
+    case .spaces: SpacesScreen().sentryTrace("Spaces")
     }
   }
 }

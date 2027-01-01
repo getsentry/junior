@@ -18,6 +18,7 @@ struct RouteScreen: View {
       case .thread(let id): ThreadScreen(threadId: id)
       case .inboxItem(let id): InboxItemScreen(itemId: id)
       case .automation(let id): AutomationScreen(automationId: id)
+      case .space(let space): HomeScreen(space: space)
       }
     }
     .sentryTrace(screenName)
@@ -42,6 +43,7 @@ struct RouteScreen: View {
     case .thread: "Thread"
     case .inboxItem: "Inbox item"
     case .automation: "Automation"
+    case .space: "Space"
     }
   }
 

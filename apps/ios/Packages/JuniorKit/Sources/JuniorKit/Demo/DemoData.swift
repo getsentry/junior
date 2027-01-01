@@ -6,6 +6,7 @@ struct DemoData {
   var threads: [DemoThread]
   var inboxItems: [JSONObject]
   var automations: [JSONObject]
+  var spaces: [JSONObject]
 
   static func load(movedTo now: Date) -> DemoData {
     guard let url = Bundle.module.url(forResource: "demo-data", withExtension: "json"),
@@ -21,10 +22,11 @@ struct DemoData {
           messages: (entry["messages"]?.array ?? []).compactMap(\.object),
           linkedWork: entry["linkedWork"],
           pending: entry["pendingMessages"]?.array ?? [], authorization: entry["authorization"],
-          listed: entry["listed"]?.bool ?? true)
+          listed: entry["listed"]?.bool ?? true, spaceId: entry["spaceId"]?.string)
       },
       inboxItems: (moved["inboxItems"]?.array ?? []).compactMap(\.object),
-      automations: (moved["automations"]?.array ?? []).compactMap(\.object))
+      automations: (moved["automations"]?.array ?? []).compactMap(\.object),
+      spaces: (moved["spaces"]?.array ?? []).compactMap(\.object))
   }
 
   /// Move every time (a `…At` field) by `interval`.

@@ -4,7 +4,8 @@ import Observation
 import SwiftUI
 
 /// The home list (`listThreads`): up to 50 Threads, newest
-/// activity first, and the search query.
+/// activity first, and the search query. With `spaceId`, the Threads of that
+/// Space.
 @MainActor
 @Observable
 final class HomeModel {
@@ -16,7 +17,10 @@ final class HomeModel {
     didSet { UserDefaults.standard.set(Array(collapsed), forKey: "collapsedSections") }
   }
 
-  init() {
+  private let spaceId: SpaceID?
+
+  init(spaceId: SpaceID?) {
+    self.spaceId = spaceId
     collapsed = Set(UserDefaults.standard.stringArray(forKey: "collapsedSections") ?? [])
   }
 
@@ -38,9 +42,11 @@ final class HomeModel {
     loading = rows.isEmpty
     defer { loading = false }
     let trimmed = String(query.trimmingCharacters(in: .whitespaces).prefix(200))
+    var arguments: [String: JSONValue] = [:]
+    if !trimmed.isEmpty { arguments["q"] = .string(trimmed) }
+    if let spaceId { arguments["spaceId"] = .string(spaceId.rawValue) }
     do {
-      let list = try await app.call(
-        .listThreads, trimmed.isEmpty ? [:] : ["q": .string(trimmed)], as: ThreadList.self)
+      let list = try await app.call(.listThreads, arguments, as: ThreadList.self)
       guard ticket > appliedLoad else { return }
       appliedLoad = ticket
       rows = list.threads

@@ -10,6 +10,7 @@ public actor DemoServer {
   private var inboxItems: [JSONObject]
   /// `{ automation, runs }` for each Automation.
   private var automations: [JSONObject]
+  private let spaces: [JSONObject]
   /// Live Activity choices: Threads and Automations by id, and pinned Threads.
   private var liveActivities: Set<String> = []
   private var liveActivityPinnedThreads = false
@@ -31,6 +32,7 @@ public actor DemoServer {
     threads = data.threads
     inboxItems = data.inboxItems
     automations = data.automations
+    spaces = data.spaces
     self.now = now
   }
 
@@ -143,6 +145,7 @@ public actor DemoServer {
     case .searchAutomations: return searchAutomations(arguments)
     case .getAutomation: return try automation(arguments)["automation"] ?? .null
     case .listAutomationExecutions: return try automationRuns(arguments)
+    case .listSpaces: return .object(["spaces": .array(spaces.map { JSONValue.object($0) })])
     }
   }
 
@@ -161,7 +164,8 @@ public actor DemoServer {
   // MARK: Threads
 
   private func searchThreads(_ arguments: JSONObject) -> JSONValue {
-    var rows = threads.filter(\.listed)
+    let spaceId = arguments.text("spaceId")
+    var rows = threads.filter { $0.listed && $0.spaceId == spaceId }
     if let query = arguments.text("q")?.lowercased() {
       // A search finds archived Threads too.
       rows = rows.filter { $0.searchText.contains(query) }
@@ -220,7 +224,8 @@ public actor DemoServer {
         "status": "working", "turnActive": true, "treeState": "working", "surface": "api",
         "startedAt": stamp, "lastSeenAt": stamp,
         "url": .string(JuniorServer.demo.page("/conversations/\(id)")!.absoluteString),
-      ], messages: [], pending: [], authorization: nil, listed: true)
+      ], messages: [], pending: [], authorization: nil, listed: true,
+      spaceId: arguments.text("spaceId"))
     let messageId = append(message, to: &thread)
     threads.insert(thread, at: 0)
     remember(arguments, id, messageId)

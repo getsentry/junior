@@ -13,6 +13,7 @@ struct Drawer: View {
   /// On the phone the drawer fills the screen, past the safe areas, so its
   /// header's background reaches the screen's top edge.
   var safeArea = EdgeInsets()
+  var build = AppBuild.current
 
   var body: some View {
     @Bindable var app = app
@@ -60,6 +61,9 @@ struct Drawer: View {
           NavRow(label: "Automations", active: window.place == .automations) {
             window.go(.automations)
           }
+          NavRow(label: "Spaces", active: window.place == .spaces) {
+            window.go(.spaces)
+          }
           Rectangle().fill(Tokens.borderSubtle).frame(height: 1)
             .padding(.top, 12)
             .padding(.bottom, 8)
@@ -81,6 +85,7 @@ struct Drawer: View {
         host: app.server.isDemo ? "Demo" : app.server.baseURL.host() ?? app.server.baseURL.absoluteString,
         version: app.serverVersion,
         checked: app.serverVersionCheckedAt.map(app.clock.clockTime),
+        build: build,
         changelogBadge: app.changelogBadge
       ) {
         BundledChangelog.markSeen()
@@ -97,3 +102,17 @@ struct Drawer: View {
     }
   }
 }
+
+#if DEBUG
+  @MainActor private func drawer(_ scheme: ColorScheme) -> some View {
+    let app = AppModel.preview
+    // A fixed build, or its commit would change the snapshot each time.
+    return Drawer(build: AppBuild(info: ["CFBundleShortVersionString": "0.314.0"]))
+      .environment(app)
+      .environment(WindowModel(app: app))
+      .preferredColorScheme(scheme)
+  }
+
+  #Preview("Drawer") { drawer(.dark) }
+  #Preview("Drawer, light") { drawer(.light) }
+#endif

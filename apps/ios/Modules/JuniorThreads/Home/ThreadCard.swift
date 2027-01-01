@@ -9,14 +9,14 @@ struct ThreadCard: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
   let row: MCPThread
+  /// The Space whose list this card is in. Junior pins only root Threads.
+  var space: Space?
   let onArchive: () -> Void
   let onPin: () -> Void
   let onRename: () -> Void
 
   var body: some View {
-    Button {
-      window.path = [route]
-    } label: {
+    Button(action: open) {
       // A card with only a title centers it against the tile, as the web's
       // stretched column does.
       HStack(alignment: hasBody ? .top : .center, spacing: 12) {
@@ -41,8 +41,10 @@ struct ThreadCard: View {
     }
     .buttonStyle(PressableStyle(pressedFill: Tokens.fillSoft, scale: 0.99))
     .contextMenu {
-      Button(
-        row.pinnedAt == nil ? "Pin" : "Unpin", systemImage: row.pinnedAt == nil ? "pin" : "pin.slash", action: onPin)
+      if space == nil {
+        Button(
+          row.pinnedAt == nil ? "Pin" : "Unpin", systemImage: row.pinnedAt == nil ? "pin" : "pin.slash", action: onPin)
+      }
       Button("Rename", systemImage: "pencil", action: onRename)
       Button(row.archivedAt == nil ? "Archive" : "Restore", systemImage: "archivebox", action: onArchive)
     }
@@ -50,10 +52,12 @@ struct ThreadCard: View {
     .accessibilityLabel(accessibilityText)
     .accessibilityAddTraits(.isButton)
     .accessibilityAddTraits(window.path.first == route ? .isSelected : [])
-    .accessibilityAction { window.path = [route] }
-    .accessibilityAction(named: row.pinnedAt == nil ? "Pin" : "Unpin", onPin)
-    .accessibilityAction(named: "Rename", onRename)
-    .accessibilityAction(named: row.archivedAt == nil ? "Archive" : "Restore", onArchive)
+    .accessibilityAction(.default, open)
+    .accessibilityActions {
+      if space == nil { Button(row.pinnedAt == nil ? "Pin" : "Unpin", action: onPin) }
+      Button("Rename", action: onRename)
+      Button(row.archivedAt == nil ? "Archive" : "Restore", action: onArchive)
+    }
   }
 
   /// A short spoken summary: title, state, and time.
@@ -85,6 +89,10 @@ struct ThreadCard: View {
   private var hasBody: Bool { stateLabel != nil || location != nil }
 
   private var route: Route { .thread(row.threadId) }
+
+  private func open() {
+    window.path = if let space { [.space(space), route] } else { [route] }
+  }
 
   private var tile: some View {
     Icon(row.surface == .scheduler ? "clock" : "message-square", size: 15)
