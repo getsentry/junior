@@ -284,7 +284,6 @@ export async function installGateway(
   const objects: Array<{ match: string; value: unknown }> = [];
   const prompts: AgentPrompt[] = [];
   let lastPromptAtMs = 0;
-  const imageSummaries: string[] = [];
   const visionPrompts: AgentPrompt[] = [];
   const transcriptions: TranscriptionAnswer[] = [];
   const transcriptionRequests: TranscriptionRequest[] = [];
@@ -409,19 +408,7 @@ export async function installGateway(
       }
       if (messages?.model === VISION_MODEL) {
         visionPrompts.push(agentPrompt(messages));
-        const summary = imageSummaries.shift();
-        if (summary === undefined) return await forwardDefault(request, body);
-        const described = ruleLock.then(async () => {
-          await setModelRules([
-            { times: 1, reply: [{ type: "text", text: summary }] },
-          ]);
-          return await forward(request, body);
-        });
-        ruleLock = described.then(
-          () => undefined,
-          () => undefined,
-        );
-        return await described;
+        return await forwardDefault(request, body);
       }
       if (
         messages?.model !== AGENT_MODEL &&
@@ -525,9 +512,6 @@ export async function installGateway(
     },
     replyObject(match: string, value: unknown): void {
       objects.push({ match, value });
-    },
-    describeImages(...summaries: string[]): void {
-      imageSummaries.push(...summaries);
     },
     visionPrompts: (): readonly AgentPrompt[] => visionPrompts,
     transcribe(...answers: TranscriptionAnswer[]): void {

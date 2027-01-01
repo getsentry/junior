@@ -1,15 +1,3 @@
-import type { Message, Thread as SlackThread } from "chat";
-import type { Destination } from "@sentry/junior-plugin-api";
-import type { LocationConfigurationService } from "@/chat/configuration/types";
-
-export interface TurnContext {
-  channelId?: string | undefined;
-  actorId?: string | undefined;
-  threadId: string;
-  slackThreadId?: string | undefined;
-  runId?: string | undefined;
-}
-
 export interface TurnMessageText {
   rawText: string;
   userText: string;
@@ -18,23 +6,6 @@ export interface TurnMessageText {
 export interface TurnToolInvocation {
   params: Record<string, unknown>;
   toolName: string;
-}
-
-interface QueuedTurnMessage extends TurnMessageText {
-  explicitMention: boolean;
-  message: Message;
-}
-
-export interface PrepareTurnStateInput {
-  destination: Destination;
-  locationConfiguration?: LocationConfigurationService | undefined;
-  context: TurnContext;
-  explicitMention: boolean;
-  message: Message;
-  queuedMessages?: QueuedTurnMessage[] | undefined;
-  skipBackfill?: boolean | undefined;
-  text: TurnMessageText;
-  slackThread: SlackThread;
 }
 
 function combineTextParts(queuedTexts: readonly string[], latestText: string) {
