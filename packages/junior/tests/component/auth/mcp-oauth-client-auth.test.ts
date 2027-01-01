@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   getMcpAuthSession,
   getMcpStoredOAuthCredentials,
+  putMcpStoredOAuthCredentials,
 } from "@/chat/mcp/auth-store";
 import {
   McpAuthorizationRequiredError,
@@ -34,7 +35,9 @@ const CLIENT_SECRET = "pre-registered-secret";
 const AUTHORIZATION_CODE = "authorization-code";
 const ACCESS_TOKEN = "access-token";
 
-function useOAuthClientMcpServer() {
+function useOAuthClientMcpServer(
+  scopes: { code?: string; refresh?: string } = {},
+) {
   const tokenRequests: Request[] = [];
   let accessToken: string | undefined = ACCESS_TOKEN;
   let refreshToken = "refresh-token";
@@ -107,11 +110,13 @@ function useOAuthClientMcpServer() {
         accessToken = "refreshed-access-token";
         refreshToken = "rotated-refresh-token";
       }
+      const scope = refreshing ? scopes.refresh : scopes.code;
       return HttpResponse.json({
         access_token: accessToken,
         token_type: "Bearer",
         expires_in: 3600,
         refresh_token: refreshToken,
+        ...(scope ? { scope } : undefined),
       });
     }),
   );
@@ -217,5 +222,101 @@ describe("pre-registered MCP OAuth client", () => {
       refresh_token: "rotated-refresh-token",
       issuer: AUTH_ORIGIN,
     });
+  });
+
+  async function connect() {
+    const plugin = app.catalog.getDefinition(PROVIDER);
+    if (!plugin) throw new Error(`Missing ${PROVIDER} fixture plugin`);
+    const authProvider = await createMcpOAuthClientProvider(app, {
+      provider: PROVIDER,
+      threadId: "conversation-1",
+      sessionId: "turn-1",
+      userId: "U123",
+      userMessage: "read my doc",
+    });
+    return {
+      authProvider,
+      client: new PluginMcpClient(app, plugin, { authProvider }),
+    };
+  }
+
+  async function signIn(beforeCodeExchange?: () => Promise<void>) {
+    const { authProvider, client } = await connect();
+    try {
+      await expect(client.listTools()).rejects.toBeInstanceOf(
+        McpAuthorizationRequiredError,
+      );
+    } finally {
+      await client.close();
+    }
+    await beforeCodeExchange?.();
+    await finalizeMcpAuthorization(
+      app,
+      PROVIDER,
+      authProvider.authSessionId,
+      AUTHORIZATION_CODE,
+    );
+  }
+
+  async function refresh(server: ReturnType<typeof useOAuthClientMcpServer>) {
+    server.expireAccessToken();
+    const { client } = await connect();
+    try {
+      await client.listTools();
+    } finally {
+      await client.close();
+    }
+    expect(server.tokenRequests).toHaveLength(2);
+  }
+
+  async function storedTokens() {
+    return (await getMcpStoredOAuthCredentials(app, "U123", PROVIDER))?.tokens;
+  }
+
+  it("keeps the stored scope when a token refresh names none", async () => {
+    const server = useOAuthClientMcpServer({ code: "docs.readonly" });
+
+    await signIn();
+    await refresh(server);
+
+    expect(await storedTokens()).toMatchObject({
+      access_token: "refreshed-access-token",
+      scope: "docs.readonly",
+    });
+  });
+
+  it("stores the scope a token refresh names", async () => {
+    const server = useOAuthClientMcpServer({
+      code: "docs docs.readonly",
+      refresh: "docs.readonly",
+    });
+
+    await signIn();
+    await refresh(server);
+
+    expect(await storedTokens()).toMatchObject({
+      access_token: "refreshed-access-token",
+      scope: "docs.readonly",
+    });
+  });
+
+  it("does not keep the old scope when a code exchange names none", async () => {
+    useOAuthClientMcpServer();
+
+    await signIn(async () => {
+      const stored = await getMcpStoredOAuthCredentials(app, "U123", PROVIDER);
+      await putMcpStoredOAuthCredentials(app, "U123", PROVIDER, {
+        ...stored,
+        tokens: {
+          access_token: "old-access-token",
+          token_type: "Bearer",
+          scope: "docs.readonly",
+        },
+      });
+    });
+
+    const tokens = await storedTokens();
+    expect(tokens).toMatchObject({ access_token: ACCESS_TOKEN });
+    expect(tokens).not.toHaveProperty("scope");
   });
 });
