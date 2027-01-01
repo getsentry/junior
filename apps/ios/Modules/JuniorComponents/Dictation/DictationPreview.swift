@@ -81,7 +81,7 @@ struct DictationPreview: View {
   private var maxHeight: CGFloat? {
     switch size {
     case .expanded: .infinity
-    case .collapsed: MessageTextView.lineHeight * MessageTextView.collapsedLines
+    case .collapsed: MessageTextView.lineHeight
     case .fitting, .grown: nil
     }
   }
