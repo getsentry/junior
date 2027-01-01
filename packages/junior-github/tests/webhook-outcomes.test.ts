@@ -1366,6 +1366,7 @@ describe("GitHub webhook events", () => {
         "pull_request.checks.recovered",
         "pull_request.checks.passed",
         "pull_request.checks.completed",
+        "pull_request.checks.warned",
       ],
       identifiers: ["getsentry/junior", "getsentry/junior#10"],
     });

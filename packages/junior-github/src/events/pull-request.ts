@@ -14,6 +14,7 @@ export const GITHUB_PULL_REQUEST_EVENTS = [
   "pull_request.checks.failed",
   "pull_request.checks.passed",
   "pull_request.checks.recovered",
+  "pull_request.checks.warned",
   "pull_request.comment.created",
   "pull_request.opened",
   "pull_request.reopened",
@@ -44,6 +45,8 @@ const GITHUB_PULL_REQUEST_EVENT_GUIDANCE: Partial<
 > = {
   "pull_request.checks.failed":
     "Fix only failures that the pull request causes. Do not skip, disable, or weaken a check to make it pass.",
+  "pull_request.checks.warned":
+    "The checks can pass with these warnings. Fix and push only the warnings that are right and that the pull request causes. Leave the others as they are, and do not change or silence a check to remove one.",
   "pull_request.review.approved": `When the approval includes actionable feedback, address it like any other review feedback. ${PULL_REQUEST_FEEDBACK}`,
   "pull_request.review.changes_requested": PULL_REQUEST_FEEDBACK,
   "pull_request.review.commented": PULL_REQUEST_FEEDBACK,
@@ -78,13 +81,14 @@ export interface GitHubPullRequestSubscriptionConfig {
 const DEFAULT_PULL_REQUEST_SUBSCRIPTION: GitHubPullRequestSubscriptionConfig = {
   events: [
     "pull_request.checks.failed",
+    "pull_request.checks.warned",
     "pull_request.comment.created",
     "pull_request.review.changes_requested",
     "pull_request.review.commented",
     "pull_request.review_comment.created",
   ],
   intent:
-    "Maintain pull requests that you create. For actionable review feedback, failed checks, or merge conflicts, inspect the evidence, make scoped fixes, verify them, and push, without asking first. Do not merge it: a person merges it, even when a review says to ship it. Reply on GitHub to review comments and questions, in the thread where they were asked. Post in the originating thread only when a person must decide or act, such as a blocker that you cannot fix. Do not post status updates: GitHub already shows reviews, approvals, fixes, and replies.",
+    "Maintain pull requests that you create. For actionable review feedback, failed checks, check warnings, or merge conflicts, inspect the evidence, make scoped fixes, verify them, and push, without asking first. Do not merge it: a person merges it, even when a review says to ship it. Reply on GitHub to review comments and questions, in the thread where they were asked. Post in the originating thread only when a person must decide or act, such as a blocker that you cannot fix. Do not post status updates: GitHub already shows reviews, approvals, fixes, and replies.",
 };
 
 export function gitHubPullRequestSubscription(
@@ -132,6 +136,7 @@ export function gitHubPullRequestCreateWatch(
 
 export const GITHUB_PULL_REQUEST_SUGGESTED_EVENTS = [
   "pull_request.checks.failed",
+  "pull_request.checks.warned",
   "pull_request.comment.created",
   "pull_request.ready_for_review",
   "pull_request.review.changes_requested",
@@ -164,6 +169,7 @@ const GITHUB_PULL_REQUEST_CHECK_EVENTS = [
   "pull_request.checks.failed",
   "pull_request.checks.passed",
   "pull_request.checks.recovered",
+  "pull_request.checks.warned",
 ] as const satisfies readonly GitHubPullRequestEvent[];
 
 export const GITHUB_PULL_REQUEST_MATCH_FIELDS = eventMatchFieldsSchema.parse({

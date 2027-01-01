@@ -25,6 +25,21 @@ interface Suite {
   updated_at?: string;
 }
 
+interface CheckRun {
+  annotations: Array<ReturnType<typeof annotation>>;
+  name: string;
+}
+
+function annotation(annotationLevel: string, path: string, message: string) {
+  return {
+    annotationLevel,
+    location: { start: { line: 95 } },
+    message,
+    path,
+    title: "rule",
+  };
+}
+
 function suiteCompleted(
   deliveryId: string,
   suiteId: number,
@@ -126,6 +141,9 @@ describe("commit check events on check suite webhooks", () => {
   let suiteReads: number;
   let pullRequestReads: number;
   let matchKeyReads: number;
+  let checkRuns: CheckRun[];
+  let warningReads: number;
+  let warningsHead: string;
   let published: EventInput[];
   let delivered: Map<string, EventInput>;
   let watch: { events: string[]; match?: EventMatch };
@@ -247,6 +265,9 @@ describe("commit check events on check suite webhooks", () => {
     suiteReads = 0;
     pullRequestReads = 0;
     matchKeyReads = 0;
+    checkRuns = [];
+    warningReads = 0;
+    warningsHead = HEAD_SHA;
     published = [];
     delivered = new Map();
     started = [];
@@ -323,6 +344,50 @@ describe("commit check events on check suite webhooks", () => {
         "https://api.github.com/repos/getsentry/junior/pulls/946/commits",
         () => HttpResponse.json([]),
       ),
+      http.post("https://api.github.com/graphql", async ({ request }) => {
+        const { variables } = (await request.json()) as {
+          variables: { after: string | null };
+        };
+        warningReads += 1;
+        const index = Number(variables.after ?? 0);
+        const run = checkRuns[index];
+        return HttpResponse.json({
+          data: {
+            repository: {
+              pullRequest: {
+                commits: {
+                  nodes: [
+                    {
+                      commit: {
+                        oid: warningsHead,
+                        statusCheckRollup: {
+                          contexts: {
+                            nodes: [
+                              {},
+                              ...(run
+                                ? [
+                                    {
+                                      name: run.name,
+                                      annotations: { nodes: run.annotations },
+                                    },
+                                  ]
+                                : []),
+                            ],
+                            pageInfo: {
+                              endCursor: String(index + 1),
+                              hasNextPage: index + 1 < checkRuns.length,
+                            },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        });
+      }),
       http.get(
         "https://api.github.com/repos/getsentry/junior/check-suites/:suiteId/check-runs",
         () => HttpResponse.json({ check_runs: [] }),
@@ -610,6 +675,106 @@ describe("commit check events on check suite webhooks", () => {
       `github:pull_request.checks.completed:getsentry/junior#946:${HEAD_SHA}:3:2`,
       `github:pull_request.checks.completed:getsentry/junior#946:${HEAD_SHA}:3:3`,
     ]);
+  });
+
+  it("publishes checks.warned once for the same warnings on changed files", async () => {
+    watch = { events: ["pull_request.checks.warned"] };
+    checkRuns = [
+      {
+        name: "lint PR",
+        annotations: [
+          annotation("WARNING", ".github", "Node.js 20 is deprecated."),
+          annotation("NOTICE", "src/api.py", "9 calls on 3 files"),
+          annotation("WARNING", "src/api.py", "Return numeric IDs as strings."),
+        ],
+      },
+      {
+        name: "types",
+        annotations: [annotation("WARNING", "src/late.py", "On page two.")],
+      },
+    ];
+
+    await deliver("delivery-warned", 1);
+
+    expect(warningReads).toBe(2);
+    expect([...delivered.values()]).toEqual([
+      expect.objectContaining({
+        eventType: "pull_request.checks.warned",
+        identifier: "getsentry/junior#946",
+        trustedSummary: `GitHub PR getsentry/junior#946 checks finished with 2 warnings on files for ${HEAD_SHA.slice(0, 12)} on feat/green.`,
+        untrustedText: [
+          "Check warnings:",
+          "- src/api.py:95 (lint PR): rule: Return numeric IDs as strings.",
+          "- src/late.py:95 (types): rule: On page two.",
+        ].join("\n"),
+      }),
+    ]);
+
+    checkRuns = checkRuns.map((run) => ({
+      ...run,
+      annotations: run.annotations.map((item) => ({
+        ...item,
+        location: { start: { line: 120 } },
+      })),
+    }));
+    await deliver("delivery-same-warnings", 1);
+    expect(delivered.size).toBe(1);
+
+    checkRuns = checkRuns.slice(0, 1);
+    await deliver("delivery-other-warnings", 1);
+    expect(delivered.size).toBe(2);
+  });
+
+  it("publishes checks.warned when another suite failed", async () => {
+    watch = { events: ["pull_request.checks.warned"] };
+    suites[2] = { ...suites[2], conclusion: "failure" };
+    checkRuns = [
+      {
+        name: "lint PR",
+        annotations: [annotation("WARNING", "src/api.py", "Use strings.")],
+      },
+    ];
+
+    await deliver("delivery-warned-failed", 1);
+
+    expect(delivered.size).toBe(1);
+  });
+
+  it("reads check warnings only when something wants checks.warned", async () => {
+    checkRuns = [
+      {
+        name: "lint PR",
+        annotations: [annotation("WARNING", "src/api.py", "Use strings.")],
+      },
+    ];
+
+    await deliver("delivery-passed-only", 1);
+
+    expect(passed()).toHaveLength(1);
+    expect(warningReads).toBe(0);
+  });
+
+  it("publishes no checks.warned for runner warnings or an old head", async () => {
+    watch = { events: ["pull_request.checks.warned"] };
+    checkRuns = [
+      {
+        name: "lint PR",
+        annotations: [annotation("WARNING", ".github", "Node.js 20")],
+      },
+    ];
+    await deliver("delivery-runner-warning", 1);
+
+    checkRuns = [
+      {
+        name: "lint PR",
+        annotations: [annotation("WARNING", "src/api.py", "Use strings.")],
+      },
+    ];
+    warningsHead = "1234567890abcdef1234567890abcdef12345678";
+    await deliver("delivery-pushed-since", 1);
+
+    expect(warningReads).toBe(2);
+    expect(delivered.size).toBe(0);
   });
 
   it("does not publish checks.completed while another suite runs", async () => {

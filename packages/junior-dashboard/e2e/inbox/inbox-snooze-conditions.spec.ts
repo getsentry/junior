@@ -113,6 +113,7 @@ test.describe("custom snooze conditions", { tag: "@new" }, () => {
       "fails its checks",
       "passes its checks",
       "passes its checks again",
+      "gets warnings from its checks",
     ]);
 
     const filter = page.getByPlaceholder("Filter events");

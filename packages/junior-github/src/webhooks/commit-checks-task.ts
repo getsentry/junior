@@ -10,8 +10,10 @@ import {
   checkSuitePullRequestFactsNeed,
   loadCheckSuitePullRequestFacts,
 } from "./check-suite-pull-requests.js";
+import { loadCheckWarnings } from "./check-warnings.js";
 import {
   checkSuiteWebhookSchema,
+  checkWarningsPullRequest,
   normalizeCommitCheckEvents,
   parseCheckSuiteFactsTarget,
 } from "./check-suite.js";
@@ -133,6 +135,23 @@ export function githubCommitChecksTask(options: {
               repositoryFullName: pullRequests.repositoryFullName,
             })
           : undefined;
+      const warningsPullRequest = await checkWarningsPullRequest({
+        body: finishedBody,
+        deliveryId,
+        hasMatch: ctx.events.hasMatch,
+        matchKeys,
+      });
+      const checkWarnings =
+        warningsPullRequest === undefined
+          ? undefined
+          : await loadCheckWarnings({
+              env,
+              headSha: suite.head_sha,
+              log: ctx.log,
+              name: repository.name,
+              number: warningsPullRequest,
+              owner: repository.owner.login,
+            });
       const commitPages = shareCommitPages(
         async (pullRequest) =>
           await loadPullRequestCommitPages(env, pullRequest),
@@ -143,6 +162,7 @@ export function githubCommitChecksTask(options: {
         db: gitHubDbSchema.parse(ctx.db),
         deliveryId,
         events: normalizeCommitCheckEvents(deliveryId, finishedBody, {
+          checkWarnings,
           finishedCheckSuites: read.finished,
           ...(pullRequestFactsByNumber && { pullRequestFactsByNumber }),
         }),

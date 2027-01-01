@@ -27,6 +27,12 @@ import {
   type FinishedCheckSuites,
   PASSING_SUITE_CONCLUSIONS,
 } from "./commit-check-suites.js";
+import { oneLineLabel } from "./one-line-label.js";
+import {
+  checkWarningsKey,
+  checkWarningsText,
+  type GitHubCheckWarning,
+} from "./check-warnings.js";
 import { logFailOpenFailure } from "./fail-open-log.js";
 import {
   CHECK_SUITE_PULL_REQUEST_MATCH_KEYS,
@@ -144,12 +150,19 @@ type CheckSuiteEventType =
   | "pull_request.checks.completed"
   | "pull_request.checks.failed"
   | "pull_request.checks.passed"
-  | "pull_request.checks.recovered";
+  | "pull_request.checks.recovered"
+  | "pull_request.checks.warned";
 
 const CHECKS_COMPLETED = "pull_request.checks.completed";
 const CHECKS_PASSED = "pull_request.checks.passed";
 
-const COMMIT_CHECK_EVENTS = new Set<string>([CHECKS_COMPLETED, CHECKS_PASSED]);
+const CHECKS_WARNED = "pull_request.checks.warned";
+
+const COMMIT_CHECK_EVENTS = new Set<string>([
+  CHECKS_COMPLETED,
+  CHECKS_PASSED,
+  CHECKS_WARNED,
+]);
 
 export function isCommitCheckEvent(eventType: string): boolean {
   return COMMIT_CHECK_EVENTS.has(eventType);
@@ -176,7 +189,7 @@ function checkSuiteEventTypes(
   if (PASSING_SUITE_CONCLUSIONS.has(conclusion)) {
     eventTypes.push(CHECKS_PASSED);
   }
-  eventTypes.push(CHECKS_COMPLETED);
+  eventTypes.push(CHECKS_COMPLETED, CHECKS_WARNED);
   return eventTypes;
 }
 
@@ -196,6 +209,7 @@ export type GitHubFailingCheck = {
 };
 
 export type GitHubCheckSuiteFacts = {
+  checkWarnings?: GitHubCheckWarning[] | undefined;
   failingChecks?: GitHubFailingCheck[];
   githubIncidents?: GitHubStatusIncident[];
   finishedCheckSuites?: FinishedCheckSuites;
@@ -208,14 +222,6 @@ function buildCheckSuiteUrl(args: {
   repo: string;
 }): string {
   return `https://github.com/${args.repo}/commit/${args.headSha}/checks?check_suite_id=${args.checkSuiteId}`;
-}
-
-function oneLineLabel(value: string, maxLength = 80): string {
-  return value
-    .replace(/[\r\n]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, maxLength);
 }
 
 function checkSuiteHeadBranch(
@@ -259,6 +265,7 @@ export function buildCheckSuiteEvent(args: {
   openerEmail?: string;
   openerUsername?: string;
   checkSuiteId?: number | undefined;
+  checkWarnings?: GitHubCheckWarning[] | undefined;
   deliveryId: string;
   eventType: CheckSuiteEventType;
   finishedCheckSuites?: FinishedCheckSuites | undefined;
@@ -283,6 +290,8 @@ export function buildCheckSuiteEvent(args: {
   const shortSha = args.headSha?.slice(0, 12);
   const failingChecks = (args.failingChecks ?? []).slice(0, 12);
   const failingCount = failingChecks.length;
+  const checkWarnings =
+    args.eventType === CHECKS_WARNED ? (args.checkWarnings ?? []) : [];
   const branchSuffix = args.headBranch ? ` on ${args.headBranch}` : "";
   const incidents =
     args.eventType === "pull_request.checks.failed"
@@ -300,7 +309,9 @@ export function buildCheckSuiteEvent(args: {
         ? `${resource.label} all check suites passed${shaSuffix}${branchSuffix}.`
         : args.eventType === CHECKS_COMPLETED
           ? `${resource.label} all check suites finished${shaSuffix}${branchSuffix}: ${args.finishedCheckSuites?.passing ?? 0} of ${args.finishedCheckSuites?.count ?? 0} passed.`
-          : `${resource.label} check suite recovered${shaSuffix}${branchSuffix}.`;
+          : args.eventType === CHECKS_WARNED
+            ? `${resource.label} checks finished with ${checkWarnings.length} warning${checkWarnings.length === 1 ? "" : "s"} on files${shaSuffix}${branchSuffix}.`
+            : `${resource.label} check suite recovered${shaSuffix}${branchSuffix}.`;
 
   const data = checkSuiteEventDataSchema.parse(
     definedValues({
@@ -355,6 +366,7 @@ export function buildCheckSuiteEvent(args: {
           ),
         ]
       : []),
+    ...(checkWarnings.length > 0 ? [checkWarningsText(checkWarnings)] : []),
     ...(incidents.length > 0
       ? [
           [
@@ -377,14 +389,16 @@ export function buildCheckSuiteEvent(args: {
       : `${finished?.count ?? 0}`;
   return {
     eventKey:
-      COMMIT_CHECK_EVENTS.has(args.eventType) && args.headSha
-        ? `github:${args.eventType}:${resource.identifier}:${args.headSha.toLowerCase()}:${suitesKey}`
-        : gitHubEventKey(
-            args.deliveryId,
-            pullRequestNumber === undefined
-              ? args.eventType
-              : `${args.eventType}:${pullRequestNumber}`,
-          ),
+      args.eventType === CHECKS_WARNED
+        ? `github:${args.eventType}:${resource.identifier}:${checkWarningsKey(checkWarnings)}`
+        : COMMIT_CHECK_EVENTS.has(args.eventType) && args.headSha
+          ? `github:${args.eventType}:${resource.identifier}:${args.headSha.toLowerCase()}:${suitesKey}`
+          : gitHubEventKey(
+              args.deliveryId,
+              pullRequestNumber === undefined
+                ? args.eventType
+                : `${args.eventType}:${pullRequestNumber}`,
+            ),
     eventType: args.eventType,
     occurredAtMs: Date.now(),
     identifier: resource.identifier,
@@ -450,11 +464,14 @@ export function normalizeCheckSuiteEvents(
   const conclusion = parsed.data.check_suite.conclusion;
   const eventType = checkSuiteEventType(conclusion);
   const finished = options?.finishedCheckSuites;
-  const eventTypes = checkSuiteEventTypes(conclusion).filter((type) =>
-    type === CHECKS_PASSED
-      ? finished !== undefined && finished.passing === finished.count
-      : type !== CHECKS_COMPLETED || finished !== undefined,
-  );
+  const eventTypes = checkSuiteEventTypes(conclusion).filter((type) => {
+    if (type === CHECKS_WARNED) return options?.checkWarnings !== undefined;
+    if (type === CHECKS_COMPLETED) return finished !== undefined;
+    return (
+      type !== CHECKS_PASSED ||
+      (finished !== undefined && finished.passing === finished.count)
+    );
+  });
   if (eventTypes.length === 0 || typeof conclusion !== "string") return [];
   const suite = parsed.data.check_suite;
   const appName =
@@ -470,6 +487,7 @@ export function normalizeCheckSuiteEvents(
   const shared = {
     appName,
     checkSuiteId: suite.id,
+    checkWarnings: options?.checkWarnings,
     deliveryId,
     failingChecks:
       eventType === "pull_request.checks.failed"
@@ -490,13 +508,15 @@ export function normalizeCheckSuiteEvents(
   } as const;
   const targetPullRequests = checkSuiteTargetPullRequests(parsed.data);
   if (targetPullRequests.length === 0) {
-    return eventTypes.map((type) =>
-      buildCheckSuiteEvent({
-        ...shared,
-        eventType: type,
-        ...(headBranch ? { headBranch } : undefined),
-      }),
-    );
+    return eventTypes
+      .filter((type) => type !== CHECKS_WARNED)
+      .map((type) =>
+        buildCheckSuiteEvent({
+          ...shared,
+          eventType: type,
+          ...(headBranch ? { headBranch } : undefined),
+        }),
+      );
   }
   return eventTypes.flatMap((type) =>
     targetPullRequests.flatMap((pullRequest) => {
@@ -581,22 +601,45 @@ export function parseCheckSuitePublishTargets(body: unknown):
   };
 }
 
-export async function wantsCommitCheckSuites(args: {
+interface CommitCheckMatch {
   body: unknown;
   deliveryId: string;
   hasMatch: EventPublisher["hasMatch"];
   matchKeys: readonly string[];
-}): Promise<boolean> {
-  const targets = parseCheckSuitePublishTargets(args.body);
-  if (!args.hasMatch || !targets?.eventTypes.includes(CHECKS_COMPLETED)) {
-    return false;
-  }
+}
+
+async function mayMatch(
+  args: CommitCheckMatch,
+  events: EventInput[],
+): Promise<boolean> {
+  if (!args.hasMatch || events.length === 0) return false;
   if (args.matchKeys.some((key) => LATE_MATCH_KEYS.has(key))) return true;
-  return await args.hasMatch(
-    normalizeCommitCheckEvents(args.deliveryId, args.body, {
-      finishedCheckSuites: { count: 1, passing: 1 },
-    }),
+  return await args.hasMatch(events);
+}
+
+function commitCheckCandidates(args: CommitCheckMatch): EventInput[] {
+  return normalizeCommitCheckEvents(args.deliveryId, args.body, {
+    checkWarnings: [],
+    finishedCheckSuites: { count: 1, passing: 1 },
+  });
+}
+
+export async function wantsCommitCheckSuites(
+  args: CommitCheckMatch,
+): Promise<boolean> {
+  return await mayMatch(args, commitCheckCandidates(args));
+}
+
+export async function checkWarningsPullRequest(
+  args: CommitCheckMatch,
+): Promise<number | undefined> {
+  const warned = commitCheckCandidates(args).filter(
+    (event) => event.eventType === CHECKS_WARNED,
   );
+  const number = warned[0]?.data?.["pullRequest"];
+  return typeof number === "number" && (await mayMatch(args, warned))
+    ? number
+    : undefined;
 }
 
 export function normalizeCommitCheckEvents(

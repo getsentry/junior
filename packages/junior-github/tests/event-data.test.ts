@@ -259,6 +259,15 @@ async function publish(
         ...delivery,
         botEmail,
         checkSuiteFacts: {
+          checkWarnings: [
+            {
+              check: "lint",
+              line: 1,
+              message: "Use strings.",
+              path: "src/api.ts",
+              title: "ids",
+            },
+          ],
           finishedCheckSuites: { count: 1, passing: 1 },
           pullRequestFactsByNumber: {
             [BASE_SCOPE.pullRequest]: {

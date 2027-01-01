@@ -162,6 +162,46 @@ export const PULL_REQUEST_CHECKS = githubGraphql(`
   }
 `);
 
+export const PULL_REQUEST_CHECK_WARNINGS = githubGraphql(`
+  query PullRequestCheckWarnings(
+    $owner: String!
+    $name: String!
+    $number: Int!
+    $after: String
+  ) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) {
+        commits(last: 1) {
+          nodes {
+            commit {
+              oid
+              statusCheckRollup {
+                contexts(first: 100, after: $after) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes {
+                    ... on CheckRun {
+                      name
+                      annotations(first: 50) {
+                        nodes {
+                          annotationLevel
+                          path
+                          title
+                          message
+                          location { start { line } }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`);
+
 export const PULL_REQUEST_DRAFT_READINESS = githubGraphql(`
   query PullRequestDraftReadiness(
     $owner: String!

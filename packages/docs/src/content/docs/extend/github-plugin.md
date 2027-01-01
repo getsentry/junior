@@ -177,7 +177,7 @@ export const plugins = defineJuniorPlugins([
 ```
 
 - **Define:** `githubPlugin({ pullRequestEvents: { ... } })` in `plugins.ts`
-- **Default:** On when GitHub webhooks are enabled. After it creates a pull request, Junior watches review feedback and failed checks. It replies on GitHub to review comments and questions and pushes scoped fixes without asking first. It posts in the thread only when a person must decide or act. Approvals and closes reach the Watch quietly: they start no Turn and post nothing, because GitHub already tells people about them, but the next Turn knows about them. A merge starts a Turn: when the pull request was one step of a larger request, Junior continues that request, and otherwise it posts nothing. On a child agent's Watch, a close starts a Turn, so its parent hears about it. A merge or close ends every Watch on the pull request. Set `subscribeAfterCreate` to replace that Watch, or to `false` to turn it off.
+- **Default:** On when GitHub webhooks are enabled. After it creates a pull request, Junior watches review feedback, failed checks, and check warnings. It replies on GitHub to review comments and questions and pushes scoped fixes without asking first. It posts in the thread only when a person must decide or act. Approvals and closes reach the Watch quietly: they start no Turn and post nothing, because GitHub already tells people about them, but the next Turn knows about them. A merge starts a Turn: when the pull request was one step of a larger request, Junior continues that request, and otherwise it posts nothing. On a child agent's Watch, a close starts a Turn, so its parent hears about it. A merge or close ends every Watch on the pull request. Set `subscribeAfterCreate` to replace that Watch, or to `false` to turn it off.
 - **Required:** No
 - **Environment override:** None
 
@@ -525,6 +525,13 @@ A check suite finished successfully. Trusted data includes the full head SHA, su
 <summary><code>pull_request.checks.passed</code></summary>
 
 Every check suite on the head commit passed. A suite passes when it finishes with success, neutral, or skipped, and the suite that finishes last can have any of these results. A queued suite with no check runs does not count, because GitHub makes one for each app that can write checks, even when the app adds no check run. GitHub Actions suites always count. Commit statuses do not count. A Watch or event automation gets this event once for each head commit and set of suites, even when two suites finish at the same time. When GitHub adds a suite after the others passed, such as a workflow that starts late, the event comes again when that suite passes too. Trusted data is the same as `pull_request.checks.recovered`, for the suite that finished last. A commit that is no longer the head of its pull request gets this event only on the repository. Junior reads the other suites of the commit only when a Watch or event automation wants this event, with one GitHub API read for each 100 suites. A Watch that also asks for `pull_request.checks.completed` does not watch this event, because `pull_request.checks.completed` also comes when every suite passes.
+
+</details>
+
+<details class="event">
+<summary><code>pull_request.checks.warned</code></summary>
+
+Every check suite on the head commit finished, and a check left warning annotations on files, even when the check passed. The same suites count as for `pull_request.checks.completed`. Annotations on `.github` do not count, because GitHub puts warnings about the workflow run there, such as a deprecated Node.js version. The event lists up to 20 warnings, with the file, line, and check. Warning text is untrusted provider content. A Watch or event automation gets this event once for each set of warnings on a pull request, so a push that leaves the same warnings does not send it again. Junior reads the warnings only when a Watch or event automation wants this event, with one GitHub GraphQL request for each 100 checks, up to 1,000 checks. It reads up to 50 annotations for each check. Trusted data is the same as `pull_request.checks.recovered`, for the suite that finished last.
 
 </details>
 
