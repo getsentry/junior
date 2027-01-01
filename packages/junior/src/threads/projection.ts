@@ -539,6 +539,33 @@ export async function recordAuthorizationCompleted(
   });
 }
 
+export async function loadCompletedAuthorizationScopes(
+  app: Pick<ThreadsContext, "stores">,
+  args: { threadId: string; actorId: string; authorizationId: string },
+): Promise<string[]> {
+  const { events } = app.stores;
+  const [requested, completed] = await Promise.all([
+    events.loadEventsOfType(args.threadId, "authorization_requested"),
+    events.loadEventsOfType(args.threadId, "authorization_completed"),
+  ]);
+  const requests = requested.flatMap(({ data, seq }) =>
+    data.type === "authorization_requested" &&
+    data.authorizationId === args.authorizationId &&
+    data.actorId === args.actorId
+      ? [{ scope: data.scope ?? "", seq }]
+      : [],
+  );
+  return completed.flatMap(({ data, seq }) =>
+    data.type === "authorization_completed" &&
+    data.authorizationId === args.authorizationId
+      ? requests
+          .filter((request) => request.seq < seq)
+          .slice(-1)
+          .map(({ scope }) => scope)
+      : [],
+  );
+}
+
 type AuthenticationLinkedArgs = {
   accountLabel?: string;
   actorId: string;
