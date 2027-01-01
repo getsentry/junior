@@ -117,7 +117,7 @@ struct ThreadComposer: View {
     }
 
     fileprivate func previewed(_ scheme: ColorScheme = .dark) -> some View {
-      environment(AppModel.preview()).environment(DictationHandoff()).preferredColorScheme(scheme)
+      environment(AppModel.preview).environment(DictationHandoff()).preferredColorScheme(scheme)
     }
   }
 

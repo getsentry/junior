@@ -300,11 +300,10 @@ struct RootView: View {
 
   @ViewBuilder private var placeRoot: some View {
     switch window.place {
-    case .threads: HomeScreen().sentryTrace("Home")
+    case .threads: HomeScreen().toolbar(.hidden, for: .navigationBar).sentryTrace("Home")
     case .inbox: InboxScreen().sentryTrace("Inbox")
     case .automations: AutomationsScreen().sentryTrace("Automations")
-    // A new identity per Space, so each one loads its own list.
-    case .space(let space): HomeScreen(space: space).sentryTrace("Space").id(space.id)
+    case .spaces: SpacesScreen().sentryTrace("Spaces")
     }
   }
 }

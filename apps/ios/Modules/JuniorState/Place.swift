@@ -1,9 +1,6 @@
-import JuniorKit
 import SwiftUI
 
-/// The primary places, as the dashboard's primary nav names them, and each
-/// Space.
+/// The primary places, as the dashboard names them.
 public enum Place: Hashable {
-  case threads, inbox, automations
-  case space(Space)
+  case threads, inbox, automations, spaces
 }

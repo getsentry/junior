@@ -7,7 +7,7 @@
     /// A loaded Thread, for previews.
     static func preview(turnActive: Bool) -> ThreadModel {
       let model = ThreadModel(threadId: "preview")
-      model.state = decodedPreview(
+      model.state = decoded(
         """
         {
           "thread": {
@@ -22,10 +22,23 @@
     }
   }
 
+  extension Space {
+    static var previews: [Space] {
+      decoded(
+        """
+        [
+          { "id": "billing", "name": "Billing migration", "visibility": "public", "rootThreadId": "billing-root" },
+          { "id": "mobile", "name": "Mobile app", "visibility": "public", "rootThreadId": "mobile-root" },
+          { "id": "pricing", "name": "Pricing launch", "visibility": "private", "rootThreadId": "pricing-root" }
+        ]
+        """)
+    }
+  }
+
   extension MCPThread {
     /// Threads from today, yesterday, and last month, for previews.
     static var previews: [MCPThread] {
-      decodedPreview(
+      decoded(
         """
         [
           {
@@ -51,7 +64,7 @@
   extension MCPMessage {
     /// A question and a Reply with each common Markdown block, for previews.
     static var previews: [MCPMessage] {
-      decodedPreview(
+      decoded(
         #"""
         [
           {
@@ -64,6 +77,14 @@
           }
         ]
         """#)
+    }
+  }
+
+  private func decoded<Value: Decodable>(_ json: String) -> Value {
+    do {
+      return try JSONDecoder.junior.decode(Value.self, from: Data(json.utf8))
+    } catch {
+      fatalError("Preview data does not decode: \(error)")
     }
   }
 #endif

@@ -61,7 +61,9 @@ struct Drawer: View {
           NavRow(label: "Automations", active: window.place == .automations) {
             window.go(.automations)
           }
-          spaces
+          NavRow(label: "Spaces", active: window.place == .spaces) {
+            window.go(.spaces)
+          }
           Rectangle().fill(Tokens.borderSubtle).frame(height: 1)
             .padding(.top, 12)
             .padding(.bottom, 8)
@@ -98,45 +100,19 @@ struct Drawer: View {
     .overlay(alignment: .trailing) {
       if split { Rectangle().fill(Tokens.border).frame(width: 1).ignoresSafeArea() }
     }
-    .task(id: app.threadsVersion) { await app.refreshSpaces() }
-  }
-
-  @ViewBuilder private var spaces: some View {
-    if !app.spaces.isEmpty {
-      Text("Spaces")
-        .type(.xs, .semibold)
-        .foregroundStyle(Tokens.textMuted)
-        .padding(.horizontal, 12)
-        .padding(.top, 12)
-        .accessibilityAddTraits(.isHeader)
-      ForEach(app.spaces) { space in
-        NavRow(label: space.name, active: isOpen(space)) { window.go(.space(space)) }
-      }
-    }
-  }
-
-  private func isOpen(_ space: Space) -> Bool {
-    guard case .space(let open) = window.place else { return false }
-    return open.id == space.id
   }
 }
 
 #if DEBUG
-  @MainActor private func drawer(
-    spaces: [Space] = Space.previews, place: Place = .threads, _ scheme: ColorScheme = .dark
-  ) -> some View {
-    let app = AppModel.preview(spaces: spaces)
-    let window = WindowModel(app: app)
-    window.place = place
+  @MainActor private func drawer(_ scheme: ColorScheme) -> some View {
+    let app = AppModel.preview
     // A fixed build, or its commit would change the snapshot each time.
     return Drawer(build: AppBuild(info: ["CFBundleShortVersionString": "0.314.0"]))
       .environment(app)
-      .environment(window)
+      .environment(WindowModel(app: app))
       .preferredColorScheme(scheme)
   }
 
-  #Preview("No Spaces") { drawer(spaces: []) }
-  #Preview("Spaces") { drawer() }
-  #Preview("Space open") { drawer(place: .space(Space.previews[0])) }
-  #Preview("Space open, light") { drawer(place: .space(Space.previews[0]), .light) }
+  #Preview("Drawer") { drawer(.dark) }
+  #Preview("Drawer, light") { drawer(.light) }
 #endif

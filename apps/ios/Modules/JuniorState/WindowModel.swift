@@ -80,8 +80,8 @@ public final class WindowModel {
     }
   }
 
-  public func openThread(_ id: ThreadID, in place: Place) {
-    self.place = place
+  public func openThread(_ id: ThreadID) {
+    place = .threads
     path = [.thread(id)]
     drawerOpen = false
   }
@@ -123,7 +123,6 @@ public final class WindowModel {
 
   /// Start over after sign-out.
   public func reset() {
-    place = .threads
     path = []
     drawerOpen = false
     demoWebNotice = false

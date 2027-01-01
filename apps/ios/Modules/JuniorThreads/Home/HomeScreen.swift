@@ -5,7 +5,8 @@ import SwiftUI
 
 /// Route `/`: search, grouped Thread cards, and the new-thread
 /// composer docked at the bottom (`ThreadWorkspace` stacked home). With a
-/// `space`, its root Thread and the Threads in it.
+/// `space`, the screen that `SpacesScreen` opens: its root Thread and the
+/// Threads in it.
 public struct HomeScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
@@ -24,11 +25,11 @@ public struct HomeScreen: View {
 
   public var body: some View {
     VStack(spacing: 0) {
-      AppHeader(title: space?.name ?? app.agentName)
+      AppHeader(title: space?.name ?? app.agentName, leading: space == nil ? .menu : .back)
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
           if column == .list { NewThreadRow().padding(.bottom, 8) }
-          if let space { RootThreadRow(threadId: space.rootThreadId).padding(.bottom, 8) }
+          if let space { RootThreadRow(space: space).padding(.bottom, 8) }
           SearchField(placeholder: "Search threads…", text: $model.query)
             .focused($searchFocused)
             .padding(.bottom, 12)
@@ -37,6 +38,7 @@ public struct HomeScreen: View {
         .padding(.horizontal, 16)
         .padding(.top, 16)
         .padding(.bottom, 12)
+        .readableWidth()
       }
       .scrollDismissesKeyboard(.interactively)
       .edgePulls(top: .action("refresh") { [model] in await model.load(app) })
@@ -46,7 +48,6 @@ public struct HomeScreen: View {
       if column != .list { NewThreadComposer(space: space).layoutPriority(1) }
     }
     .background(Tokens.bg)
-    .toolbar(.hidden, for: .navigationBar)
     .renameAlert($renaming) { row, title in rename(row, title) }
     .task(id: app.threadsVersion) { await model.load(app) }
     .task(id: model.query) {
@@ -83,7 +84,7 @@ public struct HomeScreen: View {
             VStack(spacing: 8) {
               ForEach(section.rows) { row in
                 ThreadCard(
-                  row: row, onArchive: { archive(row) }, onPin: space == nil ? { pin(row) } : nil,
+                  row: row, space: space, onArchive: { archive(row) }, onPin: { pin(row) },
                   onRename: { renaming = row })
               }
             }
@@ -196,7 +197,7 @@ extension HomeScreen {
     }
 
     fileprivate func previewed(_ scheme: ColorScheme = .dark) -> some View {
-      let app = AppModel.preview()
+      let app = AppModel.preview
       return environment(app)
         .environment(WindowModel(app: app))
         .environment(DictationHandoff())

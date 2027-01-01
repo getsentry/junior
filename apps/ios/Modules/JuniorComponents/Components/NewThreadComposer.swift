@@ -125,7 +125,11 @@ public struct NewThreadComposer: View {
             handoff.hand(dictation, to: accepted.threadId)
             dictation = Dictation()
           }
-          window.openThread(accepted.threadId, in: space.map(Place.space) ?? .threads)
+          if let space {
+            window.path = [.space(space), .thread(accepted.threadId)]
+          } else {
+            window.openThread(accepted.threadId)
+          }
         }
       } catch {
         self.error = (error as? JuniorAPIError)?.localizedDescription ?? "Message failed to send. Try again."

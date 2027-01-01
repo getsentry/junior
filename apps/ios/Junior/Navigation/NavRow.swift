@@ -14,7 +14,7 @@ struct NavRow: View {
     Button(action: action) {
       HStack(spacing: 8) {
         if let icon { Icon(icon, size: 16) }
-        Text(label).lineLimit(1)
+        Text(label)
         if count > 0 {
           Text(count.formatted())
             .type(.xs)
