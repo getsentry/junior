@@ -23,6 +23,9 @@ public typealias QuestionFieldID = Tagged<QuestionFieldIDTag, String>
 public enum PushDeviceIDTag {}
 public typealias PushDeviceID = Tagged<PushDeviceIDTag, String>
 
+public enum SpaceIDTag {}
+public typealias SpaceID = Tagged<SpaceIDTag, String>
+
 public enum AutomationIDTag {}
 public typealias AutomationID = Tagged<AutomationIDTag, String>
 

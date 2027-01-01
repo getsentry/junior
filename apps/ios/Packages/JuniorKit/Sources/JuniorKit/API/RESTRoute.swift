@@ -13,6 +13,7 @@ public enum RESTRoute: String, Sendable, CaseIterable {
   case getLiveActivitySettings, saveLiveActivitySettings
   case searchInboxItems, countInboxItems, getInboxItem, actOnInboxItem
   case searchAutomations, getAutomation, listAutomationExecutions
+  case listSpaces
 
   var method: String {
     switch self {
@@ -59,6 +60,7 @@ public enum RESTRoute: String, Sendable, CaseIterable {
     case .searchAutomations: "/api/automations"
     case .getAutomation: "/api/automations/:id"
     case .listAutomationExecutions: "/api/automations/:id/executions"
+    case .listSpaces: "/api/spaces"
     }
   }
 

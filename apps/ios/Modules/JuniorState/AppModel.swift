@@ -14,7 +14,7 @@ public final class AppModel {
   static let oauthClientID: OAuthClientID = "https://junior.sentry.dev/clients/ios"
 
   public private(set) var server: JuniorServer
-  private(set) var client: JuniorClient
+  var client: JuniorClient
   public private(set) var signedIn: Bool
   public var theme: ThemeChoice {
     didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
@@ -167,12 +167,13 @@ public final class AppModel {
   /// Start a Thread with its first message (`createThread`),
   /// after the upload of its `files`.
   public func startThread(
-    _ message: String, files: [AttachmentFile] = [], visibility: ThreadVisibility, idempotencyKey: UUID
+    _ message: String, files: [AttachmentFile] = [], visibility: ThreadVisibility, spaceId: SpaceID? = nil,
+    idempotencyKey: UUID
   ) async throws -> AcceptedMessage {
     let accepted: AcceptedMessage
     do {
       accepted = try await client.startThread(
-        message, files: files, visibility: visibility, idempotencyKey: idempotencyKey)
+        message, files: files, visibility: visibility, spaceId: spaceId, idempotencyKey: idempotencyKey)
     } catch JuniorAPIError.signedOut {
       signedIn = false
       throw JuniorAPIError.signedOut

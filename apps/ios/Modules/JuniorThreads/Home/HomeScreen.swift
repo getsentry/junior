@@ -4,25 +4,32 @@ import JuniorState
 import SwiftUI
 
 /// Route `/`: search, grouped Thread cards, and the new-thread
-/// composer docked at the bottom (`ThreadWorkspace` stacked home).
+/// composer docked at the bottom (`ThreadWorkspace` stacked home). With a
+/// `space`, the screen that `SpacesScreen` opens: its root Thread and the
+/// Threads in it.
 public struct HomeScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
-  @State private var model = HomeModel()
+  private let space: Space?
+  @State private var model: HomeModel
   @State private var archiveError: String?
   @State private var undo: MCPThread?
   @State private var renaming: MCPThread?
   @FocusState private var searchFocused: Bool
   @Environment(\.splitColumn) private var column
 
-  public init() {}
+  public init(space: Space? = nil) {
+    self.space = space
+    _model = State(initialValue: HomeModel(spaceId: space?.id))
+  }
 
   public var body: some View {
     VStack(spacing: 0) {
-      AppHeader(title: app.agentName)
+      AppHeader(title: space?.name ?? app.agentName, leading: space == nil ? .menu : .back)
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
           if column == .list { NewThreadRow().padding(.bottom, 8) }
+          if let space { RootThreadRow(space: space).padding(.bottom, 8) }
           SearchField(placeholder: "Search threads…", text: $model.query)
             .focused($searchFocused)
             .padding(.bottom, 12)
@@ -31,16 +38,16 @@ public struct HomeScreen: View {
         .padding(.horizontal, 16)
         .padding(.top, 16)
         .padding(.bottom, 12)
+        .readableWidth()
       }
       .scrollDismissesKeyboard(.interactively)
       .edgePulls(top: .action("refresh") { [model] in await model.load(app) })
       .overlay(alignment: .bottom) { toast }
       // Beside the list, the open pane has the composer.
       // Sized before the list, so the composer can grow over it.
-      if column != .list { NewThreadComposer().layoutPriority(1) }
+      if column != .list { NewThreadComposer(space: space).layoutPriority(1) }
     }
     .background(Tokens.bg)
-    .toolbar(.hidden, for: .navigationBar)
     .renameAlert($renaming) { row, title in rename(row, title) }
     .task(id: app.threadsVersion) { await model.load(app) }
     .task(id: model.query) {
@@ -77,7 +84,8 @@ public struct HomeScreen: View {
             VStack(spacing: 8) {
               ForEach(section.rows) { row in
                 ThreadCard(
-                  row: row, onArchive: { archive(row) }, onPin: { pin(row) }, onRename: { renaming = row })
+                  row: row, space: space, onArchive: { archive(row) }, onPin: { pin(row) },
+                  onRename: { renaming = row })
               }
             }
           }
@@ -178,3 +186,27 @@ extension HomeScreen {
     }
   }
 }
+
+#if DEBUG
+  extension HomeScreen {
+    fileprivate init(previewing space: Space?) {
+      self.init(space: space)
+      let model = HomeModel(spaceId: space?.id)
+      model.rows = MCPThread.previews
+      _model = State(initialValue: model)
+    }
+
+    fileprivate func previewed(_ scheme: ColorScheme = .dark) -> some View {
+      let app = AppModel.preview
+      return environment(app)
+        .environment(WindowModel(app: app))
+        .environment(DictationHandoff())
+        .preferredColorScheme(scheme)
+    }
+  }
+
+  #Preview("Threads") { HomeScreen(previewing: nil).previewed() }
+  #Preview("Space") { HomeScreen(previewing: Space.previews[0]).previewed() }
+  #Preview("Space, light") { HomeScreen(previewing: Space.previews[0]).previewed(.light) }
+  #Preview("Private Space") { HomeScreen(previewing: Space.previews[2]).previewed() }
+#endif
