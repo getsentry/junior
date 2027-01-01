@@ -218,6 +218,8 @@ describe("MCP gateway", () => {
     const otherConnected = await toolNames(app, otherToken);
     const shared = await call(app, otherToken, "docs-mcp__search");
     const refused = await call(app, otherToken, "docs-mcp__create");
+    provider.requireScopeForCalls("docs:write");
+    const tooNarrow = await call(app, token, "docs-mcp__create");
     provider.revokeGrant();
     const revoked = await call(app, token, "docs-mcp__create");
 
@@ -236,6 +238,8 @@ describe("MCP gateway", () => {
       isError: true,
       text: `Docs needs a sign-in. Ask the person to connect the account at ${MCP_TEST_ORIGIN}/settings#identities. If it shows as connected there, they disconnect it first. Then try again.`,
     });
+    expect(tooNarrow.isError).toBe(true);
+    expect(tooNarrow.text).toContain("its result is unknown");
     expect(revoked).toEqual(refused);
   });
 

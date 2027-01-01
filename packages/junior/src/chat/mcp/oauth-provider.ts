@@ -206,11 +206,22 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
       session.userId,
       session.provider,
     );
-    return credentials?.tokens;
+    const tokens = credentials?.tokens;
+    if (!tokens || !this.signsInForMoreScope()) return tokens;
+    const { refresh_token: _refreshToken, ...withoutRefreshToken } = tokens;
+    return withoutRefreshToken;
   }
 
   needsMoreScopeWhen(needsMoreScope: () => boolean): void {
     this.needsMoreScope = needsMoreScope;
+  }
+
+  private signsInForMoreScope(): boolean {
+    return (
+      this.needsMoreScope() &&
+      this.sessionContext?.coreTurn !== undefined &&
+      !this.oauthClient?.scope
+    );
   }
 
   async saveTokens(tokens: OAuthTokens): Promise<void> {
@@ -225,7 +236,7 @@ export class StateBackedMcpOAuthClientProvider implements OAuthClientProvider {
       const scope =
         tokens.scope ??
         (this.sessionContext
-          ? undefined
+          ? credentials.tokens?.scope
           : requestedScope((await this.requireSession()).authorizationUrl));
       await putMcpStoredOAuthCredentials(
         this.app,

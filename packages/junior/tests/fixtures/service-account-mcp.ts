@@ -13,6 +13,7 @@ export function useServiceAccountMcpServer() {
   const refreshTokens = new Set<string>();
   let issued = 0;
   let tokenEndpointDown = false;
+  let missingScope: string | undefined;
   const issue = () => {
     issued += 1;
     const tokens = {
@@ -48,6 +49,14 @@ export function useServiceAccountMcpServer() {
       };
       if (message.method === "notifications/initialized") {
         return new HttpResponse(null, { status: 202 });
+      }
+      if (missingScope && message.method === "tools/call") {
+        return new HttpResponse(null, {
+          status: 403,
+          headers: {
+            "WWW-Authenticate": `Bearer error="insufficient_scope", scope="${missingScope}"`,
+          },
+        });
       }
       const result =
         message.method === "initialize"
@@ -122,6 +131,9 @@ export function useServiceAccountMcpServer() {
     expireAccessTokens: () => accessTokens.clear(),
     setTokenEndpointDown: (down: boolean) => {
       tokenEndpointDown = down;
+    },
+    requireScopeForCalls: (scope: string) => {
+      missingScope = scope;
     },
     revokeGrant: () => {
       accessTokens.clear();
