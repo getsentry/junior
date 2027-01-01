@@ -12,6 +12,16 @@ extension View {
       .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Tokens.borderEmphasis))
   }
 
+  /// A text input that grows with its lines, in the same surface.
+  public func dashboardTextArea() -> some View {
+    self.type(.sm)
+      .foregroundStyle(Tokens.text)
+      .padding(.horizontal, 12)
+      .padding(.vertical, 10)
+      .background(Tokens.ink, in: RoundedRectangle(cornerRadius: 6))
+      .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Tokens.borderEmphasis))
+  }
+
   /// List card: radius 8, `border-subtle`, `fill-faint`; stronger while its
   /// item is open beside the list. The 1pt inset matches CSS, where a border
   /// adds to the box.

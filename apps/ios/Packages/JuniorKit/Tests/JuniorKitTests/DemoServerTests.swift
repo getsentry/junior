@@ -183,6 +183,24 @@ import Testing
     #expect(Set(home.map(\.threadId)).isDisjoint(with: after.map(\.threadId)))
   }
 
+  @Test func createsASpace() async throws {
+    let client = demo()
+    var draft = NewSpace()
+    draft.name = "  "
+    #expect(!draft.isComplete)
+    draft.name = String(repeating: "a", count: 79) + "👍🏼"
+    draft.limitLengths()
+    #expect(draft.name == String(repeating: "a", count: 79))
+    draft.name = " Data exports "
+    draft.visibility = .private
+    let space = try await client.call(.createSpace, draft.arguments, as: Space.self)
+    #expect(space.name == "Data exports" && space.visibility == .private)
+    let list = try await client.call(.listSpaces, as: SpaceList.self)
+    #expect(list.spaces.contains(space))
+    let root = try await client.call(.getThread, id(space.rootThreadId), as: ThreadState.self)
+    #expect(root.thread.title == space.name)
+  }
+
   @Test func savesNotificationHours() async throws {
     let client = demo()
     var schedule = try await client.call(.getNotificationSettings, as: NotificationSettings.self).schedule

@@ -145,7 +145,10 @@ private struct FieldForm: View {
       FieldHeader(field: field, showsLabel: showsLabel, hint: field.multiple == true ? "Pick any" : nil)
       if let options = field.options {
         ForEach(options, id: \.label) { option in
-          OptionButton(option: option, picked: answer[field.id].contains(option.label)) {
+          OptionButton(
+            option.label, description: option.description, suggested: option.recommended == true,
+            picked: answer[field.id].contains(option.label)
+          ) {
             answer.toggle(option.label, in: field)
           }
         }
@@ -160,56 +163,14 @@ private struct FieldForm: View {
   }
 }
 
-/// A choice to pick. A tap on a picked choice clears it.
-private struct OptionButton: View {
-  let option: MessageQuestion.Option
-  let picked: Bool
-  let action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      HStack(spacing: 10) {
-        VStack(alignment: .leading, spacing: 2) {
-          HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(option.label).type(.sm, .medium).foregroundStyle(Tokens.text)
-            if option.recommended == true {
-              Text("Suggested").type(.xs).foregroundStyle(Tokens.accentText)
-            }
-          }
-          if let description = option.description {
-            Text(description).type(.xs).foregroundStyle(Tokens.textMuted)
-          }
-        }
-        .multilineTextAlignment(.leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        Icon("check", size: 16).foregroundStyle(Tokens.accentText).opacity(picked ? 1 : 0)
-      }
-      .padding(.horizontal, 12)
-      .padding(.vertical, 10)
-      .frame(minHeight: 44)
-      .background(picked ? Tokens.accent.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 6))
-      .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(picked ? Tokens.accent : Tokens.border))
-      .contentShape(RoundedRectangle(cornerRadius: 6))
-    }
-    .buttonStyle(PressableStyle(radius: 6))
-    .accessibilityAddTraits(picked ? .isSelected : [])
-  }
-}
-
 private struct AnswerInput: View {
   let label: String
   @Binding var text: String
 
   var body: some View {
     TextField(label, text: $text, axis: .vertical)
-      .type(.sm)
-      .foregroundStyle(Tokens.text)
       .lineLimit(1...6)
-      .padding(.horizontal, 12)
-      .padding(.vertical, 10)
-      .background(Tokens.ink, in: RoundedRectangle(cornerRadius: 6))
-      .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Tokens.borderEmphasis))
+      .dashboardTextArea()
   }
 }
 

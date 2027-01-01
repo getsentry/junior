@@ -13,12 +13,12 @@ public enum RESTRoute: String, Sendable, CaseIterable {
   case getLiveActivitySettings, saveLiveActivitySettings
   case searchInboxItems, countInboxItems, getInboxItem, actOnInboxItem
   case searchAutomations, getAutomation, listAutomationExecutions
-  case listSpaces
+  case listSpaces, createSpace
 
   var method: String {
     switch self {
     case .createThread, .sendThreadMessage, .createAttachmentUpload, .stopThread, .archiveThreads,
-      .startLiveActivity, .saveApnsToken, .sendTestNotification, .actOnInboxItem:
+      .startLiveActivity, .saveApnsToken, .sendTestNotification, .actOnInboxItem, .createSpace:
       "POST"
     case .markThreadRead, .setThreadLiveActivity, .setAutomationLiveActivity, .saveLiveActivitySettings,
       .saveNotificationSchedule:
@@ -60,7 +60,7 @@ public enum RESTRoute: String, Sendable, CaseIterable {
     case .searchAutomations: "/api/automations"
     case .getAutomation: "/api/automations/:id"
     case .listAutomationExecutions: "/api/automations/:id/executions"
-    case .listSpaces: "/api/spaces"
+    case .listSpaces, .createSpace: "/api/spaces"
     }
   }
 

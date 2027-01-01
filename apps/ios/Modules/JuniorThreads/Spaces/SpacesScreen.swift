@@ -9,12 +9,24 @@ public struct SpacesScreen: View {
   /// Nil until the first load.
   @State private var spaces: [Space]?
   @State private var error: JuniorAPIError?
+  @State private var creating = false
 
   public init() {}
 
   public var body: some View {
     VStack(spacing: 0) {
-      AppHeader(title: app.agentName)
+      AppHeader(title: app.agentName) {
+        Button {
+          creating = true
+        } label: {
+          Icon("plus", size: 20)
+            .foregroundStyle(Tokens.text)
+            .frame(width: 40, height: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("New Space")
+      }
       ScrollView {
         VStack(alignment: .leading, spacing: 8) {
           PageTitle(title: "Spaces").padding(.bottom, 8)
@@ -27,6 +39,7 @@ public struct SpacesScreen: View {
     .background(Tokens.bg)
     .toolbar(.hidden, for: .navigationBar)
     .task(id: app.threadsVersion) { await load() }
+    .sheet(isPresented: $creating) { NewSpaceSheet() }
   }
 
   @ViewBuilder private var content: some View {
