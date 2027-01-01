@@ -150,6 +150,24 @@ import Testing
     }
   }
 
+  @Test func listsAndStartsThreadsInASpace() async throws {
+    let client = demo()
+    let list = try await client.call(.listSpaces, as: SpaceList.self)
+    let space = try #require(list.spaces.first { $0.visibility == .public })
+    let root = try await client.call(.getThread, id(space.rootThreadId), as: ThreadState.self)
+    #expect(root.thread.title == space.name)
+    let inSpace: [String: JSONValue] = ["spaceId": .string(space.id.rawValue)]
+    let before = try await client.call(.listThreads, inSpace, as: ThreadList.self).threads
+    #expect(!before.isEmpty && !before.contains { $0.threadId == space.rootThreadId })
+    let started = try await client.startThread(
+      "Plan the cutover", visibility: space.visibility, spaceId: space.id, idempotencyKey: UUID())
+    let after = try await client.call(.listThreads, inSpace, as: ThreadList.self).threads
+    #expect(after.map(\.threadId) == [started.threadId] + before.map(\.threadId))
+    // Home lists no Thread that is in a Space.
+    let home = try await client.call(.listThreads, as: ThreadList.self).threads
+    #expect(Set(home.map(\.threadId)).isDisjoint(with: after.map(\.threadId)))
+  }
+
   @Test func savesNotificationHours() async throws {
     let client = demo()
     var schedule = try await client.call(.getNotificationSettings, as: NotificationSettings.self).schedule

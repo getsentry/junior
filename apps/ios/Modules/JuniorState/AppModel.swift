@@ -43,6 +43,8 @@ public final class AppModel {
   /// Nil until the shell loads, or when its read fails.
   public private(set) var currentUser: CurrentUser?
   public private(set) var inboxCount = 0
+  /// The Spaces that the viewer is a member of, by name.
+  public private(set) var spaces: [Space] = []
   /// The count that the widgets last reloaded for.
   @ObservationIgnored private var widgetInboxCount: Int?
   public var shellError: JuniorAPIError?
@@ -167,12 +169,13 @@ public final class AppModel {
   /// Start a Thread with its first message (`createThread`),
   /// after the upload of its `files`.
   public func startThread(
-    _ message: String, files: [AttachmentFile] = [], visibility: ThreadVisibility, idempotencyKey: UUID
+    _ message: String, files: [AttachmentFile] = [], visibility: ThreadVisibility, spaceId: SpaceID? = nil,
+    idempotencyKey: UUID
   ) async throws -> AcceptedMessage {
     let accepted: AcceptedMessage
     do {
       accepted = try await client.startThread(
-        message, files: files, visibility: visibility, idempotencyKey: idempotencyKey)
+        message, files: files, visibility: visibility, spaceId: spaceId, idempotencyKey: idempotencyKey)
     } catch JuniorAPIError.signedOut {
       signedIn = false
       throw JuniorAPIError.signedOut
@@ -207,6 +210,7 @@ public final class AppModel {
     self.server = server
     client = Self.client(for: server, store: store, reportError: reportError, traceCall: traceCall)
     photos = [:]
+    spaces = []
     await client.signIn(credentials)
     signedIn = true
     didWrite()
@@ -271,6 +275,12 @@ public final class AppModel {
     struct Count: Decodable, Sendable { var needsViewer: Int }
     guard let count = try? await call(.countInboxItems, as: Count.self) else { return }
     showInboxCount(count.needsViewer)
+  }
+
+  /// A failed read keeps the last list.
+  public func refreshSpaces() async {
+    guard let list = try? await call(.listSpaces, as: SpaceList.self) else { return }
+    spaces = list.spaces
   }
 
   /// The widgets reload when the count changes, or when the app first reads it.

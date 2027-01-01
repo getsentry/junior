@@ -50,6 +50,7 @@ async function thread(threadId, listed) {
     pendingMessages: state.pendingMessages,
     authorization: state.authorization,
     listed,
+    spaceId: spaceIds.get(threadId),
   };
 }
 
@@ -57,6 +58,13 @@ const feed = [
   ...(await get("/threads")).threads,
   ...(await get("/threads", { status: "archived" })).threads,
 ].filter(({ threadId }) => !threadId.startsWith("internal:history-"));
+
+const { spaces } = await get("/spaces");
+const spaceIds = new Map();
+for (const { id } of spaces) {
+  const list = await get("/threads", { spaceId: id });
+  for (const { threadId } of list.threads) spaceIds.set(threadId, id);
+}
 
 const { items: inboxItems } = await get("/inbox-items", { limit: 50 });
 const automations = [];
@@ -72,8 +80,12 @@ for (let page = 1; ; page++) {
   if (list.automations.length === 0 || automations.length >= list.total) break;
 }
 
-const listed = new Set(feed.map(({ threadId }) => threadId));
+const listed = new Set([
+  ...feed.map(({ threadId }) => threadId),
+  ...spaceIds.keys(),
+]);
 const linked = new Set([
+  ...spaces.map(({ rootThreadId }) => rootThreadId),
   ...inboxItems.flatMap(({ threadIds }) => threadIds),
   ...automations.flatMap(({ automation, runs }) => [
     automation.lastThreadId,
@@ -93,6 +105,7 @@ const data = {
   threads: threads,
   inboxItems,
   automations,
+  spaces,
 };
 const json = JSON.stringify(data, null, 2).replaceAll(server, DEMO_ORIGIN);
 await writeFile(output, `${json}\n`);

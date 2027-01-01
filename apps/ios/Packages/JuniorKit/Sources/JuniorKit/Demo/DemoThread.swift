@@ -9,6 +9,8 @@ struct DemoThread {
   var pending: [JSONValue]
   var authorization: JSONValue?
   var listed: Bool
+  /// The Space that it is in. Only that Space's list has it.
+  var spaceId: String?
   var replyAt: Date?
 
   var id: String { summary["threadId"]?.string ?? "" }

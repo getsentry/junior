@@ -43,10 +43,13 @@ struct SplitShell<Content: View>: View {
     if let route = window.path.first {
       // A new identity per item, so each screen loads its own item.
       RouteScreen(route: route, column: .detailRoot).id(route)
-    } else if window.place == .threads {
-      NewThreadPane()
     } else {
-      Tokens.bg.ignoresSafeArea().toolbar(.hidden, for: .navigationBar)
+      switch window.place {
+      case .threads: NewThreadPane()
+      // A new identity per Space, so a draft stays out of another Space.
+      case .space(let space): NewThreadPane(space: space).id(space.id)
+      case .inbox, .automations: Tokens.bg.ignoresSafeArea().toolbar(.hidden, for: .navigationBar)
+      }
     }
   }
 }

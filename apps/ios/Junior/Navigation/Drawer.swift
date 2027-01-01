@@ -60,6 +60,7 @@ struct Drawer: View {
           NavRow(label: "Automations", active: window.place == .automations) {
             window.go(.automations)
           }
+          spaces
           Rectangle().fill(Tokens.borderSubtle).frame(height: 1)
             .padding(.top, 12)
             .padding(.bottom, 8)
@@ -95,5 +96,25 @@ struct Drawer: View {
     .overlay(alignment: .trailing) {
       if split { Rectangle().fill(Tokens.border).frame(width: 1).ignoresSafeArea() }
     }
+    .task(id: app.threadsVersion) { await app.refreshSpaces() }
+  }
+
+  @ViewBuilder private var spaces: some View {
+    if !app.spaces.isEmpty {
+      Text("Spaces")
+        .type(.xs, .semibold)
+        .foregroundStyle(Tokens.textMuted)
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
+        .accessibilityAddTraits(.isHeader)
+      ForEach(app.spaces) { space in
+        NavRow(label: space.name, active: isOpen(space)) { window.go(.space(space)) }
+      }
+    }
+  }
+
+  private func isOpen(_ space: Space) -> Bool {
+    guard case .space(let open) = window.place else { return false }
+    return open.id == space.id
   }
 }

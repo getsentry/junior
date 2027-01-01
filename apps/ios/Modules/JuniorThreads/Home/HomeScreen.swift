@@ -4,25 +4,31 @@ import JuniorState
 import SwiftUI
 
 /// Route `/`: search, grouped Thread cards, and the new-thread
-/// composer docked at the bottom (`ThreadWorkspace` stacked home).
+/// composer docked at the bottom (`ThreadWorkspace` stacked home). With a
+/// `space`, its root Thread and the Threads in it.
 public struct HomeScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(WindowModel.self) private var window
-  @State private var model = HomeModel()
+  private let space: Space?
+  @State private var model: HomeModel
   @State private var archiveError: String?
   @State private var undo: MCPThread?
   @State private var renaming: MCPThread?
   @FocusState private var searchFocused: Bool
   @Environment(\.splitColumn) private var column
 
-  public init() {}
+  public init(space: Space? = nil) {
+    self.space = space
+    _model = State(initialValue: HomeModel(spaceId: space?.id))
+  }
 
   public var body: some View {
     VStack(spacing: 0) {
-      AppHeader(title: app.agentName)
+      AppHeader(title: space?.name ?? app.agentName)
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
           if column == .list { NewThreadRow().padding(.bottom, 8) }
+          if let space { RootThreadRow(threadId: space.rootThreadId).padding(.bottom, 8) }
           SearchField(placeholder: "Search threads…", text: $model.query)
             .focused($searchFocused)
             .padding(.bottom, 12)
@@ -37,7 +43,7 @@ public struct HomeScreen: View {
       .overlay(alignment: .bottom) { toast }
       // Beside the list, the open pane has the composer.
       // Sized before the list, so the composer can grow over it.
-      if column != .list { NewThreadComposer().layoutPriority(1) }
+      if column != .list { NewThreadComposer(space: space).layoutPriority(1) }
     }
     .background(Tokens.bg)
     .toolbar(.hidden, for: .navigationBar)
@@ -77,7 +83,8 @@ public struct HomeScreen: View {
             VStack(spacing: 8) {
               ForEach(section.rows) { row in
                 ThreadCard(
-                  row: row, onArchive: { archive(row) }, onPin: { pin(row) }, onRename: { renaming = row })
+                  row: row, onArchive: { archive(row) }, onPin: space == nil ? { pin(row) } : nil,
+                  onRename: { renaming = row })
               }
             }
           }

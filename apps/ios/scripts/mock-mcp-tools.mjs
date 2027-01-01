@@ -313,10 +313,12 @@ export function createMockMcpTools({ app, origin }) {
           description:
             "Return threads that are not archived (default) or that are archived. A search ignores this filter.",
         },
+        spaceId: { type: "string", optional: true },
       },
-      async run({ q, status }) {
+      async run({ q, spaceId, status }) {
         const query = new URLSearchParams({ status });
         if (q) query.set("q", q);
+        if (spaceId) query.set("spaceId", spaceId);
         const feed = await apiJson("GET", `/threads?${query}`);
         return { threads: feed.threads.map(mcpThread) };
       },
@@ -703,10 +705,12 @@ export function createMockMcpTools({ app, origin }) {
         },
         idempotencyKey,
         uploadIds,
+        spaceId: { type: "string", optional: true },
       },
       async run({
         idempotencyKey: key,
         message,
+        spaceId,
         title,
         uploadIds,
         visibility,
@@ -715,6 +719,7 @@ export function createMockMcpTools({ app, origin }) {
         const accepted = await apiJson("POST", "/threads", {
           idempotencyKey: key ?? randomUUID(),
           message,
+          ...(spaceId ? { spaceId } : undefined),
           ...(title ? { title } : undefined),
           ...(uploadIds ? { uploadIds } : undefined),
           visibility,

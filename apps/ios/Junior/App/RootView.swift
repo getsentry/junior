@@ -303,6 +303,8 @@ struct RootView: View {
     case .threads: HomeScreen().sentryTrace("Home")
     case .inbox: InboxScreen().sentryTrace("Inbox")
     case .automations: AutomationsScreen().sentryTrace("Automations")
+    // A new identity per Space, so each one loads its own list.
+    case .space(let space): HomeScreen(space: space).sentryTrace("Space").id(space.id)
     }
   }
 }

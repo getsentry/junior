@@ -10,7 +10,8 @@ struct ThreadCard: View {
   @Environment(WindowModel.self) private var window
   let row: MCPThread
   let onArchive: () -> Void
-  let onPin: () -> Void
+  /// Nil for a Thread in a Space, which cannot be pinned.
+  let onPin: (() -> Void)?
   let onRename: () -> Void
 
   var body: some View {
@@ -41,8 +42,10 @@ struct ThreadCard: View {
     }
     .buttonStyle(PressableStyle(pressedFill: Tokens.fillSoft, scale: 0.99))
     .contextMenu {
-      Button(
-        row.pinnedAt == nil ? "Pin" : "Unpin", systemImage: row.pinnedAt == nil ? "pin" : "pin.slash", action: onPin)
+      if let onPin {
+        Button(
+          row.pinnedAt == nil ? "Pin" : "Unpin", systemImage: row.pinnedAt == nil ? "pin" : "pin.slash", action: onPin)
+      }
       Button("Rename", systemImage: "pencil", action: onRename)
       Button(row.archivedAt == nil ? "Archive" : "Restore", systemImage: "archivebox", action: onArchive)
     }
@@ -51,9 +54,11 @@ struct ThreadCard: View {
     .accessibilityAddTraits(.isButton)
     .accessibilityAddTraits(window.path.first == route ? .isSelected : [])
     .accessibilityAction { window.path = [route] }
-    .accessibilityAction(named: row.pinnedAt == nil ? "Pin" : "Unpin", onPin)
-    .accessibilityAction(named: "Rename", onRename)
-    .accessibilityAction(named: row.archivedAt == nil ? "Archive" : "Restore", onArchive)
+    .accessibilityActions {
+      if let onPin { Button(row.pinnedAt == nil ? "Pin" : "Unpin", action: onPin) }
+      Button("Rename", action: onRename)
+      Button(row.archivedAt == nil ? "Archive" : "Restore", action: onArchive)
+    }
   }
 
   /// A short spoken summary: title, state, and time.
