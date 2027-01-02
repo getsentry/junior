@@ -136,6 +136,7 @@ export function createLocalSandboxProvider({
   };
   const hostPath = (root: string, sandboxPath: string) =>
     path.join(root, path.posix.resolve(SANDBOX_WORKSPACE_ROOT, sandboxPath));
+  const gitConfigPath = (root: string) => path.join(root, ".gitconfig");
   const mapArgument = (root: string, value: string) =>
     value.replace(SANDBOX_PATH, (match) => path.join(root, match));
 
@@ -177,7 +178,13 @@ export function createLocalSandboxProvider({
         (input.args ?? []).map((arg) => mapArgument(root, arg)),
         {
           cwd: hostPath(root, cwd),
-          env: { ...process.env, ...env, ...proxy },
+          env: {
+            ...process.env,
+            HOME: root,
+            GIT_CONFIG_GLOBAL: gitConfigPath(root),
+            ...env,
+            ...proxy,
+          },
           maxBuffer: 64 * 1024 * 1024,
           signal: input.signal,
           timeout: input.timeoutMs,
@@ -295,6 +302,11 @@ export function createLocalSandboxProvider({
           await fs.mkdir(hostPath(root, sandboxPath), { recursive: true });
         }
       }
+      const testGitConfig = process.env["GIT_CONFIG_GLOBAL"];
+      await fs.writeFile(
+        gitConfigPath(root),
+        testGitConfig ? `[include]\n\tpath = ${testGitConfig}\n` : "",
+      );
       const sandboxId = input.name ?? `local-sandbox-${(sequence += 1)}`;
       if (input.name) named.set(input.name, root);
       const started = session(root, sandboxId);
