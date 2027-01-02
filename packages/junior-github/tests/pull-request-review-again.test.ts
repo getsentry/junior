@@ -510,6 +510,77 @@ describe("review again after a change request", () => {
 
   it.each([
     {
+      actor: "Requester",
+      expected: [],
+      name: "does not ask a requester again who removed a review request that followed their review",
+      reviewedAt: "2026-07-02T10:00:00Z",
+    },
+    {
+      actor: "Requester",
+      expected: ["request Requester"],
+      name: "asks a requester again who removed a review request and then reviewed",
+      reviewedAt: "2026-07-02T13:00:00Z",
+    },
+    {
+      actor: "someone-else",
+      expected: ["request Requester"],
+      name: "asks a requester again whose review request someone else removed",
+      reviewedAt: "2026-07-02T10:00:00Z",
+    },
+    {
+      actor: "Requester",
+      askedAgainAt: "2026-07-02T13:00:00Z",
+      expected: ["request Requester"],
+      name: "asks a requester again whom someone asked after they removed a review request",
+      reviewedAt: "2026-07-02T10:00:00Z",
+    },
+  ])("$name", async ({ actor, askedAgainAt, expected, reviewedAt }) => {
+    const fixture = await createGitHubFixture();
+    const requests: string[] = [];
+    const state = memoryState();
+    const github: GitHubState = {
+      checks: [{ conclusion: null, name: "test", status: "QUEUED" }],
+      draft: false,
+      mergeableStates: ["blocked"],
+      merged: false,
+      requestedReviewers: [],
+      requiredChecks: ["test"],
+      reviewRequestRemovals: [
+        { actor, at: "2026-07-02T12:00:00Z", login: "Requester" },
+      ],
+      reviewRequests: ["2026-07-02T11:00:00Z", askedAgainAt]
+        .filter((at) => at !== undefined)
+        .map((at) => ({ at, login: "Requester" })),
+      reviews: [
+        {
+          commit_id: "head-1",
+          id: 301,
+          state: "CHANGES_REQUESTED",
+          submitted_at: reviewedAt,
+          user: { login: "Requester" },
+        },
+      ],
+      state: "open",
+    };
+    mockGitHub(github, requests);
+    try {
+      await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
+      const webhook = route(fixture, [], [], { close: 0 }, [], state);
+      await markFeedback(state, { id: 301, kind: "review_body" });
+      github.checks = [
+        { conclusion: "SUCCESS", name: "test", status: "COMPLETED" },
+      ];
+      await webhook.handler(checkSuiteCompleted());
+      expect(
+        requests.filter((request) => request.startsWith("request ")),
+      ).toEqual(expected);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it.each([
+    {
       name: "an approval",
       reviews: [{ id: 301, state: "APPROVED" }],
       webhookState: "approved" as const,

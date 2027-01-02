@@ -105,6 +105,10 @@ const feedbackReviewSchema = reactorsSchema.extend({
   submittedAt: z.string().nullable(),
 });
 
+const timelineLoginSchema = z
+  .object({ login: z.string().optional() })
+  .nullable();
+
 const reviewAgainSchema = z.object({
   data: z.object({
     repository: z.object({
@@ -128,13 +132,19 @@ const reviewAgainSchema = z.object({
         timelineItems: z.object({
           nodes: z.array(
             z
-              .object({
-                createdAt: z.string().optional(),
-                requestedReviewer: z
-                  .object({ login: z.string().optional() })
-                  .nullable()
-                  .optional(),
-              })
+              .discriminatedUnion("__typename", [
+                z.object({
+                  __typename: z.literal("ReviewRequestedEvent"),
+                  createdAt: z.string(),
+                  requestedReviewer: timelineLoginSchema,
+                }),
+                z.object({
+                  __typename: z.literal("ReviewRequestRemovedEvent"),
+                  actor: timelineLoginSchema,
+                  createdAt: z.string(),
+                  requestedReviewer: timelineLoginSchema,
+                }),
+              ])
               .nullable(),
           ),
         }),
@@ -250,14 +260,17 @@ export async function readReviewAgainReadiness(
     (request) => request?.requestedReviewer?.login?.toLowerCase() === lower,
   );
   if (requested) return "none";
-  const askedAt = Math.max(
-    Number.NEGATIVE_INFINITY,
-    ...pull.timelineItems.nodes.flatMap((item) =>
-      item?.createdAt && item.requestedReviewer?.login?.toLowerCase() === lower
-        ? [Date.parse(item.createdAt)]
-        : [],
-    ),
-  );
+  let askedAt = Number.NEGATIVE_INFINITY;
+  let removedAt = Number.NEGATIVE_INFINITY;
+  for (const item of pull.timelineItems.nodes) {
+    if (item?.requestedReviewer?.login?.toLowerCase() !== lower) continue;
+    const at = Date.parse(item.createdAt);
+    if (item.__typename === "ReviewRequestedEvent") {
+      askedAt = Math.max(askedAt, at);
+    } else if (item.actor?.login?.toLowerCase() === lower) {
+      removedAt = Math.max(removedAt, at);
+    }
+  }
   const reviews = await feedbackReviews(
     pull.decision.nodes[0] ?? undefined,
     pull.reviews.nodes.filter((review) => review !== null),
@@ -265,6 +278,10 @@ export async function readReviewAgainReadiness(
     async () => (await target.isRequester?.()) ?? false,
   );
   if (!reviews) return "none";
+  const removedSinceReview =
+    removedAt > askedAt &&
+    reviews.every((review) => removedAt > Date.parse(review.submittedAt ?? ""));
+  if (removedSinceReview) return "none";
   const { marked } = target;
   const justMarked = (id: number | null, kind: "review" | "review_body") =>
     marked?.kind === kind && marked.id === id;

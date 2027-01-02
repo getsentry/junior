@@ -20,6 +20,7 @@ import {
   checkSuiteCompleted,
   pullRequestAction,
   reviewRequested,
+  reviewRequestRemoved,
   reviewSubmitted,
 } from "./pull-request-webhooks";
 
@@ -151,6 +152,33 @@ describe("Junior draft step", () => {
     }
   });
 
+  it("does not ask a requester again who removed their own review request", async () => {
+    const github = draft(CODE_OWNED);
+    const fixture = await createGitHubFixture();
+    const calls: InboxItemCall[] = [];
+    const requests: string[] = [];
+    mockGitHub(github, requests);
+    try {
+      await seedJuniorPullRequest(fixture, "slack:C123:1712345.0001");
+      const webhook = route(fixture, calls);
+      await webhook.handler(checkSuiteCompleted());
+      await webhook.handler(
+        reviewRequested(github, "Requester", "2026-07-02T10:00:00Z"),
+      );
+      expect(requests).toContain("request Requester");
+
+      requests.length = 0;
+      await webhook.handler(
+        reviewRequestRemoved(github, "Requester", "2026-07-02T11:00:00Z"),
+      );
+      await webhook.handler(checkSuiteCompleted());
+      expect(requests).not.toContain("request Requester");
+      expect(calls.at(-1)).toMatchObject({ kind: "close" });
+    } finally {
+      await fixture.close();
+    }
+  });
+
   it.each<{ github: Partial<GitHubState>; name: string; steps: string[] }>([
     {
       github: {
@@ -181,6 +209,20 @@ describe("Junior draft step", () => {
     {
       github: { requestedReviewers: ["Requester"] },
       name: "it already asks the requester",
+      steps: ["mark ready"],
+    },
+    {
+      github: {
+        reviewRequestRemovals: [
+          {
+            actor: "Requester",
+            at: "2026-07-02T11:00:00Z",
+            login: "Requester",
+          },
+        ],
+        reviewRequests: [{ at: "2026-07-02T10:00:00Z", login: "Requester" }],
+      },
+      name: "the requester removed their own review request",
       steps: ["mark ready"],
     },
     {

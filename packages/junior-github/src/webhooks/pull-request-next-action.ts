@@ -75,6 +75,10 @@ export function timeOf(at: Date | undefined): number {
   return at ? at.getTime() : Number.NEGATIVE_INFINITY;
 }
 
+export function removedOwnRequest(activity: LatestActivity): boolean {
+  return timeOf(activity.removedAt) > timeOf(activity.askedAt);
+}
+
 export function nextAction(
   state: GitHubPullRequestMergeState,
   requester: {
@@ -141,7 +145,7 @@ export function inLimbo(
     !state.inMergeQueue &&
     !isRequested(state, login) &&
     !requesterFeedback(state, activity) &&
-    timeOf(activity.removedAt) <= timeOf(activity.askedAt) &&
+    !removedOwnRequest(activity) &&
     timeOf(activity.actedAt) <= timeOf(state.headCommittedAt) &&
     state.reviewOutcome === undefined
   );

@@ -370,10 +370,16 @@ export const PULL_REQUEST_REVIEW_AGAIN = githubGraphql(`
         reviewRequests(first: 100) {
           nodes { requestedReviewer { __typename ... on User { login } } }
         }
-        timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT]) {
+        timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT]) {
           nodes {
+            __typename
             ... on ReviewRequestedEvent {
               createdAt
+              requestedReviewer { __typename ... on User { login } }
+            }
+            ... on ReviewRequestRemovedEvent {
+              createdAt
+              actor { login }
               requestedReviewer { __typename ... on User { login } }
             }
           }
