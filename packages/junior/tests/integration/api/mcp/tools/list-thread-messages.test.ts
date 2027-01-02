@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createJuniorApi } from "@/api";
+import type { McpMessage } from "@/threads/operations/mcp-thread";
 import type { JuniorApiEnv } from "@/operations/route-env";
 import { resolveViewerUser } from "@/chat/identities/viewer";
 import { juniorIdentities } from "@/db/schema";
@@ -15,6 +16,7 @@ import {
 } from "../../../../fixtures/mcp-http";
 import {
   appendMcpMessages,
+  deliverMcpFile,
   seedMcpThread,
 } from "../../../../fixtures/mcp-tools";
 import { useAppContext } from "../../../../fixtures/app-context";
@@ -179,6 +181,48 @@ describe("listThreadMessages MCP tool", () => {
     expect(page.messages[0]?.authorAvatarUrl).toMatch(
       /^\/api\/people\/avatars\/slack-viewer\?v=[0-9a-f]{16}$/,
     );
+  });
+
+  it("lists the files that Junior sent, once across pages", async () => {
+    await seedMcpThread(testApp(), {
+      threadId: THREAD_ID,
+      email: MCP_TEST_VIEWER,
+      title: "Viewer incident",
+    });
+    await appendMcpMessages(testApp(), THREAD_ID, [
+      { messageId: "ask", role: "user", text: "Send me the patch." },
+    ]);
+    await deliverMcpFile(testApp(), THREAD_ID, "fix.patch");
+    await appendMcpMessages(testApp(), THREAD_ID, [
+      { messageId: "reply", role: "assistant", text: "Here is the patch." },
+    ]);
+    const call = await connectMcpTools();
+    const list = async (before?: string) =>
+      (
+        await call("listThreadMessages", {
+          threadId: THREAD_ID,
+          limit: 1,
+          before,
+        })
+      ).structuredContent as { messages: McpMessage[]; nextCursor?: string };
+
+    const newest = await list();
+    const files = await list(newest.nextCursor);
+    const oldest = await list(files.nextCursor);
+
+    expect(
+      [oldest, files, newest].map(({ messages }) =>
+        messages.map(({ attachments, role, text }) => ({
+          files: attachments?.map(({ filename }) => filename),
+          role,
+          text,
+        })),
+      ),
+    ).toEqual([
+      [{ files: undefined, role: "user", text: "Send me the patch." }],
+      [{ files: ["fix.patch"], role: "assistant", text: "" }],
+      [{ files: undefined, role: "assistant", text: "Here is the patch." }],
+    ]);
   });
 
   it("rejects a cursor from another Conversation and hides other Conversations", async () => {

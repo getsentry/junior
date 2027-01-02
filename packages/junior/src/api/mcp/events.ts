@@ -82,7 +82,14 @@ async function messageUpdates(
   threadId: string,
   events: readonly ThreadReportEvent[],
 ): Promise<SequencedUpdate[]> {
-  if (!events.some((event) => event.data.type === "message")) return [];
+  if (
+    !events.some(
+      ({ data }) =>
+        data.type === "message" || data.type === "attachments_delivered",
+    )
+  ) {
+    return [];
+  }
   const { authors } = await readThreadAuthors(app.sql.db(), threadId);
   const messages = await withMcpReactions(
     app.sql.db(),

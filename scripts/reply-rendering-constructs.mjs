@@ -339,11 +339,11 @@ export const CONSTRUCTS = [
         ),
       ),
       ios: unsupported(
-        "files that Junior sends are `attachments_delivered` events, which MCP does not return",
+        "a file shows only its name, with no way to open it",
         IOS_MESSAGE,
       ),
       mcp: unsupported(
-        "`mcpMessages` reads only `message` events, not `attachments_delivered`",
+        "a file has only its name, type, and size, with no way to read it",
         MCP_MESSAGES,
       ),
       acp: fallback(

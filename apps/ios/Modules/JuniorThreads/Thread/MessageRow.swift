@@ -67,9 +67,14 @@ struct MessageRow: View {
     .padding(.vertical, -6)
   }
 
-  /// A question card or an answer is not a Reply: nothing to copy, link, or rate.
+  /// A question card, an answer, or the files that Junior sent are not a Reply:
+  /// nothing to copy, link, or rate.
   private var showsActions: Bool {
-    message.questions?.isEmpty != false && message.questionChange == nil
+    message.questions?.isEmpty != false && message.questionChange == nil && !isOnlyFiles
+  }
+
+  private var isOnlyFiles: Bool {
+    message.isAssistant && message.text.isEmpty && message.cards?.isEmpty != false
   }
 
   /// Only Junior's Replies get thumbs.

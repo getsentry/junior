@@ -60,6 +60,18 @@ export function mcpMessages(events, authors, questions = new Map()) {
   return events.flatMap((event) => {
     const data = event.data;
     if (data.type === "tool_calls") return questionMessage(event, questions);
+    if (data.type === "attachments_delivered") {
+      return [
+        {
+          seq: event.seq,
+          messageId: `files:${event.seq}`,
+          createdAt: event.createdAt,
+          role: "assistant",
+          text: "",
+          attachments: mcpAttachments(data.attachments),
+        },
+      ];
+    }
     if (data.type !== "message" || data.role === "system") return [];
     const text = data.text ?? "";
     const attachments = mcpAttachments(data.attachments);
